@@ -101,6 +101,8 @@ struct LabAccess {
   const auto hit=g.traceShot(o,d,40,-1,false,&gun);if(traced)*traced=hit;g.resolveShot(hit,o,d,gun,true);return hit.kind;}
  // A sound raised as if the game had raised it this frame (heard by the audio engine's next update).
  static void raise(Game& g,const SoundEvent& e){g.m_sounds.push_back(e);}
+ static void queueSound(Game& g,const SoundEvent& e){g.m_netSounds.push_back(e);}
+ static void seedSkinbot(Game& g,std::uint32_t seed){if(auto it=g.m_skinbots.find(g.m_level);it!=g.m_skinbots.end())it->second.walker.curse.seed=seed;}
  static void omitSound(Game& g,Sound sound){std::erase_if(g.m_sounds,[&](const auto& event){return event.sound==sound;});}
  static void mute(Game& g,bool music){g.m_musicEnabled=!music;}
  // ---- AudioEngine, mixed headless (AudioEngine(false)) ----

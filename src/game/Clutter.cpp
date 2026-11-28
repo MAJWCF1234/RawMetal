@@ -171,6 +171,7 @@ bool Game::interactClutter(int grabHand){
   c.projectile=releaseSpeed>1.2f;c.soundOwner=c.projectile?-1:c.soundOwner;c.pitchSpeed=0;c.rollSpeed=0;c.spin=c.projectile?(c.velocity.x+c.velocity.y)*.4f:0;
   c.sleeping=false;c.restTime=0;m_heldClutter=-1;m_carryHandVelocity={};m_carryHandVz=0;return true;
  }
+ if(interactSkinbotBlade(grabHand))return true;
  m_heldClutter=nearbyClutter(grabHand);if(holdingClutter()&&m_clutter[m_heldClutter].mass()>25){m_heldClutter=-1;return false;}if(holdingClutter()){auto&c=m_clutter[m_heldClutter];if(m_vrInputActive){float nearest=999;for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(distance<nearest){nearest=distance;m_vrCarryHand=hand;}}}c.projectile=false;if(c.model>=0)knockClutter(m_level,m_heldClutter,{c.pos.x,c.pos.y,c.z},{});c.sleeping=false;c.restTime=0;m_carryHandVelocity={};m_carryHandVz=0;sound(Sound::Pickup,.25f,.8f);return true;}return false;
 }
 namespace {
@@ -274,7 +275,7 @@ void Game::resolveHeldPropBodies(){
  const Clutter at=prop;pushBodiesFromCarried(prop,at);
 }
 void Game::updateClutter(const InputState&input,float dt){
- landShards();refreshPinnedClutter();updatePhysgloves(input,dt);
+ landShards();refreshPinnedClutter();updatePhysgloves(input,dt);updateSkinbotGrip(input,dt);
  std::vector<std::pair<int,containers::Snapshot>> contents;for(int level=0;level<chunkCount();++level)if(level==m_level||chunkResident(level)){auto&list=level==m_level?m_clutter:m_chunks[level].clutter;contents.push_back({level,containers::capture(list,level==m_level?m_heldClutter:-1,!vectra::legacyProps())});
    // Vectra: what a carrying container holds rides from this step (out of the solver, set in place by
    // carry), not from the next: a crate shoved at a sprint would otherwise hit its own bottles at 5 m/s.

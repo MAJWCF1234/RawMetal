@@ -4,6 +4,7 @@
 // Director over Chapter 2's Engineering is a zone, its knobs and the blocks wired to it, like any other.
 #include "Game.h"
 #include "SkinbotImpact.h"
+#include "ai/Perception.h"
 #include "../net/Match.h"
 #include <algorithm>
 #include <cmath>
@@ -70,6 +71,27 @@ SkinbotProp skinbotProp(const Clutter& prop,size_t index,bool held){
 }
 
 constexpr float SkinbotBodyRadius=.82f,SkinbotRouteRadius=1.46f,SkinbotBodyHeight=2.3f;
+skinbot::W skinbotBladeTarget(const skinbot::Walker& walker,int leg,skinbot::W at){
+ const auto pose=skinbot::solveSkinbotLeg(leg,walker.unlean(walker.toModel(at)));
+ return walker.toWorld(walker.lean(pose.at[3]));
+}
+void returnSkinbotBlade(skinbot::Walker& walker){
+ const int leg=walker.bladeOverride;
+ if(leg<0)return;
+ auto& blade=walker.feet[size_t(leg)];
+ const auto rest=blade.at;
+ blade.at=blade.from=walker.bladeTip;
+ blade.to=rest;
+ blade.progress=0;blade.time=.22f;blade.lift=.07f;blade.hang=0;blade.hangAt=2;
+ walker.bladeOverride=-1;
+}
+void reachSkinbotBlade(skinbot::Walker& walker,int leg,skinbot::W at,float blend){
+ if(walker.bladeOverride!=leg)walker.bladeTip=walker.feet[size_t(leg)].at;
+ walker.bladeOverride=leg;
+ const auto tip=walker.bladeTip;
+ walker.bladeTip=skinbotBladeTarget(walker,leg,
+     {std::lerp(tip.x,at.x,blend),std::lerp(tip.y,at.y,blend),std::lerp(tip.z,at.z,blend)});
+}
 using SkinbotClearance=std::function<bool(Vec2)>;
 bool skinbotSegmentClear(Vec2 from,Vec2 to,const SkinbotClearance& clear){
  const int samples=std::max(1,int(std::ceil(length(to-from)/.24f)));
@@ -197,6 +219,13 @@ void Game::hitSkinbot(int level,SkinbotState& bot,float impact,Vec2 direction){
  if(bot.remote)return;
  std::vector<SoundEvent> sounds;
  if(!skinbot::reactToProp(bot.walker,impact,direction,sounds))return;
+ if(bot.mode==SkinbotState::Mode::WindUp||bot.mode==SkinbotState::Mode::Lunge||bot.mode==SkinbotState::Mode::Hook){
+  if(bot.walker.hooking){bot.walker.hooking=false;if(!m_foreignFrame&&bot.seenPlayer==0)m_grabbed=0;}
+  returnSkinbotBlade(bot.walker);
+  bot.mode=SkinbotState::Mode::Recover;
+  bot.timer=.65f;
+  bot.walker.pursuing=false;
+ }
  bot.wait=0;
  for(const auto& sound:sounds)soundSkinbot(level,sound);
 }
@@ -227,11 +256,28 @@ void Game::updateSkinbot(float dt){
  };
  if(spawn){
   bot.home=spawn->position;
+  if(const auto* map=m_world.mapData()){
+   const auto fields=map->recordFields.find(recordFieldKey("FIXTURE","",int(spawn-m_world.fixtures().data())));
+   if(fields!=map->recordFields.end()){
+    if(const auto* hunt=findNamedField(fields->second,"skinbot.hunt");hunt&&!hunt->value.empty())
+     bot.huntSwitch=stateId(hunt->value);
+    if(const auto* service=findNamedField(fields->second,"skinbot.service");service&&!service->value.empty())
+     bot.serviceSwitch=stateId(service->value);
+   }
+  }
   const float floor=m_world.floorHeight(at.x,at.y)+spawn->base;
   walker.place(at.x,at.y,spawn->yaw,ground,floor+.3f);
  }
+ // The service switch parks the chassis so the joints can be moved by hand.
+ const bool parked=bot.serviceSwitch&&state(bot.serviceSwitch);
+ if(parked){
+  walker.going=walker.pursuing=walker.backing=false;
+  bot.wait=2.5f;
+ }else if(bot.gripping){
+  returnSkinbotBlade(walker);bot.gripping=false;
+ }
  // Its beat, until pointed elsewhere: four places round where it was put, standing dead still at each.
- if(!bot.pointed&&walker.arrived()){
+ if(!parked&&!bot.pointed&&bot.mode==SkinbotState::Mode::Patrol&&walker.arrived()){
   bot.wait-=dt;
   if(bot.wait<=0){
    static const Vec2 beat[4]={{1.2f,3.f},{-3.f,3.f},{-3.f,-2.5f},{1.2f,-2.5f}};
@@ -242,20 +288,22 @@ void Game::updateSkinbot(float dt){
   }
  }
  // Watch the closest visible player on this map, including a guest when the host is elsewhere.
- walker.lookAway();
- float nearest=9.f;
- for(const auto& player:players()){
-  if(player.level!=m_level||!player.alive())continue;
-  const auto& body=*player.body;
-  const Vec2 delta=body.pos-Vec2{walker.x,walker.y};
-  const float distance=length(delta);
-  if(distance>=nearest)continue;
-  bool visible=true;
-  for(int k=1;visible&&k<10;++k){
-   const Vec2 point=Vec2{walker.x,walker.y}+delta*(float(k)/10);
-   if(m_world.supportBelow(point.x,point.y,walker.z+3.f)>walker.z+1.5f)visible=false;
+ if(!bot.huntSwitch||!state(bot.huntSwitch)){
+  walker.lookAway();
+  float nearest=9.f;
+  for(const auto& player:players()){
+   if(player.level!=m_level||!player.alive())continue;
+   const auto& body=*player.body;
+   const Vec2 delta=body.pos-Vec2{walker.x,walker.y};
+   const float distance=length(delta);
+   if(distance>=nearest)continue;
+   bool visible=true;
+   for(int k=1;visible&&k<10;++k){
+    const Vec2 point=Vec2{walker.x,walker.y}+delta*(float(k)/10);
+    if(m_world.supportBelow(point.x,point.y,walker.z+3.f)>walker.z+1.5f)visible=false;
+   }
+   if(visible){nearest=distance;walker.watch({body.pos.x,body.pos.y,body.z+body.eye});}
   }
-  if(visible){nearest=distance;walker.watch({body.pos.x,body.pos.y,body.z+body.eye});}
  }
  const Vec2 origin{walker.x,walker.y};
  const Vec2 goal{walker.goal.x,walker.goal.y};
@@ -264,7 +312,8 @@ void Game::updateSkinbot(float dt){
   for(const Vec2 offset:{Vec2{},Vec2{radius,0},Vec2{-radius,0},Vec2{0,radius},Vec2{0,-radius}}){
    const Vec2 p=point+offset;
    const float floor=m_world.supportBelow(p.x,p.y,feet+skinbot::Walker::Climb-.04f);
-   if(floor<feet-1.f||!m_world.fits(p.x,p.y,floor+.04f,SkinbotBodyHeight,false))return false;
+   if(floor<feet-1.f||!m_world.fits(p.x,p.y,floor+.04f,SkinbotBodyHeight,false)||
+      m_world.doorBlocks(p.x,p.y,floor+.04f,SkinbotBodyHeight))return false;
   }
   return true;
  };
@@ -282,21 +331,25 @@ void Game::updateSkinbot(float dt){
  skinbot::W steering;
  const skinbot::W* waypoint=nullptr;
  if(walker.going){
-  if(!bot.detour.empty()&&lengthSq(bot.detour.front()-origin)<.12f)bot.detour.erase(bot.detour.begin());
-  bot.retry-=dt;
-  if(bot.retry<=0){
-   bot.retry=.25f;
-   if(!bot.detour.empty()&&!skinbotSegmentClear(origin,bot.detour.front(),routeClear))bot.detour.clear();
-   if(bot.detour.empty()){
-    const Vec2 ahead=origin+normalized(goal-origin)*std::min(3.5f,length(goal-origin));
-    if(!skinbotSegmentClear(origin,ahead,routeClear)){
-     bot.detour=skinbotBypass(origin,goal,routeClear);
-     if(bot.detour.empty())bot.retry=.65f;
+  // The strike commits to a line; the regular body and blade collision still apply.
+  if(bot.mode!=SkinbotState::Mode::Lunge){
+   if(!bot.detour.empty()&&lengthSq(bot.detour.front()-origin)<.12f)bot.detour.erase(bot.detour.begin());
+   bot.retry-=dt;
+   if(bot.retry<=0){
+    bot.retry=.25f;
+    if(!bot.detour.empty()&&!skinbotSegmentClear(origin,bot.detour.front(),routeClear))bot.detour.clear();
+    if(bot.detour.empty()){
+     const Vec2 ahead=origin+normalized(goal-origin)*std::min(3.5f,length(goal-origin));
+     if(!skinbotSegmentClear(origin,ahead,routeClear)){
+      bot.detour=skinbotBypass(origin,goal,routeClear);
+      if(bot.detour.empty())bot.retry=.65f;
+     }
     }
    }
+   if(!bot.detour.empty()){const Vec2 next=bot.detour.front();steering={next.x,next.y,0};waypoint=&steering;}
   }
-  if(!bot.detour.empty()){const Vec2 next=bot.detour.front();steering={next.x,next.y,0};waypoint=&steering;}
-  const Vec2 forward{std::sin(walker.yaw),std::cos(walker.yaw)};
+  const Vec2 facing{std::sin(walker.yaw),std::cos(walker.yaw)};
+  const Vec2 forward=facing*(walker.backing?-1.f:1.f);
   const Vec2 intent=normalized((waypoint?bot.detour.front():goal)-origin);
   if(dot(intent,forward)>.6f&&walker.curse.freeze<=0&&!walker.catching()){
    const Vec2 side{-forward.y,forward.x};
@@ -374,6 +427,325 @@ void Game::updateSkinbot(float dt){
  if(walker.curse.freeze<=0&&!walker.catching()&&walker.curse.rush>0&&(wasBraced||oldRush<=0))
   foley(Sound::SkinbotSurge,{walker.x,walker.y,walker.z+1.16f},.52f,1.f,20.f);
 }
+bool Game::holdingSkinbotBlade()const{
+ const auto bot=m_skinbots.find(m_level);
+ return bot!=m_skinbots.end()&&bot->second.gripping;
+}
+
+int Game::nearbySkinbotBlade(int hand,Point3* at,float* depth)const{
+ const auto bot=m_skinbots.find(m_level);
+ if(bot==m_skinbots.end()||bot->second.remote||!bot->second.serviceSwitch||!state(bot->second.serviceSwitch))return -1;
+ if(m_vrInputActive&&hand<0){
+  const int left=nearbySkinbotBlade(0,at,depth);
+  return left>=0?left:nearbySkinbotBlade(1,at,depth);
+ }
+ const bool vr=m_vrInputActive;
+ if(vr&&(hand>=2||!m_vrHandValid[size_t(hand)]))return -1;
+ const auto& w=bot->second.walker;
+ if(w.catching()||w.hooking)return -1;
+ const float pitch=m_player.pitch/140.f;
+ const Point3 eye{m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye};
+ const Point3 from=vr?m_vrHandPosition[size_t(hand)]:eye;
+ const Point3 look{std::cos(m_player.angle)*std::cos(pitch),std::sin(m_player.angle)*std::cos(pitch),std::sin(pitch)};
+ float best=vr?.30f*.30f:.22f*.22f;
+ int selected=-1;
+ for(int leg=0;leg<skinbot::LegCount;++leg){
+  const auto pose=w.legPose(leg);
+  const auto heel=w.toWorld(w.lean(pose.at[2])),tip=w.toWorld(w.lean(pose.at[3]));
+  for(int part=0;part<=4;++part){
+   const float t=float(part)*.25f;
+   const Point3 point{std::lerp(heel.x,tip.x,t),std::lerp(heel.y,tip.y,t),std::lerp(heel.z,tip.z,t)+.025f};
+   const Point3 delta=point-from;
+   const float along=delta.x*look.x+delta.y*look.y+delta.z*look.z;
+   if(!vr&&(along<.15f||along>1.7f))continue;
+   const Point3 error=vr?delta:delta-look*along;
+   const float d=error.x*error.x+error.y*error.y+error.z*error.z;
+   if(d>=best)continue;
+   Point3 normal{};
+   if(clutterPathFraction(from,point,normal)<.99f)continue;
+   best=d;selected=leg;
+   if(at)*at=point;
+   if(depth)*depth=along;
+  }
+ }
+ return selected;
+}
+
+bool Game::interactSkinbotBlade(int hand){
+ const auto found=m_skinbots.find(m_level);
+ if(found==m_skinbots.end())return false;
+ auto& bot=found->second;
+ auto& w=bot.walker;
+ if(bot.gripping){
+  if(hand<0||hand==bot.gripHand){returnSkinbotBlade(w);bot.gripping=false;}
+  return true;
+ }
+ Point3 at{};
+ float span=0;
+ const int leg=nearbySkinbotBlade(hand,&at,&span);
+ if(leg<0)return false;
+ if(m_vrInputActive&&hand<0)return false;
+ bot.gripping=true;
+ bot.gripHand=hand;
+ bot.gripDepth=std::max(.15f,span);
+ w.bladeTip=w.feet[size_t(leg)].at;
+ w.bladeOverride=leg;
+ const Point3 hold=m_vrInputActive?m_vrHandPosition[size_t(hand)]:at;
+ bot.gripOffset={w.bladeTip.x-hold.x,w.bladeTip.y-hold.y,w.bladeTip.z-hold.z};
+ sound(Sound::Pickup,.20f,.8f);
+ return true;
+}
+
+void Game::updateSkinbotGrip(const InputState& input,float dt){
+ for(auto& [level,bot]:m_skinbots){
+  if(!bot.gripping)continue;
+  auto& w=bot.walker;
+  const int leg=w.bladeOverride;
+  const bool handReleased=bot.gripHand>=0&&(!input.vrTracked||!input.vrGrip[size_t(bot.gripHand)]||!m_vrHandValid[size_t(bot.gripHand)]);
+  if(level!=m_level||handReleased||w.catching()||!state(bot.serviceSwitch)||leg<0){
+   returnSkinbotBlade(w);bot.gripping=false;continue;
+  }
+  const float pitch=m_player.pitch/140.f;
+  const Point3 look{std::cos(m_player.angle)*std::cos(pitch),std::sin(m_player.angle)*std::cos(pitch),std::sin(pitch)};
+  const Point3 eye{m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye};
+  const Point3 hold=(bot.gripHand>=0?m_vrHandPosition[size_t(bot.gripHand)]:eye+look*bot.gripDepth)+bot.gripOffset;
+  const auto tip=w.bladeTip;
+  const float ease=std::min(1.f,dt*16.f);
+  const auto next=skinbotBladeTarget(w,leg,{std::lerp(tip.x,hold.x,ease),std::lerp(tip.y,hold.y,ease),std::lerp(tip.z,hold.z,ease)});
+  Point3 normal{};
+  if(clutterPathFraction({tip.x,tip.y,tip.z+.04f},{next.x,next.y,next.z+.04f},normal)>=.99f)w.bladeTip=next;
+ }
+}
+
+void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
+ const auto found=m_skinbots.find(m_level);
+ if(found==m_skinbots.end()||found->second.remote||found->second.pointed)return;
+ auto& bot=found->second;
+ auto& walker=bot.walker;
+ using Mode=SkinbotState::Mode;
+ auto stop=[&]{
+  walker.going=false;
+  bot.detour.clear();
+  bot.retry=0;
+ };
+ auto go=[&](Vec2 at){
+  if(!walker.going||lengthSq(at-Vec2{walker.goal.x,walker.goal.y})>.55f*.55f){
+   walker.pointAt(at.x,at.y);
+   bot.detour.clear();
+   bot.retry=0;
+  }
+ };
+ if(!bot.huntSwitch||!state(bot.huntSwitch)||(bot.serviceSwitch&&state(bot.serviceSwitch))){
+  if(bot.mode!=Mode::Patrol){
+   stop();
+   if(!bot.gripping)returnSkinbotBlade(walker);
+   bot.mode=Mode::Patrol;bot.wait=.8f;
+  }
+  if(walker.hooking){walker.hooking=false;if(bot.seenPlayer==0)m_grabbed=0;}
+  walker.pursuing=walker.backing=false;
+  return;
+ }
+ if(walker.catching())return;
+
+ constexpr float Sight=10.f,WindUpRange=1.95f,BladeReach=1.04f;
+ const Vec2 here{walker.x,walker.y};
+ const float eye=walker.z+1.7f,heading=walker.yaw+walker.curse.headYaw*.35f;
+ const Vec2 facing{std::sin(heading),std::cos(heading)};
+ auto squib=[&](Point3 at,float power){
+  const Point3 direction{facing.x,facing.y,.12f};
+  hitBurst(m_level,at,direction,ImpactMaterial::Flesh,-1,power,false);
+  if(m_match)m_match->sendSkinbotSquib(m_level,at,direction,power);
+ };
+
+ const float priorTimer=bot.timer;
+ bot.timer-=dt;
+ if(bot.mode==Mode::Hook){
+  const auto* target=playerById(bot.seenPlayer);
+  if(target&&target->alive()&&target->level==m_level&&!playerHidden(*target)){
+   RemoteBody* remote=nullptr;
+   if(!target->local){
+    const auto foundBody=std::find_if(m_remoteBodies.begin(),m_remoteBodies.end(),[&](const RemoteBody& body){return body.id==target->id;});
+    if(foundBody!=m_remoteBodies.end())remote=&*foundBody;
+   }
+   Player& body=remote?remote->body:m_player;
+   const auto mouth=walker.toWorld(walker.lean({0,1.26f,.48f}));
+   const Vec2 near{mouth.x,mouth.y};
+   const Vec2 move=near-body.pos;
+   const float chest=body.eye*.68f;
+   // A short latch, then the arm retracts under load and ratchets up.
+   if(bot.timer<.72f){
+    const Vec2 step=normalized(move)*std::min(length(move),2.85f*dt);
+    if(lengthSq(step)>.000001f)tryMove(step,remote?&body:nullptr);
+    if(lengthSq(near-body.pos)<.5f*.5f){
+     const float rise=std::clamp(mouth.z-chest-body.z,0.f,2.5f*dt);
+     if(rise>0&&hullFits(body.pos,body.z+rise,body.hullHeight(),.20f,true,true,&body)){
+      body.z+=rise;
+      body.grounded=false;
+     }
+    }
+   }
+   if(priorTimer>.42f&&bot.timer<=.42f){
+    const auto tip=walker.bladeAt(skinbot::ArmR);
+    SoundEvent ratchet{Sound::SkinbotJoint,{tip.x,tip.y},.67f,.83f,true,14.f,tip.z};
+    ratchet.aiRadius=-1;soundSkinbot(m_level,ratchet);
+   }
+   body.verticalVelocity=0;
+   if(remote){remote->skinbotMoved=true;remote->velocity={};}
+   else m_grabbed=std::max(m_grabbed,std::min(.24f,std::max(0.f,bot.timer)));
+   reachSkinbotBlade(walker,skinbot::ArmR,{body.pos.x,body.pos.y,body.z+chest},std::min(1.f,dt*24.f));
+   if(bot.timer>0)return;
+   if(lengthSq(body.pos-near)<.30f*.30f&&std::fabs(body.z+chest-mouth.z)<.27f&&
+      aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,2.f,-1.f)){
+    hurtPlayer(*target,68.f,here,false,false);
+    squib({body.pos.x,body.pos.y,body.z+chest},.53f);
+   }
+  }
+  returnSkinbotBlade(walker);
+  walker.hooking=false;
+  if(bot.seenPlayer==0)m_grabbed=0;
+  bot.mode=Mode::Recover;
+  bot.timer=1.25f;
+  return;
+ }
+ if(bot.mode==Mode::WindUp){
+  walker.watch({bot.clue.x,bot.clue.y,eye});
+  if(bot.timer>0)return;
+  bot.mode=Mode::Lunge;
+  bot.timer=.90f;
+  walker.pursuing=true;
+  walker.curse.sagSpeed+=1.1f;
+  go(bot.clue);
+  SoundEvent surge{Sound::SkinbotSurge,here,.66f,.88f,true,20.f,walker.z+1.1f};
+  surge.aiRadius=-1;soundSkinbot(m_level,surge);
+  return;
+ }
+ if(bot.mode==Mode::Lunge){
+  reachSkinbotBlade(walker,skinbot::ArmR,{bot.clue.x,bot.clue.y,bot.strikeZ},std::min(1.f,dt*19.f));
+  bool hit=false;
+  if(const auto* target=playerById(bot.seenPlayer);target&&target->alive()&&!playerHidden(*target)&&target->level==m_level){
+   const auto& body=*target->body;
+   if(lengthSq(body.pos-bot.clue)<.85f*.85f&&lengthSq(body.pos-here)<BladeReach*BladeReach&&
+      std::fabs(body.z-walker.z)<1.1f&&aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,2.4f,.25f,.5f)){
+    // The blade sometimes catches instead of knocking the player away.
+    const bool hook=walker.curse.next()<.35f;
+    if(hurtPlayer(*target,hook?24.f:42.f,here)&&hook&&target->alive()){
+     stop();
+     walker.pursuing=false;
+     walker.velocityX=walker.velocityY=0;
+     walker.hooking=true;
+     bot.mode=Mode::Hook;
+     bot.timer=.82f;
+     const Point3 contact{body.pos.x,body.pos.y,body.z+body.eye*.68f};
+     squib(contact,.34f);
+     squib(contact+Point3{-facing.y*.06f,facing.x*.06f,.035f},.24f);
+     if(target->local){
+      m_grabbed=std::max(m_grabbed,.24f);
+      if(!m_vrInputActive)m_verticalSpringVelocity-=.55f;
+     }
+     SoundEvent impact{Sound::SkinbotJoint,here,.72f,.74f,true,14.f,walker.z+1.05f};
+     impact.aiRadius=-1;soundSkinbot(m_level,impact);
+     return;
+    }
+    hit=true;
+   }
+  }
+  if(hit||walker.arrived()||bot.timer<=0){
+   returnSkinbotBlade(walker);
+   stop();
+   walker.pursuing=false;
+   bot.mode=Mode::Recover;
+   bot.timer=hit?.85f:1.15f;
+  }
+  return;
+ }
+ if(bot.mode==Mode::Recover&&bot.timer>0)return;
+
+ const PlayerView* seen=nullptr;
+ float nearest=Sight;
+ for(const auto& player:players()){
+  if(player.level!=m_level||!player.alive()||playerHidden(player))continue;
+  const auto& body=*player.body;
+  if(std::fabs(body.z-walker.z)>1.35f)continue;
+  const float distance=length(body.pos-here);
+  if(distance<nearest&&aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,Sight,.52f,1.25f)){
+   seen=&player;nearest=distance;
+  }
+ }
+ if(seen){const auto& body=*seen->body;walker.watch({body.pos.x,body.pos.y,body.z+body.eye});}
+ else walker.lookAway();
+
+ walker.backing=walker.pursuing=false;
+ if(seen){
+  const auto& body=*seen->body;
+  bot.clue=body.pos;
+  const Vec2 beam{std::cos(body.angle),std::sin(body.angle)};
+  if(body.health>=99.f&&playerTorch(*seen)&&nearest<5.5f&&dot(beam,normalized(here-body.pos))>.84f){
+   bot.mode=Mode::Retreat;
+   walker.backing=true;
+   const Vec2 away=here+normalized(here-body.pos)*2.6f;
+   go({std::clamp(away.x,1.5f,22.5f),std::clamp(away.y,1.5f,22.5f)});
+   return;
+  }
+  if(bot.mode!=Mode::Watch&&bot.mode!=Mode::Pursue){
+   bot.mode=Mode::Watch;bot.timer=.60f;stop();return;
+  }
+  if(bot.mode==Mode::Watch&&bot.timer>0)return;
+  if(nearest<WindUpRange){
+   stop();bot.mode=Mode::WindUp;bot.timer=.32f;bot.seenPlayer=seen->id;
+   bot.strikeZ=body.z+body.eye*.68f;
+   // The legs load up before the lunge. The motor is only heard once it moves.
+   walker.curse.pitchSpeed-=3.f;
+   walker.curse.sagSpeed-=1.3f;
+   return;
+  }
+  bot.mode=Mode::Pursue;walker.pursuing=true;go(bot.clue);
+  return;
+ }
+
+ const AiStimulus* heard=nullptr;
+ float loudest=.15f;
+ for(const auto& sound:sounds){
+  if(std::fabs(sound.z-walker.z)>2.6f||lengthSq(sound.source-here)>=sound.radius*sound.radius)continue;
+  if(sound.source.x<1||sound.source.x>23||sound.source.y<1||sound.source.y>23)continue;
+  const float score=aiSoundStrength(here,eye,sound.source,sound.z,sound.radius,sound.gain,sound.loud,
+                                   hearingRayClear(here,eye,sound.source,sound.z));
+  if(score>loudest){loudest=score;heard=&sound;}
+ }
+ if(heard||bot.mode==Mode::Pursue||bot.mode==Mode::Watch||bot.mode==Mode::Retreat||bot.mode==Mode::Recover){
+  if(heard)bot.clue=heard->source;
+  // Keep the actual evidence, whether it was a noise or the place where sight broke.
+  bot.mode=Mode::Investigate;bot.timer=7.f;go(bot.clue);
+  return;
+ }
+ if(bot.mode==Mode::Investigate&&(walker.arrived()||bot.timer<=0)){
+  bot.mode=Mode::Listen;
+  bot.timer=walker.curse.between(1.35f,2.05f);
+  stop();
+ }
+ if(bot.mode==Mode::Listen){
+  if(bot.timer>0){
+   const Vec2 side{-facing.y,facing.x};
+   const Vec2 glance=here+facing*2.f+side*(bot.timer>.8f?-.8f:.8f);
+   walker.watch({glance.x,glance.y,eye});
+   return;
+  }
+  bot.mode=Mode::Search;bot.timer=4.f;bot.searchPoint=0;
+ }
+ if(bot.mode!=Mode::Search)return;
+ if(walker.arrived()&&bot.timer>0){
+  for(const Vec2 offsets[]={{1.8f,0},{0,1.8f},{-1.8f,0},{0,-1.8f}};bot.searchPoint<4;){
+   const Vec2 point=bot.clue+offsets[bot.searchPoint++];
+   const float floor=m_world.supportBelow(point.x,point.y,walker.z+.6f);
+   if(!m_world.fits(point.x,point.y,floor+.04f,SkinbotBodyHeight,false)||
+      !m_world.rayClear(here,eye,point,floor+1.7f))continue;
+   go(point);return;
+  }
+ }
+ if(bot.timer<=0||walker.arrived()){
+  stop();bot.mode=Mode::Patrol;bot.wait=.8f;
+ }
+}
+
 bool Game::aiRemembered(bool haunt,Vec2& at,float& z)const{
  // The AI over the map being played; its memory is in that map's frame.
  for(const auto& ai:m_aiAgents){if(ai.level!=m_level)continue;const int patch=state(haunt?mostHeard(ai):lastHeard(ai))-1;if(patch<0)continue;

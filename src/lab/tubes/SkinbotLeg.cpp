@@ -285,6 +285,220 @@ const bool skinbotCatch=add({
   return pass;
  }
 });
+const bool starterHunt=add({
+ .name="starter-skinbot-hunt",.summary="The Showcase Sound terminal and a map rule use the same live hunt switch",
+ .fixtures={"starter-skinbot-hunt"},
+ .setup=[](Scene& s){LabAccess::setGod(s.g(),true);},
+ .step=[](Scene& s,float){
+  constexpr StateId gate=stateId("sc_skin_hunt");
+  auto& game=s.g();
+  if(s.frame==0){
+   LabAccess::setCamera(game,{11.5f,18.45f},0,-1.5707963f,-30.f);
+   InputState use{};
+   use.use=true;
+   game.update(use,.025f);
+   s.board["enabled"]=game.state(gate);
+  }else if(s.frame==18){
+   game.setState(gate,0);
+  }
+  if(s.frame>0)LabAccess::setCamera(game,{13.f,11.9f},-999,3.14159265f,0);
+  for(int i=0;i<7;++i){
+   game.update({},.025f);
+   if(const auto* walker=game.skinbotWalker()){
+    if(s.frame<18){
+     if(walker->pursuing)s.board["pursuing"]=1;
+     for(const auto& event:game.sounds())if(event.sound==Sound::SkinbotSurge&&s.board["launch"]==0)
+      s.board["launch"]=s.frame+1;
+     if(walker->hooking&&s.board["hook"]==0)s.board["hook"]=s.frame+1;
+    }
+    if(s.frame>=18&&!walker->pursuing&&!walker->backing&&!game.state(gate))s.board["stoodDown"]=1;
+   }
+  }
+ },
+ .capture=[](Scene& s,const Frame&){
+  if(s.frame==0)s.shoot("01-hunt-terminal");
+  if(s.frame==6)s.shoot("02-pursuit");
+  if(s.board["launch"]!=0&&s.frame==s.board["launch"])s.shoot("03-lunge");
+  if(s.board["hook"]!=0&&s.frame==s.board["hook"])s.shoot("04-front-blade-hook");
+ },
+ .metrics=[](Scene& s,Report& r){
+  r.check("the placed terminal enables the live hunt and Skinbot pursues a visible player",s.board["enabled"]&&s.board["pursuing"]);
+  r.check("it launches or connects with a strike before the switch turns off",s.board["launch"]!=0||s.board["hook"]!=0);
+  r.check("clearing the same map state stands Skinbot down",s.board["stoodDown"]!=0);
+ }
+});
+const bool skinbotHunt=add({
+ .name="skinbot-hunt",.summary="Skinbot searches for evidence, backs away from a torch, and can miss a committed strike",
+ .standalone=+[]{
+  std::ofstream log("skinbot-hunt-test.txt");
+  bool pass=true;
+  auto check=[&](bool ok,const char* what){log<<(ok?"PASS ":"FAIL ")<<what<<'\n';pass&=ok;};
+  auto scene=[]{
+   auto room=regression::room();
+   room->fixtures.push_back({skinbot::Model,{6,10},0,2.36f,3.10f,2.4f,1.5707963f,false});
+   auto& fields=room->recordFields[recordFieldKey("FIXTURE","",0)];
+   fields.push_back({"skinbot.hunt","test_hunt"});
+   fields.push_back({"skinbot.service","test_service"});
+   room->structures.push_back({3,12,20,12.35f,0,3.4f,false,3});
+   return Game(regression::campaign(room));
+  };
+  auto place=[](Game& g,Vec2 at,float yaw=0){auto& player=LabAccess::player(g);player.pos=at;player.z=0;player.angle=yaw;};
+  auto tick=[](Game& g,int n){for(int i=0;i<n;++i)g.update({},1.f/60);};
+  auto braces=[&](Game& g){
+   bool warned=false;
+   for(int i=0;i<100;++i){
+    tick(g,1);
+    for(const auto& event:g.sounds())warned|=event.sound==Sound::SkinbotScrape||event.sound==Sound::SkinbotSurge;
+    const auto* w=g.skinbotWalker();
+    if(w&&w->arrived()&&w->curse.sagSpeed<-.85f)return !warned;
+   }
+   return false;
+  };
+  auto target=[](const Game& g){const auto& w=*g.skinbotWalker();return Vec2{w.goal.x,w.goal.y};};
+  constexpr StateId gate=stateId("test_hunt");
+  {
+   auto game=scene();
+   place(game,{12,10});tick(game,60);
+   check(game.skinbotWalker()&&game.skinbotWalker()->arrived(),"the hunt is opt-in");
+   game.setState(gate);
+   tick(game,100);
+   check(game.skinbotWalker()->x>6.8f&&length(target(game)-Vec2{12,10})<1.f,"clear sight cues a deliberate pursuit");
+   place(game,{14,15});tick(game,36);
+   check(length(target(game)-Vec2{12,10})<1.f,"solid cover leaves the last seen location as its lead");
+  }
+  {
+   auto game=scene();game.setState(gate);place(game,{11,15});tick(game,1);
+   SoundEvent knock{Sound::JunkMetal,{9,10},.9f,1.f,true,9.f,.4f};knock.aiRadius=9.f;
+   LabAccess::queueSound(game,knock);tick(game,36);
+   check(game.skinbotWalker()->x>6.1f&&length(target(game)-knock.position)<.6f,"a distraction leads it to the impact, away from the hidden player");
+   bool listening=false;
+   for(int i=0;i<260&&!listening;++i){
+    tick(game,1);
+    const auto& w=*game.skinbotWalker();
+    listening=w.arrived()&&std::hypot(w.x-knock.position.x,w.y-knock.position.y)<.5f;
+   }
+   tick(game,18);
+   const auto& quiet=*game.skinbotWalker();
+   const Vec2 from{quiet.x,quiet.y};
+   tick(game,45);
+   const auto& after=*game.skinbotWalker();
+   check(listening&&after.arrived()&&length(Vec2{after.x,after.y}-from)<.09f,
+         "it plants and listens in silence before searching beyond the last clue");
+   SoundEvent second=knock;second.position={10,8.1f};
+   LabAccess::queueSound(game,second);tick(game,5);
+   check(length(target(game)-second.position)<.6f,"a fresh impact pulls it out of the listening pause");
+   tick(game,800);
+   check(length(target(game)-second.position)>1.f,"the search expires and it resumes its route");
+  }
+  {
+   auto game=scene();game.setState(gate);place(game,{9.5f,10},3.14159265f);
+   game.giveQuestItem(Game::Flashlight);game.setState(stateId("flashlight_on"));tick(game,55);
+   const auto& w=*game.skinbotWalker();
+   check(w.x<5.8f&&w.velocityX<-.15f&&std::sin(w.yaw)>.85f&&w.watching,
+         "a full-health player aiming the flashlight makes it retreat while facing them");
+  }
+  {
+   auto game=scene();game.setState(gate);place(game,{7.5f,10});tick(game,185);
+   check(game.player().health<100,"it can hurt a player who stays in reach");
+  }
+  {
+   auto game=scene();game.setState(gate);place(game,{7.5f,10});
+   const bool bracedQuietly=braces(game);
+   place(game,{7.5f,14});tick(game,55);
+   check(bracedQuietly&&game.player().health==100,"it gives a quiet physical tell and cover still breaks the strike");
+  }
+  {
+   auto game=scene();game.setState(gate);place(game,{7.7f,10});
+   const bool bracedQuietly=braces(game);
+   const auto before=*game.skinbotWalker();
+   place(game,{7.7f,8});tick(game,63);
+   const auto& after=*game.skinbotWalker();
+   check(bracedQuietly&&game.player().health==100&&after.x>before.x+.45f&&std::fabs(after.y-before.y)<.18f,
+         "a sidestep makes it lunge down the line it chose and miss");
+  }
+  {
+   auto game=scene();game.setState(gate);place(game,{7.7f,10});
+   const bool bracedQuietly=braces(game);
+   const auto before=*game.skinbotWalker();
+   auto traits=std::make_shared<EntityTraits>();traits->anchored=true;traits->mass=70;
+   Clutter cover;cover.model=model::packing_crate;cover.pos={7.f,10};cover.z=0;
+   cover.dims={.45f,1.6f,1.45f};cover.traits=traits;cover.pinned=true;cover.sleeping=true;
+   LabAccess::clutter(game).push_back(cover);
+   tick(game,75);
+   const auto& after=*game.skinbotWalker();
+   check(bracedQuietly&&game.player().health==100&&after.x<before.x+.22f,
+         "heavy cover stops the lunge before the blade can reach the player");
+  }
+  int hooks=0,strikes=0;
+  bool pulled=false,lifted=false,bladeAtChest=false,followThrough=false,released=false,particles=false;
+  for(unsigned seed=1;seed<=16;++seed){
+   auto game=scene();game.setState(gate);place(game,{7.75f,10});tick(game,1);
+   LabAccess::seedSkinbot(game,0x9e3779b9u*seed);
+   bool hooked=false;
+   const float start=game.player().pos.x;
+   for(int i=0;i<145;++i){
+    tick(game,1);
+    const auto& w=*game.skinbotWalker();
+    if(w.hooking){
+     hooked=true;
+     pulled|=game.player().pos.x<start-.25f;
+     lifted|=game.player().z>.45f&& !game.player().grounded;
+     const auto blade=w.toWorld(w.lean(w.legPose(skinbot::ArmR).at[3]));
+     const auto& body=game.player();
+     bladeAtChest|=std::hypot(blade.x-body.pos.x,blade.y-body.pos.y)<.16f&&std::fabs(blade.z-(body.z+body.eye*.68f))<.20f;
+    }else if(hooked){
+     released=true;
+     followThrough|=game.player().health<=12.f;
+     particles|=game.hitBursts().size()>=3;
+     break;
+    }
+   }
+   if(hooked)++hooks;
+   else if(game.player().health==58.f)++strikes;
+  }
+  log<<"Hook strikes "<<hooks<<", ordinary strikes "<<strikes<<'\n';
+  check(hooks>0&&strikes>0,"the opening hit can be an ordinary strike or a blade hook");
+  check(pulled&&lifted&&bladeAtChest&&followThrough&&released,"the front blade pulls the player up to the mouth and releases after the second hit");
+  check(particles,"small contact squibs play at the blade and the second hit");
+  {
+   auto game=scene();
+   game.setState(stateId("test_service"));
+   game.setState(gate);
+   tick(game,2);
+   bool driven=true,rigid=true,releasedEach=true;
+   for(int leg=0;leg<skinbot::LegCount;++leg){
+    const auto& w=*game.skinbotWalker();
+    const auto pose=w.legPose(leg);
+    const auto point=w.toWorld(w.lean((pose.at[2]+pose.at[3])*.5f));
+    const Vec2 outward=normalized(Vec2{point.x-w.x,point.y-w.y});
+    const Vec2 aim{point.x,point.y};
+    place(game,aim+outward*.75f);
+    auto& player=LabAccess::player(game);
+    player.angle=std::atan2(-outward.y,-outward.x);
+    player.pitch=std::atan2(point.z-player.eye,.75f)*140.f;
+    InputState use{};use.use=true;
+    game.update(use,1.f/60);
+    const auto before=game.skinbotWalker()->bladeAt(leg);
+    player.pitch+=.62f*140.f;
+    tick(game,14);
+    const auto& moved=*game.skinbotWalker();
+    const auto after=moved.bladeAt(leg);
+    driven&=moved.bladeOverride==leg&&std::fabs(after.z-before.z)>.10f;
+    player.pitch=145.f;tick(game,20);
+    const auto limit=game.skinbotWalker()->legPose(leg);
+    for(int k=0;k<3;++k){
+     const float rest=skinbot::length(skinbot::joint(leg,k+1)-skinbot::joint(leg,k));
+     rigid&=std::fabs(skinbot::length(limit.at[size_t(k+1)]-limit.at[size_t(k)])-rest)<.002f;
+    }
+    game.update(use,1.f/60);tick(game,28);
+    releasedEach&=game.skinbotWalker()->bladeOverride<0&&game.skinbotWalker()->airborne()==0;
+   }
+   check(driven&&game.player().health==100,"E grabs and moves each blade while service mode parks the chassis");
+   check(rigid&&releasedEach,"extreme pulls keep every joint attached and release returns each blade");
+  }
+  return pass;
+ }
+});
 const bool skinbotAudio=add({
  .name="skinbot-audio",.summary="The real mixer follows Skinbot's moving blades, motor and impacts",
  .standalone=+[]{

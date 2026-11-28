@@ -30,7 +30,8 @@ float Game::groundHeight(Vec2 p,float feet,float radius)const{
   if(checked!=&w){auto local=corner-Vec2{x,y};height=std::max(height,w.structureSupportBelow(local.x,local.y,radius,feet));checked=&w;}}
  return softGround(p,feet,height,radius);   // soft padding underfoot gives (SoftBodies)
 }
-bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,bool props)const{
+bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,bool props,const Player* moving)const{
+ const Player& body=moving?*moving:m_player;
  const World* checkedStructureWorld=nullptr;
  for(float x:{-radius,0.f,radius})for(float y:{-radius,0.f,radius}){
   auto corner=p+Vec2{x,y};const auto&w=worldAt(corner);float px=corner.x,py=corner.y;
@@ -40,7 +41,7 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
  }
  // Heavy dressing blocks an approaching hull, but always permits retreat.
  if(props)for(int level=0;level<chunkCount();++level)if(chunkResident(level)){auto shift=chunkOffset(level)-chunkOffset(m_level);const auto&items=chunkClutter(level);
-  for(int i=0;i<int(items.size());++i){const auto&c=items[i];if(c.model<0||c.broken||c.mass()<8||c.blockedTime>=.5f||(level==m_level&&i==m_heldClutter)||feet>=c.z+c.height()-softGive(c)||onJointedTop(level,i,p,feet)||feet+height<=c.z)continue;auto e=c.extent();auto at=c.pos+shift;auto penetration=[&](Vec2 q){return std::min(e[0]+radius-std::fabs(q.x-at.x),e[1]+radius-std::fabs(q.y-at.y));};if(penetration(p)>0&&penetration(p)>penetration(m_player.pos)+.00001f)return false;}
+  for(int i=0;i<int(items.size());++i){const auto&c=items[i];if(c.model<0||c.broken||c.mass()<8||c.blockedTime>=.5f||(&body==&m_player&&level==m_level&&i==m_heldClutter)||feet>=c.z+c.height()-softGive(c)||onJointedTop(level,i,p,feet)||feet+height<=c.z)continue;auto e=c.extent();auto at=c.pos+shift;auto penetration=[&](Vec2 q){return std::min(e[0]+radius-std::fabs(q.x-at.x),e[1]+radius-std::fabs(q.y-at.y));};if(penetration(p)>0&&penetration(p)>penetration(body.pos)+.00001f)return false;}
  }
   // Full footprint overlap also catches thin walls between the point samples.
  auto center=p;const auto&w=worldAt(center);
@@ -57,27 +58,28 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
    for(const auto&e:chunkEnemies(level))if(e.alive&&feet<e.bodyTop()&&feet+height>e.bodyBottom()){
     auto at=e.pos+shift;float clearance=e.contactRadius()+radius;
     // Permit escape from an old save/contact, while preventing deeper overlap.
-    if(lengthSq(p-at)<clearance*clearance&&lengthSq(p-at)+.000001f<lengthSq(m_player.pos-at))return false;
+    if(lengthSq(p-at)<clearance*clearance&&lengthSq(p-at)+.000001f<lengthSq(body.pos-at))return false;
    }
   }
  return true;
 }
-bool Game::tryMove(Vec2 delta){
- auto old=m_player.pos;
+bool Game::tryMove(Vec2 delta,Player* moving){
+ Player& body=moving?*moving:m_player;
+ auto old=body.pos;
   int steps=std::max(1,int(std::ceil(length(delta)/.08f)));delta=delta*(1.f/steps);
-  for(int step=0;step<steps;++step)for(int axis=0;axis<2;++axis){auto next=m_player.pos;if(axis==0)next.x+=delta.x;else next.y+=delta.y;
-  float feet=m_player.z,ground=groundHeight(next);
-  if(m_player.grounded&&ground>feet&&ground-feet<=.215f)feet=ground;
-  if(hullFits(next,feet,m_player.hullHeight())){m_player.pos=next;m_player.z=feet;}
+  for(int step=0;step<steps;++step)for(int axis=0;axis<2;++axis){auto next=body.pos;if(axis==0)next.x+=delta.x;else next.y+=delta.y;
+  float feet=body.z,ground=moving?groundHeight(next,feet+.215f):groundHeight(next);
+  if(body.grounded&&ground>feet&&ground-feet<=.215f)feet=ground;
+  if(hullFits(next,feet,body.hullHeight(),.20f,true,true,&body)){body.pos=next;body.z=feet;}
   else{
    // Resolve contact, preserving motion along the unobstructed wall axis.
-   auto start=m_player.pos;float lo=0,hi=1;
+   auto start=body.pos;float lo=0,hi=1;
    for(int i=0;i<8;++i){float t=(lo+hi)*.5f;auto p=start+(next-start)*t;
-    if(hullFits(p,m_player.z,m_player.hullHeight()))lo=t;else hi=t;}
-   m_player.pos=start+(next-start)*lo;
-   if(axis==0)m_velocity.x=0;else m_velocity.y=0;
+    if(hullFits(p,body.z,body.hullHeight(),.20f,true,true,&body))lo=t;else hi=t;}
+   body.pos=start+(next-start)*lo;
+   if(&body==&m_player){if(axis==0)m_velocity.x=0;else m_velocity.y=0;}
   }
- }return lengthSq(m_player.pos-old)>0;
+ }return lengthSq(body.pos-old)>0;
 }
 // Never leave the player boxed inside geometry. When the body does not fit
 // where it stands and walking has gone nowhere for a while (a gap the hull
@@ -279,6 +281,7 @@ const char* Game::interactionHint()const{
  if(heldNpc()>=0)return "E / RELEASE    Q / KNOCK OUT    FIRE / KILL";
  if(draggingBody())return stowLockerAhead()>=0?"E / STOW THE BODY":"E / DROP THE BODY";
  if(holdingClutter())return m_vrInputActive?"RELEASE GRIP / DROP":"E / DROP     FIRE / PUNT";
+ if(holdingSkinbotBlade())return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
  if(!m_vrInputActive&&nearbyTakedown()>=0)return "Q / REAR KNOCKOUT    E / GRAB    FISTS / KILL";
  if(nearReactorDisk())return m_vrInputActive?"GRIP / TAKE AUTH FLOPPY":"E / TAKE AUTH FLOPPY";
  int door=nearbyInteractionDoor();
@@ -323,6 +326,7 @@ const char* Game::interactionHint()const{
  if(!m_vrInputActive&&nearbyBody()>=0)return "E / DRAG BODY"; // E's own test: a body in reach that the player faces, never one out of view
  // Someone who will talk is named as that, and comes before anything loose at their feet.
  if(nearbyTalker()>=0)return m_vrInputActive?"GRIP / TALK":"E / TALK";
+ if(nearbySkinbotBlade(-1)>=0)return m_vrInputActive?"GRIP / MOVE BLADE":"E / MOVE BLADE";
  if(int item=nearbyClutter();item>=0){if(m_clutter[item].mass()>25)return "TOO HEAVY TO LIFT";return m_vrInputActive?"GRIP / LIFT":"E / LIFT";}
  if(nearbyFriendly()>=0)return m_vrInputActive?"GRIP / FOLLOW OR WAIT":"E / FOLLOW OR WAIT";
  return nullptr;
@@ -363,6 +367,7 @@ void Game::updateInteraction(const InputState& input,float dt){
  if(usePressed&&lockerViewLocked()){m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&hiddenLocker()>=0){leaveLocker();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&heldNpc()>=0){releaseNpc(false);m_previousUse=true;m_world.updateDoors(dt);return;}
+ if(usePressed&&!input.vrTracked&&holdingSkinbotBlade()){interactSkinbotBlade();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&draggingBody()){if(!stowBody())dropBody();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&nearbyTakedown()>=0){restrainNpc(size_t(nearbyTakedown()),true);m_previousUse=true;m_world.updateDoors(dt);return;}
  // E on a knocked-out guard: take him by the collar and drag him. A door, a

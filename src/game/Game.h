@@ -551,7 +551,7 @@ public:
     bool hurtPlayer(const PlayerView& p,float amount,Vec2 source,bool blockable=true,bool shieldable=true);
     // A co-op guest's body as the host keeps it (the Match fills it each frame; empty everywhere else).
     // pushing: they lean into something (walking keys held while stopped): a prop is shoved their way.
-    struct RemoteBody {int id=0,level=0;Player body;Vec2 velocity{};bool hidden=false,torch=false,pushing=false;float lit=1,litTimer=0;};
+    struct RemoteBody {int id=0,level=0;Player body;Vec2 velocity{};bool hidden=false,torch=false,pushing=false,skinbotMoved=false;float lit=1,litTimer=0;unsigned life=0;};
     // The light on a point (a body's chest): the lamps, the room's ambient and darkness, a torch.
     float lightAt(Vec2 at,float chest,bool torch)const;
     // Script effects a co-op host sends on (the Match drains it after the frame; cleared at each script pass):
@@ -1671,18 +1671,28 @@ private:
     // whole number cannot hold, rebuilt from the states after a load.
     std::vector<AiAgent> m_aiAgents;
     struct AiMind {float tension=0,quiet=0;bool seeded=false;};std::vector<AiMind> m_aiMinds;
-    // The walking skinbot (AiAgents.cpp updateSkinbot): a map's skinbot model walks its beat round where it was
-    // placed, until it is pointed somewhere. A body to look at only: it is not yet a creature, and is not saved.
+    // Each map owns its Skinbot. The named hunt switch is saved in the map states; the current search is transient.
     struct SkinbotState {
+        enum class Mode {Patrol, Watch, Pursue, Investigate, Listen, Search, Retreat, WindUp, Lunge, Hook, Recover};
         skinbot::Walker walker;
-        Vec2 home{};
+        Vec2 home{},clue{};
         std::vector<Vec2> detour;
-        int stop=0;
-        float wait=2.f,retry=0;
+        StateId huntSwitch=0,serviceSwitch=0;
+        Mode mode=Mode::Patrol;
+        int stop=0,searchPoint=0,seenPlayer=-1;
+        float wait=2.f,retry=0,timer=0,strikeZ=0,gripDepth=0;
+        Point3 gripOffset{};
+        int gripHand=-1;
+        bool gripping=false;
         bool pointed=false,remote=false;
     };
     std::map<int,SkinbotState> m_skinbots;
     void updateSkinbot(float dt);
+    void updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds);
+    bool holdingSkinbotBlade()const;
+    int nearbySkinbotBlade(int hand,Point3* at=nullptr,float* depth=nullptr)const;
+    bool interactSkinbotBlade(int hand=-1);
+    void updateSkinbotGrip(const InputState& input,float dt);
     void hitSkinbot(int level,SkinbotState& bot,float impact,Vec2 direction);
     void soundSkinbot(int level,SoundEvent event);
     // The middle of the patch the AI last heard someone in (or, haunt, hears them in most), if it has heard anyone.
@@ -1885,8 +1895,8 @@ private:
     void breakClutter(int level,size_t index,Point3 direction);
     // Pieces of props broken this frame (level, shard), added to their lists once nothing holds a reference into them.
     std::vector<std::pair<int,Clutter>> m_pendingShards;void landShards();
-    bool tryMove(Vec2 delta);
-    bool hullFits(Vec2 position,float feet,float height,float radius=.20f,bool creatures=true,bool props=true)const;   // props=false: a creature's step, which shoves loose props aside (Clutter kick) instead of stopping at them
+    bool tryMove(Vec2 delta,Player* moving=nullptr);
+    bool hullFits(Vec2 position,float feet,float height,float radius=.20f,bool creatures=true,bool props=true,const Player* moving=nullptr)const;   // props=false: a creature's step, which shoves loose props aside (Clutter kick) instead of stopping at them
     bool unstickPlayer();
     float groundHeight(Vec2 position)const;
     float groundHeight(Vec2 position,float feet,float radius=.20f)const;

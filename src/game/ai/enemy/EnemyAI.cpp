@@ -348,6 +348,7 @@ void Game::updateEnemies(float dt){
  {bool anyone=false;for(const auto& p:players())anyone|=p.alive();if(!anyone)return;}
  ai::RouteCache::Owner routeOwner(m_world,m_world.m_mapData);
  auto stimuli=aiStimuli();hearPlayerNoise(stimuli);
+ if(!m_netScriptsOff)updateSkinbotHunt(dt,stimuli);
  const int dx[]={1,-1,0,0},dy[]={0,0,1,-1};
  for(auto&e:m_enemies){
   perf::CreatureScope creatureProfile(int(e.kind));
