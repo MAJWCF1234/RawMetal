@@ -4,6 +4,13 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.7.10 - Mechanical motion (2026-11-28)
+
+- Co-op now shares articulated interactions, player movement and contact effects so both players see the same motion.
+- Mechanical motion uses distinct extension, load and release phases, with positional joint sounds.
+- Campaign Builder Play includes the same engine and co-op updates as the game.
+- All co-op players need this version to join the same session.
+
 ## v1.7.9 - Kit, lighter (2026-11-28)
 
 - Kit's first-person meshes now share the existing weapon-rig animation scenes, retaining her own hands, nails, cuffs and sleeves.
