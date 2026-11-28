@@ -1295,7 +1295,7 @@ def showcase(s, slot, catalogue):
     skin = json.load(open(os.path.join(ROOT, 'src', 'assets', 'library', 'catalog.json')))['skinbot']   # a library model
     grow = 2.4 / skin['height']                                           # 2.4 m to the top of its head
     s.rec(m, 'FIXTURE', i, skin['slot'], 6, 12, 0, round(skin['width'] * grow, 3),
-          round(skin['depth'] * grow, 3), 2.4, HALF, 0, 'skinbot.route=19.8,12;6,12.4')
+          round(skin['depth'] * grow, 3), 2.4, HALF, 0, 'skinbot.route=19.8,12;6,12.4', 'skinbot.hunt=sc_skin_hunt', 'skinbot.service=sc_skin_service')
     for x1, y1, x2, y2, bottom, top in (
         (7.9, 9.8, 8.2, 14.4, 0, .35), (9.3, 9.8, 12.2, 14.4, 0, .28),
         (13.1, 9.8, 13.35, 14.4, 0, .5), (14.3, 9.8, 14.55, 14.4, 0, .3),
@@ -1308,6 +1308,8 @@ def showcase(s, slot, catalogue):
         s.rec(m, 'LIGHT', i, x, 14.9, 3.5, 2, 0, 1.15, 9, 4100)
     clock(m, 'sc_skin_clock')
     actor(m, 'sc_skin_clock', 0, 0, 15.2, 16.5, 0, 0, False)              # a person, for scale
+    switch(m, 11.5, 17.1, 'S', 'SKINBOT HUNT', 'ENABLE LIVE HUNT', 'E: START OR STOP THE HUNT', 'sc_skin_hunt')
+    switch(m, 13.6, 17.1, 'S', 'SKINBOT SERVICE', 'PARK FOR JOINT INSPECTION', 'E ON A BLADE: GRAB OR RELEASE', 'sc_skin_service')
     label(m, 9, 16, 'SKINBOT WALK COURSE', '2.4 M TALL / WATCH FROM THIS SIDE', 'S', 4.0)
     exhibit(m, (5, 8, 21, 17), 'SKINBOT / full-size obstacle course, out and back', 'SKINBOT WALK COURSE', 'full size', 12, 16)
 

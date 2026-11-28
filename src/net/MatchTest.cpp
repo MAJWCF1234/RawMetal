@@ -555,6 +555,38 @@ bool Match::selfTest(std::ostream& report){
     frames(1);sessions.back()->joinCode(sessions[0]->lobby().joinCode);Game* g=guests.back().get();until(240,[&]{return g->m_match&&g->m_match->started();});}
    frames(30);};
   {
+   LoopbackHub hub;std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,2);
+   Game& victim=*guests[0];Game& observer=*guests[1];const int slot=slotOfGame(victim);
+   host->m_player.pos={6.f,6.f};
+   host->m_match->placePlayer(slot,2,{7.94f,10.f,0.f});
+   host->m_match->placePlayer(slotOfGame(observer),2,{7.f,14.f,0.f});
+   frames(24);
+   auto& bot=host->m_skinbots.at(2);
+   bot.huntSwitch=stateId("test_skinbot_hunt");
+   bot.walker.place(7,10,kPi*.5f,[](float,float,float){return 0.f;},.2f);
+   bot.walker.curse.on=false;bot.walker.curse.seed=0;
+   host->setState(bot.huntSwitch);
+   bool sawBlade=false,sawHold=false,sawLift=false,sawObserverLift=false;
+   size_t victimBursts=0,observerBursts=0;
+   for(int tick=0;tick<140;++tick){
+    frames(1);
+    if(const auto* drawn=observer.skinbotWalker()){
+     const auto tip=drawn->bladeAt(skinbot::ArmR);
+     sawBlade|=tip.z>.9f&&tip.x>drawn->x+.6f;
+     sawHold|=drawn->hooking;
+    }
+    sawLift|=victim.m_player.z>.4f&&!victim.m_player.grounded;
+    if(const auto* body=remote(observer,slot))sawObserverLift|=body->position.z>.4f;
+    victimBursts=std::max(victimBursts,victim.hitBursts().size());
+    observerBursts=std::max(observerBursts,observer.hitBursts().size());
+   }
+   check(sawLift&&sawObserverLift&&victim.m_player.health==8.f&&observer.m_player.health==100.f&&
+         victim.m_player.grounded&&victim.m_grabbed<=0,
+         "the host lifts, damages and releases the guest, whose raised body is visible to a second guest");
+   check(sawBlade&&sawHold&&victimBursts>=3&&observerBursts>=3,
+         "the extended blade, hold and three impact effects reach both co-op views");
+  }
+  {
    LoopbackHub hub;std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,1);
    Game& guest=*guests[0];const int gs=slotOfGame(guest);
    check(gs>0&&guest.m_match&&guest.m_match->started()&&host->m_level==0&&guest.m_level==0,"several maps: the guest joins on the start map");

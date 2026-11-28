@@ -144,10 +144,10 @@ void Match::hostFrame(float dt){
   }else if((m_restartIn-=dt)<=0)newRound();
   trackPickups();pickupRespawns(dt);   // the guns lie on the map: what one takes goes from every screen, and comes back
  }else{
+  coopHostFrame(dt);   // settle host-controlled bodies before sending poses and player snapshots
   if((m_creatureTimer-=dt)<=0){m_creatureTimer=CreatureInterval;sendCreatures();}
   if((m_doorTimer-=dt)<=0){m_doorTimer=DoorInterval;sendDoors();}
   trackPickups();
-  coopHostFrame(dt);   // the guests among the minds' players; what the minds do, to the guests (MatchCoop.cpp)
   // The host went somewhere new (a crossing, a teleport, a respawn): said to everyone. Every map a player stands on
   // runs, so nobody is left on a frozen map; only with follow on (console COOPFOLLOW) do the guests on the map it
   // left come along.
@@ -188,9 +188,14 @@ void Match::sendSnapshot(){
 }
 
 // A guest's report: taken unless it moves too fast or through a wall, then the host sends them back.
-void Match::acceptGuestState(int slot,const NetPlayerState& s){
+void Match::acceptGuestState(int slot,NetPlayerState s){
  auto& sl=m_slots[size_t(slot)];
  if(!sl.spawned||s.life!=sl.life||!sl.alive)return;
+ if(m_clock<sl.skinbotCarryUntil){
+  const auto& held=sl.latest;
+  s.level=held.level;s.world=held.world;s.grounded=held.grounded;s.velocity=held.velocity;
+  s.crouched=held.crouched;s.prone=held.prone;s.hidden=held.hidden;
+ }
  if(sl.acceptedAt>=0&&sl.haveState){
   const auto& prev=sl.latest;const float elapsed=std::max(1.f/60,m_clock-sl.acceptedAt);
   const float horizontal=distance2(s.world,prev.world),dz=s.world.z-prev.world.z;
@@ -285,7 +290,7 @@ void Match::damage(int victim,int attacker,float amount,int weapon){
 
 void Match::registerDeath(int victim,int killer,int weapon){
  Game& g=m_game;auto& v=m_slots[size_t(victim)];if(!v.alive)return;
- v.alive=false;v.health=0;++v.deaths;v.deathAt=m_clock;v.latest.alive=false;v.latest.health=0;
+ v.alive=false;v.health=0;++v.deaths;v.deathAt=m_clock;v.latest.alive=false;v.latest.health=0;v.skinbotCarryUntil=-1;
  if(killer>=0&&killer<MaxSlots&&killer!=victim&&m_slots[size_t(killer)].used)++m_slots[size_t(killer)].frags;
  v.respawnIn=m_mode==Mode::Deathmatch?RespawnDeathmatch:RespawnCoop;
  if(victim==m_selfSlot)g.m_player.health=0;
@@ -321,7 +326,7 @@ void Match::teleportLocal(int level,Point3 world){
 void Match::placePlayer(int slot,int level,Point3 world){
  if(slot<0||slot>=MaxSlots||!m_host)return;auto& s=m_slots[size_t(slot)];if(!s.used)return;
  if(slot==m_selfSlot){teleportLocal(level,world);return;}
- ++s.life;s.latest.world=world;s.latest.level=level;s.latest.life=s.life;s.acceptedAt=m_clock;s.correctCooldown=0;s.history.clear();s.history.push_back({m_clock,s.latest});
+ ++s.life;s.latest.world=world;s.latest.level=level;s.latest.life=s.life;s.acceptedAt=m_clock;s.correctCooldown=0;s.skinbotCarryUntil=-1;s.history.clear();s.history.push_back({m_clock,s.latest});
  const Vec2 o=origin(level);wire::Writer w;w.u8(Correct).u8(s.life).u8(unsigned(level)).f32(world.x-o.x).f32(world.y-o.y).f32(world.z);send(s.peer,Events,w,true);
 }
 // Full health, standing, at the spawn. The loadout: a fresh map's shotgun in co-op; in a deathmatch nothing at all
@@ -441,15 +446,28 @@ void Match::sendCreatures(){
   if(const auto bot=g.m_skinbots.find(level);bot!=g.m_skinbots.end()){
    const auto& pose=bot->second.walker;
    const unsigned flags=(pose.going?1u:0u)|(pose.curse.freeze>0?2u:0u)|(pose.catching()?4u:0u)
-       |(pose.curse.rush>0?8u:0u)|(pose.charging()?16u:0u);
+       |(pose.curse.rush>0?8u:0u)|(pose.charging()?16u:0u)|(pose.hooking?32u:0u);
    wire::Writer w;
    w.u8(SkinbotPose).u32(millis(m_clock)).u8(unsigned(level)).u8(flags)
     .f32(pose.x).f32(pose.y).f32(pose.z).angle(pose.yaw).q16(pose.pitch,4096).q16(pose.roll,4096)
     .q16(pose.velocityX,256).q16(pose.velocityY,256).q16(pose.turning,4096)
     .q16(pose.curse.headYaw,4096).q16(pose.curse.headPitch,4096).q16(pose.curse.headRoll,4096)
     .q16(pose.curse.sag,4096).q16(pose.curse.sway,4096).q16(pose.curse.breath,4096).unit8(pose.curse.quiver);
-   for(const auto& foot:pose.feet)
-    w.q16(foot.at.x-pose.x,1024).q16(foot.at.y-pose.y,1024).q16(foot.at.z-pose.z,1024).unit8(foot.progress);
+   for(int leg=0;leg<skinbot::LegCount;++leg){
+    const auto tip=pose.bladeAt(leg);
+    w.q16(tip.x-pose.x,1024).q16(tip.y-pose.y,1024).q16(tip.z-pose.z,1024).unit8(pose.feet[size_t(leg)].progress);
+   }
+   if(pose.hooking){
+    const int victim=bot->second.seenPlayer;
+    if(victim>0&&victim<MaxSlots){
+     const auto& slot=m_slots[size_t(victim)];
+     if(slot.alive&&slot.latest.level==level&&slot.skinbotCarryUntil>m_clock){
+      const Vec2 o=origin(level);
+      const auto& at=slot.latest.world;
+      w.u8(unsigned(victim)).u8(slot.life).q16(at.x-o.x,512).q16(at.y-o.y,512).q16(at.z,64);
+     }else w.u8(255);
+    }else w.u8(255);
+   }
    for(int i:to)send(m_slots[size_t(i)].peer,State,w,false);
   }
   const auto& list=g.chunkEnemies(level);std::vector<int> alive;
@@ -473,8 +491,10 @@ void Match::readSkinbotPose(wire::Reader& r){
  if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;
  auto previous=m_skinbotTargets.find(level);
  if(previous!=m_skinbotTargets.end()&&std::int32_t(ms-previous->second.ms)<=0)return;
- skinbot::Walker pose;
+ SkinbotTarget target;target.ms=ms;target.received=m_clock;
+ auto& pose=target.pose;
  pose.setRemoteMotion(flags&1,flags&2,flags&4,flags&8,flags&16);
+ pose.hooking=(flags&32)!=0;
  pose.x=r.f32();pose.y=r.f32();pose.z=r.f32();pose.yaw=r.angle();
  pose.pitch=r.q16(4096);pose.roll=r.q16(4096);
  pose.velocityX=r.q16(256);pose.velocityY=r.q16(256);pose.turning=r.q16(4096);
@@ -484,11 +504,19 @@ void Match::readSkinbotPose(wire::Reader& r){
   foot.at={pose.x+r.q16(1024),pose.y+r.q16(1024),pose.z+r.q16(1024)};
   foot.progress=r.unit8();
  }
- if(r.bad)return;
+ if(pose.hooking){
+  const int victim=int(r.u8());
+  if(victim<MaxSlots){
+   target.victim=victim;
+   target.life=r.u8();
+   target.heldAt={r.q16(512),r.q16(512),r.q16(64)};
+  }else if(victim!=255)return;
+ }
+ if(r.bad||!std::isfinite(pose.x)||!std::isfinite(pose.y)||!std::isfinite(pose.z))return;
  auto& bot=g.m_skinbots[level];
  if(!bot.remote||std::hypot(bot.walker.x-pose.x,bot.walker.y-pose.y)>2.f)bot.walker=pose;
  bot.remote=true;
- m_skinbotTargets.insert_or_assign(level,SkinbotTarget{ms,pose});
+ m_skinbotTargets.insert_or_assign(level,target);
 }
 
 void Match::smoothSkinbots(float dt){
@@ -508,6 +536,7 @@ void Match::smoothSkinbots(float dt){
   approach(live.curse.sag,pose.curse.sag);approach(live.curse.sway,pose.curse.sway);approach(live.curse.breath,pose.curse.breath);
   live.curse.clock+=dt;
   live.setRemoteMotion(pose.going,pose.curse.freeze>0,pose.catching(),pose.curse.rush>0,pose.charging());
+  live.hooking=pose.hooking&&m_clock-target.received<.30f;
   for(size_t i=0;i<live.feet.size();++i){
    auto& foot=live.feet[i];
    const auto& next=pose.feet[i];
@@ -515,6 +544,22 @@ void Match::smoothSkinbots(float dt){
    foot.progress=next.progress;
   }
  }
+ Game& g=m_game;
+ const auto held=m_skinbotTargets.find(g.m_level);
+ const bool active=held!=m_skinbotTargets.end()&&held->second.victim==m_selfSlot&&
+                   held->second.life==m_lifeLocal&&m_clock-held->second.received<.30f&&!g.dead();
+ if(active){
+  const auto at=held->second.heldAt;
+  const Vec2 horizontal={at.x,at.y};
+  g.tryMove((horizontal-g.m_player.pos)*blend);
+  const float height=std::lerp(g.m_player.z,at.z,blend);
+  if(g.hullFits(g.m_player.pos,height,g.m_player.hullHeight()))g.m_player.z=height;
+  g.m_velocity={};
+  g.m_player.verticalVelocity=0;
+  g.m_player.grounded=std::fabs(g.m_player.z-g.groundHeight(g.m_player.pos,g.m_player.z+.12f))<.06f;
+  g.m_grabbed=std::max(g.m_grabbed,.15f);
+ }else if(m_skinbotHeld)g.m_grabbed=0;
+ m_skinbotHeld=active;
 }
 
 void Match::sendSkinbotSound(int level,const SoundEvent& event){
@@ -537,6 +582,23 @@ void Match::readSkinbotSound(wire::Reader& r){
  SoundEvent event{Sound(sound),at+origin(level)-origin(g.m_level),gain,pitch,true,radius,z};
  event.aiRadius=-1;
  g.m_netSounds.push_back(event);
+}
+
+void Match::sendSkinbotSquib(int level,Point3 at,Point3 direction,float power){
+ if(!m_host||m_mode!=Mode::Coop||m_phase!=Phase::Playing)return;
+ wire::Writer w;
+ w.u8(SkinbotSquib).u8(unsigned(level)).q16(at.x,512).q16(at.y,512).q16(at.z,64)
+  .q16(direction.x,1024).q16(direction.y,1024).q16(direction.z,1024).unit8(power);
+ for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))send(m_slots[size_t(i)].peer,Events,w,true);
+}
+
+void Match::readSkinbotSquib(wire::Reader& r){
+ const int level=int(r.u8());
+ const Point3 at{r.q16(512),r.q16(512),r.q16(64)};
+ const Point3 direction{r.q16(1024),r.q16(1024),r.q16(1024)};
+ const float power=r.unit8();
+ if(r.bad||level>=m_game.chunkCount()||!m_game.inPlayerFrame(level))return;
+ m_game.hitBurst(level,at,direction,ImpactMaterial::Flesh,-1,power,false);
 }
 
 void Match::sendDoors(){
@@ -720,6 +782,7 @@ void Match::handleEvent(const Packet& p){
  if(p.from!=m_hostId)return;
  switch(type){
  case SkinbotSound:if(m_mode==Mode::Coop)readSkinbotSound(r);break;
+ case SkinbotSquib:if(m_mode==Mode::Coop)readSkinbotSquib(r);break;
  case ShotFx:{
   const int shooter=int(r.u8());const int weapon=int(r.u8());const int level=int(r.u8());Point3 o,e;o.x=r.f32();o.y=r.f32();o.z=r.f32();e.x=r.f32();e.y=r.f32();e.z=r.f32();
   const int kind=int(r.u8());const Point3 n=readUnit(r);if(r.bad||level>=g.chunkCount()||!g.inPlayerFrame(level))return;   // (a shot on another map is not seen here)

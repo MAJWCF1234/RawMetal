@@ -67,6 +67,23 @@ void Match::clearCoop(){
 void Match::coopHostFrame(float dt){
  Game& g=m_game;
  if(m_clocks.empty())findClocks(g,m_clocks);
+ // Carry poses are solved in the host's active chunk, including a foreign chunk.
+ // Publish those poses through the same history as regular player movement.
+ const Vec2 activeOrigin=origin(g.m_level);
+ for(auto& remote:g.m_remoteBodies){
+  if(!remote.skinbotMoved)continue;
+  remote.skinbotMoved=false;
+  auto& slot=m_slots[size_t(remote.id)];
+  auto& state=slot.latest;
+  if(!slot.alive||remote.life!=slot.life||remote.level!=state.level)continue;
+  const auto& body=remote.body;
+  state.world={body.pos.x+activeOrigin.x,body.pos.y+activeOrigin.y,body.z};
+  state.grounded=body.grounded;
+  state.velocity={};
+  slot.skinbotCarryUntil=m_clock+.18f;
+  if(!slot.history.empty()&&slot.history.back().t==m_clock)slot.history.back().s=state;
+  else slot.history.push_back({m_clock,state});
+ }
  syncBodies(dt);
  // Blows the minds landed on guests this frame: the host takes them off and tells everyone (Hit, Death).
  for(const auto& h:g.m_netHurts)damage(h.id,-1,h.amount,0);
@@ -83,7 +100,7 @@ void Match::syncBodies(float dt){
  for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i==m_selfSlot||!s.used||!s.ready||!s.spawned||!s.haveState)continue;
   Game::RemoteBody rb;for(const auto& old:bodies)if(old.id==i)rb=old;
   const auto& st=s.latest;const Vec2 o=origin(g.m_level);auto& b=rb.body;
-  rb.id=i;rb.level=st.level;b.pos={st.world.x-o.x,st.world.y-o.y};b.z=st.world.z;b.angle=st.angle;b.pitch=st.pitch*140.f;
+  rb.id=i;rb.level=st.level;rb.life=s.life;b.pos={st.world.x-o.x,st.world.y-o.y};b.z=st.world.z;b.angle=st.angle;b.pitch=st.pitch*140.f;
   b.prone=st.prone;b.crouched=st.crouched||st.prone;b.grounded=st.grounded;b.eye=b.stanceEye();b.health=s.alive?std::max(s.health,.01f):0.f;
   rb.velocity=st.velocity;rb.hidden=st.hidden;rb.torch=st.torch;rb.pushing=st.pushing;
   if((rb.litTimer-=dt)<=0){rb.litTimer=.1f;rb.lit=rb.hidden?0.f:g.lightAt(b.pos,b.z+b.hullHeight()*.6f,rb.torch);}

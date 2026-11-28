@@ -21,7 +21,7 @@ namespace retro { class Game; struct InputState; struct CustomCampaign; class Wo
 namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
-constexpr std::uint16_t ProtocolVersion=6;      // 2: a player state carries torch and locker; co-op scripts, state, people
+constexpr std::uint16_t ProtocolVersion=7;      // 7: co-op carries and their contact effects
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)
 constexpr int MaxSlots=16;
@@ -91,6 +91,7 @@ private:
   struct Feet{bool have=false,grounded=true;Point3 last{};float stride=0,air=0;unsigned take=0;std::uint8_t life=0;} feet;
   std::uint16_t seq=0;bool seqSeen=false;
   std::uint32_t carryId=0;float carryAt=-1;   // the prop their hand carries (the host poses it from their reports)
+  float skinbotCarryUntil=-1;
  };
  struct Spawn{int level=0;Point3 world{};float yaw=0;};
  struct Upload{PeerId peer;std::size_t offset=0;};
@@ -121,7 +122,7 @@ private:
  void handleState(const Packet& p);
  void handleEvent(const Packet& p);
  NetPlayerState localState()const;
- void acceptGuestState(int slot,const NetPlayerState& s);
+ void acceptGuestState(int slot,NetPlayerState s);
  void resolveShot(int shooter,int weapon,int level,Point3 origin,Point3 direction,float viewTime,std::uint32_t seed=0);   // a shotgun: eight pellets from the seed
  void resolveRay(int shooter,int weapon,int level,Point3 origin,Point3 direction,float viewTime,int pellet);        // one ray (pellet -1: not a pellet)
  void damage(int victim,int attacker,float amount,int weapon);
@@ -147,6 +148,7 @@ private:
  void sendCreatures();
  void readSkinbotPose(wire::Reader& reader);
  void readSkinbotSound(wire::Reader& reader);
+  void readSkinbotSquib(wire::Reader& reader);
  void smoothSkinbots(float dt);
  void sendDoors();
  void trackPickups();
@@ -249,8 +251,9 @@ private:
  std::vector<std::vector<char>> m_pickupSeen;
  std::vector<char> m_doorSeen;std::vector<float> m_doorTouched;int m_doorLevel=-1;
  std::vector<CreatureTarget> m_creatureTargets;int m_creatureLevel=-1;
- struct SkinbotTarget {std::uint32_t ms=0;skinbot::Walker pose;};
+ struct SkinbotTarget {std::uint32_t ms=0;skinbot::Walker pose;int victim=-1;unsigned life=0;Point3 heldAt{};float received=0;};
  std::map<int,SkinbotTarget> m_skinbotTargets;
+ bool m_skinbotHeld=false;
  int m_lastLevel=-1;
  std::size_t m_lastSnapshotBytes=0,m_bytesSent=0,m_bytesReceived=0;
  std::deque<ChatEntry> m_chat;
@@ -258,6 +261,7 @@ private:
  std::array<PeerId,MaxSlots> m_chatKnown{};std::array<std::string,MaxSlots> m_chatKnownName{};bool m_chatPrimed=false;
  float m_voiceTimer=0;std::map<PeerId,float> m_peerVolume;std::map<PeerId,bool> m_peerMuted;
  void sendSkinbotSound(int level,const SoundEvent& event);
+ void sendSkinbotSquib(int level,Point3 at,Point3 direction,float power);
  friend class retro::Game;
  friend bool testMatch(std::ostream& report);
 };

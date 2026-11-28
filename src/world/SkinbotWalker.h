@@ -42,22 +42,22 @@ class Walker {
 public:
  static constexpr float Scale=2.4f/1.474f;          // 2.4 m to the top of its head
  static constexpr float Speed=1.16f,RushSpeed=1.85f,TurnRate=1.7f;
- static constexpr float StepTime=.25f,StepLift=.43f;
+ static constexpr float StepTime=.25f,StepLift=.43f,HuntSpeed=2.65f;
  static constexpr float ChargeSpeed=3.65f,ChargeStepTime=.105f,ChargeStepLift=.30f,ChargeTrigger=.22f,ChargeAcceleration=11.f;
  static constexpr float Trigger=.30f,Settle=.10f,Ahead=.48f;  // m off its place before it steps (walking, standing); lead, in steps
  static constexpr float Climb=.99f;                 // the tallest thing a foot is set up onto (m)
  Curse curse{};
- bool watching=false;W watched{};                   // something it has noticed: the head goes to it
+ bool watching=false,hooking=false;int bladeOverride=-1;W watched{},bladeTip{};                   // something it has noticed: the head goes to it
  void watch(W at){watching=true;watched=at;}
  void lookAway(){watching=false;}
  float x=0,y=0,z=0,yaw=0,pitch=0,roll=0;            // z: the ground the body rides over
  std::array<Foot,LegCount> feet{};
- W goal{};bool going=false;                          // where it is pointed: the Director's laser
+ W goal{};bool going=false,pursuing=false,backing=false;                          // where it is pointed: the Director's laser
  float velocityX=0,velocityY=0,turning=0;
 
  void place(float px,float py,float heading,const Ground& ground,float from){
   recovery={};impactRush=false;
-  x=px;y=py;yaw=heading;z=ground(px,py,from);pitch=roll=0;going=false;velocityX=velocityY=turning=0;{const bool on=curse.on;const auto seed=curse.seed;curse={};curse.on=on;curse.seed=seed;}watching=false;
+  x=px;y=py;yaw=heading;z=ground(px,py,from);pitch=roll=0;going=pursuing=backing=false;velocityX=velocityY=turning=0;{const bool on=curse.on;const auto seed=curse.seed;curse={};curse.on=on;curse.seed=seed;}watching=hooking=false;bladeOverride=-1;
   for(int leg=0;leg<LegCount;++leg){W h=home(leg);h.z=ground(h.x,h.y,z+Climb);feet[size_t(leg)]={h,h,h,1};}
  }
  void pointAt(float gx,float gy){goal={gx,gy,0};going=true;}
@@ -112,7 +112,8 @@ public:
  }
  W toWorld(V m)const{const float c=std::cos(yaw),s=std::sin(yaw),mx=m.x*Scale,mz=m.z*Scale;return {x+mx*c+mz*s,y-mx*s+mz*c,z+m.y*Scale};}
  V toModel(W w)const{const float c=std::cos(yaw),s=std::sin(yaw),dx=w.x-x,dy=w.y-y;return {(dx*c-dy*s)/Scale,(w.z-z)/Scale,(dx*s+dy*c)/Scale};}
- Pose legPose(int leg)const{return solveSkinbotLeg(leg,unlean(toModel(feet[size_t(leg)].at)));}
+ W bladeAt(int leg)const{return leg==bladeOverride?bladeTip:feet[size_t(leg)].at;}
+ Pose legPose(int leg)const{return solveSkinbotLeg(leg,unlean(toModel(bladeAt(leg))));}
  // Where leg's foot wants to be, standing: its modelled place under the body as it is.
  W home(int leg)const{const V m=joint(leg,3);W w=toWorld({m.x,0,m.z});return w;}
 
@@ -120,22 +121,25 @@ public:
   dt=std::min(dt,.05f);if(dt<=0)return;
   // The body: turn toward the goal, walk once roughly facing it, and only as fast as its feet can keep up.
   think(dt);
-  const bool charge=charging();
+  const bool charge=charging()&&!backing;
+  const bool fast=charge||pursuing;
   float wantSpeed=0,wantTurn=0;
   if(going&&!catching()){const float dx=goal.x-x,dy=goal.y-y,left=std::hypot(dx,dy);
    if(left<.25f)going=false;
    else{const W target=waypoint?*waypoint:goal;const float tx=target.x-x,ty=target.y-y;
-    const float off=std::remainder(std::atan2(tx,ty)-yaw,6.2831853f);wantTurn=std::clamp(off*2.5f,-TurnRate,TurnRate);
-    wantSpeed=Speed*std::clamp(1.2f-std::fabs(off),0.f,1.f)*std::clamp(std::hypot(tx,ty)/.8f,.3f,1.f);}}
+    // A retreat plants steps away from the threat while the chassis faces back along that line.
+    const float off=std::remainder(std::atan2(tx,ty)+(backing?3.14159265f:0)-yaw,6.2831853f);
+    wantTurn=std::clamp(off*2.5f,-TurnRate,TurnRate);
+    const float pace=backing?-.90f:charge?ChargeSpeed:pursuing?HuntSpeed:curse.rush>0?RushSpeed:Speed;
+    wantSpeed=pace*std::clamp(1.2f-std::fabs(off),0.f,1.f)*std::clamp(std::hypot(tx,ty)/.8f,.3f,1.f);}}
   float strain=0;for(int leg=0;leg<LegCount;++leg)if(feet[size_t(leg)].planted()){const W h=home(leg);strain=std::max(strain,std::hypot(h.x-feet[size_t(leg)].at.x,h.y-feet[size_t(leg)].at.y));}
   const float keep=std::clamp((.75f-strain)/.3f,0.f,1.f);   // a foot far behind holds the body back until it has stepped
   turning+=std::clamp(wantTurn*keep-turning,-5*dt,5*dt);yaw=std::remainder(yaw+turning*dt,6.2831853f);
   if(curse.freeze>0){wantSpeed=0;wantTurn=0;velocityX=velocityY=turning=0;}          // dead still, all at once
-  else if(curse.rush>0)wantSpeed*=(charge?ChargeSpeed:RushSpeed)/Speed;
   const float recoil=catching()?recovery.strength*.9f*std::max(0.f,(recovery.time-.27f)/.38f):0.f;
   const float vx=std::sin(yaw)*wantSpeed*keep+recoil*recovery.direction.x;
   const float vy=std::cos(yaw)*wantSpeed*keep+recoil*recovery.direction.y;
-  const float acceleration=(charge?ChargeAcceleration:3.f)*dt;
+  const float acceleration=(fast?ChargeAcceleration:3.f)*dt;
   velocityX+=std::clamp(vx-velocityX,-acceleration,acceleration);velocityY+=std::clamp(vy-velocityY,-acceleration,acceleration);
   const W next{x+velocityX*dt,y+velocityY*dt,z};
   if(!clear||clear(next)){x=next.x;y=next.y;}
@@ -162,18 +166,18 @@ public:
    if(f.planted()){f.at=f.to;if(curse.on&&f.lift>0&&!catching())landed(leg,ground);}}
   const bool bracing=catching();
   if(bracing)recover(dt,ground,footClear);
-  const float stepThreshold=moving?(charge?ChargeTrigger:Trigger):Settle;
+  const float stepThreshold=moving?(fast?ChargeTrigger:Trigger):Settle;
   std::array<std::pair<float,int>,LegCount> wants{};
   for(int leg=0;leg<LegCount;++leg){const Foot& f=feet[size_t(leg)];const W h=home(leg);
    float off=std::hypot(h.x-f.at.x,h.y-f.at.y);if(!legPose(leg).reached)off+=.5f;
-   wants[size_t(leg)]={f.planted()&&off>stepThreshold?off:0.f,leg};}
+   wants[size_t(leg)]={f.planted()&&off>stepThreshold&&leg!=bladeOverride?off:0.f,leg};}
   std::sort(wants.begin(),wants.end(),[](const auto&a,const auto&b){return a.first>b.first;});
   for(const auto& [off,leg]:wants){if(bracing||off<=0||curse.freeze>0||!mayLift(leg,moving))continue;
    Foot& f=feet[size_t(leg)];f.from=f.at;f.hang=0;f.hangAt=2;
-   f.time=charge?ChargeStepTime:StepTime;f.lift=charge?ChargeStepLift:StepLift;
-   if(curse.on){f.time*=curse.between(.85f,1.19f)*(!charge&&curse.rush>0?.68f:1.f);f.lift*=curse.between(.9f,1.19f);}
+   f.time=fast?ChargeStepTime:StepTime;f.lift=fast?ChargeStepLift:StepLift;
+   if(curse.on){f.time*=curse.between(.85f,1.19f)*(!fast&&curse.rush>0&&!backing?.68f:1.f);f.lift*=curse.between(.9f,1.19f);}
    // Land where its place will be when the step is done, and a little further, so it is not left behind at once.
-   const float lead=(charge?f.time:StepTime)*(1+Ahead);const float keepYaw=yaw,keepX=x,keepY=y;
+   const float lead=(fast?f.time:StepTime)*(1+Ahead);const float keepYaw=yaw,keepX=x,keepY=y;
    x+=velocityX*lead;y+=velocityY*lead;yaw+=turning*lead;W land=home(leg);x=keepX;y=keepY;yaw=keepYaw;
    land.z=ground(land.x,land.y,z+Climb);
    // Too high to set a foot on (a wall, a pillar): try short of it, back toward the body.
@@ -279,7 +283,7 @@ private:
  // A blade just set down: the weight comes onto it and it trembles; now and then it does not hold.
  void landed(int leg,const Ground& ground){
   curse.quiver=std::min(1.f,curse.quiver+curse.between(.08f,.3f));
-  if(charging()||curse.sinceSlip<3.5f||curse.next()>.09f)return;
+  if(charging()||pursuing||backing||curse.sinceSlip<3.5f||curse.next()>.09f)return;
   for(int other=0;other<LegCount;++other)if(other!=leg&&!feet[size_t(other)].planted()&&beside(leg,other))return;
   if(airborne()>=1)return;
   // It skids out and back from where it was set: a step along the ground, no lift.
@@ -301,7 +305,7 @@ private:
   c.sag=std::clamp(c.sag,-.16f,.07f);c.sway=std::clamp(c.sway,-.16f,.16f);
   if(!catching()&&c.freeze>0){c.freeze-=dt;if(c.freeze<=0){impactRush=false;c.rush=c.between(1.3f,2.2f);}}
   else if(!catching()&&c.rush>0)c.rush-=dt;
-  else if(!catching()&&c.on&&going){c.nextRush-=dt;if(c.nextRush<=0){c.freeze=c.between(.10f,.20f);c.nextRush=c.between(5.f,10.f);++c.freezes;}}
+  else if(!catching()&&c.on&&going&&!pursuing&&!backing){c.nextRush-=dt;if(c.nextRush<=0){c.freeze=c.between(.10f,.20f);c.nextRush=c.between(5.f,10.f);++c.freezes;}}
   // Where the head wants to be: on what it watches, or on one thing after another.
   if(watching){const float dx=watched.x-x,dy=watched.y-y,dz=watched.z-(z+2.f);
    c.wantYaw=std::clamp(std::remainder(std::atan2(dx,dy)-yaw,6.2831853f),-1.25f,1.25f);c.wantPitch=std::clamp(std::atan2(dz,std::max(.5f,std::hypot(dx,dy)))+.35f,-.55f,.55f);}
