@@ -108,7 +108,7 @@ bool rayConvex(const Convex& k,V3 origin,V3 dir,float maxD,float& t,V3& normal,b
   if(lenSq(off)<=r*r){inside=true;t=0;normal=neg(dir);return true;}
   float best=1e30f;V3 n{};const float A=d.x*d.x+d.y*d.y;
   if(A>1e-12f){const float B=o.x*d.x+o.y*d.y,C=o.x*o.x+o.y*o.y-r*r,disc=B*B-A*C;
-   if(disc>=0){const float s=(-B-std::sqrt(disc))/A;if(s>=0&&std::fabs(o.z+d.z*s)<=hz){best=s;const V3 p=o+d*s;n={p.x/r,p.y/r,0};}}}
+   if(disc>=0){const float s=(-B-std::sqrt(disc))/A;if(s>=0&&std::fabs(o.z+d.z*s)<=hz){best=s;const V3 p=o+d*s;n=norm({p.x,p.y,0});}}}
   for(float side:{-1.f,1.f}){const V3 m=o-V3{0,0,side*hz};const float b=dot(m,d),c=dot(m,m)-r*r;if(c>0&&b>0)continue;const float disc=b*b-c;if(disc<0)continue;
    const float s=-b-std::sqrt(disc);if(s<0||s>=best)continue;best=s;n=norm(m+d*s);}
   if(best>maxD)return false;t=best;normal=k.q.rotate(n);return true;}
@@ -132,7 +132,7 @@ bool rayConvex(const Convex& k,V3 origin,V3 dir,float maxD,float& t,V3& normal,b
  float best=1e30f;V3 n{};
  const float A=d.x*d.x+d.y*d.y;
  if(A>1e-12f){const float B=o.x*d.x+o.y*d.y,C=o.x*o.x+o.y*o.y-r*r,disc=B*B-A*C;
-  if(disc>=0){const float s=(-B-std::sqrt(disc))/A;if(s>=0&&std::fabs(o.z+d.z*s)<=hz){best=s;const V3 p=o+d*s;n={p.x/r,p.y/r,0};}}}
+  if(disc>=0){const float s=(-B-std::sqrt(disc))/A;if(s>=0&&std::fabs(o.z+d.z*s)<=hz){best=s;const V3 p=o+d*s;n=norm({p.x,p.y,0});}}}
  if(std::fabs(d.z)>1e-12f)for(float side:{-1.f,1.f}){const float s=(side*hz-o.z)/d.z;if(s<0||s>=best)continue;const V3 p=o+d*s;if(p.x*p.x+p.y*p.y<=r*r){best=s;n={0,0,side};}}
  if(best>maxD)return false;t=best;normal=k.q.rotate(n);return true;}
 
@@ -230,14 +230,16 @@ bool timeOfImpact(const Body& a,const Motion& ma,const Body& b,const Motion& mb,
  const float ra=a.shape->bound,rb=b.shape->bound;const V3 la=ma.x1-ma.x0,lb=mb.x1-mb.x0;
  // The swept spheres first: their centres' nearest approach over the step.
  {const V3 m=mb.x0-ma.x0,d=lb-la;const float l=lenSq(d);const float s=l>1e-12f?std::clamp(-dot(m,d)/l,0.f,1.f):0.f;const float r=ra+rb+target;if(lenSq(m+d*s)>r*r)return false;}
- Body A=a,B=b;float at=0;V3 n{};float d=0;V3 pa{},pb{};
+ Body A=a,B=b;float at=0;V3 n{};float d=0;V3 pa{},pb{};bool hit=false;
  for(int it=0;it<64;++it){
   ma.at(at,A.x,A.q);mb.at(at,B.x,B.q);bool overlap;d=bodyDistance(A,B,pa,pb,n,&overlap);
   if(it==0&&d<=target)return false;            // touching from the start: the contacts' business
   if(overlap)d=0;
-  if(d<=target)break;
+  if(d<=target){hit=true;break;}
   const float closing=dot(la-lb,n)+ma.angle*ra+mb.angle*rb;if(closing<=1e-7f)return false;
   at+=(d-target*.5f)/closing;if(at>1)return false;}
+ // Out of iterations without closing (a grazing miss or a fast spin): not a hit — same as castConvex.
+ if(!hit)return false;
  t=at;point=(pa+pb)*.5f;normal=n;return true;}
 void edgeProbes(const Body& b,int part,float spacing,std::vector<V3>& out){
  const auto& p=b.shape->parts[size_t(part)];const V3 base=p.centre-b.shape->com;auto put=[&](V3 l){out.push_back(base+p.turn.rotate(l));};

@@ -86,13 +86,15 @@ void Joint::warmStart(Space& s){if(broken)return;Body& A=bodyAt(s,a);Body& B=bod
  const Pose p=poseOf(*this,A,B,b<0);
  V3 P=linearImpulse,L=angularImpulse;V3 rA=p.rA;   // the linear impulse at A's arm (the slider's at B's anchor)
  switch(kind){
-  case JointKind::Hinge:L=L+p.zA*(lowerImpulse-upperImpulse+motorImpulse+springImpulse+frictionImpulse+detentImpulse);break;
-  case JointKind::Slider:{rA=p.pB-A.x;P=P+p.zA*(lowerImpulse-upperImpulse+motorImpulse+springImpulse+frictionImpulse+detentImpulse);break;}
+  // Locked-axis impulses are world vectors: strip any leftover free-axis part from a prior frame before applying
+  // (a door's hinge axis turns with a falling cabinet; left on, that part spins the free pin).
+  case JointKind::Hinge:angularImpulse=angularImpulse-p.zA*dot(angularImpulse,p.zA);L=angularImpulse+p.zA*(lowerImpulse-upperImpulse+motorImpulse+springImpulse+frictionImpulse+detentImpulse);break;
+  case JointKind::Slider:{rA=p.pB-A.x;linearImpulse=linearImpulse-p.zA*dot(linearImpulse,p.zA);P=linearImpulse+p.zA*(lowerImpulse-upperImpulse+motorImpulse+springImpulse+frictionImpulse+detentImpulse);break;}
   case JointKind::Ball:if(swingLimited){const Split sp=splitRows(p);L=L+sp.axis[0]*(swingImpulse[0]-swingImpulse[1])+sp.axis[1]*(swingImpulse[2]-swingImpulse[3]);
     if(twistLimited)L=L+sp.axis[2]*(twistLowerImpulse-twistUpperImpulse);break;}else{const V3 c=cross(p.zA,p.zB);const float l=len(c);if(l>1e-6f)L=L-c*(coneImpulse/l);const V3 n=norm(p.zA+p.zB,p.zA);L=L+n*(twistLowerImpulse-twistUpperImpulse);break;}
   case JointKind::Distance:case JointKind::Rope:case JointKind::Spring:{const V3 u=norm(p.pB-p.pA);P=P+u*(axialImpulse+springImpulse+lowerImpulse-upperImpulse);break;}
-  case JointKind::Pulley:{const V3 uA=norm(p.pA-groundA),uB=norm(p.pB-groundB);const float t=upperImpulse,m=motorImpulse;
-   const V3 PA=uA*(m-t),PB=uB*(-ratio*t-m);   // the tension pulls each end toward its wheel; the motor winds A's side in
+  case JointKind::Pulley:{const V3 uA=norm(p.pA-groundA),uB=norm(p.pB-groundB);const float t=upperImpulse,m=motorImpulse;const float r=std::max(ratio,1e-4f);
+   const V3 PA=uA*(m-t),PB=uB*(-ratio*t-m/r);   // tension by the rope ratio; motor work-free along (1,-1/r)
    if(ma){A.v=A.v+PA*A.invMass;A.w=A.w+A.invInertia*cross(p.rA,PA);}if(mb){B.v=B.v+PB*B.invMass;B.w=B.w+B.invInertia*cross(p.rB,PB);}return;}
   default:break;}
  if(ma){A.v=A.v-P*A.invMass;A.w=A.w-A.invInertia*(cross(rA,P)+L);}
@@ -137,7 +139,10 @@ void Joint::solve(Space& s,float h,bool useBias){if(broken)return;Body& A=bodyAt
    case JointKind::Hinge:{const V3 n=p.zA;const float mass=angular(iA,iB,n);
     axis(twistOf(p),dot(relW(),n),mass,[&](float d){applyTurn(n*d);},[&]{return dot(relW(),n);});
     // z of B held on z of A: the two rows across the axis, solved together.
-    {V3 t1,t2;basis(n,t1,t2);const V3 c=cross(p.zA,p.zB);const float sl=len(c);const V3 e=sl>1e-7f?c*(std::atan2(sl,dot(p.zA,p.zB))/sl):c;
+    {V3 t1,t2;basis(n,t1,t2);const V3 c=cross(p.zA,p.zB);const float sl=len(c);
+     // Anti-parallel axes (spawned upside-down): cross is ~0 but the turn is π about any perpendicular.
+     V3 e=sl>1e-7f?c*(std::atan2(sl,dot(p.zA,p.zB))/sl):(dot(p.zA,p.zB)<0?t1*kPi:V3{});
+     angularImpulse=angularImpulse-n*dot(angularImpulse,n);   // drop free-axis leakage before soft-scaling
      const M3 K=iA+iB;const float k11=dot(t1,K*t1),k12=dot(t1,K*t2),k22=dot(t2,K*t2);const float det=k11*k22-k12*k12;
      if(det>1e-12f){const V3 w=relW();float b1=dot(w,t1),b2=dot(w,t2);float ms=1,is=0;if(useBias){b1+=dot(e,t1)*lock.biasRate;b2+=dot(e,t2)*lock.biasRate;ms=lock.massScale;is=lock.impulseScale;}
       const float x1=(k22*b1-k12*b2)/det,x2=(k11*b2-k12*b1)/det;const V3 acc=angularImpulse;const V3 L=(t1*x1+t2*x2)*-ms-(t1*dot(acc,t1)+t2*dot(acc,t2))*is;angularImpulse=angularImpulse+L;applyTurn(L);}}
@@ -173,6 +178,7 @@ void Joint::solve(Space& s,float h,bool useBias){if(broken)return;Body& A=bodyAt
     turn();
     // Across it: the two rows held.
     {V3 t1,t2;basis(n,t1,t2);const V3 dn=p.pB-p.pA;const V3 ra=p.rA+dn;
+     linearImpulse=linearImpulse-n*dot(linearImpulse,n);   // drop free-rail leakage before soft-scaling
      for(int r=0;r<2;++r){const V3 t=r?t2:t1;const float m=effective(mA,iA,ra,mB,iB,p.rB,t);const float C=dot(dn,t);float bias=0,ms=1,is=0;if(useBias){bias=C*lock.biasRate;ms=lock.massScale;is=lock.impulseScale;}
       const float acc=dot(linearImpulse,t);const float x=-m*ms*(dot(relV(ra,p.rB),t)+bias)-is*acc;linearImpulse=linearImpulse+t*x;applyAt(t*x,ra,p.rB);}}
     break;}
@@ -185,13 +191,15 @@ void Joint::solve(Space& s,float h,bool useBias){if(broken)return;Body& A=bodyAt
      if(limited){{const float x=oneSided(L-lower,rate(),mass,lowerImpulse,lock,inv,useBias);applyAt(u*x,p.rA,p.rB);}{const float x=oneSided(upper-L,-rate(),mass,upperImpulse,lock,inv,useBias);applyAt(u*-x,p.rA,p.rB);}}}
     break;}
    case JointKind::Pulley:{const V3 dA=p.pA-groundA,dB=p.pB-groundB;const float LA=len(dA),LB=len(dB);const V3 uA=LA>1e-6f?dA*(1/LA):V3{0,0,-1},uB=LB>1e-6f?dB*(1/LB):V3{0,0,-1};
-    const V3 ca=cross(p.rA,uA),cb=cross(p.rB,uB);
+    const V3 ca=cross(p.rA,uA),cb=cross(p.rB,uB);const float r=std::max(ratio,1e-4f);
     auto push=[&](float onA,float onB){const V3 PA=uA*onA,PB=uB*onB;if(ma){A.v=A.v+PA*mA;A.w=A.w+iA*cross(p.rA,PA);}if(mb){B.v=B.v+PB*mB;B.w=B.w+iB*cross(p.rB,PB);}};
     auto rateA=[&]{return dot(A.v+cross(A.w,p.rA),uA);};auto rateB=[&]{return dot(B.v+cross(B.w,p.rB),uB);};
-    if(motor!=JointMotor::Off){const float k=mA+dot(ca,iA*ca)+mB+dot(cb,iB*cb);const float mass=k>0?1/k:0;
-     // The wheel: lengthA shrinking at the motor's speed is A's end coming up and B's going down.
-     const float want=2*(motor==JointMotor::Speed?-motorSpeed:std::clamp((motorTarget-LA)*servoGain,-std::fabs(motorSpeed),std::fabs(motorSpeed)));
-     const float cap=motorMaxForce*h,old=motorImpulse;motorImpulse=std::clamp(old-mass*(rateA()-rateB()-want),-cap,cap);const float dm=motorImpulse-old;push(dm,-dm);}
+    if(motor!=JointMotor::Off){
+     // Motor winds A's side: Jacobian (1,-1/r) so it stays work-free against the rope (ratio≠1 no longer fights it).
+     const float k=mA+dot(ca,iA*ca)+(1.f/(r*r))*(mB+dot(cb,iB*cb));const float mass=k>0?1/k:0;
+     const float wind=motor==JointMotor::Speed?-motorSpeed:std::clamp((motorTarget-LA)*servoGain,-std::fabs(motorSpeed),std::fabs(motorSpeed));
+     const float want=wind*(1.f+1.f/(r*r));   // rateA - rateB/r at rateA=wind, rateB=-wind/r (r=1: the old 2s)
+     const float cap=motorMaxForce*h,old=motorImpulse;motorImpulse=std::clamp(old-mass*(rateA()-rateB()/r-want),-cap,cap);const float dm=motorImpulse-old;push(dm,-dm/r);}
     {const float k=mA+dot(ca,iA*ca)+ratio*ratio*(mB+dot(cb,iB*cb));const float mass=k>0?1/k:0;
      const float C=length-LA-ratio*LB,Cdot=-(rateA()+ratio*rateB());const float x=oneSided(C,Cdot,mass,upperImpulse,lock,inv,useBias);push(-x,-ratio*x);}
     break;}
@@ -219,19 +227,21 @@ namespace {
 // few steps rather than being thrown through what is beside it. A held (kinematic) partner is not corrected against: its
 // pull is the joint's rows' and the caller's (a prop dragged off its chain gives, joints.tear).
 void projectHeld(Joint& j,Space& s,Body& A,Body& B,bool ma,bool mb){
- const float mA=ma?A.invMass:0,mB=mb?B.invMass:0;const M3 iA=ma?A.invInertia:M3::zero(),iB=mb?B.invInertia:M3::zero();
+ const float mA=ma?A.invMass:0,mB=mb?B.invMass:0;M3 iA=ma?A.invInertia:M3::zero(),iB=mb?B.invInertia:M3::zero();
  const float maxL=s.settings.projectMaxLinear,maxA=s.settings.projectMaxAngular,slack=s.settings.projectSlack;
  auto capped=[](V3 v,float most){const float l=len(v);return l>most&&l>0?v*(most/l):v;};
+ auto refresh=[&]{if(ma){A.updateInertia();iA=A.invInertia;}if(mb){B.updateInertia();iB=B.invInertia;}};
  // A turn L between them: A by -iA L, B by iB L (their frames' relative turn changes by (iA + iB) L).
- auto turnBoth=[&](V3 L){if(ma)A.q=turned(A.q,iA*L*-1.f);if(mb)B.q=turned(B.q,iB*L);};
+ auto turnBoth=[&](V3 L){if(ma)A.q=turned(A.q,iA*L*-1.f);if(mb)B.q=turned(B.q,iB*L);refresh();};
  // A push P at the arms: A by -P, B by +P, each turned by its arm.
- auto pushBoth=[&](V3 P,V3 rA,V3 rB){if(ma){A.x=A.x-P*mA;A.q=turned(A.q,iA*cross(rA,P)*-1.f);}if(mb){B.x=B.x+P*mB;B.q=turned(B.q,iB*cross(rB,P));}};
+ auto pushBoth=[&](V3 P,V3 rA,V3 rB){if(ma){A.x=A.x-P*mA;A.q=turned(A.q,iA*cross(rA,P)*-1.f);}if(mb){B.x=B.x+P*mB;B.q=turned(B.q,iB*cross(rB,P));}refresh();};
  const bool world=j.b<0;
  // The turn: the whole of it (weld, slider), or z of B on z of A (hinge), then the hinge's angle past its limits.
  if(j.kind==JointKind::Weld||j.kind==JointKind::Slider){const Pose p=poseOf(j,A,B,world);const V3 e=capped(rotationOf(p.qB*p.qA.conj()),maxA);
   if(lenSq(e)>1e-12f){const M3 K=iA+iB;float tr=K.m[0][0]+K.m[1][1]+K.m[2][2];if(tr>0){M3 Kr=K;for(int r=0;r<3;++r)Kr.m[r][r]+=1e-6f*tr;turnBoth(Kr.inverse()*e*-1.f);}}}
- if(j.kind==JointKind::Hinge){const Pose p=poseOf(j,A,B,world);const V3 c=cross(p.zA,p.zB);const float sl=len(c);
-  if(sl>1e-7f){const V3 e=capped(c*(std::atan2(sl,dot(p.zA,p.zB))/sl),maxA);V3 t1,t2;basis(p.zA,t1,t2);const M3 K=iA+iB;
+ if(j.kind==JointKind::Hinge){const Pose p=poseOf(j,A,B,world);const V3 c=cross(p.zA,p.zB);const float sl=len(c);V3 t1,t2;basis(p.zA,t1,t2);
+  V3 e=sl>1e-7f?c*(std::atan2(sl,dot(p.zA,p.zB))/sl):(dot(p.zA,p.zB)<0?t1*kPi:V3{});e=capped(e,maxA);
+  if(lenSq(e)>1e-12f){const M3 K=iA+iB;
    const float k11=dot(t1,K*t1),k12=dot(t1,K*t2),k22=dot(t2,K*t2),det=k11*k22-k12*k12;
    if(det>1e-12f){const float b1=dot(e,t1),b2=dot(e,t2),x1=(k22*b1-k12*b2)/det,x2=(k11*b2-k12*b1)/det;turnBoth((t1*x1+t2*x2)*-1.f);}}
   if(j.limited){const Pose q=poseOf(j,A,B,world);const float an=twistOf(q);const float over=an<j.lower-slack?an-(j.lower-slack):an>j.upper+slack?an-(j.upper+slack):0.f;
@@ -255,7 +265,8 @@ void projectHeld(Joint& j,Space& s,Body& A,Body& B,bool ma,bool mb){
 void Joint::project(Space& s){if(!positionCorrection||broken)return;Body& A=bodyAt(s,a);Body& B=bodyAt(s,b);const bool ma=A.movable(),mb=b>=0&&B.movable();if(!ma&&!mb)return;
  if(A.kinematic||(b>=0&&B.kinematic))return;
  if(kind!=JointKind::Ball){if(kind==JointKind::Spring||kind==JointKind::Pulley)return;projectHeld(*this,s,A,B,ma,mb);return;}
- const float mA=ma?A.invMass:0,mB=mb?B.invMass:0;const M3 iA=ma?A.invInertia:M3::zero(),iB=mb?B.invInertia:M3::zero();
+ const float mA=ma?A.invMass:0,mB=mb?B.invMass:0;M3 iA=ma?A.invInertia:M3::zero(),iB=mb?B.invInertia:M3::zero();
+ auto refresh=[&]{if(ma){A.updateInertia();iA=A.invInertia;}if(mb){B.updateInertia();iB=B.invInertia;}};
  if(swingLimited){const float Slack=s.settings.projectSlack;
   // Each body turned about the joint's pivot, not its own middle, so the anchors stay together as the limit is put back
   // (turned about their middles, the anchors' own correction would turn them half back). Its share by its inertia about
@@ -273,11 +284,12 @@ void Joint::project(Space& s){if(!positionCorrection||broken)return;Body& A=body
    for(int r=0;r<3;++r)K.m[r][r]+=1e-6f*trace;
    const V3 lam=K.inverse()*V3{-over[0],-over[1],-over[2]};
    const V3 L=sp.axis[0]*(over[0]!=0?lam.x:0.f)+sp.axis[1]*(over[1]!=0?lam.y:0.f)+sp.axis[2]*(over[2]!=0?lam.z:0.f);
-   if(ma)turnAbout(A,pA*L*-1.f,pivot);if(mb)turnAbout(B,pB*L,pivot);}}
+   if(ma)turnAbout(A,pA*L*-1.f,pivot);if(mb)turnAbout(B,pB*L,pivot);refresh();}}
  const Pose p=poseOf(*this,A,B,b<0);const V3 C=p.pB-p.pA;if(lenSq(C)<1e-8f)return;
  const M3 sa=skewOf(p.rA),sb=skewOf(p.rB);const M3 K=M3::diagonal({mA+mB,mA+mB,mA+mB})+sa*iA*sa.transposed()+sb*iB*sb.transposed();const V3 P=K.inverse()*neg(C);
  if(ma){A.x=A.x-P*mA;A.q=turned(A.q,iA*cross(p.rA,P)*-1.f);}
- if(mb){B.x=B.x+P*mB;B.q=turned(B.q,iB*cross(p.rB,P));}}
+ if(mb){B.x=B.x+P*mB;B.q=turned(B.q,iB*cross(p.rB,P));}
+ refresh();}
 bool Joint::driving(const Space& s)const{if(broken||motor==JointMotor::Off)return false;
  if(motor==JointMotor::Speed){if(motorSpeed==0)return false;if(kind==JointKind::Rope&&limited)return motorSpeed>0?length>lower+1e-4f:length<upper-1e-4f;return true;}
  const float now=kind==JointKind::Rope?length:angle(s);const float miss=kind==JointKind::Hinge?std::remainder(motorTarget-now,2*kPi):motorTarget-now;return std::fabs(miss)>.004f;}
