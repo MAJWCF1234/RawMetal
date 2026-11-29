@@ -73,6 +73,7 @@ void Match::coopHostFrame(float dt){
  for(auto& remote:g.m_remoteBodies){
   if(!remote.skinbotMoved)continue;
   remote.skinbotMoved=false;
+  if(remote.id<0||remote.id>=MaxSlots)continue;
   auto& slot=m_slots[size_t(remote.id)];
   auto& state=slot.latest;
   if(!slot.alive||remote.life!=slot.life||remote.level!=state.level)continue;
@@ -167,6 +168,7 @@ void Match::sendStateSync(bool full,const PeerId* to){
  Game& g=m_game;const float now=m_clock;
  Values states,objectives,props;
  for(const auto& s:g.m_states)if(shared(s.id))states.push_back({s.id,s.value});
+ std::sort(states.begin(),states.end());
  for(const auto& o:g.m_objectives)objectives.push_back({o.id,o.value});
  std::sort(objectives.begin(),objectives.end());
  for(const auto& [id,ref]:g.m_entityProperties){(void)ref;props.push_back({id,g.entityPropertyInt(id)});}
@@ -192,9 +194,23 @@ void Match::sendStateSync(bool full,const PeerId* to){
  broadcast(Events,w,true);m_coopBytes+=w.b.size();
  // What the guests now have: everything sent; a clock held back keeps the value they last had.
  if(full){m_sentStates=states;m_sentObjectives=objectives;m_sentProps=props;return;}
- auto merge=[](Values& sent,const Values& out){for(const auto& [id,v]:out){auto it=std::lower_bound(sent.begin(),sent.end(),std::make_pair(id,INT32_MIN));
-   if(it!=sent.end()&&it->first==id){if(v)it->second=v;else sent.erase(it);}else if(v)sent.insert(it,{id,v});}};
- merge(m_sentStates,outStates);merge(m_sentObjectives,outObjectives);merge(m_sentProps,outProps);
+ // Only the entries that fit on the wire were delivered.
+ if(outStates.size()>65535)outStates.resize(65535);
+ if(outObjectives.size()>255)outObjectives.resize(255);
+ if(outProps.size()>65535)outProps.resize(65535);
+ // A live zero (entity properties keep keys at 0) stays in sent; a missing key is gone.
+ auto has=[](const Values& now,std::uint32_t id){
+  auto it=std::lower_bound(now.begin(),now.end(),id,[](const auto& e,std::uint32_t k){return e.first<k;});
+  return it!=now.end()&&it->first==id;
+ };
+ auto merge=[&](Values& sent,const Values& out,const Values& now){
+  for(const auto& [id,v]:out){
+   auto it=std::lower_bound(sent.begin(),sent.end(),std::make_pair(id,INT32_MIN));
+   if(v!=0||has(now,id)){if(it!=sent.end()&&it->first==id)it->second=v;else sent.insert(it,{id,v});}
+   else if(it!=sent.end()&&it->first==id)sent.erase(it);
+  }
+ };
+ merge(m_sentStates,outStates,states);merge(m_sentObjectives,outObjectives,objectives);merge(m_sentProps,outProps,props);
 }
 
 // The people who think (guards, civilians, escorts), as they stand on the host, fifty or so to a packet.
@@ -251,7 +267,7 @@ bool Match::handleCoopEvent(int slot,unsigned type,wire::Reader& r){
   const unsigned n=r.u16();
   for(unsigned i=0;i<n&&!r.bad;++i){const std::uint32_t id=r.u32();const int v=int(r.u32());if(r.bad||!shared(id))continue;named.push_back(id);
    // A clock the guest runs itself is set only when it starts, stops or has drifted.
-   if(clockState(id)){const int mine=g.state(id);if(mine!=0&&v!=0&&std::abs(mine-v)<=ClockSlack)continue;}
+   if(clockState(id)){const int mine=g.state(id);if(mine!=0&&v!=0&&std::abs(std::int64_t(mine)-std::int64_t(v))<=ClockSlack)continue;}
    g.setState(id,v);}
   if(full&&!r.bad){std::sort(named.begin(),named.end());std::vector<StateId> gone;
    for(const auto& s:g.m_states)if(shared(s.id)&&!std::binary_search(named.begin(),named.end(),s.id))gone.push_back(s.id);

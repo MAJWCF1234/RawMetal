@@ -566,7 +566,9 @@ void Space::collide(float dt){
  std::sort(order.begin(),order.end());
  auto sweepPairs=[&](std::vector<std::pair<int,int>>& pairs){
  for(int i=0;i<n;++i){const auto&a=bodies[size_t(i)];if(!a.shape||!live(a))continue;const float loX=a.boundsLo.x-reach[size_t(i)],hiX=a.boundsHi.x+reach[size_t(i)];
-  for(auto it=std::lower_bound(order.begin(),order.end(),std::make_pair(loX-widest,-1));it!=order.end()&&it->first<=hiX;++it){const int j=it->second;if(j==i)continue;const auto&b=bodies[size_t(j)];
+  // Pad so float cancellation of loX-widest cannot skip a body whose lo still overlaps (a long prop at the far end).
+  const float searchLo=loX-widest-std::max(1e-4f,std::fabs(loX)*1e-5f);
+  for(auto it=std::lower_bound(order.begin(),order.end(),std::make_pair(searchLo,-1));it!=order.end()&&it->first<=hiX;++it){const int j=it->second;if(j==i)continue;const auto&b=bodies[size_t(j)];
    if(b.boundsHi.x+reach[size_t(j)]<loX)continue;if(live(b)&&j<i)continue;   // (an active pair: once, from its lower index)
    if(a.invMass<=0&&b.invMass<=0)continue;
    if(a.group&&a.group==b.group)continue;
@@ -759,9 +761,10 @@ void Space::restitution(){
   const V3 dv=velocityOf(B,rB,m.surface.velocity)-(A.v+cross(A.w,rA));const float vn=dot(dv,m.normal);
   const float impulse=std::max(0.f,-(vn+m.material.restitution*approach)/k);if(impulse<=0)continue;
   const V3 P=m.normal*impulse;if(ma){A.v=A.v-P*(A.invMass*m.scaleA);A.w=A.w-A.invInertia*cross(rA,P)*m.scaleA;}if(mb){B->v=B->v+P*(B->invMass*m.scaleB);B->w=B->w+B->invInertia*cross(rB,P)*m.scaleB;}
-  // A bounce off the world takes friction as any blow does: against the sliding at that point, at most the dynamic friction
-  // times the bounce (left without, a crate thrown down onto concrete kept most of its sideways speed and skated on).
-  if(!B){const V3 dv2=velocityOf(B,rB,m.surface.velocity)-(A.v+cross(A.w,rA));const V3 vt=dv2-m.normal*dot(dv2,m.normal);const float sl=len(vt);
+  // A bounce takes friction as any blow does: against the sliding at that point, at most the dynamic friction times the
+  // bounce (left without, a crate thrown down onto concrete kept most of its sideways speed and skated on; two bouncy
+  // props meeting at a shallow angle did the same).
+  {const V3 dv2=velocityOf(B,rB,m.surface.velocity)-(A.v+cross(A.w,rA));const V3 vt=dv2-m.normal*dot(dv2,m.normal);const float sl=len(vt);
    if(sl>1e-4f){const V3 t=vt*(1/sl);const V3 tA=cross(rA,t),tB=cross(rB,t);
     const float kt=(ma?(A.invMass+dot(tA,A.invInertia*tA))*m.scaleA:0.f)+(mb?(B->invMass+dot(tB,B->invInertia*tB))*m.scaleB:0.f);
     if(kt>0){const float jt=std::min(m.material.dynamicFriction*impulse,sl/kt);const V3 F=t*(-jt);
@@ -772,10 +775,14 @@ void Space::storeImpulses(){
  std::vector<std::pair<std::uint64_t,Cached>> next;next.reserve(manifolds.size()+cache.size());
  for(const auto&m:manifolds){Cached c;c.count=m.count;for(int k=0;k<m.count;++k){const auto&p=m.points[size_t(k)];c.points[size_t(k)]={p.localA,p.normalImpulse,{p.tangentImpulse[0],p.tangentImpulse[1]}};}for(int r=0;r<3;++r)c.rolling[r]=m.rollingImpulse[r];next.push_back({keyOf(m),c});}
  // What a sleeping body held (its contacts are not built while it sleeps) is kept for when it wakes: a stack
- // woken by a shot then starts from the impulses it slept on, not from nothing.
- {std::vector<int> awake;for(int i=0;i<int(bodies.size());++i)if(!bodies[size_t(i)].sleeping)awake.push_back(idOf(i));std::sort(awake.begin(),awake.end());
+ // woken by a shot then starts from the impulses it slept on, not from nothing. Drop entries whose ids are gone
+ // (a broken shard despawned): both sides asleep is not enough if the body was removed from the list.
+ {std::vector<int> awake,alive;alive.reserve(bodies.size());
+  for(int i=0;i<int(bodies.size());++i){const int id=idOf(i);alive.push_back(id);if(!bodies[size_t(i)].sleeping)awake.push_back(id);}
+  std::sort(awake.begin(),awake.end());std::sort(alive.begin(),alive.end());
   auto up=[&](int id){return id>=0&&std::binary_search(awake.begin(),awake.end(),id);};
-  for(const auto&e:cache){const int idA=Manifold::keyIdA(e.first),idB=Manifold::keyIdB(e.first);if(!up(idA)&&!up(idB))next.push_back(e);}}
+  auto known=[&](int id){return id<0||std::binary_search(alive.begin(),alive.end(),id);};
+  for(const auto&e:cache){const int idA=Manifold::keyIdA(e.first),idB=Manifold::keyIdB(e.first);if(!up(idA)&&!up(idB)&&known(idA)&&known(idB))next.push_back(e);}}
  // (This step's sorted, then merged with what was kept, already in order: the kept for 600 sleepers were sorted again
  // every step. The merge puts a new entry before a kept one of the same key, as the stable sort did.)
  {const auto mid=next.begin()+std::ptrdiff_t(manifolds.size());std::stable_sort(next.begin(),mid,[](const auto& a,const auto& b){return a.first<b.first;});
@@ -814,7 +821,8 @@ void Space::islands(float dt){
  for(auto*c:constraints){const int a=c->bodyA(),b=c->bodyB();if(a>=0&&b>=0&&bodies[size_t(a)].movable()&&bodies[size_t(b)].movable())unite(a,b);}
  islandOf.assign(size_t(n),-1);std::vector<float> least(size_t(n),1e30f);
  for(int i=0;i<n;++i){auto&b=bodies[size_t(i)];if(!b.movable())continue;
-  const float speed=std::max(len(b.v),len(b.w)*b.shape->bound);
+  const float ang=b.shape?len(b.w)*b.shape->bound:0.f;
+  const float speed=std::max(len(b.v),ang);
   if(speed<settings.sleepLinear&&len(b.w)<settings.sleepAngular&&!pinned[size_t(i)])b.sleepTime+=dt;else b.sleepTime=0;
   const int r=find(i);islandOf[size_t(i)]=r;least[size_t(r)]=std::min(least[size_t(r)],b.sleepTime);}
  for(int i=0;i<n;++i){auto&b=bodies[size_t(i)];if(!b.movable())continue;if(least[size_t(find(i))]>=settings.sleepTime){b.sleeping=true;b.v={};b.w={};}}
@@ -835,6 +843,8 @@ void Space::drive(int i,V3 targetX,Quat targetQ,float linearHertz,float angularH
  if(ll>lc&&ll>0)L=L*(lc/ll);b.w=b.w+b.invInertia*L;}
 void Space::step(float dt){
  events.clear();jointEvents.clear();ccdSweeps=0;ccdMs=0;if(dt<=0||bodies.empty()){manifolds.clear();return;}
+ // A motor at work keeps what it drives awake (before the chain, so a passive joint off that body wakes this step).
+ for(auto*c:constraints)if(auto*j=c->joint();j&&j->driving(*this))for(int i:{j->a,j->b})if(i>=0&&bodies[size_t(i)].invMass>0){wake(i);bodies[size_t(i)].sleepTime=0;}
  // A joint does not hold a moving body to a sleeping one: what is joined to something awake wakes (through
  // the whole chain).
  for(bool woke=true;woke;){woke=false;for(auto*c:constraints){const int a=c->bodyA(),b=c->bodyB();if(a<0||b<0)continue;if(auto*j=c->joint();j&&j->broken)continue;
@@ -845,8 +855,6 @@ void Space::step(float dt){
    if(moving(A)&&B.sleeping&&B.invMass>0){wake(b);woke=true;continue;}if(moving(B)&&A.sleeping&&A.invMass>0){wake(a);woke=true;continue;}
    if(A.invMass<=0||B.invMass<=0)continue;
    if(A.sleeping!=B.sleeping){wake(A.sleeping?a:b);woke=true;}}}
- // A motor at work keeps what it drives awake.
- for(auto*c:constraints)if(auto*j=c->joint();j&&j->driving(*this))for(int i:{j->a,j->b})if(i>=0&&bodies[size_t(i)].invMass>0){wake(i);bodies[size_t(i)].sleepTime=0;}
  const int sub=std::max(1,settings.substeps);const float h=dt/float(sub);
  // (Every body's motion this step zeroed, a sleeper's too: its contacts read it as still. Only an awake body's inertia is
  // turned to the world: a sleeper's is not used while it sleeps.)
@@ -866,7 +874,18 @@ void Space::step(float dt){
   integratePositions(h);
   for(int r=0;r<settings.relaxIterations;++r)solve(h,false);
   for(size_t m=0;m<manifolds.size();++m)for(int k=0;k<manifolds[m].count;++k)total[m*4+size_t(k)]+=manifolds[m].points[size_t(k)].normalImpulse;}
- restitution();storeImpulses();for(auto*c:constraints)c->finish(*this,h);solveMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-s0).count();
+ // Bounce impulse is applied after the substeps; fold it into the reported total so sounds and breaks see the full blow.
+ {std::vector<float> before(manifolds.size()*4,0.f);
+  for(size_t m=0;m<manifolds.size();++m)for(int k=0;k<manifolds[m].count;++k)before[m*4+size_t(k)]=manifolds[m].points[size_t(k)].normalImpulse;
+  restitution();
+  for(size_t m=0;m<manifolds.size();++m)for(int k=0;k<manifolds[m].count;++k)total[m*4+size_t(k)]+=manifolds[m].points[size_t(k)].normalImpulse-before[m*4+size_t(k)];}
+ storeImpulses();for(auto*c:constraints)c->finish(*this,h);
+ // Drop joint warm-start entries whose keys are gone this step (props rebuild joints each frame).
+ {std::vector<std::uint64_t> live;live.reserve(constraints.size());
+  for(auto*c:constraints)if(auto*j=c->joint();j&&j->key)live.push_back(j->key);
+  std::sort(live.begin(),live.end());
+  jointCache.erase(std::remove_if(jointCache.begin(),jointCache.end(),[&](const auto& e){return !std::binary_search(live.begin(),live.end(),e.first);}),jointCache.end());}
+ solveMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-s0).count();
  for(auto&b:bodies){b.force={};b.torque={};}
  // What struck what: the approach speed and the impulse it took (sounds, breaking, glass).
  for(size_t mi=0;mi<manifolds.size();++mi){const auto&m=manifolds[mi];float approach=0,impulse=0,mass=0;V3 at{};
