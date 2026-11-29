@@ -666,7 +666,7 @@ void SoftwareRenderer::publishPose(const Game& game,bool creature,int level,std:
 bool SoftwareRenderer::restoreSaved(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,Carcass& carcass){
  auto&book=game.corpsePoses();const auto it=book.find({creature,level,slot});if(it==book.end()||!it->second.loaded||it->second.signature!=signature)return false;
  const auto&k=it->second;Carcass::Pose p;p.age=k.age;p.asleep=k.asleep;p.shoved=k.shoved;p.cut=k.cut;p.sections=k.sections;return carcass.restorePose(p);}
-SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const World& w,int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot){
+SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const World& w,int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot,bool eager){
  static const bool enabled=[]{const char* v=std::getenv("RM_RAGDOLL");return !v||v[0]!='0';}();
  if(!enabled||!humanActorVisual(track.visual)||pose.clip!=4||track.platform||track.suspensionTop>pose.z)return nullptr;
  const float now=game.elapsed();
@@ -746,8 +746,12 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
   corpse.rayClock=newest;}
  const float frame=std::clamp(now-corpse.lastSeen,0.f,.1f);corpse.lastSeen=now;
  const float target=clocked?now-corpse.base:1e4f;
- // First seen after the fall: laid down at once. Once at rest it runs with the frame (a shove wakes it).
- if(target>=1e3f){if(!carcass.asleep()&&!carcass.shoved()){for(int guard=0;guard<4&&!carcass.asleep();++guard)carcass.advance(w,carcass.age()+5.f);}else carcass.advance(w,carcass.age()+frame);}
+ // First seen after the fall: laid down at once when drawn/tested (eager). Approach warm-up uses
+ // short non-eager slices so a corpse room can settle across frames before any of them are drawn.
+ if(target>=1e3f){if(!carcass.asleep()&&!carcass.shoved()){
+   if(eager)for(int guard=0;guard<4&&!carcass.asleep();++guard)carcass.advance(w,carcass.age()+5.f);
+   else carcass.advance(w,carcass.age()+.5f);
+  }else carcass.advance(w,carcass.age()+frame);}
  else carcass.advance(w,target);
  publishPose(game,false,level,slot,identity,carcass,corpse.published,corpse.publishedAsleep,corpse.laid);
  // Bodies no longer drawn are let go after a while: the same one is made the same way again.
@@ -3550,7 +3554,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // stump that pumps for its first seconds and a pool spreading under it.
   const bool headless=human&&actor>=0&&game.npcHeadless(size_t(actor));
   // A dead man is drawn from his body (humanCorpse), not from the death clip's last frame.
-  Corpse* corpse=human&&pose.clip==4&&m_cleanupInspectionStage==0?humanCorpse(game,w,level,track,pose,actor,emitSlot):nullptr;
+  // Draw is eager so the first visible frame is already laid: approach warm-up (eager=false) is what
+  // spreads the cost, and an already-asleep body here only advances one frame.
+  Corpse* corpse=human&&pose.clip==4&&m_cleanupInspectionStage==0?humanCorpse(game,w,level,track,pose,actor,emitSlot,true):nullptr;
   if(corpse&&!sphereVisible(corpse->carcass.centre(),corpse->carcass.radius()+.1f))return;
   // Civilians share the Worker path; civilianBody picks the Worker or a staff model.
   const int civilianBody=std::max(0,civilianActorBody(track.visual));const auto&rig=kCivilianRigs[size_t(civilianBody)];
