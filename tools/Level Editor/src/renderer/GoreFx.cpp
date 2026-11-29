@@ -359,4 +359,69 @@ bool SoftwareRenderer::testHumanRagdoll(){
    check(inside<=l.count/100,"he does not lie inside the table ("+std::to_string(inside)+" points)");}}
  report<<(passed?"PASS":"FAIL")<<'\n';return passed;
 }
+// Approach a dense Chapter 2 corpse room on the play path: warm-up should keep first-visible
+ // frames from paying a full eager settle spike, and nothing should crash.
+bool SoftwareRenderer::testCorpseHitch(){
+ std::ofstream report("corpse-hitch-test.txt");bool passed=true;
+ auto check=[&](bool ok,const std::string&text){report<<(ok?"PASS":"FAIL")<<": "<<text<<'\n';report.flush();passed&=ok;};
+ auto number=[](float v){char text[32];std::snprintf(text,sizeof text,"%.1f",double(v));return std::string(text);};
+ auto storage=std::make_unique<SoftwareRenderer>(640,360);auto&d=*storage;
+ if(!d.enableHardware()){report<<"FAIL: Vulkan required for corpse hitch timing\n";return false;}
+ d.setEnvironmentInspection(false);
+ struct Spot{Vec2 at;std::uint64_t slot;};
+ int bestLevel=-1;std::vector<Spot> best;Vec2 bestCentre{};
+ for(int level=68;level<=109;++level){
+  Game g=Game::mapInspection({12,12},0,0,level,false,-999,true);const World&w=g.chunkWorld(level);
+  std::vector<Spot> spots;Vec2 sum{};
+  for(size_t i=0;i<w.actorTracks().size();++i){const auto&track=w.actorTracks()[i];if(g.autonomousActor(track))continue;
+   const ActorPose pose=w.actorPose(i);if(!humanActorVisual(track.visual)||pose.clip!=4||track.platform||track.suspensionTop>pose.z)continue;
+   spots.push_back({pose.position,0xB000000000000000ull|(std::uint64_t(std::uint32_t(level))<<32)|i});sum=sum+pose.position;}
+  if(int(spots.size())>int(best.size())){bestLevel=level;best=std::move(spots);bestCentre=sum*(1.f/float(best.size()));}}
+ check(bestLevel>=0&&best.size()>=4,"Chapter 2 has a dense corpse room (map "+std::to_string(bestLevel)+", "+std::to_string(best.size())+" bodies)");
+ if(bestLevel<0||best.empty()){report<<"FAIL\n";return false;}
+ report<<"room: map "<<bestLevel<<" bodies "<<best.size()<<" centre "<<number(bestCentre.x)<<','<<number(bestCentre.y)<<'\n';
+ auto stats=[](std::vector<double> v){std::sort(v.begin(),v.end());struct S{double med=0,p95=0,peak=0;};if(v.empty())return S{};
+  S s;s.med=v[v.size()/2];s.p95=v[v.size()*95/100];s.peak=v.back();return s;};
+ auto place=[&](Game&g,Vec2 at,float yaw){auto&p=const_cast<Player&>(g.player());p.pos=at;p.angle=yaw;p.pitch=0;
+  const float floor=g.chunkWorld(g.level()).floorHeight(at.x,at.y);if(floor>-50.f)p.z=floor;};
+ // ---- Cold enter: nothing warmed, jump into the room and draw.
+ {Game g=Game::mapInspection(bestCentre,0,0,bestLevel,false,-999,true);place(g,bestCentre,0);d.m_corpses.clear();d.m_corpseWarmCursor=0;
+  for(int i=0;i<8;++i)d.render(g); // pipeline warm, corpses still built eagerly on first real draw
+  d.m_corpses.clear();d.m_corpseWarmCursor=0;
+  std::vector<double> cold;cold.reserve(12);
+  for(int frame=0;frame<12;++frame){auto t0=std::chrono::steady_clock::now();d.render(g);
+   cold.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());}
+  const auto s=stats(cold);report<<"cold enter ms: med "<<number(float(s.med))<<" p95 "<<number(float(s.p95))<<" peak "<<number(float(s.peak))<<" first "<<number(float(cold.front()))<<"\n";
+  int asleep=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);asleep+=it!=d.m_corpses.end()&&it->second.carcass.asleep();}
+  report<<"cold enter asleep "<<asleep<<" of "<<best.size()<<" (culling may skip one off-camera)\n";
+  check(asleep>=int(best.size())-1,"cold enter lays the visible bodies ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
+  check(s.peak<4000.,"cold enter does not hang the process (peak "+number(float(s.peak))+" ms)");}
+ // ---- Warm approach: walk in from outside warmReach so slices land before first draw.
+ {Game g=Game::mapInspection(bestCentre,0,0,bestLevel,false,-999,true);
+  const Vec2 away=bestCentre+Vec2{18.f,0.f};const float yaw=std::atan2(bestCentre.y-away.y,bestCentre.x-away.x);
+  place(g,away,yaw);d.m_corpses.clear();d.m_corpseWarmCursor=0;
+  for(int i=0;i<6;++i)d.render(g);
+  d.m_corpses.clear();d.m_corpseWarmCursor=0;
+  std::vector<double> approach;approach.reserve(120);
+  // Longer approach so one-new-body-per-frame warm can finish all builds before arrival.
+  for(int frame=0;frame<96;++frame){
+   const float u=float(frame)/95.f;place(g,away+(bestCentre-away)*u,yaw);g.update({},1.f/60);
+   auto t0=std::chrono::steady_clock::now();d.render(g);
+   approach.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());}
+  // Skip the outer approach while brand-new mesh builds are intentionally amortized (one/frame).
+  const size_t settleFrom=size_t(best.size())+8;
+  const auto s=stats(approach);std::vector<double> late(approach.begin()+std::min(settleFrom,approach.size()),approach.end());
+  const auto lateS=stats(late);int hitches=0;std::string where;
+  for(size_t i=settleFrom;i<approach.size();++i)if(approach[i]>std::max(2*lateS.med,66.)){++hitches;if(where.size()<240)where+=" #"+std::to_string(i)+"="+number(float(approach[i]));}
+  report<<"warm approach ms: med "<<number(float(s.med))<<" p95 "<<number(float(s.p95))<<" peak "<<number(float(s.peak))
+        <<" late med "<<number(float(lateS.med))<<" late p95 "<<number(float(lateS.p95))<<" late peak "<<number(float(lateS.peak))
+        <<" hitches(late)"<<hitches<<where<<"\n";
+  int asleep=0,built=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);if(it==d.m_corpses.end()||!it->second.carcass.built())continue;++built;asleep+=it->second.carcass.asleep();}
+  check(built==int(best.size()),"warm approach builds every body before or as they enter view ("+std::to_string(built)+" of "+std::to_string(best.size())+")");
+  check(asleep==int(best.size()),"warm approach leaves every body asleep ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
+  check(hitches==0,"after warm-in, no frame over max(2x late median, 66 ms) ("+std::to_string(hitches)+" hitches, late peak "+number(float(lateS.peak))+" ms)");
+  check(lateS.peak<100.,"after warm-in, peak stays interactive (late peak "+number(float(lateS.peak))+" ms)");
+  check(lateS.med<33.,"after warm-in, median holds 30 FPS (late med "+number(float(lateS.med))+" ms)");}
+ report<<(passed?"PASS":"FAIL")<<'\n';return passed;
+}
 }

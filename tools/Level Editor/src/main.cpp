@@ -2070,7 +2070,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
          {"storm",retro::Game::testStorm},
          {"zone-people",retro::Game::testZonePeople},
          {"handgun",retro::Game::testHandgun},
-         {"human-ragdoll",retro::SoftwareRenderer::testHumanRagdoll},{"third-person",retro::SoftwareRenderer::testThirdPerson},
+         {"human-ragdoll",retro::SoftwareRenderer::testHumanRagdoll},{"corpse-hitch",retro::SoftwareRenderer::testCorpseHitch},{"third-person",retro::SoftwareRenderer::testThirdPerson},
          {"scripting",retro::Game::testScripting},
          {"light-probes",retro::testLightProbes},
          {"primitives",retro::testPrimitives},
