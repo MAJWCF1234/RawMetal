@@ -4,6 +4,11 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.7.15 - Corpse warm budget (2026-11-29)
+
+- Corpse approach warm-up builds at most one new body per frame and uses shorter settle slices, so a dense corpse room no longer spikes for seconds while walking in. After warm-in, frames stay interactive.
+- Campaign Builder Play carries the same warm budget.
+
 ## v1.7.14 - Carcass floor hold (2026-11-29)
 
 - Blown body pieces stay above the floor: deep soft contacts, Catto-style extract with a mesh audit, settle damping, a speed cap and a blast leash. Long settle advances finish instead of freezing mid-air, and bodies no longer sleep while punched through a slab.
