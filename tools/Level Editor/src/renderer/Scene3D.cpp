@@ -750,7 +750,8 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
  // short non-eager slices so a corpse room can settle across frames before any of them are drawn.
  if(target>=1e3f){if(!carcass.asleep()&&!carcass.shoved()){
    if(eager)for(int guard=0;guard<4&&!carcass.asleep();++guard)carcass.advance(w,carcass.age()+5.f);
-   else carcass.advance(w,carcass.age()+.5f);
+   // Warm path: short slices so one new body cannot spend seconds of Vectra in a single frame.
+   else carcass.advance(w,carcass.age()+.12f);
   }else carcass.advance(w,carcass.age()+frame);}
  else carcass.advance(w,target);
  publishPose(game,false,level,slot,identity,carcass,corpse.published,corpse.publishedAsleep,corpse.laid);

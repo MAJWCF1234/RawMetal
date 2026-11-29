@@ -1636,12 +1636,18 @@ void SoftwareRenderer::render(const Game& game){
   for(int level=0;level<game.chunkCount();++level){if(!nearby(level))continue;const World& w=game.chunkWorld(level);
    for(size_t i=0;i<w.actorTracks().size();++i){const auto&track=w.actorTracks()[i];if(game.autonomousActor(track))continue;
     candidate(level,track,w.actorPose(i),-1,0xB000000000000000ull|(std::uint64_t(std::uint32_t(level))<<32)|i);}}
-  if(!bodies.empty()){m_corpseWarmCursor%=bodies.size();int warmed=0;
-   for(size_t examined=0;examined<bodies.size()&&warmed<4;++examined){
+  // At most one brand-new body per frame (mesh+rig build is hundreds of ms); already-built
+  // unsettled ones may take a short non-eager slice each, capped so a room cannot stall.
+  if(!bodies.empty()){m_corpseWarmCursor%=bodies.size();int warmedNew=0,warmedSlice=0;
+   for(size_t examined=0;examined<bodies.size()&&(warmedNew<1||warmedSlice<3);++examined){
     const auto&body=bodies[m_corpseWarmCursor];m_corpseWarmCursor=(m_corpseWarmCursor+1)%bodies.size();
     const auto existing=m_corpses.find(body.slot);
-    if(existing!=m_corpses.end()&&existing->second.carcass.built()&&existing->second.carcass.asleep())continue;
-    if(humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))++warmed;}
+    const bool built=existing!=m_corpses.end()&&existing->second.carcass.built();
+    if(built&&existing->second.carcass.asleep())continue;
+    if(!built&&warmedNew>=1)continue;
+    if(built&&warmedSlice>=3)continue;
+    if(!humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))continue;
+    if(built)++warmedSlice;else ++warmedNew;}
   }else m_corpseWarmCursor=0;}
  // Both the scene and the viewmodel worker ask for the selected body.
  // Finish lazy character/arm construction on the render thread before either
