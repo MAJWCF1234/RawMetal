@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 7428c191c7ffbd070a0b9806e3fb494fa2f915ec
-# 2026-11-29 09:04, fix: match humanCorpse eager arg across header and call sites
+commit 36b7d63536efe7ff909cb6aba2454a29830237eb
+# 2026-11-29 10:15, release: v1.7.14, carcass floor hold

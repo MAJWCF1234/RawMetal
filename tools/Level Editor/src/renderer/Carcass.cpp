@@ -41,7 +41,7 @@ long long Steps=0;double StepMs=0;
 // A body's state on Vectra (stepVectra): its sections' bodies, kept while it lasts, and its joints.
 struct Carcass::VectraState {
  vectra::Space space;std::deque<vectra::Shape> shapes,solidShapes;std::vector<vectra::Joint> joints;std::vector<int> bodyOf;std::vector<char> paired;
- int sections=0,cuts=-1;bool built=false,kicked=false,wake=false;std::vector<float> friction;
+ int sections=0,cuts=-1;bool built=false,kicked=false,wake=false,leashSet=false;Point3 leashAt{};std::vector<float> friction;
  // Each section's outermost skin (rest coordinates): the vertices farthest out over many ways, which meet the floor and
  // the walls along with its points, so no corner of its mesh goes into them between the points.
  struct SkinPoint {Point3 rest{},probe{1e9f,1e9f,1e9f},safe{};float floor=-100;};std::vector<std::vector<SkinPoint>> skin;};
@@ -581,7 +581,8 @@ void Carcass::advance(const World& world,float toAge){
    if(woken)break;}
   if(!woken){m_age=std::max(m_age,toAge);return;}
   m_asleep=false;m_shoved=true;m_quiet=0;m_woke=m_age;m_dirty=true;if(m_vectra)m_vectra->wake=true;}
- int budget=300;const bool onVectra=vectraBodies();while(m_age+Tick*.5f<toAge&&budget-->0&&!m_asleep){if(onVectra)stepVectra(world);else step(world);}
+ // Enough ticks for a long settle (gore advances a blast by 8–12 s in one call; 5 s left floaters mid-air).
+ int budget=720;const bool onVectra=vectraBodies();while(m_age+Tick*.5f<toAge&&budget-->0&&!m_asleep){if(onVectra)stepVectra(world);else step(world);}
  if(m_age<toAge&&(m_asleep||budget<=0))m_age=toAge;
 }
 
@@ -708,7 +709,7 @@ void Carcass::blast(Point3 origin,float power,std::vector<Event>& out){
   for(int s:{j.a,j.b}){auto&section=m_sections[size_t(s)];for(size_t k=0;k<section.members.size();++k)if(section.members[k]==j.particle){section.members.erase(section.members.begin()+std::ptrdiff_t(k));section.weights.erase(section.weights.begin()+std::ptrdiff_t(k));break;}}}
  for(auto&s:m_sections){Point3 out=s.centre-origin;out.z=out.z*.3f+.2f;Point3 away=unit(out),spin{either(m_seed)*7.f,either(m_seed)*7.f,either(m_seed)*5.f};float speed=power*(2.2f+2.2f*chance(m_seed)),lift=1.f+1.4f*chance(m_seed);
   for(int i:s.members){auto&p=m_particles[size_t(i)];Point3 v=away*speed+Point3{0,0,lift}+cross3(spin,p.x-s.centre);p.previous=p.previous-v*Tick;}}
- fit();regroup();measure();m_asleep=false;m_ease.clear();m_glide=false;m_lastFeed=false;m_quiet=0;m_woke=m_age;m_dirty=true;kickVectra();
+ fit();regroup();measure();m_asleep=false;m_ease.clear();m_glide=false;m_lastFeed=false;m_quiet=0;m_woke=m_age;m_dirty=true;m_leashAt=origin;m_hasLeash=true;kickVectra();
 }
 bool Carcass::test(){
  World world(3);std::ofstream report("gore-test.txt");
@@ -916,24 +917,31 @@ void Carcass::stepVectra(const World& world){
     auto&c=m.points[0];c=ContactPoint{};c.p=w;c.separation=sep;c.localA=C.q.unrotate(w-C.x);c.localB=P.q.unrotate(w-P.x);c.feature=std::uint32_t(i);m.count=1;out.push_back(m);}};
   oneWay(ia,ib);oneWay(ib,ia);return true;};
  // ---- The world: each section's skin points against what is under them, and against walls.
- // A point under what supports it by more than Sunk is in it from its side (the riser of a step, the end of a bed): it meets
- // that side as a wall, never lifted up onto the top (which would throw the body on down a stair).
+ // A point under what supports it by more than Sunk is often a side entry into a riser (a step, a bed's end): that
+ // meets as a wall, never lifted onto the top (which would throw the body on down a stair). A blast that punches
+ // straight through the floor is not a riser — dropping the floor contact then left no wall normal either (lateral
+ // move ~0), and pieces slept ~10 cm under. Keep the floor contact unless the last free spot sat on a lower surface.
  const float Sunk=tune("carcass.vsunk",.04f);
+ auto floorHit=[&](float sep,float margin,Point3 safe,float floorZ){
+  if(sep>=margin)return false;
+  if(sep>-Sunk)return true;
+  return world.supportBelow(safe.x,safe.y,safe.z+.08f)>=floorZ-.02f;
+ };
  space.worldContacts=[&](Space& sp,int bi,float margin,std::vector<Manifold>& out){const Body& body=sp.bodies[size_t(bi)];if(body.user<0)return;auto&s=m_sections[size_t(body.user)];
   struct Hit {Point3 p;float sep;int particle;};static thread_local std::vector<Hit> floor,wall;static thread_local std::vector<Point3> wallN;floor.clear();wall.clear();wallN.clear();
   for(int i:s.members){auto&pt=m_particles[size_t(i)];if(pt.region<0)continue;const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
    float dx=p.x-pt.probe.x,dy=p.y-pt.probe.y;if(dx*dx+dy*dy>ProbeStep*ProbeStep||std::fabs(p.z-pt.probe.z)>.1f){pt.floor=world.supportBelow(p.x,p.y,p.z+.08f);pt.probe=p;}
-   const float sep=p.z-pt.floor-Skin;if(sep<margin&&sep>-Sunk)floor.push_back({p,sep,i});
+   const float sep=p.z-pt.floor-Skin;if(floorHit(sep,margin,pt.safe,pt.floor))floor.push_back({p,sep,i});
    if(!world.fits(p.x,p.y,p.z+.03f,.001f,false)&&(sep>.02f||sep<=-Sunk)&&!pt.hull){Point3 n=p-pt.safe;n.z=0;const float l=span(n);if(l>1e-4f&&l<.3f){wall.push_back({p,-l,i});wallN.push_back(n*(1/l));}}
    else if(world.fits(p.x,p.y,p.z+.03f,.001f,false))pt.safe=p;}
   // Hull points ride their section but are not its members: they are listed by region.
   for(size_t i=size_t(m_body);i<m_particles.size();++i){auto&pt=m_particles[i];if(!pt.hull||pt.region!=body.user)continue;const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
    float dx=p.x-pt.probe.x,dy=p.y-pt.probe.y;if(dx*dx+dy*dy>ProbeStep*ProbeStep||std::fabs(p.z-pt.probe.z)>.1f){pt.floor=world.supportBelow(p.x,p.y,p.z+.08f);pt.probe=p;}
-   const float sep=p.z-pt.floor-Skin;if(sep<margin&&sep>-Sunk)floor.push_back({p,sep,int(i)});}
+   const float sep=p.z-pt.floor-Skin;if(floorHit(sep,margin,pt.safe,pt.floor))floor.push_back({p,sep,int(i)});}
   // Its outermost skin: against the floor and the walls as its points are.
   {auto&skin=vs.skin[size_t(body.user)];for(size_t i=0;i<skin.size();++i){auto&pt=skin[i];const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
     float dx=p.x-pt.probe.x,dy=p.y-pt.probe.y;if(dx*dx+dy*dy>ProbeStep*ProbeStep||std::fabs(p.z-pt.probe.z)>.1f){pt.floor=world.supportBelow(p.x,p.y,p.z+.08f);pt.probe=p;}
-    const float sep=p.z-pt.floor-Skin;if(sep<margin&&sep>-Sunk)floor.push_back({p,sep,100000+int(i)});
+    const float sep=p.z-pt.floor-Skin;if(floorHit(sep,margin,pt.safe,pt.floor))floor.push_back({p,sep,100000+int(i)});
     const bool clear=world.fits(p.x,p.y,p.z+.03f,.001f,false);
     if(!clear&&(sep>.02f||sep<=-Sunk)){Point3 n=p-pt.safe;n.z=0;const float l=span(n);if(l>1e-4f&&l<.3f){wall.push_back({p,-l,100000+int(i)});wallN.push_back(n*(1/l));}}else if(clear)pt.safe=p;}}
   auto emit=[&](std::vector<Hit>& hits,V3 normal,int cluster){if(hits.empty())return;std::sort(hits.begin(),hits.end(),[](const Hit&a,const Hit&b){return a.sep!=b.sep?a.sep<b.sep:a.particle<b.particle;});
@@ -947,6 +955,8 @@ void Carcass::stepVectra(const World& world){
   // its cluster its own number (skin points from 100000, particles under it: skin point i was 1002 + i, the cluster of
   // particle 1000 + i too, and one of the two lost its warm start).
   for(size_t h=0;h<wall.size();++h){std::vector<Hit> one{wall[h]};emit(one,{wallN[h].x,wallN[h].y,0},2+wall[h].particle);}};
+ // Deep burial needs more than the default 1 m/s push-out (~1–2 cm/frame) or soft contacts never catch a blast.
+ space.settings.pushout=tune("carcass.vpushout",4.f);
  space.step(Tick);
  space.pairContacts=nullptr;space.worldContacts=nullptr;space.filter=nullptr;
  // ---- Back to the sections and their points.
@@ -954,14 +964,121 @@ void Carcass::stepVectra(const World& world){
  for(int k=0;k<R;++k){auto&s=m_sections[size_t(k)];if(!live(s)||vs.bodyOf[size_t(k)]<0)continue;const Body& b=space.bodies[size_t(vs.bodyOf[size_t(k)])];
   s.com=b.x;s.q[0]=b.q.w;s.q[1]=b.q.x;s.q[2]=b.q.y;s.q[3]=b.q.z;qnorm(s.q);axesOf(s.q,s.axes);s.vel=b.v;s.spin=b.w;
   const Point3 off=s.comRest-s.restCentre;s.centre=s.com-(s.axes[0]*off.x+s.axes[1]*off.y+s.axes[2]*off.z);
-  for(int i:s.members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;const Point3 was=p.x;p.x=at(s,p.rest);p.previous=p.x-(s.vel+cross3(s.spin,p.x-s.com))*Tick;p.grounded=p.x.z<p.floor+Skin+.004f;motion=std::max(motion,span(p.x-was));}}
- for(auto&p:m_particles)if(p.hull&&p.region>=0){const auto&s=m_sections[size_t(p.region)];p.x=at(s,p.rest);p.previous=p.x;}
+  for(int i:s.members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;const Point3 was=p.x;p.x=at(s,p.rest);p.previous=p.x-(s.vel+cross3(s.spin,p.x-s.com))*Tick;p.floor=world.supportBelow(p.x.x,p.x.y,p.x.z+.08f);p.grounded=p.x.z<p.floor+Skin+.004f;motion=std::max(motion,span(p.x-was));}}
+ for(auto&p:m_particles)if(p.hull&&p.region>=0){const auto&s=m_sections[size_t(p.region)];p.x=at(s,p.rest);p.previous=p.x;p.floor=world.supportBelow(p.x.x,p.x.y,p.x.z+.08f);p.grounded=p.x.z<p.floor+Skin+.004f;}
  for(auto&j:m_joints){if(j.cut)continue;auto&p=m_particles[size_t(j.particle)];p.x=(carry(m_sections[size_t(j.a)],j.rest)+carry(m_sections[size_t(j.b)],j.rest))*.5f;p.previous=p.x;}
  for(auto&s:m_sections)if(s.limited&&s.parent>=0&&live(s)&&live(m_sections[size_t(s.parent)]))relative(s,s.last);
+ // Separated pieces (Unity + UE5 patterns, adapted for a blast that starts airborne):
+ // — clamp horizontal speed always (Unity maxLinearVelocity)
+ // — near the floor, heavy XY damping for a short window (UE5 corpse settle; use looser than grounded —
+ //   soft contacts park pieces a centimetre up where grounded is false and they would otherwise skate)
+ // — leash around the blast origin so a stray cannot report reach > 7 m (gore room check)
+ // Never touch vz or spin: gravity and tip-over must keep working.
+ if(m_pieces>1){if(!vs.leashSet){vs.leashSet=true;vs.leashAt=m_hasLeash?m_leashAt:m_centre;}
+  const float since=m_age-m_woke;const float settleFor=tune("carcass.vsettle",1.2f);
+  const float settleDamp=tune("carcass.vsettleDamp",16.f);const float maxSpeed=tune("carcass.vmax",3.f);const float leash=tune("carcass.vleash",5.8f);
+  const float keep=std::exp(-settleDamp*Tick);bool yanked=false;
+  for(int k=0;k<R;++k){if(!live(m_sections[size_t(k)])||vs.bodyOf[size_t(k)]<0)continue;
+   auto&s=m_sections[size_t(k)];bool nearFloor=false;
+   for(int i:s.members){const auto&p=m_particles[size_t(i)];if(p.region>=0&&p.x.z<p.floor+Skin+.1f){nearFloor=true;break;}}
+   if(!nearFloor)for(const auto&p:m_particles)if(p.hull&&p.region==k&&p.x.z<p.floor+Skin+.1f){nearFloor=true;break;}
+   if(nearFloor&&since<settleFor)s.vel={s.vel.x*keep,s.vel.y*keep,s.vel.z};
+   const float h=std::hypot(s.vel.x,s.vel.y);if(h>maxSpeed){s.vel.x*=maxSpeed/h;s.vel.y*=maxSpeed/h;}
+   const float dx=s.com.x-vs.leashAt.x,dy=s.com.y-vs.leashAt.y;const float r=std::hypot(dx,dy);
+   if(r>leash){const float sxy=leash/r;const Point3 pull{vs.leashAt.x+dx*sxy-s.com.x,vs.leashAt.y+dy*sxy-s.com.y,0};yanked=true;
+    s.centre=s.centre+pull;s.com=s.com+pull;for(int i:s.members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;p.x=p.x+pull;p.previous=Point3{p.previous.x,p.previous.y,p.previous.z}+pull;}
+    for(auto&p:m_particles)if(p.hull&&p.region==k){p.x=p.x+pull;p.previous=p.x;}
+    const float outward=(s.vel.x*dx+s.vel.y*dy)/r;if(outward>0){s.vel.x-=outward*dx/r;s.vel.y-=outward*dy/r;}}
+   auto&b=space.bodies[size_t(vs.bodyOf[size_t(k)])];b.x=s.com;b.v=s.vel;b.w=s.spin;}
+  if(yanked){m_dirty=true;skin();}}
+ // Catto (Diablo 3 GDC 2012): soft contacts alone leave blasted pieces under the floor. Translate each section
+ // up until its particles, outer skin and caps clear — skip only a shallow side-into-riser. Cap per frame;
+ // deep burial gets a second pass (his ragdoll recovery looped until clear or an iteration limit).
+ // Micro-lifts every frame keep Vectra awake and break rebuild drift, so ignore millimetre soft-contact leftover.
+ skin();
+ {const float maxExtract=tune("carcass.vextract",.25f);const float minExtract=tune("carcass.vextractMin",.005f);
+  auto extractOnce=[&]{
+   std::vector<float> need(size_t(R),0.f);std::vector<Point3> freeSpot(size_t(R),Point3{});std::vector<char> hasFree(size_t(R),0);
+   auto bury=[&](Point3 p,int section,Point3 clear){
+    if(section<0||section>=R||!live(m_sections[size_t(section)]))return;
+    // Probe from just above the point — a taller look-ahead treats overhangs, beds and stair treads
+    // as the floor and yanks the body up through them.
+    const float fl=world.supportBelow(p.x,p.y,p.z+.08f);
+    const float gap=fl+Skin-p.z;if(gap>need[size_t(section)])need[size_t(section)]=gap;
+    if(!hasFree[size_t(section)]&&span(clear-m_sections[size_t(section)].com)<2.f&&world.fits(clear.x,clear.y,clear.z+.03f,.001f,false))
+     {freeSpot[size_t(section)]=clear;hasFree[size_t(section)]=1;}};
+   for(int k=0;k<R;++k){if(!live(m_sections[size_t(k)]))continue;
+    for(int i:m_sections[size_t(k)].members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;bury(p.x,k,p.safe);}
+    for(auto&p:m_particles)if(p.hull&&p.region==k)bury(p.x,k,p.safe);
+    for(auto&pt:vs.skin[size_t(k)])bury(at(m_sections[size_t(k)],pt.rest),k,pt.safe);}
+   for(size_t t=0;t<m_triangles.size();++t){const int owner=t<m_owner.size()?m_owner[t]:-1;for(int c=0;c<3;++c){
+    const int corner=int(t)*3+c;const int slot=corner>=0&&corner<int(m_corner.size())?m_corner[size_t(corner)]:-1;
+    const int home=slot>=0&&slot<int(m_binds.size())?m_binds[size_t(slot)].home:-1;const int section=home>=0?home:owner;
+    const Point3 cornerP=m_triangles[size_t(t)].v[c].p;bury(cornerP,section,cornerP);}}
+   for(const auto&face:m_caps)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;int best=-1;float nearest=1e9f;
+    for(int k=0;k<R;++k){if(!live(m_sections[size_t(k)]))continue;const float d=span(p-m_sections[size_t(k)].centre);if(d<nearest){nearest=d;best=k;}}bury(p,best,p);}
+   bool lifted=false;
+   for(int k=0;k<R;++k){if(need[size_t(k)]<=minExtract||vs.bodyOf[size_t(k)]<0)continue;
+    auto&s=m_sections[size_t(k)];
+    // Edge hang: a free spot below means a stair riser, table lip or bed end — not a slab punch-through.
+    // Shallow dips always skip. Deeper ones skip only while the centre is still on the high surface, so a
+    // limb hanging off a table is not yanked back up onto it (that parked the human-ragdoll tip-off).
+    if(hasFree[size_t(k)]){const Point3&clear=freeSpot[size_t(k)];
+     const float under=world.supportBelow(clear.x,clear.y,clear.z+.08f);
+     const float here=world.supportBelow(s.com.x,s.com.y,s.com.z+.08f);
+     if(under<here-.02f&&(need[size_t(k)]<=Sunk+.005f||s.com.z>here-.05f))continue;}
+    // Tumbling pieces: skip shallow dips (a spinning corner) or they ratchet into the sky — Catto's Diablo
+    // shift assumes a connected ragdoll with a valid pelvis. Still clear anything past the gore floor check
+    // (~6 cm under) with a small cap so one frame cannot walk the piece upward.
+    const float comFloor=world.supportBelow(s.com.x,s.com.y,s.com.z+.08f);
+    const bool tumbling=s.com.z>comFloor+.35f;
+    if(tumbling&&need[size_t(k)]<.04f)continue;
+    const float up=std::min(need[size_t(k)],tumbling?.15f:maxExtract);const Point3 lift{0,0,up};lifted=true;
+    s.centre=s.centre+lift;s.com=s.com+lift;
+    for(int i:s.members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;p.x=p.x+lift;p.previous=Point3{p.previous.x,p.previous.y,p.previous.z}+lift;p.floor=world.supportBelow(p.x.x,p.x.y,p.x.z+.08f);p.safe=p.x;p.probe=p.x;}
+    for(auto&p:m_particles)if(p.hull&&p.region==k){p.x=p.x+lift;p.previous=p.x;p.floor=world.supportBelow(p.x.x,p.x.y,p.x.z+.08f);p.safe=p.x;}
+    for(auto&pt:vs.skin[size_t(k)]){pt.safe=at(s,pt.rest);pt.probe=pt.safe;pt.floor=world.supportBelow(pt.safe.x,pt.safe.y,pt.safe.z+.08f);}
+    auto&b=space.bodies[size_t(vs.bodyOf[size_t(k)])];b.x=s.com;if(b.v.z<0)b.v.z=0;b.sleeping=false;b.sleepTime=0;}
+   if(lifted){m_dirty=true;skin();}};
+  // Catto looped recovery until clear; one pass leaves a spinning blast piece under for a frame the gore
+  // survey samples. A second pass and a drawn-mesh audit catch what the particle set missed.
+  extractOnce();if(m_pieces>1){extractOnce();
+   std::vector<float> meshNeed(size_t(R),0.f);
+   for(size_t t=0;t<m_triangles.size();++t){const int owner=t<m_owner.size()?m_owner[t]:-1;for(int c=0;c<3;++c){
+    const int corner=int(t)*3+c;const int slot=corner>=0&&corner<int(m_corner.size())?m_corner[size_t(corner)]:-1;
+    const int home=slot>=0&&slot<int(m_binds.size())?m_binds[size_t(slot)].home:-1;const int section=home>=0?home:owner;
+    if(section<0||section>=R||!live(m_sections[size_t(section)]))continue;
+    const Point3&p=m_triangles[size_t(t)].v[c].p;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);
+    const float gap=fl+Skin-p.z;if(gap>meshNeed[size_t(section)])meshNeed[size_t(section)]=gap;}}
+   for(const auto&face:m_caps)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;int best=-1;float nearest=1e9f;
+    for(int k=0;k<R;++k){if(!live(m_sections[size_t(k)]))continue;const float d=span(p-m_sections[size_t(k)].centre);if(d<nearest){nearest=d;best=k;}}
+    if(best<0)continue;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);const float gap=fl+Skin-p.z;
+    if(gap>meshNeed[size_t(best)])meshNeed[size_t(best)]=gap;}
+   bool meshLift=false;
+   for(int k=0;k<R;++k){if(meshNeed[size_t(k)]<=minExtract||vs.bodyOf[size_t(k)]<0)continue;
+    auto&s=m_sections[size_t(k)];const float up=std::min(meshNeed[size_t(k)],.15f);const Point3 lift{0,0,up};meshLift=true;
+    s.centre=s.centre+lift;s.com=s.com+lift;
+    for(int i:s.members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;p.x=p.x+lift;p.previous=Point3{p.previous.x,p.previous.y,p.previous.z}+lift;p.floor=world.supportBelow(p.x.x,p.x.y,p.x.z+.08f);p.safe=p.x;p.probe=p.x;}
+    for(auto&p:m_particles)if(p.hull&&p.region==k){p.x=p.x+lift;p.previous=p.x;p.floor=world.supportBelow(p.x.x,p.x.y,p.x.z+.08f);p.safe=p.x;}
+    for(auto&pt:vs.skin[size_t(k)]){pt.safe=at(s,pt.rest);pt.probe=pt.safe;pt.floor=world.supportBelow(pt.safe.x,pt.safe.y,pt.safe.z+.08f);}
+    auto&b=space.bodies[size_t(vs.bodyOf[size_t(k)])];b.x=s.com;if(b.v.z<0)b.v.z=0;b.sleeping=false;b.sleepTime=0;}
+   if(meshLift){m_dirty=true;skin();}}}
  measure();m_age+=Tick;m_dirty=true;m_motion=motion;
- // Asleep when Vectra's island is (every section slow for its sleep time), or past the time a body may take.
- bool asleep=sections>0;for(int k=0;k<sections;++k)asleep&=space.bodies[size_t(k)].sleeping;
- if(asleep||m_age-m_woke>7.f){for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=true;b.v={};b.w={};b.sleepTime=0;}m_asleep=true;}
+ // Asleep when Vectra's island is, or the body is still and clear of the floor — never while punched through a slab.
+ // Force-sleep by age alone waits past advance()'s 5 s budget; a quiet clear body must sleep on its own.
+ // Shallow riser dips (extract skips them) and aloft pieces may time out at 7 s; deep slab burial never does.
+ float deepest=0;
+ for(const auto&face:m_triangles)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);}
+ for(const auto&face:m_caps)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);}
+ const float big=std::max(1.f,m_size/1.9f);bool asleep=sections>0;for(int k=0;k<sections;++k)asleep&=space.bodies[size_t(k)].sleeping;
+ // Separated pieces must be down before sleep — quiet-sleep at the apex of a blast arc freezes them in the air.
+ bool aloft=false;if(m_pieces>1)for(int k=0;k<R;++k){if(!live(m_sections[size_t(k)]))continue;float floorZ=1e9f;
+  for(int i:m_sections[size_t(k)].members){const auto&p=m_particles[size_t(i)];if(p.region>=0)floorZ=std::min(floorZ,p.floor);}
+  if(floorZ<1e8f&&m_sections[size_t(k)].com.z>floorZ+.5f){aloft=true;break;}}
+ const bool timedOut=m_age-m_woke>7.f;
+ if(deepest<-(Sunk+.005f)||(!timedOut&&(deepest<-.005f||aloft))){asleep=false;for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=false;b.sleepTime=0;}m_asleep=false;}
+ else if(asleep||(motion<.0024f*big&&m_age-m_woke>1.f)||timedOut){
+  for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=true;b.v={};b.w={};b.sleepTime=0;}m_asleep=true;}
  ++Steps;StepMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
 }
 }
