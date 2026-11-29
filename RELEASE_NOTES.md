@@ -4,6 +4,12 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.7.12 - Warm corpses (2026-11-29)
+
+- Dead bodies no longer do their full settle the first frame they come into view. The renderer now warms nearby corpses ahead and spreads their catch-up over approach frames, which removes the freeze/stutter when entering corpse-heavy rooms.
+- The same body layout, save/reload pose, gore and carcass behavior stay exact; only the play-time warm-up path changed.
+- Campaign Builder Play carries the same corpse warm-up fix.
+
 ## v1.7.11 - Steady contacts (2026-11-29)
 
 - Fast spinning or grazing misses no longer invent a collision in empty air.
