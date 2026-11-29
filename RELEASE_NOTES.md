@@ -4,6 +4,14 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.7.11 - Steady contacts (2026-11-28)
+
+- Fast spinning or grazing misses no longer invent a collision in empty air.
+- Hinges and drawers keep their free swing when the furniture they sit on turns.
+- Bouncy props scrub sideways speed on impact, and break and hit sounds hear the full bounce.
+- Co-op state merge keeps live zeros, respects clock slack, and no longer reads past the end of a guest's list.
+- Campaign Builder Play carries the same physics and co-op fixes.
+
 ## v1.7.10 - Mechanical motion (2026-11-28)
 
 - Co-op now shares articulated interactions, player movement and contact effects so both players see the same motion.
