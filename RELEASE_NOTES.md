@@ -7,7 +7,8 @@ Changelog of shipped updates. Newest first. Each section is one release.
 ## v1.7.14 - Carcass floor hold (2026-11-29)
 
 - Blown body pieces stay above the floor: deep soft contacts, Catto-style extract with a mesh audit, settle damping, a speed cap and a blast leash. Long settle advances finish instead of freezing mid-air, and bodies no longer sleep while punched through a slab.
-- Campaign Builder Play carries the same carcass path.
+- Corpse approach warm-up now round-robins unsettled bodies (map-authored and autonomous), skips ones already asleep, and still keeps first-draw lay eager/instant.
+- Campaign Builder Play carries the same carcass and warm-up path.
 
 ## v1.7.13 - Instant lay, warm approach (2026-11-29)
 
