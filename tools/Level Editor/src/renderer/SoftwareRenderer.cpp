@@ -1615,6 +1615,13 @@ void SoftwareRenderer::render(const Game& game){
  auto isFar=[&](int level){char& state=m_chunkFar[size_t(level)];const float gap=chunkGap(level);state=gap>Game::fullDetailRange()-(state?4.f:0.f);return state!=0;};
  auto nearby=[&](int level){if(level==game.level())return true;if(!game.chunkResident(level))return false;if(game.worldId()!=WorldId::Custom)return true;return chunkGap(level)<=viewReach;};
  warmChunks(game);
+ // Warm nearby dead bodies before they are on screen. Their final lay is still deterministic, but
+ // spreading the catch-up over approach frames avoids a visible stall when a corpse room comes into view.
+ {const Vec2 here=game.chunkOffset(game.level())+m_view.pos;int warmed=0;const float warmReach=9.f;
+  for(size_t i=0;i<game.npcActors().size()&&warmed<2;++i){const auto&npc=game.npcActors()[i];const auto&track=npc.track();
+   if(npc.level<0||npc.level>=game.chunkCount()||!nearby(npc.level)||!humanActorVisual(track.visual)||npc.pose.clip!=4||track.platform||track.suspensionTop>npc.pose.z)continue;
+   const Vec2 at=game.chunkOffset(npc.level)+npc.pose.position;if(std::hypot(at.x-here.x,at.y-here.y)>warmReach)continue;
+   humanCorpse(game,game.chunkWorld(npc.level),npc.level,track,npc.pose,int(i),0xA000000000000000ull|i,false);++warmed;}}
  // Both the scene and the viewmodel worker ask for the selected body.
  // Finish lazy character/arm construction on the render thread before either
  // can publish or replace those meshes while the other is already using them.

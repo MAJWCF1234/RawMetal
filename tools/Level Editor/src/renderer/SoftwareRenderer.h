@@ -373,7 +373,7 @@ private:
     static void publishPose(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,const Carcass& carcass,float& published,bool& publishedAsleep,const std::array<float,4>& laid={});
     static bool restoreSaved(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,Carcass& carcass);
     std::unordered_map<std::uint64_t,Corpse> m_corpses;float m_corpseClock=0;
-    Corpse* humanCorpse(const Game& game,const World& w,int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot);
+    Corpse* humanCorpse(const Game& game,const World& w,int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot,bool eager=true);
     // What a body on `level` near `centre` can lie on or be shoved by that the world does not hold: the
     // level's props, and the player, creatures and men moving about (not `selfActor`, the man himself).
     void corpseSolids(const Game& game,int level,Point3 centre,float radius,int selfActor,std::vector<Carcass::Solid>& out);
