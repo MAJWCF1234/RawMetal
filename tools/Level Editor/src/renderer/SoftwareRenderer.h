@@ -107,6 +107,7 @@ public:
     // the events a test or an inspection adds to the game's.
     ParticleMemory& particleMemory();
     static bool testHumanRagdoll(); // --each-test=human-ragdoll
+    static bool testCorpseHitch(); // --each-test=corpse-hitch: approach a dense Chapter 2 corpse room and measure frame spikes
     static bool testSigns(std::ostream& report); // --sign-render-test
     static bool testPresentationResize();
     static bool testCreatureAnimation();
