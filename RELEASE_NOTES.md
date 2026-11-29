@@ -4,12 +4,13 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
-## v1.7.11 - Steady contacts (2026-11-28)
+## v1.7.11 - Steady contacts (2026-11-29)
 
 - Fast spinning or grazing misses no longer invent a collision in empty air.
 - Hinges and drawers keep their free swing when the furniture they sit on turns.
 - Bouncy props scrub sideways speed on impact, and break and hit sounds hear the full bounce.
 - Co-op state merge keeps live zeros, respects clock slack, and no longer reads past the end of a guest's list.
+- Blown bodies no longer rest under the floor or skitter out of the room: soft floor contacts, a Catto-style extract with a drawn-mesh audit, settle damping, a speed cap and a blast leash. The gore and carcass checks are green again.
 - Campaign Builder Play carries the same physics and co-op fixes.
 
 ## v1.7.10 - Mechanical motion (2026-11-28)
