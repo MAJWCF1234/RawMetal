@@ -4,6 +4,11 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.7.13 - Instant lay, warm approach (2026-11-29)
+
+- Corpses are laid at once again the first frame they are drawn. Approach warm-up still spreads settle work across nearby off-screen bodies (map tracks and NPCs) so a corpse room does not hitch when it comes into view.
+- Campaign Builder Play carries the same fix.
+
 ## v1.7.12 - Warm corpses (2026-11-29)
 
 - Dead bodies no longer do their full settle the first frame they come into view. The renderer now warms nearby corpses ahead and spreads their catch-up over approach frames, which removes the freeze/stutter when entering corpse-heavy rooms.
