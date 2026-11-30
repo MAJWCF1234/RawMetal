@@ -570,7 +570,13 @@ void Carcass::step(const World& world){
 }
 
 void Carcass::advance(const World& world,float toAge){
- if(!built())return;
+ // Offline and legacy callers retain the original long catch-up contract.
+ const int steps=advanceLimited(world,toAge,720,std::chrono::steady_clock::time_point::max());
+ if(steps==720&&m_age<toAge)m_age=toAge;
+}
+
+int Carcass::advanceLimited(const World& world,float toAge,int maxSteps,std::chrono::steady_clock::time_point deadline){
+ if(!built())return 0;
  if(m_asleep){
   // Asleep it wakes only when something moves into it: a thrown crate, a creature walking through it.
   bool woken=false;
@@ -579,11 +585,15 @@ void Carcass::advance(const World& world,float toAge){
    for(const auto&p:m_particles){if(p.region<0)continue;const Point3 d=p.x-o.centre;const float lx=d.x*c+d.y*s,ly=-d.x*s+d.y*c;
     if(std::fabs(lx)<o.half.x+.02f&&std::fabs(ly)<o.half.y+.02f&&std::fabs(d.z)<o.half.z+.02f){woken=true;break;}}
    if(woken)break;}
-  if(!woken){m_age=std::max(m_age,toAge);return;}
+  if(!woken){m_age=std::max(m_age,toAge);return 0;}
   m_asleep=false;m_shoved=true;m_quiet=0;m_woke=m_age;m_dirty=true;if(m_vectra)m_vectra->wake=true;}
- // Enough ticks for a long settle (gore advances a blast by 8–12 s in one call; 5 s left floaters mid-air).
- int budget=720;const bool onVectra=vectraBodies();while(m_age+Tick*.5f<toAge&&budget-->0&&!m_asleep){if(onVectra)stepVectra(world);else step(world);}
- if(m_age<toAge&&(m_asleep||budget<=0))m_age=toAge;
+ int steps=0;const bool onVectra=vectraBodies();
+ while(m_age+Tick*.5f<toAge&&steps<maxSteps&&!m_asleep&&std::chrono::steady_clock::now()<deadline){
+  if(onVectra)stepVectra(world);else step(world);++steps;
+ }
+ // A sleeping body can age without simulation. A running body must not skip unpaid ticks.
+ if(m_age<toAge&&m_asleep)m_age=toAge;
+ return steps;
 }
 
 void Carcass::measure(){Point3 sum{};int n=0;for(auto&p:m_particles)if(p.region!=-2){sum=sum+p.x;++n;}m_centre=sum*(1.f/float(std::max(1,n)));m_radius=.1f;for(auto&p:m_particles)if(p.region!=-2)m_radius=std::max(m_radius,span(p.x-m_centre));m_radius+=.08f*m_size;}
