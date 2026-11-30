@@ -746,11 +746,12 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
   corpse.rayClock=newest;}
  const float frame=std::clamp(now-corpse.lastSeen,0.f,.1f);corpse.lastSeen=now;
  const float target=clocked?now-corpse.base:1e4f;
- // First seen after the fall: laid down at once when drawn/tested (eager). Approach warm-up uses
- // short non-eager slices so a corpse room can settle across frames before any of them are drawn.
+ // First seen after the fall: tests/lab (budget < 0) still lay at once. Play never pays the old
+ // 4×5 s settle in one frame — warm-up does the work, and draw only takes a short catch-up slice
+ // (one body per frame via m_corpseEagerBudget) so a Dead/Blood room cannot freeze the machine.
  if(target>=1e3f){if(!carcass.asleep()&&!carcass.shoved()){
-   if(eager)for(int guard=0;guard<4&&!carcass.asleep();++guard)carcass.advance(w,carcass.age()+5.f);
-   // Warm path: short slices so one new body cannot spend seconds of Vectra in a single frame.
+   if(eager&&m_corpseEagerBudget<0){for(int guard=0;guard<4&&!carcass.asleep();++guard)carcass.advance(w,carcass.age()+5.f);}
+   else if(eager&&m_corpseEagerBudget>0){--m_corpseEagerBudget;carcass.advance(w,carcass.age()+.35f);}
    else carcass.advance(w,carcass.age()+.12f);
   }else carcass.advance(w,carcass.age()+frame);}
  else carcass.advance(w,target);

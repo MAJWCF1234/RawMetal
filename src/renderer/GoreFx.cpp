@@ -384,18 +384,19 @@ bool SoftwareRenderer::testCorpseHitch(){
   S s;s.med=v[v.size()/2];s.p95=v[v.size()*95/100];s.peak=v.back();return s;};
  auto place=[&](Game&g,Vec2 at,float yaw){auto&p=const_cast<Player&>(g.player());p.pos=at;p.angle=yaw;p.pitch=0;
   const float floor=g.chunkWorld(g.level()).floorHeight(at.x,at.y);if(floor>-50.f)p.z=floor;};
- // ---- Cold enter: nothing warmed, jump into the room and draw.
+ // ---- Cold enter: nothing warmed, jump into the room and draw (budgeted catch-up, no 4×5 s).
  {Game g=Game::mapInspection(bestCentre,0,0,bestLevel,false,-999,true);place(g,bestCentre,0);d.m_corpses.clear();d.m_corpseWarmCursor=0;
-  for(int i=0;i<8;++i)d.render(g); // pipeline warm, corpses still built eagerly on first real draw
+  for(int i=0;i<8;++i)d.render(g);
   d.m_corpses.clear();d.m_corpseWarmCursor=0;
-  std::vector<double> cold;cold.reserve(12);
-  for(int frame=0;frame<12;++frame){auto t0=std::chrono::steady_clock::now();d.render(g);
+  std::vector<double> cold;cold.reserve(48);
+  for(int frame=0;frame<48;++frame){auto t0=std::chrono::steady_clock::now();d.render(g);
    cold.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());}
   const auto s=stats(cold);report<<"cold enter ms: med "<<number(float(s.med))<<" p95 "<<number(float(s.p95))<<" peak "<<number(float(s.peak))<<" first "<<number(float(cold.front()))<<"\n";
   int asleep=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);asleep+=it!=d.m_corpses.end()&&it->second.carcass.asleep();}
   report<<"cold enter asleep "<<asleep<<" of "<<best.size()<<" (culling may skip one off-camera)\n";
   check(asleep>=int(best.size())-1,"cold enter lays the visible bodies ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
-  check(s.peak<4000.,"cold enter does not hang the process (peak "+number(float(s.peak))+" ms)");}
+  check(s.peak<900.,"cold enter never freezes (peak "+number(float(s.peak))+" ms, was multi-second eager settle)");
+  check(cold.front()<900.,"cold first frame stays under 900 ms ("+number(float(cold.front()))+" ms)");}
  // ---- Warm approach: walk in from outside warmReach so slices land before first draw.
  {Game g=Game::mapInspection(bestCentre,0,0,bestLevel,false,-999,true);
   const Vec2 away=bestCentre+Vec2{18.f,0.f};const float yaw=std::atan2(bestCentre.y-away.y,bestCentre.x-away.x);

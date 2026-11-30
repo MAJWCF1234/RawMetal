@@ -1615,40 +1615,41 @@ void SoftwareRenderer::render(const Game& game){
  auto isFar=[&](int level){char& state=m_chunkFar[size_t(level)];const float gap=chunkGap(level);state=gap>Game::fullDetailRange()-(state?4.f:0.f);return state!=0;};
  auto nearby=[&](int level){if(level==game.level())return true;if(!game.chunkResident(level))return false;if(game.worldId()!=WorldId::Custom)return true;return chunkGap(level)<=viewReach;};
  warmChunks(game);
- // Warm nearby dead bodies before they are on screen (non-eager slices). Draw still settles eagerly.
- // Round-robin unsettled bodies only — skip already-asleep ones so slots are not wasted on the first few.
- // Covers map-laid tracks (B slots) and autonomous NPCs (A slots).
+ // Warm nearby dead bodies before they are on screen. Reach covers the previous showcase room so
+ // Dead/Blood is settling while you are still in Particles/Light. Nearest unsettled first; one new
+ // mesh build and a few short slices per frame. Draw uses a one-body catch-up budget, never 4×5 s.
+ m_corpseEagerBudget=1;
  if(!game.titleScreen()&&m_cleanupInspectionStage==0){
   const float now=game.elapsed();
   if(now+.001f<m_corpseClock){m_corpses.clear();m_corpseWarmCursor=0;}
   m_corpseClock=now;
   const Vec2 here=game.chunkOffset(game.level())+m_view.pos;
-  constexpr float warmReach=14.f;
-  struct WarmBody{int level,actor;std::uint64_t slot;const ActorTrack* track;ActorPose pose;};
+  constexpr float warmReach=36.f;
+  struct WarmBody{int level,actor;std::uint64_t slot;float dist;const ActorTrack* track;ActorPose pose;};
   std::vector<WarmBody> bodies;
   auto candidate=[&](int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot){
    if(level<0||level>=game.chunkCount()||!nearby(level)||!humanActorVisual(track.visual)||pose.clip!=4||track.platform||track.suspensionTop>pose.z)return;
-   const Vec2 at=game.chunkOffset(level)+pose.position;if(std::hypot(at.x-here.x,at.y-here.y)>warmReach)return;
-   bodies.push_back({level,actor,slot,&track,pose});};
+   const Vec2 at=game.chunkOffset(level)+pose.position;const float dist=std::hypot(at.x-here.x,at.y-here.y);
+   if(dist>warmReach)return;
+   bodies.push_back({level,actor,slot,dist,&track,pose});};
   for(size_t i=0;i<game.npcActors().size();++i){const auto&npc=game.npcActors()[i];
    if(!game.autonomousActor(npc.track())||game.npcStowed(i)||!game.npcDeath(i).dead)continue;
    candidate(npc.level,npc.track(),npc.pose,int(i),0xA000000000000000ull|i);}
   for(int level=0;level<game.chunkCount();++level){if(!nearby(level))continue;const World& w=game.chunkWorld(level);
    for(size_t i=0;i<w.actorTracks().size();++i){const auto&track=w.actorTracks()[i];if(game.autonomousActor(track))continue;
     candidate(level,track,w.actorPose(i),-1,0xB000000000000000ull|(std::uint64_t(std::uint32_t(level))<<32)|i);}}
-  // At most one brand-new body per frame (mesh+rig build is hundreds of ms); already-built
-  // unsettled ones may take a short non-eager slice each, capped so a room cannot stall.
-  if(!bodies.empty()){m_corpseWarmCursor%=bodies.size();int warmedNew=0,warmedSlice=0;
-   for(size_t examined=0;examined<bodies.size()&&(warmedNew<1||warmedSlice<3);++examined){
-    const auto&body=bodies[m_corpseWarmCursor];m_corpseWarmCursor=(m_corpseWarmCursor+1)%bodies.size();
-    const auto existing=m_corpses.find(body.slot);
-    const bool built=existing!=m_corpses.end()&&existing->second.carcass.built();
-    if(built&&existing->second.carcass.asleep())continue;
-    if(!built&&warmedNew>=1)continue;
-    if(built&&warmedSlice>=3)continue;
-    if(!humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))continue;
-    if(built)++warmedSlice;else ++warmedNew;}
-  }else m_corpseWarmCursor=0;}
+  std::sort(bodies.begin(),bodies.end(),[](const WarmBody&a,const WarmBody&b){return a.dist<b.dist;});
+  int warmedNew=0,warmedSlice=0;
+  for(const auto&body:bodies){
+   if(warmedNew>=1&&warmedSlice>=3)break;
+   const auto existing=m_corpses.find(body.slot);
+   const bool built=existing!=m_corpses.end()&&existing->second.carcass.built();
+   if(built&&existing->second.carcass.asleep())continue;
+   if(!built&&warmedNew>=1)continue;
+   if(built&&warmedSlice>=3)continue;
+   if(!humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))continue;
+   if(built)++warmedSlice;else ++warmedNew;}
+ }
  // Both the scene and the viewmodel worker ask for the selected body.
  // Finish lazy character/arm construction on the render thread before either
  // can publish or replace those meshes while the other is already using them.
