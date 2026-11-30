@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <chrono>
 #include "../game/Game.h"
 #include "../game/Avatar.h"
 #include "../game/MapHealth.h"
@@ -361,11 +362,20 @@ private:
     // `rayClock`: the newest round already put into him (the killing round lands on the part it hit).
     // `published`: the clock of the pose last put in the game's book (Game::corpsePoses) for the save.
     // `laid`: where he was laid into the world when his body was made (x, y, z, yaw), kept with his pose for the save.
-    struct Corpse {std::uint64_t signature=0;float seen=0,base=0,rayClock=-1e30f,lastSeen=0,published=-1;bool live=false,publishedAsleep=false;std::array<float,4> laid{};std::vector<int> faces;Carcass carcass;};
+    struct Corpse {std::uint64_t signature=0,warmFrame=0;float seen=0,base=0,rayClock=-1e30f,lastSeen=0,published=-1;bool live=false,publishedAsleep=false;std::array<float,4> laid{};std::vector<int> faces;Carcass carcass;};
     // A body's pose into the game's book (what a save keeps), when it has moved since; and back out of it after a load.
     static void publishPose(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,const Carcass& carcass,float& published,bool& publishedAsleep,const std::array<float,4>& laid={});
     static bool restoreSaved(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,Carcass& carcass);
     std::unordered_map<std::uint64_t,Corpse> m_corpses;float m_corpseClock=0;size_t m_corpseWarmCursor=0;
+    // One shared render-frame budget, not a separate allowance per body, chunk or draw call.
+    bool m_corpseBudgetActive=false;
+    double m_corpseWorkMs=0;
+    int m_corpseBuilds=0,m_corpseSteps=0;
+    std::uint64_t m_corpseFrame=0;
+    static constexpr double CorpseBudgetMs=3.;
+    static constexpr int CorpseBuildLimit=1,CorpseStepLimit=24;
+    bool corpseBuildAllowed()const{return !m_corpseBudgetActive||(m_corpseBuilds<CorpseBuildLimit&&m_corpseWorkMs<CorpseBudgetMs);}
+    void advanceCorpse(Carcass& carcass,const World& world,float target);
     Corpse* humanCorpse(const Game& game,const World& w,int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot,bool eager=true);
     // What a body on `level` near `centre` can lie on or be shoved by that the world does not hold: the
     // level's props, and the player, creatures and men moving about (not `selfActor`, the man himself).
