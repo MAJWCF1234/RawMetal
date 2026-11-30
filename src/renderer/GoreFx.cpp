@@ -1,6 +1,9 @@
 #include "GoreFx.h"
 #include "GpuRenderer.h"
 #include "../game/EngineRegressionScene.h"
+#include "../world/CustomCampaign.h"
+#include <filesystem>
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -384,22 +387,23 @@ bool SoftwareRenderer::testCorpseHitch(){
   S s;s.med=v[v.size()/2];s.p95=v[v.size()*95/100];s.peak=v.back();return s;};
  auto place=[&](Game&g,Vec2 at,float yaw){auto&p=const_cast<Player&>(g.player());p.pos=at;p.angle=yaw;p.pitch=0;
   const float floor=g.chunkWorld(g.level()).floorHeight(at.x,at.y);if(floor>-50.f)p.z=floor;};
- // ---- Cold enter: nothing warmed, jump into the room and draw (budgeted catch-up, no 4×5 s).
+ // ---- Cold enter: nothing warmed, jump into the room and draw.
  {Game g=Game::mapInspection(bestCentre,0,0,bestLevel,false,-999,true);place(g,bestCentre,0);d.m_corpses.clear();d.m_corpseWarmCursor=0;
-  for(int i=0;i<8;++i)d.render(g);
+  for(int i=0;i<8;++i)d.render(g); // pipeline warm, corpses still built eagerly on first real draw
   d.m_corpses.clear();d.m_corpseWarmCursor=0;
-  std::vector<double> cold;cold.reserve(48);
-  for(int frame=0;frame<48;++frame){auto t0=std::chrono::steady_clock::now();d.render(g);
-   cold.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());}
+  std::vector<double> cold;cold.reserve(12);
+  for(int frame=0;frame<12;++frame){auto t0=std::chrono::steady_clock::now();d.render(g);
+   cold.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());
+   check(d.m_corpseBuilds<=CorpseBuildLimit&&d.m_corpseSteps<=CorpseStepLimit,"shared corpse work cap on cold frame "+std::to_string(frame));}
   const auto s=stats(cold);report<<"cold enter ms: med "<<number(float(s.med))<<" p95 "<<number(float(s.p95))<<" peak "<<number(float(s.peak))<<" first "<<number(float(cold.front()))<<"\n";
   int asleep=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);asleep+=it!=d.m_corpses.end()&&it->second.carcass.asleep();}
   report<<"cold enter asleep "<<asleep<<" of "<<best.size()<<" (culling may skip one off-camera)\n";
-  check(asleep>=int(best.size())-1,"cold enter lays the visible bodies ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
-  check(s.peak<900.,"cold enter never freezes (peak "+number(float(s.peak))+" ms, was multi-second eager settle)");
-  check(cold.front()<900.,"cold first frame stays under 900 ms ("+number(float(cold.front()))+" ms)");}
- // ---- Warm approach: walk in from outside warmReach so slices land before first draw.
+  // Cold entry may display the authored pose while budgeted physics catches up.
+  report<<"cold entry settling is deferred; no synchronous completion requirement\n";
+  check(s.peak<100.,"cold enter peak under 100 ms (peak "+number(float(s.peak))+" ms)");}
+ // ---- Warm approach: approach from outside warmReach, then include every frame.
  {Game g=Game::mapInspection(bestCentre,0,0,bestLevel,false,-999,true);
-  const Vec2 away=bestCentre+Vec2{18.f,0.f};const float yaw=std::atan2(bestCentre.y-away.y,bestCentre.x-away.x);
+  const Vec2 away=bestCentre+Vec2{28.f,0.f};const float yaw=std::atan2(bestCentre.y-away.y,bestCentre.x-away.x);
   place(g,away,yaw);d.m_corpses.clear();d.m_corpseWarmCursor=0;
   for(int i=0;i<6;++i)d.render(g);
   d.m_corpses.clear();d.m_corpseWarmCursor=0;
@@ -408,9 +412,10 @@ bool SoftwareRenderer::testCorpseHitch(){
   for(int frame=0;frame<96;++frame){
    const float u=float(frame)/95.f;place(g,away+(bestCentre-away)*u,yaw);g.update({},1.f/60);
    auto t0=std::chrono::steady_clock::now();d.render(g);
-   approach.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());}
-  // Skip the outer approach while brand-new mesh builds are intentionally amortized (one/frame).
-  const size_t settleFrom=size_t(best.size())+8;
+   approach.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());
+   check(d.m_corpseBuilds<=CorpseBuildLimit&&d.m_corpseSteps<=CorpseStepLimit,"shared corpse work cap on approach frame "+std::to_string(frame));}
+  // Include every measured approach frame, especially first builds.
+  const size_t settleFrom=0;
   const auto s=stats(approach);std::vector<double> late(approach.begin()+std::min(settleFrom,approach.size()),approach.end());
   const auto lateS=stats(late);int hitches=0;std::string where;
   for(size_t i=settleFrom;i<approach.size();++i)if(approach[i]>std::max(2*lateS.med,66.)){++hitches;if(where.size()<240)where+=" #"+std::to_string(i)+"="+number(float(approach[i]));}
@@ -419,10 +424,70 @@ bool SoftwareRenderer::testCorpseHitch(){
         <<" hitches(late)"<<hitches<<where<<"\n";
   int asleep=0,built=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);if(it==d.m_corpses.end()||!it->second.carcass.built())continue;++built;asleep+=it->second.carcass.asleep();}
   check(built==int(best.size()),"warm approach builds every body before or as they enter view ("+std::to_string(built)+" of "+std::to_string(best.size())+")");
-  check(asleep==int(best.size()),"warm approach leaves every body asleep ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
-  check(hitches==0,"after warm-in, no frame over max(2x late median, 66 ms) ("+std::to_string(hitches)+" hitches, late peak "+number(float(lateS.peak))+" ms)");
-  check(lateS.peak<100.,"after warm-in, peak stays interactive (late peak "+number(float(lateS.peak))+" ms)");
-  check(lateS.med<33.,"after warm-in, median holds 30 FPS (late med "+number(float(lateS.med))+" ms)");}
+  // Finish in place under the same bounded play path, rather than demanding an eager settle.
+  for(int frame=0;frame<600&&asleep<int(best.size());++frame){g.update({},1.f/60);d.render(g);asleep=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);asleep+=it!=d.m_corpses.end()&&it->second.carcass.asleep();}}
+  check(asleep==int(best.size()),"budgeted bodies eventually sleep ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
+  check(hitches==0,"entire approach: no frame over max(2x median, 66 ms) ("+std::to_string(hitches)+" hitches, late peak "+number(float(lateS.peak))+" ms)");
+  check(lateS.peak<100.,"entire approach: peak under 100 ms (peak "+number(float(lateS.peak))+" ms)");
+  check(lateS.med<33.,"entire approach: median under 33 ms (median "+number(float(lateS.med))+" ms)");}
  report<<(passed?"PASS":"FAIL")<<'\n';return passed;
 }
+
+ // Starter Map regression: real custom-campaign chunks, actual showcase aisle and a sprint/cold turn.
+ bool SoftwareRenderer::testStarterCorpseHitch(){
+  std::ofstream report("starter-corpse-hitch-test.txt");bool passed=true;
+  auto check=[&](bool ok,const std::string& text){report<<(ok?"PASS":"FAIL")<<": "<<text<<'\n';report.flush();passed&=ok;};
+  namespace fs=std::filesystem;
+  fs::path file;
+  if(const char* overridePath=std::getenv("RM_STARTER_MAP"))file=overridePath;
+  else{auto dir=fs::current_path();for(int i=0;i<5;++i){auto candidate=dir/"custom maps"/"Starter Map.rmc";
+    if(fs::exists(candidate)){file=candidate;break;}if(dir==dir.parent_path())break;dir=dir.parent_path();}}
+  if(file.empty()||!fs::exists(file)){check(false,"Starter Map.rmc not found; set RM_STARTER_MAP");return false;}
+  const auto source=loadCustomCampaignFile(file);
+  if(!source){check(false,"Starter Map load failed");return false;}
+  int particles=-1,light=-1,dead=-1;
+  for(size_t i=0;i<source->maps.size();++i){const auto&map=*source->maps[i];
+   if(map.name=="Showcase Particles")particles=int(i);
+   if(map.name=="Showcase Light")light=int(i);
+   if(map.name=="Showcase Dead and Blood")dead=int(i);}
+  check(particles>=0&&light>=0&&dead>=0,"found Particles, Light and Dead and Blood by map name");
+  if(!passed)return false;
+  auto storage=std::make_unique<SoftwareRenderer>(640,360);auto&d=*storage;
+  if(!d.enableHardware()){check(false,"Vulkan required");return false;}
+  d.setEnvironmentInspection(false);
+  auto makeGame=[&](int start){auto copy=std::make_shared<CustomCampaign>(*source);copy->startMap=start;return Game(copy);};
+  auto place=[&](Game&g,Vec2 local,float angle){auto&p=const_cast<Player&>(g.player());p.pos=local;p.angle=angle;p.pitch=0;
+   const float floor=g.chunkWorld(g.level()).floorHeight(local.x,local.y);if(floor>-50.f)p.z=floor;};
+  auto frame=[&](Game&g,std::vector<double>&times,bool update){
+   const auto t=std::chrono::steady_clock::now();if(update)g.update({},1.f/60);d.render(g);
+   times.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count());
+   if(d.m_corpseBuilds>CorpseBuildLimit||d.m_corpseSteps>CorpseStepLimit)check(false,"shared budget exceeded");};
+  auto timing=[&](std::vector<double> times,const std::string& label){
+   if(times.empty()){check(false,label+": no frames");return;}
+   std::sort(times.begin(),times.end());const double peak=times.back(),p95=times[times.size()*95/100];
+   report<<label<<": frames "<<times.size()<<" median "<<times[times.size()/2]<<" p95 "<<p95<<" peak "<<peak<<" ms\n";
+   check(peak<100.,label+": every measured frame under 100 ms");check(p95<33.4,label+": p95 under 33.4 ms");};
+  // Real map and chunk seams, using the aisle's y=12 and deterministic sprint-speed positions.
+  // This isolates rendering from player collision/input noise without replacing the custom campaign.
+  {Game g=makeGame(particles);place(g,{12.f,12.f},0.f);
+   const Vec2 from=g.chunkOffset(particles)+Vec2{12.f,12.f},to=g.chunkOffset(dead)+Vec2{12.f,12.f};
+   const float distance=std::hypot(to.x-from.x,to.y-from.y);const int count=std::max(1,int(std::ceil(distance/(8.8f/60.f))));
+   const float yaw=std::atan2(to.y-from.y,to.x-from.x);bool sawLight=false,sawDead=false;std::vector<double> times;
+   for(int i=0;i<=count;++i){const Vec2 at=from+(to-from)*(float(i)/float(count));const Vec2 local=at-g.chunkOffset(g.level());
+    // Set position directly, then let normal update cross the authored seam and stream adjacent chunks.
+    auto&p=const_cast<Player&>(g.player());p.pos=local;p.angle=yaw;p.pitch=0;
+    frame(g,times,true);sawLight|=g.level()==light;sawDead|=g.level()==dead;}
+   check(sawLight&&sawDead,"approach crossed Light and Dead and Blood");timing(std::move(times),"Starter Map approach");}
+  // Fresh room entry and abrupt turns toward all four bodies. No prewarm exemption.
+  {Game g=makeGame(dead);std::vector<double> times;place(g,{12.f,10.f},-1.5707963f);
+   for(int i=0;i<120;++i){place(g,{12.f,10.f},-1.5707963f+float(i%4)*1.5707963f);frame(g,times,true);}
+   timing(std::move(times),"Starter Map cold entry / turns");
+   int authored=0,built=0;const auto&tracks=g.chunkWorld(dead).actorTracks();
+   for(size_t i=0;i<tracks.size();++i){const auto&track=tracks[i];const ActorPose pose=g.chunkWorld(dead).actorPose(i);
+    if(g.autonomousActor(track)||!humanActorVisual(track.visual)||pose.clip!=4||track.platform||track.suspensionTop>pose.z)continue;
+    ++authored;const auto slot=0xB000000000000000ull|(std::uint64_t(std::uint32_t(dead))<<32)|i;
+    auto it=d.m_corpses.find(slot);if(it!=d.m_corpses.end()&&it->second.carcass.built())++built;}
+   check(authored==4&&built==authored,"all four authored showcase bodies built");}
+  report<<(passed?"PASS":"FAIL")<<'\n';return passed;
+ }
 }
