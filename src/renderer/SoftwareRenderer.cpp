@@ -1644,13 +1644,23 @@ void SoftwareRenderer::render(const Game& game){
     candidate(level,track,w.actorPose(i),-1,0xB000000000000000ull|(std::uint64_t(std::uint32_t(level))<<32)|i);}}
   // At most one brand-new body per frame (mesh+rig build is hundreds of ms); already-built
   // unsettled ones may take a short non-eager slice each, capped so a room cannot stall.
-  if(!bodies.empty()){m_corpseWarmCursor%=bodies.size();int warmedNew=0,warmedSlice=0;
+  // Campaign neighbours share a world XY band within warmReach while still resident from streaming;
+  // spending the one build slot on them leaves the room you are entering on the authored clip.
+  // Custom campaigns keep multi-chunk warm (real origins) but still prefer the map you stand on.
+  if(!bodies.empty()){
+   const bool localWaiting=std::any_of(bodies.begin(),bodies.end(),[&](const WarmBody& body){
+    if(body.level!=game.level())return false;
+    const auto existing=m_corpses.find(body.slot);
+    return existing==m_corpses.end()||!existing->second.carcass.built();});
+   const bool campaign=game.worldId()!=WorldId::Custom;
+   m_corpseWarmCursor%=bodies.size();int warmedNew=0,warmedSlice=0;
    for(size_t examined=0;examined<bodies.size()&&(warmedNew<1||warmedSlice<3)&&(!m_corpseBudgetActive||(m_corpseWorkMs<CorpseBudgetMs&&m_corpseSteps<CorpseStepLimit));++examined){
     const auto&body=bodies[m_corpseWarmCursor];m_corpseWarmCursor=(m_corpseWarmCursor+1)%bodies.size();
     const auto existing=m_corpses.find(body.slot);
     const bool built=existing!=m_corpses.end()&&existing->second.carcass.built();
     if(built&&existing->second.carcass.asleep())continue;
     if(!built&&(warmedNew>=1||!corpseBuildAllowed()))continue;
+    if(!built&&(campaign||localWaiting)&&body.level!=game.level())continue;
     if(built&&warmedSlice>=3)continue;
     if(!humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))continue;
     if(built)++warmedSlice;else ++warmedNew;}
