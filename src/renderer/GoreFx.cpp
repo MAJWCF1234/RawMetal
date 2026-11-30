@@ -1,6 +1,9 @@
 #include "GoreFx.h"
 #include "GpuRenderer.h"
 #include "../game/EngineRegressionScene.h"
+#include "../world/CustomCampaign.h"
+#include <filesystem>
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -429,4 +432,62 @@ bool SoftwareRenderer::testCorpseHitch(){
   check(lateS.med<33.,"entire approach: median under 33 ms (median "+number(float(lateS.med))+" ms)");}
  report<<(passed?"PASS":"FAIL")<<'\n';return passed;
 }
+
+ // Starter Map regression: real custom-campaign chunks, actual showcase aisle and a sprint/cold turn.
+ bool SoftwareRenderer::testStarterCorpseHitch(){
+  std::ofstream report("starter-corpse-hitch-test.txt");bool passed=true;
+  auto check=[&](bool ok,const std::string& text){report<<(ok?"PASS":"FAIL")<<": "<<text<<'\n';report.flush();passed&=ok;};
+  namespace fs=std::filesystem;
+  fs::path file;
+  if(const char* overridePath=std::getenv("RM_STARTER_MAP"))file=overridePath;
+  else{auto dir=fs::current_path();for(int i=0;i<5;++i){auto candidate=dir/"custom maps"/"Starter Map.rmc";
+    if(fs::exists(candidate)){file=candidate;break;}if(dir==dir.parent_path())break;dir=dir.parent_path();}}
+  if(file.empty()||!fs::exists(file)){check(false,"Starter Map.rmc not found; set RM_STARTER_MAP");return false;}
+  const auto source=loadCustomCampaignFile(file);
+  if(!source){check(false,"Starter Map load failed");return false;}
+  int particles=-1,light=-1,dead=-1;
+  for(size_t i=0;i<source->maps.size();++i){const auto&map=*source->maps[i];
+   if(map.name=="Showcase Particles")particles=int(i);
+   if(map.name=="Showcase Light")light=int(i);
+   if(map.name=="Showcase Dead and Blood")dead=int(i);}
+  check(particles>=0&&light>=0&&dead>=0,"found Particles, Light and Dead and Blood by map name");
+  if(!passed)return false;
+  auto storage=std::make_unique<SoftwareRenderer>(640,360);auto&d=*storage;
+  if(!d.enableHardware()){check(false,"Vulkan required");return false;}
+  d.setEnvironmentInspection(false);
+  auto makeGame=[&](int start){auto copy=std::make_shared<CustomCampaign>(*source);copy->startMap=start;return Game(copy);};
+  auto place=[&](Game&g,Vec2 local,float angle){auto&p=const_cast<Player&>(g.player());p.pos=local;p.angle=angle;p.pitch=0;
+   const float floor=g.chunkWorld(g.level()).floorHeight(local.x,local.y);if(floor>-50.f)p.z=floor;};
+  auto frame=[&](Game&g,std::vector<double>&times,bool update){
+   const auto t=std::chrono::steady_clock::now();if(update)g.update({},1.f/60);d.render(g);
+   times.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count());
+   if(d.m_corpseBuilds>CorpseBuildLimit||d.m_corpseSteps>CorpseStepLimit)check(false,"shared budget exceeded");};
+  auto timing=[&](std::vector<double> times,const std::string& label){
+   if(times.empty()){check(false,label+": no frames");return;}
+   std::sort(times.begin(),times.end());const double peak=times.back(),p95=times[times.size()*95/100];
+   report<<label<<": frames "<<times.size()<<" median "<<times[times.size()/2]<<" p95 "<<p95<<" peak "<<peak<<" ms\n";
+   check(peak<100.,label+": every measured frame under 100 ms");check(p95<33.4,label+": p95 under 33.4 ms");};
+  // Real map and chunk seams, using the aisle's y=12 and deterministic sprint-speed positions.
+  // This isolates rendering from player collision/input noise without replacing the custom campaign.
+  {Game g=makeGame(particles);place(g,{12.f,12.f},0.f);
+   const Vec2 from=g.chunkOffset(particles)+Vec2{12.f,12.f},to=g.chunkOffset(dead)+Vec2{12.f,12.f};
+   const float distance=std::hypot(to.x-from.x,to.y-from.y);const int count=std::max(1,int(std::ceil(distance/(8.8f/60.f))));
+   const float yaw=std::atan2(to.y-from.y,to.x-from.x);bool sawLight=false,sawDead=false;std::vector<double> times;
+   for(int i=0;i<=count;++i){const Vec2 at=from+(to-from)*(float(i)/float(count));const Vec2 local=at-g.chunkOffset(g.level());
+    // Set position directly, then let normal update cross the authored seam and stream adjacent chunks.
+    auto&p=const_cast<Player&>(g.player());p.pos=local;p.angle=yaw;p.pitch=0;
+    frame(g,times,true);sawLight|=g.level()==light;sawDead|=g.level()==dead;}
+   check(sawLight&&sawDead,"approach crossed Light and Dead and Blood");timing(std::move(times),"Starter Map approach");}
+  // Fresh room entry and abrupt turns toward all four bodies. No prewarm exemption.
+  {Game g=makeGame(dead);std::vector<double> times;place(g,{12.f,10.f},-1.5707963f);
+   for(int i=0;i<120;++i){place(g,{12.f,10.f},-1.5707963f+float(i%4)*1.5707963f);frame(g,times,true);}
+   timing(std::move(times),"Starter Map cold entry / turns");
+   int authored=0,built=0;const auto&tracks=g.chunkWorld(dead).actorTracks();
+   for(size_t i=0;i<tracks.size();++i){const auto&track=tracks[i];const ActorPose pose=g.chunkWorld(dead).actorPose(i);
+    if(g.autonomousActor(track)||!humanActorVisual(track.visual)||pose.clip!=4||track.platform||track.suspensionTop>pose.z)continue;
+    ++authored;const auto slot=0xB000000000000000ull|(std::uint64_t(std::uint32_t(dead))<<32)|i;
+    auto it=d.m_corpses.find(slot);if(it!=d.m_corpses.end()&&it->second.carcass.built())++built;}
+   check(authored==4&&built==authored,"all four authored showcase bodies built");}
+  report<<(passed?"PASS":"FAIL")<<'\n';return passed;
+ }
 }
