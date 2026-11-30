@@ -1021,7 +1021,10 @@ void Carcass::stepVectra(const World& world){
     for(int i:m_sections[size_t(k)].members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;bury(p.x,k,p.safe);}
     for(auto&p:m_particles)if(p.hull&&p.region==k)bury(p.x,k,p.safe);
     for(auto&pt:vs.skin[size_t(k)])bury(at(m_sections[size_t(k)],pt.rest),k,pt.safe);}
-   for(size_t t=0;t<m_triangles.size();++t){const int owner=t<m_owner.size()?m_owner[t]:-1;for(int c=0;c<3;++c){
+   // Intact skin() uses m_posed for every triangle corner. Query each welded vertex once,
+   // not once per incident triangle. Separated pieces may ride a different owner; retain that path.
+   if(m_pieces==1){for(size_t v=0;v<m_posed.size();++v)bury(m_posed[v],m_binds[v].home,m_posed[v]);}
+   else for(size_t t=0;t<m_triangles.size();++t){const int owner=t<m_owner.size()?m_owner[t]:-1;for(int c=0;c<3;++c){
     const int corner=int(t)*3+c;const int slot=corner>=0&&corner<int(m_corner.size())?m_corner[size_t(corner)]:-1;
     const int home=slot>=0&&slot<int(m_binds.size())?m_binds[size_t(slot)].home:-1;const int section=home>=0?home:owner;
     const Point3 cornerP=m_triangles[size_t(t)].v[c].p;bury(cornerP,section,cornerP);}}
@@ -1078,8 +1081,10 @@ void Carcass::stepVectra(const World& world){
  // Force-sleep by age alone waits past advance()'s 5 s budget; a quiet clear body must sleep on its own.
  // Shallow riser dips (extract skips them) and aloft pieces may time out at 7 s; deep slab burial never does.
  float deepest=0;
- for(const auto&face:m_triangles)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);}
- for(const auto&face:m_caps)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);}
+ auto auditFloor=[&](Point3 p){const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);};
+ if(m_pieces==1){for(const auto&p:m_posed)auditFloor(p);}
+ else for(const auto&face:m_triangles)for(int c=0;c<3;++c)auditFloor(face.v[c].p);
+ for(const auto&face:m_caps)for(int c=0;c<3;++c)auditFloor(face.v[c].p);
  const float big=std::max(1.f,m_size/1.9f);bool asleep=sections>0;for(int k=0;k<sections;++k)asleep&=space.bodies[size_t(k)].sleeping;
  // Separated pieces must be down before sleep — quiet-sleep at the apex of a blast arc freezes them in the air.
  bool aloft=false;if(m_pieces>1)for(int k=0;k<R;++k){if(!live(m_sections[size_t(k)]))continue;float floorZ=1e9f;
