@@ -3,6 +3,7 @@
 #include <memory>
 #include <cstdint>
 #include <array>
+#include <chrono>
 #include "Mesh.h"
 #include "../world/World.h"
 namespace retro {
@@ -41,6 +42,8 @@ public:
  void build(const std::vector<MeshTriangle>& posed,const World& world,Point3 push,float scale,unsigned seed,float reach=0,const Rig* rig=nullptr);
  // Steps to `toAge` seconds after death. Driven by the creature's own death clock, so asking twice is free.
  void advance(const World& world,float toAge);
+ // Render path: preserve unexecuted simulation debt, check deadline between fixed ticks.
+ int advanceLimited(const World& world,float toAge,int maxSteps,std::chrono::steady_clock::time_point deadline);
  // A round through the body: shoves the section it meets, and takes it off once it has had enough.
  bool strike(const Ray& ray,std::vector<Event>& out,int* face=nullptr);
  // An explosion: every joint lets go.

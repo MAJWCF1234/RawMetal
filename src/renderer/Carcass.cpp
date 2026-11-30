@@ -570,7 +570,13 @@ void Carcass::step(const World& world){
 }
 
 void Carcass::advance(const World& world,float toAge){
- if(!built())return;
+ // Offline and legacy callers retain the original long catch-up contract.
+ const int steps=advanceLimited(world,toAge,720,std::chrono::steady_clock::time_point::max());
+ if(steps==720&&m_age<toAge)m_age=toAge;
+}
+
+int Carcass::advanceLimited(const World& world,float toAge,int maxSteps,std::chrono::steady_clock::time_point deadline){
+ if(!built())return 0;
  if(m_asleep){
   // Asleep it wakes only when something moves into it: a thrown crate, a creature walking through it.
   bool woken=false;
@@ -579,11 +585,15 @@ void Carcass::advance(const World& world,float toAge){
    for(const auto&p:m_particles){if(p.region<0)continue;const Point3 d=p.x-o.centre;const float lx=d.x*c+d.y*s,ly=-d.x*s+d.y*c;
     if(std::fabs(lx)<o.half.x+.02f&&std::fabs(ly)<o.half.y+.02f&&std::fabs(d.z)<o.half.z+.02f){woken=true;break;}}
    if(woken)break;}
-  if(!woken){m_age=std::max(m_age,toAge);return;}
+  if(!woken){m_age=std::max(m_age,toAge);return 0;}
   m_asleep=false;m_shoved=true;m_quiet=0;m_woke=m_age;m_dirty=true;if(m_vectra)m_vectra->wake=true;}
- // Enough ticks for a long settle (gore advances a blast by 8–12 s in one call; 5 s left floaters mid-air).
- int budget=720;const bool onVectra=vectraBodies();while(m_age+Tick*.5f<toAge&&budget-->0&&!m_asleep){if(onVectra)stepVectra(world);else step(world);}
- if(m_age<toAge&&(m_asleep||budget<=0))m_age=toAge;
+ int steps=0;const bool onVectra=vectraBodies();
+ while(m_age+Tick*.5f<toAge&&steps<maxSteps&&!m_asleep&&std::chrono::steady_clock::now()<deadline){
+  if(onVectra)stepVectra(world);else step(world);++steps;
+ }
+ // A sleeping body can age without simulation. A running body must not skip unpaid ticks.
+ if(m_age<toAge&&m_asleep)m_age=toAge;
+ return steps;
 }
 
 void Carcass::measure(){Point3 sum{};int n=0;for(auto&p:m_particles)if(p.region!=-2){sum=sum+p.x;++n;}m_centre=sum*(1.f/float(std::max(1,n)));m_radius=.1f;for(auto&p:m_particles)if(p.region!=-2)m_radius=std::max(m_radius,span(p.x-m_centre));m_radius+=.08f*m_size;}
@@ -1011,7 +1021,10 @@ void Carcass::stepVectra(const World& world){
     for(int i:m_sections[size_t(k)].members){auto&p=m_particles[size_t(i)];if(p.region<0)continue;bury(p.x,k,p.safe);}
     for(auto&p:m_particles)if(p.hull&&p.region==k)bury(p.x,k,p.safe);
     for(auto&pt:vs.skin[size_t(k)])bury(at(m_sections[size_t(k)],pt.rest),k,pt.safe);}
-   for(size_t t=0;t<m_triangles.size();++t){const int owner=t<m_owner.size()?m_owner[t]:-1;for(int c=0;c<3;++c){
+   // Intact skin() uses m_posed for every triangle corner. Query each welded vertex once,
+   // not once per incident triangle. Separated pieces may ride a different owner; retain that path.
+   if(m_pieces==1){for(size_t v=0;v<m_posed.size();++v)bury(m_posed[v],m_binds[v].home,m_posed[v]);}
+   else for(size_t t=0;t<m_triangles.size();++t){const int owner=t<m_owner.size()?m_owner[t]:-1;for(int c=0;c<3;++c){
     const int corner=int(t)*3+c;const int slot=corner>=0&&corner<int(m_corner.size())?m_corner[size_t(corner)]:-1;
     const int home=slot>=0&&slot<int(m_binds.size())?m_binds[size_t(slot)].home:-1;const int section=home>=0?home:owner;
     const Point3 cornerP=m_triangles[size_t(t)].v[c].p;bury(cornerP,section,cornerP);}}
@@ -1068,8 +1081,10 @@ void Carcass::stepVectra(const World& world){
  // Force-sleep by age alone waits past advance()'s 5 s budget; a quiet clear body must sleep on its own.
  // Shallow riser dips (extract skips them) and aloft pieces may time out at 7 s; deep slab burial never does.
  float deepest=0;
- for(const auto&face:m_triangles)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);}
- for(const auto&face:m_caps)for(int c=0;c<3;++c){const Point3&p=face.v[c].p;const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);}
+ auto auditFloor=[&](Point3 p){const float fl=world.supportBelow(p.x,p.y,p.z+.08f);deepest=std::min(deepest,p.z-fl-Skin);};
+ if(m_pieces==1){for(const auto&p:m_posed)auditFloor(p);}
+ else for(const auto&face:m_triangles)for(int c=0;c<3;++c)auditFloor(face.v[c].p);
+ for(const auto&face:m_caps)for(int c=0;c<3;++c)auditFloor(face.v[c].p);
  const float big=std::max(1.f,m_size/1.9f);bool asleep=sections>0;for(int k=0;k<sections;++k)asleep&=space.bodies[size_t(k)].sleeping;
  // Separated pieces must be down before sleep — quiet-sleep at the apex of a blast arc freezes them in the air.
  bool aloft=false;if(m_pieces>1)for(int k=0;k<R;++k){if(!live(m_sections[size_t(k)]))continue;float floorZ=1e9f;
