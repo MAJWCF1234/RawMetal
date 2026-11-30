@@ -4140,7 +4140,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    slot->woundsSeen=e.woundCount;};
   const auto&visual=creatureVisuals[size_t(e.kind)];const bool wasp=e.kind==Enemy::Kind::Wasp;
   auto&mesh=this->*visual.mesh;auto&texture=this->*visual.texture;
-  const std::vector<MeshTriangle>*faces=nullptr;Point3 receiver{e.pos.x,e.pos.y,e.z+.85f};float top=e.bodyTop();CreatureStance stance{};
+  const std::vector<MeshTriangle>*faces=nullptr;Point3 receiver{e.pos.x,e.pos.y,e.z+.85f};float top=e.bodyTop();CreatureStance stance{};bool deferredCarcass=false;
   if(e.alive){
    const bool fresh=slot&&slot->woundsSeen<e.woundCount,seen=sphereVisible(receiver,1.8f);
    if(!fresh&&!seen)continue;
@@ -4148,7 +4148,18 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(!seen)continue;faces=&m_creaturePose;
   }else{
    auto&carcass=slot->carcass;const float deathMoment=goreNow-e.deathTime;std::vector<Carcass::Event> events;
-   if(!carcass.built()||slot->serial!=e.deathSerial||e.deathTime<carcass.age()-.05f||lengthSq(e.pos-slot->at)>.0004f){
+   const bool rebuild=!carcass.built()||slot->serial!=e.deathSerial||e.deathTime<carcass.age()-.05f||lengthSq(e.pos-slot->at)>.0004f;
+   if(rebuild&&!corpseBuildAllowed()){
+    // Preserve a visible corpse while its construction is queued. No solver or stale gore pose.
+    if(!sphereVisible(receiver,1.8f*std::max(1.f,e.scale)))continue;
+    poseCreatureMesh(e,goreNow,true,m_creaturePose);if(m_creaturePose.empty())continue;
+    faces=&m_creaturePose;deferredCarcass=true;
+   }else{
+   if(rebuild){
+    const auto buildStart=std::chrono::steady_clock::now();
+    struct BuildCharge{bool active;int& count;double& ms;std::chrono::steady_clock::time_point start;
+     ~BuildCharge(){if(active){++count;ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();}}}
+     charge{m_corpseBudgetActive,m_corpseBuilds,m_corpseWorkMs,buildStart};
     poseCreatureMesh(e,goreNow,true,m_creaturePose);if(m_creaturePose.empty())continue;
     resolveWounds(m_creaturePose);
     carcass=Carcass{};carcass.build(m_creaturePose,w,e.deathPush,e.scale,unsigned(key*2654435761ull)+unsigned(e.deathSerial)*977u);
@@ -4175,6 +4186,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(!slot->pooled&&carcass.age()>=.9f){Point3 c=carcass.centre();slot->pool={c.x,c.y,w.supportBelow(c.x,c.y,c.z+.2f)};slot->pooled=true;}
    if(!sphereVisible(carcass.centre(),carcass.radius()+.25f))continue;
    receiver=carcass.centre();top=receiver.z+.3f;faces=&carcass.triangles();
+   }
   }
   const WorldLight* keyLight=nullptr;float keyDistance=36.f;
   if(!w.outdoors()&&length(Vec2{receiver.x,receiver.y}-player.pos)<15.f)for(const auto&source:w.lights()){
@@ -4193,7 +4205,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(e.kind==Enemy::Kind::Transformed)for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part){const auto&name=mesh.materialNames[part];
    parts[part]=name.find("pies")!=std::string::npos?&m_transformedBoots:name.find("mano")!=std::string::npos?&m_transformedGloves:&m_transformedTexture;}
   // Mesh X is actor right; exteriorLight X points at yaw=(pi/2-heading). A body is lit as the low heap it is.
-  const float heap=e.alive?0.f:std::clamp(slot->carcass.radius(),.3f,1.2f);
+  const float heap=e.alive?0.f:deferredCarcass?.8f:std::clamp(slot->carcass.radius(),.3f,1.2f);
   auto enemyLights=e.alive?exteriorLight(receiver,std::max(.2f,stance.range.x*stance.scale),std::max(.2f,stance.range.z*stance.scale),std::max(.2f,stance.range.y*stance.scale),kPi*.5f-e.heading,true)
                           :exteriorLight(receiver+Point3{0,0,.1f},heap,heap,.4f,kPi*.5f-e.heading,true);
   if(!e.alive)m_dissolve=e.dissolve();
@@ -4201,7 +4213,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // for the body, and the GPU picks each face's side and lights it as selectFaceLight and tri() do
   // here; the face's own scalar rides in ActorTriangle::light. Not while it dissolves (the stream has
   // no dissolve) and not near the far limit, where tri() drops the faces wholly past it.
-  const float creatureReach=e.alive?1.8f:slot->carcass.radius()+.25f;
+  const float creatureReach=e.alive||deferredCarcass?1.8f:slot->carcass.radius()+.25f;
   const int gpuCreature=creatureStream&&m_dissolve<=0.f&&cameraPoint(receiver,game).z+creatureReach*4.f<farPlane?m_gpu->beginActor(enemyLights.normals,enemyLights.brightness,enemyLights.gloss,game.chunkOffset(level),player.pos,receiver):-1;
   GpuRenderer::ActorStream creatureFaces;if(gpuCreature>=0)creatureFaces=m_gpu->beginActorStream(faces->size());
   std::uint32_t creatureEmitted=0,creatureRun=0;const Texture* runSheet=nullptr;GpuRenderer::ActorMaterial runMaterial{};
@@ -4237,7 +4249,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   }
   if(gpuCreature>=0){flushCreatureRun();m_gpu->endActorStream(creatureFaces,creatureEmitted);}
   const size_t tone=size_t(visual.fluid);
-  if(!e.alive){auto&carcass=slot->carcass;
+  if(!e.alive&&!deferredCarcass){auto&carcass=slot->carcass;
    // What runs out of it: a pool that spreads under where it came to rest.
    if(slot->pooled){float grow=std::clamp((carcass.age()-1.f)/5.f,0.f,1.f),half=.34f*e.scale*(.25f+.75f*grow*(2.f-grow));Point3 p=slot->pool;p.z+=.03f;
     objectLight=illumination(Point3{p.x,p.y,p.z+.02f},Point3{0,0,1});objectNormalLighting=nullptr;const Texture&blood=bloodDecal(visual.fluid,BloodJob::Pool,(unsigned(e.deathSerial)*2654435761u)>>7);const float tint=visual.bloodLight;
@@ -4247,7 +4259,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    for(const auto&cap:carcass.caps()){Point3 n=faceNormal(cap);selectFaceLight(enemyLights,n,n);tri(cap.v[0],cap.v[1],cap.v[2],m_stump[tone],.95f);}
   }
   // The wounds: each a torn mark laid over the faces round where the round went in or came out.
-  if(slot)for(const auto&wound:slot->wounds){if(wound.face<0||size_t(wound.face)>=faces->size())continue;const auto&f=(*faces)[size_t(wound.face)];
+  if(slot&&!deferredCarcass)for(const auto&wound:slot->wounds){if(wound.face<0||size_t(wound.face)>=faces->size())continue;const auto&f=(*faces)[size_t(wound.face)];
    Point3 c=f.v[0].p+(f.v[1].p-f.v[0].p)*wound.b1+(f.v[2].p-f.v[0].p)*wound.b2,n=unit3(faceNormal(f))*wound.side;
    Point3 u=unit3(std::fabs(n.z)<.9f?cross3(n,Point3{0,0,1}):cross3(n,Point3{1,0,0})),v=cross3(n,u);const float k=.5f/wound.size;
    selectFaceLight(enemyLights,n,n);
