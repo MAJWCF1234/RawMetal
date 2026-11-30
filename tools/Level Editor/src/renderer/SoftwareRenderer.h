@@ -19,6 +19,7 @@ namespace retro::cull{struct CullIndex;}
 namespace retro::humanoid{struct Labels;}
 #include "Carcass.h"
 #include "Foliage.h"
+#include "../core/EditorView.h"
 #include "../core/CleanupBodies.h"
 
 namespace retro {
@@ -69,6 +70,13 @@ public:
     void saveVrEye(const char* path);
     void renderVrEye(const Game& game,int eye);
     void setEnvironmentInspection(bool enabled){m_environmentInspection=enabled;}
+    void setEditorView(std::vector<EditorFloorView> floors,std::vector<EditorGuide> guides){m_editorFloors=std::move(floors);m_editorGuides=std::move(guides);}
+    void drawEditorGuides(const Game& game);
+    void setEditorControllerAim(bool visible){m_editorControllerAim=visible;}
+    std::vector<EditorFloorView> m_editorFloors;
+    std::vector<EditorGuide> m_editorGuides;
+    float m_editorAspect=9.f/16.f;
+    bool m_editorControllerAim=false;
     void setEditorMapDiagnostics(bool enabled){m_editorMapDiagnostics=enabled;}
     void prepareMapDiagnostics(const Game& game);
     const std::uint32_t* pixels() const { return m_pixels.data(); }
