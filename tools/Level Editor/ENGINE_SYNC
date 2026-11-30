@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 04092190f4b4bf05d005e75921117ae39d915f2e
-# 2026-11-29 12:11, release: v1.7.15, corpse warm budget
+commit 48489027579a07592737082ed7c988ea552178b3
+# 2026-11-29 19:34, merge: GitHub ragdoll frame-budget patch

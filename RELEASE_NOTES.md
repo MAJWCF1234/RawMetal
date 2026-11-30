@@ -4,6 +4,12 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.7.16 - Ragdoll frame budget (2026-11-29)
+
+- Corpse and creature ragdolls share one per-frame build/step budget with deferred death poses, so dense Dead/Blood rooms no longer freeze play while bodies construct.
+- Campaign warm-up spends its one new-body slot on the map you stand on first, so neighbour chunks cannot starve the room you are entering.
+- Corpse hitch and Starter Map showcase regressions cover the shared budget path; Campaign Builder Play carries the same renderer.
+
 ## v1.7.15 - Corpse warm budget (2026-11-29)
 
 - Corpse approach warm-up builds at most one new body per frame and uses shorter settle slices, so a dense corpse room no longer spikes for seconds while walking in. After warm-in, frames stay interactive.

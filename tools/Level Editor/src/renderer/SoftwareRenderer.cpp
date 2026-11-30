@@ -1586,6 +1586,7 @@ void SoftwareRenderer::render(const Game& game){
   m_chunkLighting={};m_chunkNormalLighting={};m_chunkLightCells={};m_chunkLightCounts={};m_chunkLightSourceKeys={};
   if(m_gpu)m_gpu->clearStaticCaches();
   m_plants.clear();
+  m_corpses.clear();m_corpseWarmCursor=0;
   m_lightingGame=game.renderSerial();m_lightingWorld=game.worldId();m_lightingSession=game.renderEpoch();m_buildWarm=12;
   for(int level=0;level<Game::MaxChunks;++level)m_chunkStaticSeen[size_t(level)]=game.staticRevision(level);
  }
@@ -1601,7 +1602,7 @@ void SoftwareRenderer::render(const Game& game){
  int fullWidth=logicalWidth,fullHeight=logicalHeight;
  if(nativeTarget){auto extent=m_gpu->surfaceExtent();m_width=std::max(1,int(extent.first*game.renderScale()));m_height=std::max(1,int(extent.second*game.renderScale()));}
  bool scaled=!nativeTarget&&game.renderScale()<1;
- int sceneWidth=m_width,sceneHeight=m_height;m_editorAspect=float(sceneHeight)/std::max(1,sceneWidth);
+ int sceneWidth=m_width,sceneHeight=m_height;
  if(scaled){m_width=int(fullWidth*game.renderScale());m_height=int(fullHeight*game.renderScale());m_scenePixels.resize(size_t(m_width*m_height));m_sceneZ.resize(size_t(m_width*m_height));m_pixels.swap(m_scenePixels);m_zbuffer.swap(m_sceneZ);}
  m_renderedChunks.clear();m_buildSpentMs=m_buildWarm>0?(--m_buildWarm,-1e12):0; // a fresh scene bakes all at once for its first frames
  // Chunks drawn: within the full-detail range (48 m) as always; a longer view distance adds the chunks out to it
@@ -1615,41 +1616,55 @@ void SoftwareRenderer::render(const Game& game){
  auto isFar=[&](int level){char& state=m_chunkFar[size_t(level)];const float gap=chunkGap(level);state=gap>Game::fullDetailRange()-(state?4.f:0.f);return state!=0;};
  auto nearby=[&](int level){if(level==game.level())return true;if(!game.chunkResident(level))return false;if(game.worldId()!=WorldId::Custom)return true;return chunkGap(level)<=viewReach;};
  warmChunks(game);
- // Warm nearby dead bodies before they are on screen. Reach covers the previous showcase room so
- // Dead/Blood is settling while you are still in Particles/Light. Nearest unsettled first; one new
- // mesh build and a few short slices per frame. Draw uses a one-body catch-up budget, never 4×5 s.
- m_corpseEagerBudget=1;
- if(!game.titleScreen()&&m_cleanupInspectionStage==0){
+ struct CorpseBudgetRestore{bool& active;bool previous;~CorpseBudgetRestore(){active=previous;}} corpseBudgetRestore{m_corpseBudgetActive,m_corpseBudgetActive};
+ m_corpseBudgetActive=!m_environmentInspection&&!game.titleScreen();
+ if(!m_vrReuseScene){m_corpseWorkMs=0;m_corpseBuilds=0;m_corpseSteps=0;if(++m_corpseFrame==0)++m_corpseFrame;}
+ // Warm nearby dead bodies before they are on screen. Play draw uses the same budget.
+ // Round-robin unsettled bodies only — skip already-asleep ones so slots are not wasted on the first few.
+ // Covers map-laid tracks (B slots) and autonomous NPCs (A slots).
+ if(!game.titleScreen()&&m_cleanupInspectionStage==0&&!m_vrReuseScene){
   const float now=game.elapsed();
   if(now+.001f<m_corpseClock){m_corpses.clear();m_corpseWarmCursor=0;}
   m_corpseClock=now;
   const Vec2 here=game.chunkOffset(game.level())+m_view.pos;
-  constexpr float warmReach=36.f;
-  struct WarmBody{int level,actor;std::uint64_t slot;float dist;const ActorTrack* track;ActorPose pose;};
+  constexpr float warmReach=24.f;
+  struct WarmBody{int level,actor;std::uint64_t slot;const ActorTrack* track;ActorPose pose;};
   std::vector<WarmBody> bodies;
   auto candidate=[&](int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot){
    if(level<0||level>=game.chunkCount()||!nearby(level)||!humanActorVisual(track.visual)||pose.clip!=4||track.platform||track.suspensionTop>pose.z)return;
-   const Vec2 at=game.chunkOffset(level)+pose.position;const float dist=std::hypot(at.x-here.x,at.y-here.y);
-   if(dist>warmReach)return;
-   bodies.push_back({level,actor,slot,dist,&track,pose});};
+   const Vec2 at=game.chunkOffset(level)+pose.position;if(std::hypot(at.x-here.x,at.y-here.y)>warmReach)return;
+   bodies.push_back({level,actor,slot,&track,pose});};
   for(size_t i=0;i<game.npcActors().size();++i){const auto&npc=game.npcActors()[i];
+   if(npc.level<0||npc.level>=game.chunkCount()||!nearby(npc.level)||!npc.definition||
+      (npc.summon?size_t(0):npc.homeActor)>=npc.definition->actorTracks.size())continue;
    if(!game.autonomousActor(npc.track())||game.npcStowed(i)||!game.npcDeath(i).dead)continue;
    candidate(npc.level,npc.track(),npc.pose,int(i),0xA000000000000000ull|i);}
   for(int level=0;level<game.chunkCount();++level){if(!nearby(level))continue;const World& w=game.chunkWorld(level);
    for(size_t i=0;i<w.actorTracks().size();++i){const auto&track=w.actorTracks()[i];if(game.autonomousActor(track))continue;
     candidate(level,track,w.actorPose(i),-1,0xB000000000000000ull|(std::uint64_t(std::uint32_t(level))<<32)|i);}}
-  std::sort(bodies.begin(),bodies.end(),[](const WarmBody&a,const WarmBody&b){return a.dist<b.dist;});
-  int warmedNew=0,warmedSlice=0;
-  for(const auto&body:bodies){
-   if(warmedNew>=1&&warmedSlice>=3)break;
-   const auto existing=m_corpses.find(body.slot);
-   const bool built=existing!=m_corpses.end()&&existing->second.carcass.built();
-   if(built&&existing->second.carcass.asleep())continue;
-   if(!built&&warmedNew>=1)continue;
-   if(built&&warmedSlice>=3)continue;
-   if(!humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))continue;
-   if(built)++warmedSlice;else ++warmedNew;}
- }
+  // At most one brand-new body per frame (mesh+rig build is hundreds of ms); already-built
+  // unsettled ones may take a short non-eager slice each, capped so a room cannot stall.
+  // Campaign neighbours share a world XY band within warmReach while still resident from streaming;
+  // spending the one build slot on them leaves the room you are entering on the authored clip.
+  // Custom campaigns keep multi-chunk warm (real origins) but still prefer the map you stand on.
+  if(!bodies.empty()){
+   const bool localWaiting=std::any_of(bodies.begin(),bodies.end(),[&](const WarmBody& body){
+    if(body.level!=game.level())return false;
+    const auto existing=m_corpses.find(body.slot);
+    return existing==m_corpses.end()||!existing->second.carcass.built();});
+   const bool campaign=game.worldId()!=WorldId::Custom;
+   m_corpseWarmCursor%=bodies.size();int warmedNew=0,warmedSlice=0;
+   for(size_t examined=0;examined<bodies.size()&&(warmedNew<1||warmedSlice<3)&&(!m_corpseBudgetActive||(m_corpseWorkMs<CorpseBudgetMs&&m_corpseSteps<CorpseStepLimit));++examined){
+    const auto&body=bodies[m_corpseWarmCursor];m_corpseWarmCursor=(m_corpseWarmCursor+1)%bodies.size();
+    const auto existing=m_corpses.find(body.slot);
+    const bool built=existing!=m_corpses.end()&&existing->second.carcass.built();
+    if(built&&existing->second.carcass.asleep())continue;
+    if(!built&&(warmedNew>=1||!corpseBuildAllowed()))continue;
+    if(!built&&(campaign||localWaiting)&&body.level!=game.level())continue;
+    if(built&&warmedSlice>=3)continue;
+    if(!humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))continue;
+    if(built)++warmedSlice;else ++warmedNew;}
+  }else m_corpseWarmCursor=0;}
  // Both the scene and the viewmodel worker ask for the selected body.
  // Finish lazy character/arm construction on the render thread before either
  // can publish or replace those meshes while the other is already using them.
@@ -1725,7 +1740,7 @@ void SoftwareRenderer::render(const Game& game){
    m_gpu->setSun(sunData);}
   {const auto tone=world.skyAmbientTone();if(m_gpu)m_gpu->setSkyAmbient(tone.x,tone.y,tone.z,world.outdoors(),world.skyExposure());}
   m_gpu->setLens(game.settings().depthOfField,game.settings().lensEffects);
-  m_gpu->setEditorFloors(m_editorFloors,game.chunkOffset(game.level()));m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing,g_postOcclusionView);
+  m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing,g_postOcclusionView);
   // The air the eye is in: its zone's, its map's or the environment's, eased between them.
   std::array<float,4> atmosphere=game.haze();
   m_gpu->setSkyStyle(world.zoneSky()?1:0);m_gpu->setStorm(game.stormIntensity());
@@ -1763,7 +1778,6 @@ void SoftwareRenderer::render(const Game& game){
  if(directPresentation)std::fill(m_pixels.begin(),m_pixels.end(),0u);
 #include "DebugLayer.inc"
  if(!m_environmentInspection){if(game.titleScreen())drawTitle(game);else {if(m_vrRendering){std::fill(m_pixels.begin(),m_pixels.end(),0xff000000u);drawTerminal(game);}else if(!(game.paused()&&(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Options))){if(!game.remotePlayers().empty())drawNameTags(game);drawHud(game);if(game.inMatch())drawMatchHud(game);}if(game.consoleOpen())drawConsole(game);else if(game.paused())drawSettings(game);else if(game.inventoryOpen())drawInventory(game);else if(game.talking())drawDialogue(game);}if(game.loading())drawLoading(game);}
- if(!m_editorGuides.empty())drawEditorGuides(game);
  if(m_vrRendering){auto [x,y]=VrRuntime::active()->pointer();if(x>=0&&y>=0){rect(x-4,y-4,9,9,0xff101010u);rect(x-3,y-1,7,3,0xfff4f4f0u);rect(x-1,y-3,3,7,0xfff4f4f0u);}}
  auto overlayEnd=std::chrono::steady_clock::now();perf::costs[perf::Overlay]+=std::chrono::duration<double,std::milli>(overlayEnd-afterSubmission).count();float ms=std::chrono::duration<float,std::milli>(overlayEnd-start).count();m_frameMs=m_frameMs==0?ms:m_frameMs*.9f+ms*.1f;
  if(game.showFps()){char info[96];std::snprintf(info,sizeof(info),"%s %dX%d RENDER %.1F MS / %.0F FPS",m_gpu?"VULKAN":"CPU",sceneWidth,sceneHeight,m_frameMs,1000.f/std::max(.01f,m_frameMs));text(12,m_height-50,info,rgb(225,200,130));}
@@ -1808,33 +1822,7 @@ void SoftwareRenderer::renderVrEye(const Game&game,int eye){
   if(m_vrPoseReady)m_vrSolve=solveAvatar(m_vrPose,game.elapsed());}m_vrReuseScene=eye==1;render(game);m_vrReuseScene=false;}
  catch(...){m_vrRendering=false;m_vrReuseScene=false;throw;}
  m_vrRendering=false;
-}
-void SoftwareRenderer::drawEditorGuides(const Game& game){
- const auto& eye=game.player();float ca=std::cos(eye.angle),sa=std::sin(eye.angle),cp=std::cos(eye.pitch/140.f),sp=std::sin(eye.pitch/140.f);
- float focal=Projection{float(m_height)/float(m_width)}.focal(float(m_width));
- float focalY=focal*(float(m_height)/m_width)/std::max(.001f,m_editorAspect);
- auto project=[&](float x,float y,float z,float& sx,float& sy){
-  float dx=x-eye.pos.x,dy=y-eye.pos.y,dz=z-eye.z-eye.eye,forward=dx*ca+dy*sa;
-  float depth=forward*cp+dz*sp;if(depth<.035f)return false;
-  sx=m_width*.5f+focal*(-dx*sa+dy*ca)/depth;sy=m_height*.5f-focalY*(dz*cp-forward*sp)/depth;
-  return std::isfinite(sx)&&std::isfinite(sy);
- };
- for(const auto& guide:m_editorGuides){float x0,y0,x1,y1;
-  auto depth=[&](float x,float y,float z){return ((x-eye.pos.x)*ca+(y-eye.pos.y)*sa)*cp+(z-eye.z-eye.eye)*sp;};
-  float ax=guide.ax,ay=guide.ay,az=guide.az,bx=guide.bx,by=guide.by,bz=guide.bz;
-  float da=depth(ax,ay,az),db=depth(bx,by,bz);if(da<.04f&&db<.04f)continue;
-  bool clippedA=da<.04f,clippedB=db<.04f;
-  if(clippedA){float t=(.04f-da)/(db-da);ax+=(bx-ax)*t;ay+=(by-ay)*t;az+=(bz-az)*t;}
-  if(clippedB){float t=(.04f-db)/(da-db);bx+=(ax-bx)*t;by+=(ay-by)*t;bz+=(az-bz)*t;}
-  if(!project(ax,ay,az,x0,y0)||!project(bx,by,bz,x1,y1))continue;
-  std::uint32_t color=guide.kind==1?0xffffc66du:guide.kind==2?0xff78dfefu:guide.kind==4?0xff67cfe4u:0xffa2d5adu;
-  float dx=x1-x0,dy=y1-y0;int steps=std::min(4096,std::max(1,int(std::max(std::abs(dx),std::abs(dy)))));
-  for(int step=0;step<=steps;++step){float t=float(step)/steps;int x=int(x0+dx*t),y=int(y0+dy*t);if(x>=0&&x<m_width&&y>=0&&y<m_height)rect(x-1,y-1,3,3,color);}
-  if(guide.kind==1||guide.kind==2||guide.kind==3){int endpoint=0;for(auto point:{std::pair{x0,y0},std::pair{x1,y1}}){bool clipped=endpoint++==0?clippedA:clippedB;if(clipped)continue;int x=int(point.first),y=int(point.second);
-    if(x>=0&&x<m_width&&y>=0&&y<m_height){rect(x-5,y-5,11,11,0xff182428u);rect(x-3,y-3,7,7,color);}}}
- }
-}
-// --sign-render-test: a wall of designed signs (every plate style, symbols, lettering
+}// --sign-render-test: a wall of designed signs (every plate style, symbols, lettering
 // colour and a SIGN_ART picture) beside an original plate, read from campaign text,
 // drawn by Vulkan and the CPU rasteriser into .build/sign-render, and the loader's
 // rejections. The original plate must keep its 512 x 144 enamel texture.
