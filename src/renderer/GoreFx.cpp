@@ -390,12 +390,14 @@ bool SoftwareRenderer::testCorpseHitch(){
   d.m_corpses.clear();d.m_corpseWarmCursor=0;
   std::vector<double> cold;cold.reserve(12);
   for(int frame=0;frame<12;++frame){auto t0=std::chrono::steady_clock::now();d.render(g);
-   cold.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());}
+   cold.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());
+   check(d.m_corpseBuilds<=CorpseBuildLimit&&d.m_corpseSteps<=CorpseStepLimit,"shared corpse work cap on cold frame "+std::to_string(frame));}
   const auto s=stats(cold);report<<"cold enter ms: med "<<number(float(s.med))<<" p95 "<<number(float(s.p95))<<" peak "<<number(float(s.peak))<<" first "<<number(float(cold.front()))<<"\n";
   int asleep=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);asleep+=it!=d.m_corpses.end()&&it->second.carcass.asleep();}
   report<<"cold enter asleep "<<asleep<<" of "<<best.size()<<" (culling may skip one off-camera)\n";
-  check(asleep>=int(best.size())-1,"cold enter lays the visible bodies ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
-  check(s.peak<4000.,"cold enter does not hang the process (peak "+number(float(s.peak))+" ms)");}
+  // Cold entry may display the authored pose while budgeted physics catches up.
+  report<<"cold entry settling is deferred; no synchronous completion requirement\n";
+  check(s.peak<100.,"cold enter peak under 100 ms (peak "+number(float(s.peak))+" ms)");}
  // ---- Warm approach: walk in from outside warmReach so slices land before first draw.
  {Game g=Game::mapInspection(bestCentre,0,0,bestLevel,false,-999,true);
   const Vec2 away=bestCentre+Vec2{18.f,0.f};const float yaw=std::atan2(bestCentre.y-away.y,bestCentre.x-away.x);
@@ -407,9 +409,10 @@ bool SoftwareRenderer::testCorpseHitch(){
   for(int frame=0;frame<96;++frame){
    const float u=float(frame)/95.f;place(g,away+(bestCentre-away)*u,yaw);g.update({},1.f/60);
    auto t0=std::chrono::steady_clock::now();d.render(g);
-   approach.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());}
-  // Skip the outer approach while brand-new mesh builds are intentionally amortized (one/frame).
-  const size_t settleFrom=size_t(best.size())+8;
+   approach.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count());
+   check(d.m_corpseBuilds<=CorpseBuildLimit&&d.m_corpseSteps<=CorpseStepLimit,"shared corpse work cap on approach frame "+std::to_string(frame));}
+  // Include every measured approach frame, especially first builds.
+  const size_t settleFrom=0;
   const auto s=stats(approach);std::vector<double> late(approach.begin()+std::min(settleFrom,approach.size()),approach.end());
   const auto lateS=stats(late);int hitches=0;std::string where;
   for(size_t i=settleFrom;i<approach.size();++i)if(approach[i]>std::max(2*lateS.med,66.)){++hitches;if(where.size()<240)where+=" #"+std::to_string(i)+"="+number(float(approach[i]));}
@@ -418,7 +421,9 @@ bool SoftwareRenderer::testCorpseHitch(){
         <<" hitches(late)"<<hitches<<where<<"\n";
   int asleep=0,built=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);if(it==d.m_corpses.end()||!it->second.carcass.built())continue;++built;asleep+=it->second.carcass.asleep();}
   check(built==int(best.size()),"warm approach builds every body before or as they enter view ("+std::to_string(built)+" of "+std::to_string(best.size())+")");
-  check(asleep==int(best.size()),"warm approach leaves every body asleep ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
+  // Finish in place under the same bounded play path, rather than demanding an eager settle.
+  for(int frame=0;frame<600&&asleep<int(best.size());++frame){g.update({},1.f/60);d.render(g);asleep=0;for(const auto&spot:best){auto it=d.m_corpses.find(spot.slot);asleep+=it!=d.m_corpses.end()&&it->second.carcass.asleep();}}
+  check(asleep==int(best.size()),"budgeted bodies eventually sleep ("+std::to_string(asleep)+" of "+std::to_string(best.size())+")");
   check(hitches==0,"after warm-in, no frame over max(2x late median, 66 ms) ("+std::to_string(hitches)+" hitches, late peak "+number(float(lateS.peak))+" ms)");
   check(lateS.peak<100.,"after warm-in, peak stays interactive (late peak "+number(float(lateS.peak))+" ms)");
   check(lateS.med<33.,"after warm-in, median holds 30 FPS (late med "+number(float(lateS.med))+" ms)");}
