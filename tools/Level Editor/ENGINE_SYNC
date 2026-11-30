@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 45b075159fe3678b799df154c95eb1ed94121f26
-# 2026-11-29 20:33, release: v1.7.16, ragdoll frame budget
+commit 7d502ad952e8c4b4d7f1b86b98f3f662f6f2f27e
+# 2026-11-29 20:42, fix: restore Campaign Builder editor floor/guide API after engine sync
