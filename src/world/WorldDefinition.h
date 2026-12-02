@@ -146,9 +146,9 @@ struct ChunkDefinition {
     // (an underground city across a gulf) sets it long; its haze is then the darkness distance fades into.
     float viewDistance=0;
 };
-inline constexpr int CampaignChunkCount=182;
+inline constexpr int CampaignChunkCount=204;
 inline constexpr int AshfallChunkCount=15;
-inline constexpr int WorldChunkCapacity=182;
+inline constexpr int WorldChunkCapacity=204;
 // Chunks 34 on are the descent chapters (power plant to the Dark Below),
 // generated from tools/campaign/plan.py; their builders live in the
 // CampaignChapter*.cpp files.
@@ -161,6 +161,10 @@ inline constexpr int ReactorCoreChunk=32,CoolantLoopChunk=33;
 // on the grid north of the Foundry with its lift shaft opening into it.
 inline constexpr int PrologueChunk=179;
 inline constexpr int EngineeringServiceChunk=180,EngineeringIsolationChunk=181;
+// Chapter 2's Engineering block: 180-181 are its entry spine; 182-203 are its three floors: upper 182-188 (up the
+// control-room stair from 180), ground 189-195 with the Chapter 3 passage 202 and the vent trunk 203, basement 196-201;
+// laid west of 181 on the world grid.
+inline constexpr int EngineeringFirstNewChunk=182,EngineeringLastChunk=203;
 static_assert(CampaignChunkCount<=WorldChunkCapacity&&AshfallChunkCount<=WorldChunkCapacity,"World storage must cover every authored chunk");
 inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     // Maps 0-2: brighter fill for their darker brick, rust panel and green steel finishes.
@@ -353,6 +357,29 @@ inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     // 180-181: the optional Chapter 2 service branch, immediately west of 108.
     {{169,1416},{21.5f,14.5f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{145,1416},{21.5f,14.5f},-15.f,Environment::Interior,false,-10.5f,.25f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    // 182-203: the Engineering block's floors (see EngineeringFirstNewChunk).
+    {{169,1392},{12.f,20.f},-15.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{169,1368},{18.f,18.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{121,1392},{12.f,22.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{121,1368},{18.f,18.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{145,1368},{18.f,18.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{97,1392},{18.f,18.f},-15.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{145,1392},{12.f,12.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{73,1416},{12.f,18.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{97,1416},{12.f,12.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{121,1440},{18.f,18.f},-21.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{121,1416},{18.f,18.f},-15.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{145,1440},{18.f,18.f},-21.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{97,1440},{9.f,12.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{73,1440},{18.f,18.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{121,1464},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{97,1464},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{73,1464},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{97,1488},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{145,1464},{12.f,12.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{121,1488},{12.f,12.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{73,1392},{12.f,12.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{49,1416},{18.f,18.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
 }};
 inline constexpr std::array<const char*,CampaignChunkCount> CampaignMapNames{{
  "FOUNDRY","PRESSURE WORKS","TURBINE GANTRY","REACTOR COMPLEX","SERVICE GALLERY","COOLANT RETURN","CABLE VAULTS","PUMP ANNEX","UTILITY JUNCTION","WASTE HANDLING",
@@ -389,6 +416,17 @@ inline constexpr std::array<const char*,CampaignChunkCount> CampaignMapNames{{
  "THE DARK HEART",
     // PLAN:NAMES END
  "SECURITY OFFICE","ENGINEERING / SERVICE SPINE","ENGINEERING / FEED ISOLATION",
+ "ENGINEERING / CONTROL ROOM","ENGINEERING / FOREMAN OFFICE",
+ "ENGINEERING / CATWALK RING","ENGINEERING / HOIST HOUSE",
+ "ENGINEERING / VENT FAN HOUSE","ENGINEERING / POWER SUBSTATION",
+ "ENGINEERING / CABLE GALLERY","ENGINEERING / BIG AREA",
+ "ENGINEERING / LAMP ROOM","ENGINEERING / LOCKER ROOM",
+ "ENGINEERING / ROBOTICS HALL","ENGINEERING / COMPRESSOR ROOM",
+ "ENGINEERING / PARTS STORE","ENGINEERING / TEST BAY",
+ "ENGINEERING / PUMP ROOM","ENGINEERING / MEAT HALL",
+ "ENGINEERING / COLD STORE","ENGINEERING / SCRAP CRUSHER",
+ "ENGINEERING / SERVICE TUNNEL A","ENGINEERING / SERVICE TUNNEL B",
+ "ENGINEERING / CHAPTER 3 PASSAGE","ENGINEERING / VENT TRUNK",
 }};
 // The campaign chunk whose 24 m square contains a world-space point, or -1.
 inline int campaignChunkAt(Vec2 global){

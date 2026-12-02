@@ -1,6 +1,7 @@
 #include "GoreFx.h"
 #include "GpuRenderer.h"
 #include "../game/EngineRegressionScene.h"
+#include "../core/FrameProfile.h"
 #include "../world/CustomCampaign.h"
 #include <filesystem>
 #include <cstdlib>
@@ -338,13 +339,15 @@ bool SoftwareRenderer::testHumanRagdoll(){
   check(death.dead&&!death.done&&death.age<.05f,"the guard is killed and his death clip starts ("+number(death.age)+" s)");
   const World&w=g.chunkWorld(g.level());const std::uint64_t slot=0xA000000000000000ull;d.m_corpses.clear();
   Corpse*corpse=nullptr;float fellAt=-1,startTop=0;
+  const long long ticksBefore=Carcass::stepsTaken();const double tickMsBefore=Carcass::stepMilliseconds();
   for(int frame=0;frame<60*10;++frame){g.update({},1.f/60);const auto&n=g.npcActors()[0];corpse=d.humanCorpse(g,w,g.level(),n.track(),n.pose,0,slot);if(!corpse)break;
    if(frame==0)startTop=lie(corpse->carcass,w).top-stood.z;if(fellAt<0&&lie(corpse->carcass,w).top-stood.z<.6f)fellAt=float(frame)/60;}
   check(corpse!=nullptr,"his body is made from him");
   if(corpse){auto&c=corpse->carcass;const Lie l=lie(c,w);const std::vector<MeshTriangle> live=c.triangles();
    const float moved=std::hypot(c.centre().x-stood.x,c.centre().y-stood.y);
+   report<<"  one solver tick: "<<number(float((Carcass::stepMilliseconds()-tickMsBefore)/double(std::max(1ll,Carcass::stepsTaken()-ticksBefore))))<<" ms\n";
    report<<"  killed: stood "<<number(startTop)<<" m tall at first, down below 0.6 m at "<<number(fellAt)<<" s, lowest "<<number(l.lowest)<<" deepest "<<number(l.deepest)<<" top "<<number(l.top)<<" asleep "<<c.asleep()<<" at "<<number(c.age())<<" s, "<<number(moved)<<" m from where he stood\n";
-   check(startTop>1.2f&&fellAt>0&&fellAt<2.5f,"he falls from his feet ("+number(startTop)+" m tall, below 0.6 m at "+number(fellAt)+" s)");
+   check(startTop>1.2f&&fellAt>0&&fellAt<1.2f,"he falls from his feet ("+number(startTop)+" m tall, below 0.6 m at "+number(fellAt)+" s)");
    check(c.asleep()&&l.finite&&l.lowest<=.06f&&l.lowest>=-.01f&&l.under==0&&l.top<1.f&&moved<1.6f,"he comes to rest down, against the table he fell at, where he fell (lowest "+number(l.lowest)+", top "+number(l.top)+", "+number(moved)+" m away)");
    // A reload: the game's state is his (the death clock run out), the renderer has nothing kept.
    d.m_corpses.clear();Corpse*after=d.humanCorpse(g,w,g.level(),g.npcActors()[0].track(),g.npcActors()[0].pose,0,slot);
@@ -465,12 +468,22 @@ bool SoftwareRenderer::testCorpseHitch(){
   auto makeGame=[&](int start){auto copy=std::make_shared<CustomCampaign>(*source);copy->startMap=start;return Game(copy);};
   auto place=[&](Game&g,Vec2 local,float angle){auto&p=const_cast<Player&>(g.player());p.pos=local;p.angle=angle;p.pitch=0;
    const float floor=g.chunkWorld(g.level()).floorHeight(local.x,local.y);if(floor>-50.f)p.z=floor;};
+  std::vector<std::array<double,perf::Count>> sections;
+  const bool wasProfiling=perf::enabled,wasLeaf=perf::leafTimers;perf::enabled=true;perf::leafTimers=false;
+  struct Profiling{bool enabled,leaf;~Profiling(){perf::enabled=enabled;perf::leafTimers=leaf;}} restore{wasProfiling,wasLeaf};
   auto frame=[&](Game&g,std::vector<double>&times,bool update){
+   perf::resetFrame();
    const auto t=std::chrono::steady_clock::now();if(update)g.update({},1.f/60);d.render(g);
    times.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count());
+   sections.push_back(perf::costs);
    if(d.m_corpseBuilds>CorpseBuildLimit||d.m_corpseSteps>CorpseStepLimit)check(false,"shared budget exceeded");};
   auto timing=[&](std::vector<double> times,const std::string& label,size_t settleFrom){
    if(times.empty()){check(false,label+": no frames");return;}
+   // The timed frames are the last ones drawn: their mean cost by section, dearest first.
+   if(sections.size()>=times.size()&&times.size()>settleFrom){std::vector<std::pair<double,int>> mean;
+    for(int c=0;c<perf::Count;++c){double sum=0;for(size_t i=sections.size()-times.size()+settleFrom;i<sections.size();++i)sum+=sections[i][size_t(c)];mean.push_back({sum/double(times.size()-settleFrom),c});}
+    std::sort(mean.rbegin(),mean.rend());report<<label<<" settled mean ms by section (they nest):";
+    for(int i=0;i<24&&mean[size_t(i)].first>=.05;++i)report<<' '<<perf::names[mean[size_t(i)].second]<<' '<<mean[size_t(i)].first<<';';report<<'\n';}
    const double peak=*std::max_element(times.begin(),times.end());
    std::vector<double> late(times.begin()+std::min(settleFrom,times.size()),times.end());
    if(late.empty()){check(false,label+": no settled frames");return;}

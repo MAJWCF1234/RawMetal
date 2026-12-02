@@ -25,7 +25,7 @@ inline constexpr int FirstSealedChunk=68;      // Chapter 2's first level
 inline constexpr int FirstChapter3Chunk=110;   // Chapter 3's first level
 inline bool campaignChunkSealed(int chunk){
  if(chunk<FirstSealedChunk||chunk>=CampaignChunkCount||chunk==PrologueChunk)return false;
- if(chunk==EngineeringServiceChunk||chunk==EngineeringIsolationChunk)return !Chapter2Released;
+ if(chunk>=EngineeringServiceChunk&&chunk<=EngineeringLastChunk)return !Chapter2Released;
  return chunk>=FirstChapter3Chunk?!(Chapter2Released&&Chapter3Released):!Chapter2Released;
 }
 // The source workspace the exe runs from (src/world/CampaignChapters.cpp in its folder or

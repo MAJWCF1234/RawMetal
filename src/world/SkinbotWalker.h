@@ -86,6 +86,11 @@ public:
   const float rr=roll+shakeRoll(),cr=std::cos(rr),sr=std::sin(rr);d={d.x*cr-d.y*sr,d.x*sr+d.y*cr,d.z};   // right side up for a positive roll
   return c+d+V{0,shakeHeight(),0};
  }
+ // lean() with the frame's turns worked out once: the drawing leans every corner of its mesh, and the eight sines and
+ // cosines of lean() were worked out again for each.
+ struct Leaner {float cp,sp,cr,sr,height;
+  V operator()(V p)const{const V c{0,.7f,0};V d=p-c;d={d.x,d.y*cp+d.z*sp,-d.y*sp+d.z*cp};d={d.x*cr-d.y*sr,d.x*sr+d.y*cr,d.z};return c+d+V{0,height,0};}};
+ Leaner leaner()const{const float rr=roll+shakeRoll();return {std::cos(pitch),std::sin(pitch),std::cos(rr),std::sin(rr),shakeHeight()};}
  V unlean(V p)const{
   const V c{0,.7f,0};V d=p-V{0,shakeHeight(),0}-c;
   const float rr=roll+shakeRoll(),cr=std::cos(rr),sr=std::sin(rr);d={d.x*cr+d.y*sr,-d.x*sr+d.y*cr,d.z};
@@ -132,7 +137,7 @@ public:
     wantTurn=std::clamp(off*2.5f,-TurnRate,TurnRate);
     const float pace=backing?-.90f:charge?ChargeSpeed:pursuing?HuntSpeed:curse.rush>0?RushSpeed:Speed;
     wantSpeed=pace*std::clamp(1.2f-std::fabs(off),0.f,1.f)*std::clamp(std::hypot(tx,ty)/.8f,.3f,1.f);}}
-  float strain=0;for(int leg=0;leg<LegCount;++leg)if(feet[size_t(leg)].planted()){const W h=home(leg);strain=std::max(strain,std::hypot(h.x-feet[size_t(leg)].at.x,h.y-feet[size_t(leg)].at.y));}
+  float strain=0;for(int leg=0;leg<LegCount;++leg)if(feet[size_t(leg)].planted()&&leg!=bladeOverride){const W h=home(leg);strain=std::max(strain,std::hypot(h.x-feet[size_t(leg)].at.x,h.y-feet[size_t(leg)].at.y));}
   const float keep=std::clamp((.75f-strain)/.3f,0.f,1.f);   // a foot far behind holds the body back until it has stepped
   turning+=std::clamp(wantTurn*keep-turning,-5*dt,5*dt);yaw=std::remainder(yaw+turning*dt,6.2831853f);
   if(curse.freeze>0){wantSpeed=0;wantTurn=0;velocityX=velocityY=turning=0;}          // dead still, all at once

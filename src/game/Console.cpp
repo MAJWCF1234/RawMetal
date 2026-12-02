@@ -36,6 +36,8 @@ void Game::executeConsole(std::string command){
    last=chunk;
   }
   printDistrict();
+  for(int chunk:campaignChunksInPlayOrder())if(std::string_view(campaignChunkLabel(chunk).section)==CampaignEngineeringSection)
+   m_consoleLog.push_back(std::to_string(chunk)+" "+CampaignMapNames[size_t(chunk)]);
   m_consoleLog.push_back("MAP ENGINEERING OPENS SERVICE SPINE (180), WEST OF DEEP ACCESS CONTROL.");
  }
  else if(verb=="help"||verb=="maps"){
@@ -45,9 +47,16 @@ void Game::executeConsole(std::string command){
    for(int map=0;map<CampaignChunkCount;++map){
     // A district with its own section (Engineering) gets a heading line above its maps.
     const auto label=campaignChunkLabel(map);
-    if(section!=label.section){
+    const bool first=section!=label.section;
+    if(first){
      section=label.section;
      if(!section.empty())m_consoleLog.push_back("-- CHAPTER "+std::to_string(label.chapter)+" / "+std::string(section)+" --");
+    }
+    // A sectioned district shows its first map and a count (its own list is MAPS <SECTION>), so its heading stays on screen.
+    if(!section.empty()&&!first){
+     if(map+1>=CampaignChunkCount||campaignChunkLabel(map+1).section!=section){int count=1;while(map-count>=0&&campaignChunkLabel(map-count).section==section)++count;
+      m_consoleLog.push_back("  ... "+std::to_string(count-1)+" MORE TO "+std::to_string(map)+": MAPS "+std::string(section)+" LISTS THEM");}
+     continue;
     }
     m_consoleLog.push_back(std::to_string(map)+" "+CampaignMapNames[map]);
    }
@@ -276,7 +285,7 @@ bool Game::testConsole(){
   checkGive(heading!=game.m_consoleLog.end()&&game.m_consoleLog.end()-heading<=9,"the Engineering heading is in the console's nine visible lines");}
  typeGive("maps engineering");
  const std::array<std::string_view,2> engineeringRows={
-  "CHAPTER 2 / ENGINEERING","180-181 DEEP RESEARCH SERVICES"};
+  "CHAPTER 2 / ENGINEERING","180-203 DEEP RESEARCH SERVICES"};
  for(auto row:engineeringRows)
   checkGive(std::find(game.m_consoleLog.begin(),game.m_consoleLog.end(),row)!=game.m_consoleLog.end(),std::string(row));
  typeGive("map engineering");
@@ -294,6 +303,9 @@ bool Game::testConsole(){
  checkGive(walkSeam(EngineeringServiceChunk,{22.5f,14.5f},{1,0},108),"Engineering returns east to Deep Access Control");
  checkGive(walkSeam(EngineeringServiceChunk,{1.5f,14.5f},{-1,0},EngineeringIsolationChunk),"Service Spine connects west to Feed Isolation");
  checkGive(walkSeam(EngineeringIsolationChunk,{22.5f,14.5f},{1,0},EngineeringServiceChunk),"Feed Isolation returns east to Service Spine");
+ checkGive(walkSeam(EngineeringIsolationChunk,{1.5f,14.5f},{-1,0},192),"Feed Isolation opens west to the robotics hall");
+ checkGive(walkSeam(EngineeringServiceChunk,{18.f,1.5f},{0,-1},182),"Service Spine opens north to the control room");
+ checkGive(walkSeam(182,{18.f,22.5f},{0,1},EngineeringServiceChunk),"the control room returns south to Service Spine");
  checkGive(walkSeam(108,{12.f,22.5f},{0,1},109),"Deep Access Control still continues south to Extraction Interface");
  if(!givePassed)return false;
  for(int level=0;level<ChunkCount;level+=level<34?1:(level+7<ChunkCount?7:std::max(1,ChunkCount-1-level))){input={};input.textInput="map "+std::to_string(level)+"\r";game.update(input,.02f);if(game.level()!=level||!game.consoleOpen()||!game.world().fits(game.player().pos.x,game.player().pos.y,game.player().z,1))return fail(__LINE__);}

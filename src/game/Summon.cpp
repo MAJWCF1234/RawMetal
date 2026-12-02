@@ -67,6 +67,33 @@ std::string fixed1(float v){char b[24];std::snprintf(b,sizeof b,"%.1f",double(v)
 float scatter(std::uint32_t a,std::uint32_t b){std::uint32_t h=a*0x9e3779b9u^b*0x85ebca6bu;h^=h>>15;h*=0x2c1b3c6du;h^=h>>12;return float(h&0xffffu)/65535.f;}
 }
 
+// ------------------------------------------------------------------ the skinbot
+// `summon skinbot [ai=hunt|idle] [name=X]`: the skin stealer (world/SkinbotWalker.h), on clear floor in front of the player.
+// One to a map (its state is kept by map: m_skinbots), and not in a match (a guest has no model to draw it by). With
+// ai=hunt (the default) it hunts, with ai=idle it walks its beat.
+int Game::summonSkinbot(int count,const std::string& options,std::string& error){
+ if(m_peaceful){error="DEVELOPER MODE SPAWNS NO CREATURES. TYPE DEV TO LEAVE IT.";return 0;}
+ if(m_match){error="THE SKINBOT CANNOT BE SUMMONED IN A MATCH YET.";return 0;}
+ if(count!=1){error="THERE IS ROOM FOR ONE SKINBOT TO A MAP.";return 0;}
+ SummonOrder order=SummonOrder::Hunt;std::istringstream in(options);std::string token;
+ while(in>>token){const auto eq=token.find('=');const std::string key=token.substr(0,eq),value=eq==std::string::npos?"":token.substr(eq+1);
+  if(key=="ai"||key=="order"){int o=0;if(!parseOrder(value,o)||(SummonOrder(o)!=SummonOrder::Hunt&&SummonOrder(o)!=SummonOrder::Idle)){error="A SKINBOT'S AI IS HUNT OR IDLE.";return 0;}order=SummonOrder(o);}
+  else if(key=="name"){}
+  else{error="A SKINBOT TAKES AI=HUNT OR AI=IDLE.";return 0;}}
+ if(m_skinbots.contains(m_level)){error="THIS MAP ALREADY HAS ITS SKINBOT. KILLALL SKINBOT REMOVES A SUMMONED ONE.";return 0;}
+ std::vector<Vec2> taken;for(const auto&e:m_enemies)if(e.alive)taken.push_back(e.pos);
+ Vec2 at;float z;if(!summonSpot(at,z,2.3f,1.0f,taken)){error="NO CLEAR SPOT IN FRONT OF YOU. FACE OPEN FLOOR AT LEAST 3 M WIDE.";return 0;}
+ SkinbotState bot;bot.summoned=true;bot.home=at;
+ // Facing the player: the model's front is +y at yaw 0.
+ const float yaw=std::atan2(m_player.pos.x-at.x,m_player.pos.y-at.y);
+ const skinbot::Ground ground=[&](float x,float y,float from){return m_world.supportBelow(x,y,from);};
+ bot.walker.place(at.x,at.y,yaw,ground,z+.3f);
+ bot.huntSwitch=stateId("summoned_skinbot_hunt");setState(bot.huntSwitch,order==SummonOrder::Hunt?1:0);
+ m_skinbots.emplace(m_level,std::move(bot));return 1;
+}
+
+bool Game::skinbotSummoned()const{const auto it=m_skinbots.find(m_level);return it!=m_skinbots.end()&&it->second.summoned;}
+
 // ------------------------------------------------------------------ placement
 // The nearest clear spot in front of the player: inside the chunk, on a floor a
 // step or two from the player's, the body's hull fits (walls, props, creatures),
@@ -87,6 +114,7 @@ bool Game::summonSpot(Vec2& at,float& z,float hull,float radius,const std::vecto
 
 // ------------------------------------------------------------------ summon
 int Game::summon(const std::string& word,int count,const std::string& options,std::string& error){
+ if(word=="skinbot"||word=="skin_stealer"||word=="skinstealer")return summonSkinbot(count,options,error);
  const SummonKind* kind=summonKind(word);if(!kind){error="UNKNOWN KIND "+upper(word)+". HELP SUMMON LISTS THEM.";return 0;}
  AiFaction faction=kind->creature?AiFaction::Creature:kind->mode==ActorAiMode::Civilian?AiFaction::Neutral:AiFaction::Raider;
  SummonOrder order=(kind->hunter||kind->babyHuntsman)?SummonOrder::Hunt:kind->mode==ActorAiMode::Guard?SummonOrder::Guard:SummonOrder::Idle;
@@ -289,6 +317,7 @@ bool Game::consoleSummonCommand(const std::string& command){
  if(verb=="help"){in>>arg;if(arg!="summon"&&arg!="summons")return false;
   for(const char* l:{"SUMMON <KIND> [COUNT] [ALLY|ENEMY|NEUTRAL|FACTION=NAME] [AI=ORDER] [HP=N] [SCALE=N] [WEAPON=RIFLE|HANDGUN|NONE] [NAME=X]",
    "KINDS: HUNTSMAN BABY_HUNTSMAN (PACK OF 12 BY DEFAULT) WASP BRUTE WARDEN MUTANT SNATCHER CHIMERA TRANSFORMED MACHINE HUNTER (R-117'S KIND)",
+   "       SKINBOT (THE SKIN STEALER: ONE TO A MAP, AI=HUNT OR IDLE; KILLALL SKINBOT REMOVES IT)",
    "       GUARD SOLDIER ENGINEER SHARPSHOOTER HEAVY MEDIC RUSHER / CIVILIAN SCIENTIST DOCTOR LABTECH",
    "SIDES: ALLY FIGHTS CREATURES AND ENEMIES; ENEMY FIGHTS YOU AND YOUR ALLIES; CREATURES AND GUARDS FIGHT EACH OTHER; NEUTRAL RUNS.",
    "AI: IDLE (STAND), PATROL (TO A POINT AHEAD AND BACK), WANDER, GUARD (HOLD THE SPOT, 8 M), HUNT (GO AFTER THE NEAREST FOE), FOLLOW (YOU).",
@@ -301,6 +330,9 @@ bool Game::consoleSummonCommand(const std::string& command){
    if(!first.empty()&&r.ec==std::errc{}&&r.ptr==first.data()+first.size()){if(n<1||n>16){say("COUNT IS 1 TO 16.");return true;}count=n;std::getline(o,options);}}
   std::string error;const int made=summon(kind,count,options,error);
   if(!made){say(error);return true;}
+  // (The skinbot keeps no summon record: its state is the map's own.)
+  if(kind=="skinbot"||kind=="skin_stealer"||kind=="skinstealer"){const auto it=m_skinbots.find(m_level);
+   say(std::string("SUMMONED 1 SKINBOT / ")+(it!=m_skinbots.end()&&state(it->second.huntSwitch)?"HUNT":"IDLE")+". NOT SAVED.");return true;}
   const auto&last=m_summons.back();
   say("SUMMONED "+std::to_string(made)+" "+last.kind+(made<count?" (ONLY "+std::to_string(made)+" FIT)":"")+" / "+std::string(OrderNames[int(last.order)])+
    " / "+(last.creature?factionName(m_enemies.back().faction):factionName(last.map->actorTracks[0].ai.faction))+". NOT SAVED.");
@@ -319,7 +351,10 @@ bool Game::consoleSummonCommand(const std::string& command){
  if(verb=="kill"){const auto aimed=aimedEntity();bool ok=false;
   if(auto*e=enemyAt(aimed))ok=killEnemy(*e,aimed.level);else if(aimed.kind==ShotKind::Npc)ok=killNpc(size_t(aimed.index));
   say(ok?label(aimed)+" KILLED.":"AIM AT SOMETHING ALIVE, THEN TYPE KILL.");return true;}
- if(verb=="killall"){in>>arg;const SummonKind* only=arg.empty()||arg=="summons"||arg=="all"?nullptr:summonKind(arg);
+ if(verb=="killall"){in>>arg;
+  if(arg=="skinbot"){const auto it=m_skinbots.find(m_level);if(it==m_skinbots.end()||!it->second.summoned){say("NO SUMMONED SKINBOT HERE.");return true;}
+   m_skinbots.erase(it);say("SKINBOT REMOVED.");return true;}
+  const SummonKind* only=arg.empty()||arg=="summons"||arg=="all"?nullptr:summonKind(arg);
   if(!arg.empty()&&arg!="summons"&&arg!="all"&&!only){say("UNKNOWN KIND "+arg+".");return true;}
   const bool summonsOnly=arg=="summons";int creatures=0,men=0;
   for(int level=0;level<chunkCount();++level)if(level==m_level||chunkResident(level))for(auto&e:level==m_level?m_enemies:m_chunks[size_t(level)].enemies){
@@ -437,6 +472,14 @@ bool Game::testSummon(std::ostream& report){
  }
  {Game g=fresh();type(g,"help");check(has(g,"SUMMON"),"help names SUMMON");type(g,"help summon");check(has(g,"KINDS:")&&has(g,"TRANSIENT"),"help summon lists kinds and says summons are transient");
   type(g,"summon dragon");check(has(g,"UNKNOWN KIND")&&g.m_summons.empty(),"an unknown kind is refused");
+  // The skinbot is its own kind: one to a map, hunting by default, and removed by name.
+  type(g,"summon skinbot");const auto* bot=g.skinbotWalker();
+  check(g.skinbotSummoned()&&bot&&std::fabs(bot->x-g.m_player.pos.x)+std::fabs(bot->y-g.m_player.pos.y)>1.5f&&g.m_skinbots.at(g.m_level).huntSwitch&&g.state(g.m_skinbots.at(g.m_level).huntSwitch)==1,"summon skinbot makes the skin stealer in front of the player, hunting");
+  type(g,"summon skinbot");check(has(g,"ALREADY HAS"),"a second skinbot on the same map is refused");
+  type(g,"summon skinbot 2");check(has(g,"ROOM FOR ONE"),"a count of two is refused");
+  type(g,"killall skinbot");check(!g.skinbotSummoned()&&has(g,"SKINBOT REMOVED"),"killall skinbot removes a summoned one");
+  type(g,"summon skinbot ai=idle");check(g.skinbotSummoned()&&g.state(g.m_skinbots.at(g.m_level).huntSwitch)==0,"ai=idle leaves it on its beat");
+  type(g,"killall skinbot");
   type(g,"summon huntsman 3 ally ai=wander hp=50 scale=1.2 name=rex");
   int made=0;bool fields=true,clear=true;for(const auto&e:g.m_enemies)if(e.summon){++made;fields&=e.faction==AiFaction::Facility&&e.order==int(SummonOrder::Wander)&&e.maxHp==50&&std::fabs(e.scale-1.2f)<1e-4f;
    clear&=e.pos.x>g.m_player.pos.x+1.f&&g.hullFits(e.pos,e.z,e.hull(),e.radius(),false,true);}

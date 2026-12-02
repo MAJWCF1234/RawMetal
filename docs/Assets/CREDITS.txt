@@ -23,3 +23,9 @@ Skinbot sound effects
 ---------------------
 The metal Foley is edited from Horror SFX Complete by
 YourPalRob (purchased sound-effects pack).
+
+Debug (prototype) materials
+---------------------------
+Structure materials 54-80, the Builder's grid colours and trigger/no-entry/skull
+symbols, are "Prototyping Textures 32px" by Emerald Eel, released under CC0
+(public domain). Credit is not required; it is given gladly.

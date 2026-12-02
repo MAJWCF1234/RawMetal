@@ -210,6 +210,8 @@ add_executable(RawMetal WIN32
     game/MapAudit.cpp
     game/MapHealth.cpp
     game/Stealth.cpp
+    game/BodyGrab.cpp
+    renderer/BodyGrabView.cpp
     game/LockerDoors.cpp
     game/LockerCapture.cpp
     game/Ambience.cpp
@@ -301,6 +303,8 @@ set_target_properties(RawMetal PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${RAWMETAL_RUNTIME_DIRECTORY}/$<0:>"
     INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE
     PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/symbols/$<CONFIG>")
+# The compiler's link-time code generator crashes (C1001) on this one function once the chunk table grew; compile it normally.
+set_source_files_properties(game/ai/engineer/support.cpp PROPERTIES COMPILE_OPTIONS "/GL-")
 target_include_directories(RawMetal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(RawMetal PRIVATE NOMINMAX UNICODE _UNICODE WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 file(GLOB RAWMETAL_VULKAN_SDKS "C:/VulkanSDK/*")

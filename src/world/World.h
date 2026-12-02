@@ -434,7 +434,11 @@ struct Structure {float x1,y1,x2,y2,bottom,top;bool rail=false;int material=0;bo
 // pieces (a steel column's flanges and web), never rendered.
 inline constexpr int CollisionProxyMaterial=30;
 // A finish a STAIR or balcony may name (tread=, deck=...): a structure material the renderer draws as a plain box.
-inline bool finishMaterialAllowed(int m){return m>=0&&m<=51&&m!=1&&m!=4&&m!=6&&m!=9&&m!=17&&m!=CollisionProxyMaterial;}
+// Debug (prototype) materials 54-80: flat grid colours, checkers, water and the trigger, invisible-wall, no-entry and
+// death-volume symbols, for blocking out a room before its art (tools/library/debug_materials.py). They draw as finishes.
+inline constexpr int FirstDebugMaterial=54,DebugMaterials=27;
+inline bool debugMaterial(int m){return m>=FirstDebugMaterial&&m<FirstDebugMaterial+DebugMaterials;}
+inline bool finishMaterialAllowed(int m){return (m>=0&&m<=51&&m!=1&&m!=4&&m!=6&&m!=9&&m!=17&&m!=CollisionProxyMaterial)||debugMaterial(m);}
 // Chain-link mesh (STRUCT material 52): it stops a body, but light, sight, sound and rounds pass
 // through it, as they pass glass.
 inline constexpr int ChainLinkMaterial=52;

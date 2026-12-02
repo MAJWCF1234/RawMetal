@@ -100,7 +100,7 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   if(!r.alive&&r.deathAge>4.5f){b.key=-1;b.seen=false;all.reports.push_back(report);continue;}
   // The body's face textures come from the renderer's own (playerBody); a Leon that will not load is the Limitator.
   const auto offer=[&](int which){if(!all.characters[size_t(which)].tried&&!all.bodyTextures[size_t(which)]){PlayerBody& his=playerBody(which);if(his.character==which)all.bodyTextures[size_t(which)]=&his.faceTexture;else all.characters[size_t(which)].tried=true;}};
-  if(r.character==3){offer(3);if(all.characters[3].tried&&!all.bodyTextures[3])offer(2);}
+  if(r.character==3){offer(3);if(all.characters[3].tried&&!all.bodyTextures[3]){offer(2);if(all.characters[2].tried&&!all.bodyTextures[2])offer(1);}}
   else if(r.character==1)offer(1);
   else if(r.character==2){offer(2);if(all.characters[2].tried&&!all.bodyTextures[2])offer(1);}
   auto& character=all.body(r.character);

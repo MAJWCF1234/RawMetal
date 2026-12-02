@@ -356,7 +356,7 @@ bool Game::testMultiplayerMenu(std::ostream& report){
   std::ofstream(path)<<"1 .75 1 1 0 1 1 1 1 .5 0 0 0 0\n";Game old(campaign);old.loadSettings(path.wstring());std::filesystem::remove(path,e);check(old.settings().character==0,"an older settings file keeps Claire");
   // Leon is the third row: chosen, kept through a save and load (an unknown number is clamped to the last body).
   Game l(campaign);l.showTitleScreen();l.openTitlePage(TitlePage::Character);key(l,&InputState::menuDown);key(l,&InputState::menuDown);key(l,&InputState::menuAccept);
-  check(l.titleItems().size()==5&&l.titleItems()[2].label=="LEON"&&l.settings().character==2,"CHARACTER: three bodies and BACK, LEON chosen");
+  check(l.titleItems().size()==5&&l.titleItems()[2].label=="LEON"&&l.settings().character==2,"CHARACTER: four bodies and BACK, LEON chosen");
   l.saveSettings(path.wstring());Game m(campaign);m.loadSettings(path.wstring());check(m.settings().character==2,"Leon survives a settings save and load");
   Game fresh(campaign);check(fresh.settings().character==0,"CHARACTER: Claire remains the default for fresh settings");
   Game kit(campaign);kit.m_settings.character=3;kit.showTitleScreen();kit.openTitlePage(TitlePage::Character);

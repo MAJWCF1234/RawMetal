@@ -138,7 +138,7 @@ const bool tube=add({
   title.openTitlePage(Game::TitlePage::Character);{InputState down{};down.menuDown=true;tickUpdate(title,down,1.f/60);tickUpdate(title,{},1.f/60);}
   rows(s,"character",shot(title,"CHARACTER: the Limitator selected"),title);
   {InputState down{};down.menuDown=true;tickUpdate(title,down,1.f/60);tickUpdate(title,{},1.f/60);}
-  s.board["mp.character.leon"]=double(title.titleSelection()==2&&title.titleItems().size()==4&&title.titleItems()[2].label=="LEON"&&title.settings().character==0);
+  s.board["mp.character.leon"]=double(title.titleSelection()==2&&title.titleItems().size()==5&&title.titleItems()[2].label=="LEON"&&title.titleItems()[3].label=="KIT"&&title.settings().character==0);
   shot(title,"CHARACTER: Leon selected");
   Game host=title;host.setNetSession(hostSession.get());host.openTitlePage(Game::TitlePage::Host);
   rows(s,"host",shot(host,"HOST A GAME"),host);
@@ -172,7 +172,7 @@ const bool tube=add({
    if(slot!=5)r.check(std::string("... with its name over its head: ")+doing[slot],b(k+".tag")>0);}
   r.check("a player dead longer than the death clip is not drawn",b("mp.body.7.drawn")==0&&b("mp.body.7.moved")<.01,fixed(b("mp.body.7.moved")*100,2)+"% of where it lay changes");
   r.check("the scoreboard draws its rows, yours lit",b("mp.scoreboard.words")>400&&b("mp.scoreboard.self_red")>200,fixed(b("mp.scoreboard.words"),0)+" lit pixels, "+fixed(b("mp.scoreboard.self_red"),0)+" red in your row");
-  r.check("the CHARACTER page offers three bodies (Claire, the Limitator, Leon) and BACK, the selection stepping onto LEON",b("mp.character.leon")>0);
+  r.check("the CHARACTER page offers four bodies (Claire, the Limitator, Leon, Kit) and BACK, the selection stepping onto LEON",b("mp.character.leon")>0);
   r.check("the title draws all six rows",b("mp.title.drawn")==6,fixed(b("mp.title.drawn"),0)+" of 6");
   r.check("the title's chosen row (MULTIPLAYER) is lit red, the others not",b("mp.title.chosen_red")>300&&b("mp.title.other_red")<40,fixed(b("mp.title.chosen_red"),0)+" red pixels vs "+fixed(b("mp.title.other_red"),0));
   r.check("accepting MULTIPLAYER opens its page",b("mp.page.multiplayer.open")>0);

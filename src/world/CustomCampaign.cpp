@@ -230,7 +230,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
  auto finishField=[](const NamedFields& fields,const char* key){
   const auto* field=findNamedField(fields,key);if(!field)return -1;
   int value=-1;const auto& v=field->value;const auto end=v.data()+v.size();const auto r=std::from_chars(v.data(),end,value);
-  if(v.empty()||r.ec!=std::errc{}||r.ptr!=end||!finishMaterialAllowed(value))throw std::runtime_error(std::string(key)+"="+v+" is not a finish; use a structure material 0-51 (not 1, 4, 6, 9, 17 or 30)");
+  if(v.empty()||r.ec!=std::errc{}||r.ptr!=end||!finishMaterialAllowed(value))throw std::runtime_error(std::string(key)+"="+v+" is not a finish; use a structure material 0-51 (not 1, 4, 6, 9, 17 or 30) or a debug material 54-80");
   return value;};
  // A material turn (turn=, treadturn=, deckturn=, wallturn=...): degrees the texture is turned on
  // its faces, kept in [0, 360); absent, 0 (the texture runs as it always has).

@@ -59,10 +59,12 @@ void buildEngineeringDirector(Map& m, float floor, float roof) {
  wall(m,21,17.3f,21.2f,23.f,floor,roof);
  wall(m,21,16.3f,21.2f,17.3f,floor+1.06f,roof);
  const auto entry=door(13.4f,15.6f,21.1f,true,"Robotics hall doors","eng_lockdown",0,true,0);
- const auto vent=door(16.3f,17.3f,21.1f,true,"Wall vent","eng_power_restored",1,false,1);
+ const auto vent=door(16.3f,17.3f,21.1f,true,"Wall vent","eng_spine_power",1,false,1);
  wall(m,8.0f,17.8f,10.0f,18.0f,floor,roof);
  wall(m,12.0f,17.8f,15.0f,18.0f,floor,roof);
- const auto chapterDoor=door(10,12,17.9f,false,"Ch3 door","eng_power_restored",1,false,0);
+ // The prototype loop of 2026-11: its breakers light the spine and open its own two doors (eng_spine_power); the
+ // Engineering floors' generator (189, eng_power_restored) is what opens the Chapter 3 door.
+ const auto chapterDoor=door(10,12,17.9f,false,"Pump bay door","eng_spine_power",1,false,0);
  wallSign(m,20.2f,12.9f,floor+1.6f,"ROBOTICS HALL","SERVICE ENTRY",1.5f,drW);
  wallSign(m,20.5f,16.8f,floor+1.4f,"WALL VENT","RETURN TO ACCESS CONTROL",1.4f,drW);
  ScriptAction flicker;flicker.type=Type::Lights;flicker.id=director.id;flicker.value=1;flicker.amount=6;
@@ -123,11 +125,11 @@ void buildEngineeringDirector(Map& m, float floor, float roof) {
   tube.enabledState=state(circuits[index]);m.lights.push_back(tube);
  }
  identify("AMBIENT",int(m.ambients.size()),"Vent fans");
- m.ambients.push_back({Sound::AmbFan,{20.f,16.8f},floor+1.25f,.65f,12,AmbientEmitter::Loop,0,0,state("eng_power_restored"),0});
+ m.ambients.push_back({Sound::AmbFan,{20.f,16.8f},floor+1.25f,.65f,12,AmbientEmitter::Loop,0,0,state("eng_spine_power"),0});
  auto& power=rule("breakers","Breakers","Breakers",0,0,24,24,
-                  {set("eng_power_restored",1),drDoor(vent,true),drDoor(chapterDoor,true)});
+                  {set("eng_spine_power",1),drDoor(vent,true),drDoor(chapterDoor,true)});
  gate(power,"eng_lockdown");for(const auto* circuit:circuits)gate(power,circuit);
- annotate(power,0,"Vent fans");annotate(power,1,"Wall vent");annotate(power,2,"Ch3 door");
+ annotate(power,0,"Vent fans");annotate(power,1,"Wall vent");annotate(power,2,"Pump bay door");
 
  auto& pacing=rule("pacing","Pacing","Pacing",0,0,24,24,
                    {set("eng_quiet_phase",1),wait("eng_fake_due",1,34)});

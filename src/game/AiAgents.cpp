@@ -101,6 +101,9 @@ bool skinbotSegmentClear(Vec2 from,Vec2 to,const SkinbotClearance& clear){
 
 std::vector<Vec2> skinbotBypass(Vec2 from,Vec2 goal,const SkinbotClearance& clear){
  // Search within the loaded room. Smooth the result to a few turns, then recheck it against live props while walking.
+ // Every way found ends in a straight run to the goal, so a goal he cannot stand on has none: searching for one
+ // would try the whole room, again each time the retry came round.
+ if(!clear(goal))return {};
  constexpr float spacing=.5f;
  constexpr int width=World::Width*2+1,height=World::Height*2+1;
  const int start=std::clamp(int(std::lround(from.y/spacing)),0,height-1)*width
@@ -109,6 +112,9 @@ std::vector<Vec2> skinbotBypass(Vec2 from,Vec2 goal,const SkinbotClearance& clea
  std::array<float,width*height> cost;
  std::array<int,width*height> previous;
  std::array<signed char,width*height> walkable{};
+ // The half-way places, by the quarter-metre grid between cells; each is tried once (not those from the start,
+ // which need not be on the grid).
+ std::array<signed char,(width*2)*(height*2)> between{};
  cost.fill(std::numeric_limits<float>::infinity());previous.fill(-1);cost[start]=0;
  using Candidate=std::pair<float,int>;
  std::priority_queue<Candidate,std::vector<Candidate>,std::greater<Candidate>> open;
@@ -139,7 +145,11 @@ std::vector<Vec2> skinbotBypass(Vec2 from,Vec2 goal,const SkinbotClearance& clea
    const float candidate=cost[cell]+length(there-here);
    if(candidate>=cost[next])continue;
    if(walkable[next]==0)walkable[next]=clear(there)?1:-1;
-   if(walkable[next]<0||!clear((here+there)*.5f))continue;
+   if(walkable[next]<0)continue;
+   if(cell==start){if(!clear((here+there)*.5f))continue;}
+   else{signed char& half=between[size_t((cell/width+y)*(width*2)+(cell%width+x))];
+    if(half==0)half=clear((here+there)*.5f)?1:-1;
+    if(half<0)continue;}
    cost[next]=candidate;previous[next]=cell;
    open.push({candidate+length(goal-there),next});
   }
@@ -287,6 +297,13 @@ void Game::updateSkinbot(float dt){
    walker.pointAt(at.x,at.y);bot.wait=2.5f;bot.detour.clear();bot.retry=0;
   }
  }
+ // A place on the beat it cannot get to (blocked, or a prop left on it) is given up after 8 s with no headway,
+ // and the beat goes on to the next; before, it stood pushing at it for ever.
+ if(!parked&&!bot.pointed&&bot.mode==SkinbotState::Mode::Patrol&&walker.going){
+  const float left=length(Vec2{walker.goal.x-walker.x,walker.goal.y-walker.y});
+  if(bot.stalled<=0||left<bot.nearest-.25f){bot.nearest=left;bot.stalled=dt;}
+  else if((bot.stalled+=dt)>8.f){walker.going=false;bot.wait=0;bot.stalled=0;}
+ }else bot.stalled=0;
  // Watch the closest visible player on this map, including a guest when the host is elsewhere.
  if(!bot.huntSwitch||!state(bot.huntSwitch)){
   walker.lookAway();
@@ -547,7 +564,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
  }
  if(walker.catching())return;
 
- constexpr float Sight=10.f,WindUpRange=1.95f,BladeReach=1.04f;
+ constexpr float Sight=10.f,WindUpRange=1.95f,BladeReach=1.6f,StrikeStandoff=1.3f;   // the body stops this far short of them and the blade reaches the rest
  const Vec2 here{walker.x,walker.y};
  const float eye=walker.z+1.7f,heading=walker.yaw+walker.curse.headYaw*.35f;
  const Vec2 facing{std::sin(heading),std::cos(heading)};
@@ -572,6 +589,15 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    const Vec2 near{mouth.x,mouth.y};
    const Vec2 move=near-body.pos;
    const float chest=body.eye*.68f;
+   // Impaled: the whole machine shudders under the load, and the blade works in the wound.
+   walker.curse.quiver=1.f;
+   const bool mine=!remote&&target->local;
+   // The wound opens again as it is lifted, three times, each a flinch of the player's view.
+   for(const float at:{.62f,.50f,.30f})if(priorTimer>at&&bot.timer<=at){
+    squib({body.pos.x,body.pos.y,body.z+body.eye*.66f},.26f);
+    SoundEvent wet{Sound::SkinbotJoint,{here.x,here.y},.52f,.66f+at*.3f,true,12.f,walker.z+1.05f};wet.aiRadius=-1;soundSkinbot(m_level,wet);
+    if(mine&&!m_vrInputActive)m_verticalSpringVelocity-=.32f;
+   }
    // A short latch, then the arm retracts under load and ratchets up.
    if(bot.timer<.72f){
     const Vec2 step=normalized(move)*std::min(length(move),2.85f*dt);
@@ -592,12 +618,17 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    body.verticalVelocity=0;
    if(remote){remote->skinbotMoved=true;remote->velocity={};}
    else m_grabbed=std::max(m_grabbed,std::min(.24f,std::max(0.f,bot.timer)));
-   reachSkinbotBlade(walker,skinbot::ArmR,{body.pos.x,body.pos.y,body.z+chest},std::min(1.f,dt*24.f));
+   // (The blade tip works a few millimetres back and forth in him.)
+   const float work=walker.curse.clock*38.f;
+   reachSkinbotBlade(walker,skinbot::ArmR,{body.pos.x+std::sin(work)*.022f,body.pos.y+std::cos(work*.8f)*.022f,body.z+chest+std::cos(work*1.3f)*.03f},std::min(1.f,dt*24.f));
    if(bot.timer>0)return;
    if(lengthSq(body.pos-near)<.30f*.30f&&std::fabs(body.z+chest-mouth.z)<.27f&&
       aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,2.f,-1.f)){
     hurtPlayer(*target,68.f,here,false,false);
-    squib({body.pos.x,body.pos.y,body.z+chest},.53f);
+    squib({body.pos.x,body.pos.y,body.z+chest},.8f);
+    squib({body.pos.x,body.pos.y,body.z+chest+.12f},.5f);
+    SoundEvent tear{Sound::SkinbotHit,{here.x,here.y},.85f,.8f,true,16.f,walker.z+1.05f};tear.aiRadius=-1;soundSkinbot(m_level,tear);
+    walker.curse.sagSpeed-=1.4f;walker.curse.quiver=1.f;
    }
   }
   returnSkinbotBlade(walker);
@@ -609,12 +640,17 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
  }
  if(bot.mode==Mode::WindUp){
   walker.watch({bot.clue.x,bot.clue.y,eye});
+  // The blade rears back over its head, shaking, before the stab comes down (the fall is the lunge's own reach).
+  walker.curse.quiver=std::min(1.f,walker.curse.quiver+dt*7.f);
+  reachSkinbotBlade(walker,skinbot::ArmR,{here.x-facing.x*.3f,here.y-facing.y*.3f,walker.z+2.2f},std::min(1.f,dt*11.f));
   if(bot.timer>0)return;
   bot.mode=Mode::Lunge;
   bot.timer=.90f;
   walker.pursuing=true;
   walker.curse.sagSpeed+=1.1f;
-  go(bot.clue);
+  // It stops at arm's length and strikes outward: sent to their very place it ended with its body on top of them, the
+  // blade reaching for a point inside its own belly (it could not, and the blow had nothing to read as a stab).
+  {const Vec2 away=bot.clue-here;const float far=length(away);go(far>StrikeStandoff+.1f?here+away*((far-StrikeStandoff)/far):here);}
   SoundEvent surge{Sound::SkinbotSurge,here,.66f,.88f,true,20.f,walker.z+1.1f};
   surge.aiRadius=-1;soundSkinbot(m_level,surge);
   return;
@@ -624,7 +660,11 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
   bool hit=false;
   if(const auto* target=playerById(bot.seenPlayer);target&&target->alive()&&!playerHidden(*target)&&target->level==m_level){
    const auto& body=*target->body;
-   if(lengthSq(body.pos-bot.clue)<.85f*.85f&&lengthSq(body.pos-here)<BladeReach*BladeReach&&
+   // The blow lands when the blade is there (as it is drawn): a hit while it was still coming down from over the head,
+   // with the player already lifted, did not read as a stab.
+   const auto drawnTip=walker.toWorld(walker.lean(walker.legPose(skinbot::ArmR).at[3]));
+   const float tipGap=std::hypot(std::hypot(drawnTip.x-body.pos.x,drawnTip.y-body.pos.y),drawnTip.z-(body.z+body.eye*.68f));
+   if(lengthSq(body.pos-bot.clue)<.85f*.85f&&lengthSq(body.pos-here)<BladeReach*BladeReach&&tipGap<.4f&&
       std::fabs(body.z-walker.z)<1.1f&&aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,2.4f,.25f,.5f)){
     // The blade sometimes catches instead of knocking the player away.
     const bool hook=walker.curse.next()<.35f;
@@ -649,7 +689,8 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
     hit=true;
    }
   }
-  if(hit||walker.arrived()||bot.timer<=0){
+  // (Arriving ends the strike only once the blade has had its time to come down: it stops at arm's length, often a step away.)
+  if(hit||(walker.arrived()&&bot.timer<.5f)||bot.timer<=0){
    returnSkinbotBlade(walker);
    stop();
    walker.pursuing=false;
@@ -687,11 +728,18 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    return;
   }
   if(bot.mode!=Mode::Watch&&bot.mode!=Mode::Pursue){
-   bot.mode=Mode::Watch;bot.timer=.60f;stop();return;
+   bot.mode=Mode::Watch;bot.timer=.60f;stop();
+   // Close enough, it stands dead still with its head fixed on them a moment longer before it moves: the stillness is the
+   // scare, and silent (the frozen stop the curse makes by itself ends in a surge of metal, a warning this must not give).
+   // How long is its own, seeded, so that it cannot be timed: anticipation is the fear, and a rhythm is learned and loses it.
+   if(nearest<6.5f)bot.timer=walker.curse.between(.7f,1.4f);
+   return;
   }
   if(bot.mode==Mode::Watch&&bot.timer>0)return;
   if(nearest<WindUpRange){
    stop();bot.mode=Mode::WindUp;bot.timer=.32f;bot.seenPlayer=seen->id;
+   // Their view flinches as it rears (silent: the metal is only heard once it moves, at the lunge).
+   if(seen->local&&!m_vrInputActive)m_verticalSpringVelocity-=.4f;
    bot.strikeZ=body.z+body.eye*.68f;
    // The legs load up before the lunge. The motor is only heard once it moves.
    walker.curse.pitchSpeed-=3.f;

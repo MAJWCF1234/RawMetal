@@ -406,8 +406,10 @@ void AudioEngine::update(const Game& game,bool focused){
   auto voice=std::find_if(m_voices.begin(),m_voices.end(),[&](const auto& v){return v.emitter==skinbotId;});
   const float previous=voice==m_voices.end()?0.f:voice->gain;
   const float gain=previous+(target-previous)*(1-std::exp(-dt*9.f));
-  if(gain>.012f){
-   loop(skinbotId,Sound::SkinbotMotor,{walker->x,walker->y},gain,walker->z+1.05f,18.f);
+  // A motor not yet running starts at the threshold: smoothed up from nothing, one short frame's share of the
+  // target stays under it (above about 200 frames a second at a walk) and it would never start.
+  if(gain>.012f||(voice==m_voices.end()&&target>.012f)){
+   loop(skinbotId,Sound::SkinbotMotor,{walker->x,walker->y},std::max(gain,.0125f),walker->z+1.05f,18.f);
    for(auto& v:m_voices)if(v.emitter==skinbotId)v.pitch=(burst?1.08f:.96f)+.10f*effort;
   }else if(voice!=m_voices.end()&&target<.012f)m_voices.erase(voice);
  }
