@@ -555,6 +555,23 @@ bool Match::selfTest(std::ostream& report){
     frames(1);sessions.back()->joinCode(sessions[0]->lobby().joinCode);Game* g=guests.back().get();until(240,[&]{return g->m_match&&g->m_match->started();});}
    frames(30);};
   {
+   // --- A dragged body: whoever holds it sends its sections, and everyone else gets them ---
+   LoopbackHub hub;std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,2);
+   Game& dragger=*guests[0];Game& observer=*guests[1];
+   auto made=[](std::uint64_t slot,float x,bool asleep){NetBodyPose p;p.slot=slot;p.asleep=asleep;p.centre={x,6.25f,.2f};
+    for(int k=0;k<16;++k)p.sections.push_back({.7071f,.7071f,0,0,x+.05f*float(k),6.25f,.2f,1.5f,-.25f,0});return p;};
+   auto got=[](const Game& g,std::uint64_t slot,float x,bool asleep){const auto it=g.bodyPosesIn().find({false,slot});if(it==g.bodyPosesIn().end())return false;const auto& p=it->second;
+    return p.asleep==asleep&&p.sections.size()==16&&std::fabs(p.centre.x-x)<.01f&&std::fabs(p.sections[15][4]-(x+.75f))<.01f&&std::fabs(p.sections[15][0]-.7071f)<.001f&&std::fabs(p.sections[15][7]-1.5f)<.01f;};
+   const std::uint64_t moving=0xB000000000000007ull,resting=0xB000000000000008ull,hosts=0xB000000000000009ull;
+   dragger.bodyPosesOut().push_back(made(moving,5.f,false));frames(12);
+   check(got(*host,moving,5.f,false)&&got(observer,moving,5.f,false),"a body a guest drags reaches the host and, through it, the other guest");
+   check(!dragger.bodyPosesIn().contains({false,moving})&&dragger.bodyPosesOut().empty(),"it is not sent back to the one dragging, and is sent once");
+   dragger.bodyPosesOut().push_back(made(resting,9.f,true));frames(12);
+   check(got(*host,resting,9.f,true)&&got(observer,resting,9.f,true),"where it comes to rest reaches both");
+   host->bodyPosesOut().push_back(made(hosts,3.f,false));frames(12);
+   check(got(dragger,hosts,3.f,false)&&got(observer,hosts,3.f,false),"a body the host drags reaches both guests");
+  }
+  {
    LoopbackHub hub;std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,2);
    Game& victim=*guests[0];Game& observer=*guests[1];const int slot=slotOfGame(victim);
    host->m_player.pos={6.f,6.f};

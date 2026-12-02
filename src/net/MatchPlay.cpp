@@ -655,6 +655,7 @@ void Match::smoothCreatures(float dt){
 
 // ----- The guest -----
 void Match::guestFrame(float dt){
+ sendBodyPoses();
  if((m_stateTimer-=dt)<=0){m_stateTimer=std::max(0.f,m_stateTimer+GuestInterval);sendGuestState();}
  if(m_selfRespawnIn>0)m_selfRespawnIn=std::max(0.f,m_selfRespawnIn-dt);
  if(m_over&&m_restartIn>0)m_restartIn=std::max(0.f,m_restartIn-dt);
@@ -685,11 +686,35 @@ bool Match::localShot(Point3 o,Point3 direction,int weapon){
  return true;
 }
 
+void Match::sendBodyPose(const NetBodyPose& pose,int except){
+ if(pose.level<0||pose.level>255||pose.sections.empty()||pose.sections.size()>64)return;
+ wire::Writer w;
+ w.u8(BodyPose).u8(unsigned(pose.level)).u8((pose.creature?1u:0u)|(pose.asleep?2u:0u)).u32(std::uint32_t(pose.slot>>32)).u32(std::uint32_t(pose.slot))
+  .q16(pose.centre.x,512).q16(pose.centre.y,512).q16(pose.centre.z,512).u8(unsigned(pose.sections.size()));
+ for(const auto& n:pose.sections){for(int k=0;k<4;++k)w.q16(n[size_t(k)],32000);for(int k=4;k<7;++k)w.q16(n[size_t(k)],512);for(int k=7;k<10;++k)w.q16(n[size_t(k)],1024);}
+ const std::uint8_t channel=pose.asleep?Events:State;
+ if(m_host){for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&i!=except&&m_slots[size_t(i)].used&&m_slots[size_t(i)].ready&&seesLevel(i,pose.level))send(m_slots[size_t(i)].peer,channel,w,pose.asleep);}
+ else send(m_hostId,channel,w,pose.asleep);
+}
+void Match::sendBodyPoses(){
+ auto& out=m_game.bodyPosesOut();for(const auto& pose:out)sendBodyPose(pose,-1);out.clear();
+}
+void Match::readBodyPose(wire::Reader& r,int sender){
+ Game::BodyPoseNet pose;pose.level=int(r.u8());const unsigned flags=r.u8();pose.creature=flags&1;pose.asleep=(flags&2)!=0;
+ const std::uint64_t high=r.u32(),low=r.u32();pose.slot=(high<<32)|low;
+ pose.centre={r.q16(512),r.q16(512),r.q16(512)};const int count=int(r.u8());if(count<1||count>64)return;
+ for(int s=0;s<count&&!r.bad;++s){std::array<float,10> n{};for(int k=0;k<4;++k)n[size_t(k)]=r.q16(32000);for(int k=4;k<7;++k)n[size_t(k)]=r.q16(512);for(int k=7;k<10;++k)n[size_t(k)]=r.q16(1024);pose.sections.push_back(n);}
+ if(r.bad||pose.level>=m_game.chunkCount())return;
+ if(m_host)sendBodyPose(pose,sender);
+ m_game.receiveBodyPose(std::move(pose));
+}
+
 void Match::handleState(const Packet& p){
  Game& g=m_game;wire::Reader r(p.data);const unsigned type=r.u8();
  if(m_phase!=Phase::Playing)return;
  if(m_host){
   const int sender=slotOf(p.from);if(sender>=0&&m_slots[size_t(sender)].ready&&handlePropState(sender,type,r))return;   // a guest's carry (MatchProps.cpp)
+  if(type==BodyPose){if(sender>=0&&m_slots[size_t(sender)].ready)readBodyPose(r,sender);return;}
   if(type!=GuestState)return;const int slot=sender;if(slot<0||!m_slots[size_t(slot)].ready)return;
   const unsigned seq=r.u16();const std::uint32_t echo=r.u32();const unsigned hold=r.u16();NetPlayerState s;if(!readPlayerState(r,s,true))return;
   auto& sl=m_slots[size_t(slot)];if(sl.seqSeen&&std::int16_t(std::uint16_t(seq-sl.seq))<=0)return;sl.seq=std::uint16_t(seq);sl.seqSeen=true;
@@ -698,6 +723,7 @@ void Match::handleState(const Packet& p){
   acceptGuestState(slot,s);return;
  }
  if(p.from!=m_hostId)return;
+ if(type==BodyPose){readBodyPose(r,-1);return;}
  if(handleCoopState(type,r))return;   // the people (MatchCoop.cpp)
  if(handlePropState(-1,type,r))return;   // the props (MatchProps.cpp)
  if(type==SkinbotPose&&m_mode==Mode::Coop){readSkinbotPose(r);return;}
@@ -764,6 +790,7 @@ void Match::handleEvent(const Packet& p){
   if(m_host&&m_mode==Mode::Deathmatch)markPickupGone(level,index);return true;};
  if(m_host){
   const int slot=slotOf(p.from);if(slot<0)return;
+  if(type==BodyPose){if(m_slots[size_t(slot)].ready)readBodyPose(r,slot);return;}
   if(handleCoopEvent(slot,type,r))return;   // a guest's hand on a terminal (MatchCoop.cpp)
   if(handlePropEvent(slot,type,r))return;   // a guest's hand, fist or throw on a prop (MatchProps.cpp)
   if(type==Shot){
@@ -783,6 +810,7 @@ void Match::handleEvent(const Packet& p){
  switch(type){
  case SkinbotSound:if(m_mode==Mode::Coop)readSkinbotSound(r);break;
  case SkinbotSquib:if(m_mode==Mode::Coop)readSkinbotSquib(r);break;
+ case BodyPose:readBodyPose(r,-1);break;
  case ShotFx:{
   const int shooter=int(r.u8());const int weapon=int(r.u8());const int level=int(r.u8());Point3 o,e;o.x=r.f32();o.y=r.f32();o.z=r.f32();e.x=r.f32();e.y=r.f32();e.z=r.f32();
   const int kind=int(r.u8());const Point3 n=readUnit(r);if(r.bad||level>=g.chunkCount()||!g.inPlayerFrame(level))return;   // (a shot on another map is not seen here)

@@ -183,7 +183,7 @@ void Match::handleControl(const Packet& p){
    int slot=slotOf(p.from);
    if(slot<0){slot=freeSlot(hint);if(slot<0){wire::Writer w;w.u8(Refuse).str("The game is full");send(p.from,Control,w,true);return;}
     m_slots[size_t(slot)]=Slot{};m_slots[size_t(slot)].used=true;m_slots[size_t(slot)].peer=p.from;}
-   auto& s=m_slots[size_t(slot)];s.name=name.empty()?"Player "+std::to_string(slot+1):name;s.character=character;
+   auto& s=m_slots[size_t(slot)];s.name=name.empty()?"Player "+std::to_string(slot+1):name;s.character=std::clamp(character,0,3);
    if(!playing){s.ready=false;s.spawned=false;}
    wire::Writer w;w.u8(Welcome).u8(unsigned(slot)).u8(unsigned(m_mode)).u16(unsigned(m_fragLimit)).u16(unsigned(std::lround(m_timeLimit))).u8(m_friendlyFire?1:0).u8(unsigned(m_maxPlayers))
     .str(m_mapFile).str(m_mapHash).u8(unsigned(m_mapLevel)).u8(unsigned(m_round)).u32(std::uint32_t(m_clock*1000));
@@ -229,7 +229,7 @@ void Match::handleControl(const Packet& p){
   for(int k=0;k<count&&!r.bad;++k){const int slot=int(r.u8());PeerId peer=r.str();std::string name=r.str();const int character=int(r.u8());const int frags=r.i16(),deaths=r.i16(),ping=r.i16();const unsigned flags=r.u8();
    if(r.bad||slot>=MaxSlots)break;auto& s=m_slots[size_t(slot)];
    if(s.used&&s.peer!=peer)s=Slot{};
-   s.used=true;s.peer=std::move(peer);s.name=std::move(name);s.character=character;s.frags=frags;s.deaths=deaths;s.pingMs=ping;s.host=flags&1;s.ready=(flags&4)!=0;
+   s.used=true;s.peer=std::move(peer);s.name=std::move(name);s.character=std::clamp(character,0,3);s.frags=frags;s.deaths=deaths;s.pingMs=ping;s.host=flags&1;s.ready=(flags&4)!=0;
    if(slot!=m_selfSlot)s.alive=(flags&2)!=0;seen[size_t(slot)]=true;}
   if(!r.bad)for(int i=0;i<MaxSlots;++i)if(!seen[size_t(i)])m_slots[size_t(i)]=Slot{};
  }
@@ -284,7 +284,7 @@ void Match::update(const InputState&,float dt){
   else if(p.channel==Events){if(p.data[0]==ChatSay||p.data[0]==ChatRelay)handleChat(p);else handleEvent(p);}
   if(m_finished)return;
  }
- if(m_host){if(m_phase==Phase::Playing)hostFrame(dt);sendUploads();if(m_rosterDirty||(m_rosterTimer-=dt)<=0)sendRoster();}
+ if(m_host){if(m_phase==Phase::Playing){hostFrame(dt);sendBodyPoses();}sendUploads();if(m_rosterDirty||(m_rosterTimer-=dt)<=0)sendRoster();}
  else{
   if(m_phase==Phase::Joining&&m_helloTimer>0&&(m_helloTimer-=dt)<=0)guestHello();
   if(m_phase==Phase::Playing)guestFrame(dt);

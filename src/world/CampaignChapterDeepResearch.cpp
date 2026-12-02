@@ -1608,6 +1608,7 @@ std::shared_ptr<const Map> makeExtractionInterface(){
 }
 
 #include "CampaignEngineering.inc"
+#include "CampaignEngineeringFloors.inc"
 
 std::shared_ptr<const Map> makeEngineering(int chunk){
  auto map=std::make_shared<Map>();auto& m=*map;
@@ -1617,7 +1618,8 @@ std::shared_ptr<const Map> makeEngineering(int chunk){
  const bool service=chunk==EngineeringServiceChunk;
  m.layers.push_back(floorLayer(m.name.c_str(),f));
  openEdge(m,{'E',14.f,15.f,f,false,0});
- if(service)openEdge(m,{'W',14.f,15.f,f,false,0});
+ openEdge(m,{'W',14.f,15.f,f,false,0});   // 180 to 181; 181 on to the robotics hall (192)
+ if(service)openEdge(m,{'N',17.f,19.f,f,false,0});   // up to the control room (182)
 
  // Both rooms keep the crossing at 14.5 m clear. The side bays are floor-level,
  // so the machinery is readable without putting a step in the return route.
@@ -1678,5 +1680,6 @@ void buildChapterDeepResearch(CampaignMapTable& maps){
  maps[109]=makeExtractionInterface();
  maps[EngineeringServiceChunk]=makeEngineering(EngineeringServiceChunk);
  maps[EngineeringIsolationChunk]=makeEngineering(EngineeringIsolationChunk);
+ buildEngineeringFloors(maps);   // 182-203: the Engineering floors (CampaignEngineeringFloors.inc)
 }
 }

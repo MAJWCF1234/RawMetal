@@ -82,6 +82,21 @@ public:
  struct Pose {float age=0;bool asleep=false,shoved=false;std::vector<std::uint8_t> cut;std::vector<std::array<float,16>> sections;};
  Pose pose()const;
  bool restorePose(const Pose& pose);
+ // Taken hold of by hand (Vectra bodies only). pick: the first face of his the ray meets (its section, the place on
+ // it in that section's own rest coordinates, and how far along the ray). nearest: the same place for a point that
+ // misses him. hold: that place is drawn to `target` by a soft joint, the rest of him hanging and dragging from it,
+ // until letGo; call it each frame with where the hand now is. held: where the place is now.
+ bool pick(Point3 origin,Point3 direction,float range,int& section,Point3& local,float& along);
+ bool nearest(Point3 to,int& section,Point3& local)const;
+ void hold(int section,Point3 local,Point3 target);
+ void letGo();
+ bool holding()const{return m_hold>=0;}
+ Point3 held(int section,Point3 local)const;
+ // Another machine's hold on him (multiplayer): each section's turn (w x y z), centre of mass and velocity as it
+ // has them. false, and nothing changed, when they do not fit this body.
+ using Follow=std::vector<std::array<float,10>>;
+ Follow following()const;
+ bool follow(const Follow& sections,bool asleep);
  // Corpses on Vectra (RM_RAGDOLL=vectra, or the knob carcass.vectra 1) or on the position-based step (the default; RM_RAGDOLL=legacy).
  static bool vectraBodies();
 private:
@@ -126,6 +141,7 @@ private:
  std::vector<MeshTriangle> m_triangles,m_caps;std::vector<Solid> m_solids;
  // Going to sleep: what settling still has to move each section, eased out over a few frames, not in one.
  std::vector<Point3> m_ease;float m_settling=0;bool m_glide=false,m_lastFeed=false;void shift(int section,Point3 by);
+ int m_hold=-1;Point3 m_holdLocal{},m_holdTarget{},m_holdFrom{};
  Point3 m_centre{},m_leashAt{};float m_radius=1,m_age=0,m_quiet=0,m_woke=0,m_scale=1,m_size=1,m_motion=0,m_reach=0;
  int m_root=0,m_pieces=1,m_body=0;unsigned m_seed=1;bool m_asleep=false,m_dirty=true,m_rigged=false,m_bodies=false,m_shoved=false,m_hasLeash=false;
 };

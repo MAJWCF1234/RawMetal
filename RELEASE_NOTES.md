@@ -4,6 +4,17 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.8.0 - Hands on (2026-12-02)
+
+What falls down here is no longer only something to step over.
+
+- **Take hold of the dead.** Press E on any part of a body (an arm, a boot, a collar) and you hold it there, and the rest of him follows the way a body does. Drag him into a corner, out of a doorway, under a bench. In VR, close your hand on him. In a multiplayer match, the other players see you do it.
+- **Bodies go loose.** A ragdoll's joints no longer stiffen like a mannequin's: a man who falls lies the way he landed, limp. Pieces blown off sink into the floor less and are lifted out if they do, and a body the solver has given up on is set on the floor before it sleeps.
+- **Kit's hands are whole.** Her fingers were missing where her rings had been. They are back, with more of her hand kept when the model is reduced.
+- **Debug materials for the Builder.** Twenty-seven flat prototype finishes, numbered 54 to 80: grey, white, black and a dozen colours, four checkers, water, and the trigger, invisible-wall, no-entry and skull symbols, each one tile to a metre. Use them to block a room out before its art is made. They are in the Builder's paint palette and GUIDE.html, and you can walk over a row of them in the Starter Map's ARCHITECTURE room (stepping on one names it). The textures are Emerald Eel's free Prototyping Textures (CC0), credited in CREDITS.txt.
+
+Verified with tools/release/ship.py: the affected suites, the surface-set test (all 27 debug finishes load), map format, load validation and the Campaign Builder's checks.
+
 ## v1.7.16 - Ragdoll frame budget (2026-11-29)
 
 - Corpse and creature ragdolls share one per-frame build/step budget with deferred death poses, so dense Dead/Blood rooms no longer freeze play while bodies construct.

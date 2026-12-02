@@ -666,9 +666,16 @@ void SoftwareRenderer::publishPose(const Game& game,bool creature,int level,std:
 bool SoftwareRenderer::restoreSaved(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,Carcass& carcass){
  auto&book=game.corpsePoses();const auto it=book.find({creature,level,slot});if(it==book.end()||!it->second.loaded||it->second.signature!=signature)return false;
  const auto&k=it->second;Carcass::Pose p;p.age=k.age;p.asleep=k.asleep;p.shoved=k.shoved;p.cut=k.cut;p.sections=k.sections;return carcass.restorePose(p);}
-void SoftwareRenderer::advanceCorpse(Carcass& carcass,const World& world,float target){
+void SoftwareRenderer::advanceCorpse(Carcass& carcass,const World& world,float target,bool watched){
+ perf::Scope stepCost(perf::CorpseStep);
  if(!m_corpseBudgetActive){carcass.advance(world,target);return;}
  const auto start=std::chrono::steady_clock::now();
+ // A fall being watched (a death, a body just shot) keeps real time: held to the shared milliseconds it paid one
+ // tick a frame or none and fell in slow motion. Up to three ticks a frame each (real time down to 20 frames a
+ // second), twelve between them all.
+ if(watched){const int most=std::clamp(CorpseWatchedLimit-m_corpseWatched,0,3);
+  const int paid=carcass.advanceLimited(world,target,most,std::chrono::steady_clock::time_point::max());m_corpseWatched+=paid;
+  m_corpseWorkMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();return;}
  const double remaining=std::max(0.,CorpseBudgetMs-m_corpseWorkMs);
  const auto deadline=start+std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double,std::milli>(remaining));
  m_corpseSteps+=carcass.advanceLimited(world,target,std::max(0,CorpseStepLimit-m_corpseSteps),deadline);
@@ -683,8 +690,10 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
  if(now+.001f<m_corpseClock)m_corpses.clear();m_corpseClock=now;
  bool headless=false,live=false;float from=1,age=1e4f;Point3 push{};
  if(actor>=0){
-  const auto death=game.npcDeath(size_t(actor));if(!death.dead)return nullptr;
-  headless=game.npcHeadless(size_t(actor));from=death.from;push=death.push;if(!death.done){age=death.age;live=true;}
+  const auto death=game.npcDeath(size_t(actor));
+  // A knocked-out man taken hold of is limp too, from the end of his lying clip.
+  if(!death.dead){if(!game.npcLimp(size_t(actor))){const auto stale=m_corpses.find(slot);if(stale!=m_corpses.end()&&stale->second.moved)m_corpses.erase(stale);return nullptr;}}
+  headless=game.npcHeadless(size_t(actor));from=death.dead?death.from:1.f;push=death.push;if(death.dead&&!death.done){age=death.age;live=true;}
  }else if(!(track.deadState&&game.state(track.deadState))){
   // Laid down by the map: the track ends with him lying dead. One that dies on its track has lain
   // as long as its clock has run since the clip reached its end; one that starts dead, for ever.
@@ -700,16 +709,17 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
  auto mixq=[](std::uint64_t h,float v,float per){return h^(std::uint64_t(std::llround(double(v)*per))+0x9e3779b97f4a7c15ull+(h<<6)+(h>>2));};
  const std::uint64_t identity=mixq(mixq(mixq(mixq(mixq(mixq(std::uint64_t(level)*1315423911ull+std::uint64_t(track.visual),track.scale,1000),pose.position.x,500),pose.position.y,500),pose.z,500),pose.yaw,500),from,1000)^(headless?0x5bd1e995ull:0);
  const auto cached=m_corpses.find(slot);
- const bool rebuild=cached==m_corpses.end()||cached->second.signature!=signature||!cached->second.carcass.built();
+ const bool rebuild=cached==m_corpses.end()||(!cached->second.moved&&cached->second.signature!=signature)||!cached->second.carcass.built();
  if(rebuild&&!corpseBuildAllowed())return nullptr; // drawActor falls back to the authored death clip
- auto&corpse=m_corpses[slot];corpse.seen=now;
+ auto&corpse=m_corpses[slot];corpse.seen=now;corpse.level=level;
  if(rebuild){
+  perf::Scope buildCost(perf::CorpseBuild);
   const auto buildStart=std::chrono::steady_clock::now();
   struct BuildCharge{bool active;int& count;double& ms;std::chrono::steady_clock::time_point start;
    ~BuildCharge(){if(active){++count;ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();}}}
    charge{m_corpseBudgetActive,m_corpseBuilds,m_corpseWorkMs,buildStart};
   Mesh& mesh=cleanup?*cleanupMeshes()[size_t(role)]:civilianMesh(body);
-  corpse=Corpse{};corpse.signature=signature;corpse.seen=now;
+  corpse=Corpse{};corpse.signature=signature;corpse.seen=now;corpse.level=level;
   // After a load, laid exactly where the save had him laid, so his body is made the same to the bit.
   const CorpsePose* saved=nullptr;{const auto&book=game.corpsePoses();const auto it=book.find({false,level,slot});if(it!=book.end()&&it->second.loaded&&it->second.signature==identity)saved=&it->second;}
   const float laidX=saved?saved->laid[0]:pose.position.x,laidY=saved?saved->laid[1]:pose.position.y,laidZ=saved?saved->laid[2]:pose.z,laidYaw=saved?saved->laid[3]:pose.yaw;
@@ -744,7 +754,7 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
   corpse.rayClock=live?corpse.base-.25f:now;corpse.lastSeen=now;
   // After a load: the pose the save kept for this body (the same death), not its fall made again; only rounds fired
   // from now on reach it.
-  if(saved&&restoreSaved(game,false,level,slot,identity,corpse.carcass))corpse.rayClock=now;
+  if(saved&&restoreSaved(game,false,level,slot,identity,corpse.carcass)){corpse.rayClock=now;corpse.moved=corpse.carcass.shoved();}
  }
  // A fall still being watched runs on its clock; one first seen after it ended has already ended.
  auto&carcass=corpse.carcass;
@@ -758,7 +768,7 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
   for(const auto&ray:game.shotRays()){if(ray.time<=corpse.rayClock||ray.time>now+.001f)continue;
    const Vec2 shift=game.chunkOffset(ray.level)-here;const Point3 origin{ray.origin.x+shift.x,ray.origin.y+shift.y,ray.origin.z};
    if(clocked&&ray.time-corpse.base>carcass.age()){
-    advanceCorpse(carcass,w,ray.time-corpse.base);
+    advanceCorpse(carcass,w,ray.time-corpse.base,true);
     if(m_corpseBudgetActive&&carcass.age()+1.f/120<ray.time-corpse.base)break;
    }
    newest=std::max(newest,ray.time);
@@ -768,15 +778,19 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
  const float target=clocked?now-corpse.base:1e4f;
  // A missed prewarm must not turn first visibility into twenty seconds of simulation.
  // Play advances at most one cold slice per body per render frame; inspections retain eager posing.
- if(target>=1e3f){if(!carcass.asleep()&&!carcass.shoved()){
+ // In a hand its ticks are paid by the hand (BodyGrabView.cpp).
+ if(carcass.holding()){}
+ else if(target>=1e3f){if(!carcass.asleep()&&!carcass.shoved()){
    if(m_corpseBudgetActive){
     if(corpse.warmFrame!=m_corpseFrame&&m_corpseSteps<CorpseStepLimit&&m_corpseWorkMs<CorpseBudgetMs){
      corpse.warmFrame=m_corpseFrame;advanceCorpse(carcass,w,carcass.age()+.12f);
     }
    }else if(eager)for(int guard=0;guard<4&&!carcass.asleep();++guard)carcass.advance(w,carcass.age()+5.f);
    else carcass.advance(w,carcass.age()+.12f);
-  }else advanceCorpse(carcass,w,carcass.age()+frame);}
- else advanceCorpse(carcass,w,target);
+  }else{
+   // The frames add up: asked for less than half a tick past its clock (over 120 frames a second) it never stepped.
+   corpse.owed=std::clamp(corpse.owed,carcass.age(),carcass.age()+.1f)+frame;advanceCorpse(carcass,w,corpse.owed,carcass.shoved());}}
+ else advanceCorpse(carcass,w,target,true);
  publishPose(game,false,level,slot,identity,carcass,corpse.published,corpse.publishedAsleep,corpse.laid);
  // Bodies no longer drawn are let go after a while: the same one is made the same way again.
  if(m_corpses.size()>64)std::erase_if(m_corpses,[&](const auto&entry){return entry.second.seen<now-30.f;});
@@ -1489,9 +1503,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const Point3 softL=facilitySoft?softLight({x,y,base+height}):Point3{0,0,1};
   // Its legs are bent to where its feet are (SkinbotWalker.h), and all of it leans as it stands.
   std::array<skinbot::Pose,skinbot::LegCount> legs{};if(walker)for(int k=0;k<skinbot::LegCount;++k)legs[size_t(k)]=walker->legPose(k);
+  // Which leg and section each material is (-1 the body), and the body's lean, once for the whole draw.
+  std::vector<std::pair<int,int>> sectionsOf;skinbot::Walker::Leaner leaning{};
+  if(walker){leaning=walker->leaner();for(const auto&name:mesh.materialNames){int leg=0,section=0;sectionsOf.push_back(skinbot::sectionOf(name,leg,section)?std::make_pair(leg,section):std::make_pair(-1,0));}}
   for(auto face:facilitySoft?softmesh::refined(model,mesh):mesh.triangles){
-   if(walker&&size_t(face.part)<mesh.materialNames.size()){int leg=0,section=0;const bool isLeg=skinbot::sectionOf(mesh.materialNames[size_t(face.part)],leg,section);
-    for(auto&v:face.v){skinbot::V q{v.p.x,v.p.y,v.p.z};q=isLeg?skinbot::moveVertex(leg,section,legs[size_t(leg)],q):walker->skin(q);q=walker->lean(q);v.p={q.x,q.y,q.z};}}
+   if(walker&&size_t(face.part)<sectionsOf.size()){const auto[leg,section]=sectionsOf[size_t(face.part)];
+    for(auto&v:face.v){skinbot::V q{v.p.x,v.p.y,v.p.z};q=leg>=0?skinbot::moveVertex(leg,section,legs[size_t(leg)],q):walker->skin(q);q=leaning(q);v.p={q.x,q.y,q.z};}}
    auto place=[&](Point3 p){p={p.x*width/std::max(.001f,range.x),p.y*height/std::max(.001f,range.y),p.z*depth/std::max(.001f,range.z)};const float ex=p.x*c+p.z*s,ey=-p.x*s+p.z*c;return Point3{x+ex,y+ey,base+p.y+height*.5f+ex*slopeX+ey*slopeY};};
    if(facilitySoft){const Point3 a=place(face.v[0].p-center);flatNormal=cross3(place(face.v[1].p-center)-a,place(face.v[2].p-center)-a);}
    softFace=facilitySoft?0.f:1.f;
@@ -2488,6 +2505,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  }
  movingGeometry=false;m_emissionScale=1.f;
  // The rigged one, every frame (where the others are drawn each frame, the loop below has it).
+ // A summoned skinbot has no fixture: drawn where it has walked to, as a placed one is.
+ if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&level==game.level()&&game.skinbotSummoned())if(const auto*walker=game.skinbotWalker()){const bool was=movingGeometry;movingGeometry=true;
+  facility(skinbot::Model,walker->x,walker->y,walker->z,2.36f,3.10f,2.4f,walker->yaw);movingGeometry=was;}
  if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk)for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
  if(!staticFixtures)for(const auto&fixture:w.fixtures())if(fixture.visible&&!w.fixtureHasParts(int(&fixture-w.fixtures().data()))&&!soft::isSoft(fixture.model)){facilityLook=fixture.traits.get();facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;}
  // Padded fixtures have their own cache, drawn and lit as the static fixtures are: rebuilt only when a pad
@@ -3569,7 +3589,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  perf::Scope actorProfile(perf::Actor);
     float radius=humanActorVisual(track.visual)?track.scale:track.scale*.8f;
     if(track.platform)radius=std::max(radius,std::hypot(track.footprint.x,track.footprint.y)*.5f);
-  if(!sphereVisible({pose.position.x,pose.position.y,pose.z+radius*.5f},radius))return;
+  // One dragged from where his pose says he lies is culled by where his body is (below), not by that place.
+  const auto dragged=m_corpses.find(emitSlot);
+  if(!(dragged!=m_corpses.end()&&dragged->second.moved&&pose.clip==4)&&!sphereVisible({pose.position.x,pose.position.y,pose.z+radius*.5f},radius))return;
   if(track.suspensionTop>pose.z){float top=pose.z+(track.platform?0.f:track.scale);if(top<track.suspensionTop)cylinder({pose.position.x,pose.position.y,top},{pose.position.x,pose.position.y,track.suspensionTop},.035f,m_pressureMetal);}
   if(track.platform){float x=pose.position.x,y=pose.position.y,halfWidth=track.footprint.x*.5f,d=track.footprint.y*.5f;box({x-halfWidth,y-d,pose.z-track.thickness},{x+halfWidth,y+d,pose.z},m_pressureMetal,1.f);quad({x-halfWidth,y-d,pose.z+.004f},{x+halfWidth,y-d,pose.z+.004f},{x+halfWidth,y-d+.12f,pose.z+.004f},{x-halfWidth,y-d+.12f,pose.z+.004f},m_hazard,1.f);return;}
   if(track.visual==ActorVisual::Cargo){prop(m_crateMesh,m_crateTexture,pose.position.x,pose.position.y,track.scale,pose.yaw,track.scale,pose.z);return;}
@@ -3581,6 +3603,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // Play shares the approach budget. A cold body that cannot be built yet uses the death clip;
   // inspection can still request the fully settled pose.
   Corpse* corpse=human&&pose.clip==4&&m_cleanupInspectionStage==0?humanCorpse(game,w,level,track,pose,actor,emitSlot,true):nullptr;
+  // One the map laid down is settled a little a frame under the time limit: until it is at rest he is drawn as the
+  // map laid him. Drawn from the settling body he fell there again, in slow motion, as the room came into view.
+  if(corpse&&m_corpseBudgetActive&&!corpse->live&&!corpse->carcass.asleep()&&!corpse->carcass.shoved())corpse=nullptr;
   if(corpse&&!sphereVisible(corpse->carcass.centre(),corpse->carcass.radius()+.1f))return;
   // Civilians share the Worker path; civilianBody picks the Worker or a staff model.
   const int civilianBody=std::max(0,civilianActorBody(track.visual));const auto&rig=kCivilianRigs[size_t(civilianBody)];
@@ -4156,6 +4181,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     faces=&m_creaturePose;deferredCarcass=true;
    }else{
    if(rebuild){
+    perf::Scope buildCost(perf::CorpseBuild);
     const auto buildStart=std::chrono::steady_clock::now();
     struct BuildCharge{bool active;int& count;double& ms;std::chrono::steady_clock::time_point start;
      ~BuildCharge(){if(active){++count;ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();}}}
@@ -4182,7 +4208,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    }
    slot->rayClock=newest;
    {std::vector<Carcass::Solid> solids;corpseSolids(game,level,carcass.centre(),carcass.radius(),-1,solids);carcass.solids(std::move(solids));}
-   advanceCorpse(carcass,w,e.deathTime);publishPose(game,true,level,key,slot->signature^(std::uint64_t(std::uint32_t(e.deathSerial))<<8),carcass,slot->published,slot->publishedAsleep);
+   advanceCorpse(carcass,w,e.deathTime,e.deathTime<6.f);publishPose(game,true,level,key,slot->signature^(std::uint64_t(std::uint32_t(e.deathSerial))<<8),carcass,slot->published,slot->publishedAsleep);
    if(!slot->pooled&&carcass.age()>=.9f){Point3 c=carcass.centre();slot->pool={c.x,c.y,w.supportBelow(c.x,c.y,c.z+.2f)};slot->pooled=true;}
    if(!sphereVisible(carcass.centre(),carcass.radius()+.25f))continue;
    receiver=carcass.centre();top=receiver.z+.3f;faces=&carcass.triangles();

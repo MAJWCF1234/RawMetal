@@ -58,6 +58,9 @@ enum Message:std::uint8_t{
  PropSpawn=43,   // host -> all: u8 level, u16 id, u8 kind, i16 model, u16 size x y z (mm), i16 x y z (1/256 m), u32 orientation
  PaneBreak=44,   // host -> all: u8 level, u16 breakable (a pane or a wall the host's world lost)
  // MapData (reliable)
+ BodyPose=60,    // either way, and the host passes a guest's on: u8 level, u8 flags (1 creature, 2 at rest), u32 slot
+                 //   high, u32 slot low, i16 centre x y z, u8 count, {i16 turn w x y z, i16 middle x y z, i16 velocity x y z}
+                 //   (a body being dragged: Game::BodyPoseNet; unreliable while it moves, reliable as it comes to rest)
  MapChunk=30,    // host -> guest: u32 total, u32 offset, bytes (<= MapChunkBytes)
 };
 }

@@ -310,7 +310,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    if(!overlap(actor-c.pos,radius,n,penetration))return;
    // Closing only as far as the prop itself comes at the body (a body walking into a prop being pushed away
    // from it is not struck by it).
-   float closing=std::min(std::max(0.f,dot(c.velocity-actorVelocity,n)),std::max(0.f,dot(c.velocity,n)));const bool falling=c.vz<0&&c.z>=feet+height-.12f;float speed=std::max(closing,falling?-c.vz:0.f);
+   float closing=std::min(std::max(0.f,dot(c.velocity-actorVelocity,n)),std::max(0.f,dot(c.velocity,n)));/* (Where it was before this step: at 40 m/s it drops 33 cm a step and is already past the head's band when looked at.) */const bool falling=c.vz<0&&c.z-c.vz*RigidStep>=feet+height-.12f&&c.z<feet+height+.12f;float speed=std::max(closing,falling?-c.vz:0.f);
    if(falling&&!c.everyOutlinePoint([&](Vec2 offset){auto p=c.pos+offset+shift;const auto&w=physicalWorld(p);return w.supportBelow(p.x,p.y,c.z+.025f,true)<feet+height;}))return;
    if(speed>=1.5f&&c.bodyImpactCooldown<=0){float damage=std::clamp((.5f*c.mass()*speed*speed-2.f)*.2f,0.f,80.f);if(damage>0){hurt(damage,n);c.bodyImpactCooldown=.25f;c.projectile=false;impact(index,speed);}}
    if(c.broken)return;if(falling){c.z=feet+height;c.vz=std::max(0.f,-c.vz*.12f);return;}
@@ -586,6 +586,18 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   for(size_t bi=0;bi<space.bodies.size();++bi){const auto&b=space.bodies[bi];if(b.kinematic||b.sleeping||b.user<0||(chainBody[bi]&&bodyOf[size_t(b.user)]!=int(bi)))continue;bodyContacts(b.user);}
   for(int i=0;i<int(list.size());++i)if(list[size_t(i)].broken){auto&c=list[size_t(i)];c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;c.sleeping=true;c.restTime=0;}
  }
+ // A prop that gets nowhere sleeps. Thin things lying across one another (two rebar panels) can twitch a few
+ // millimetres for ever, never quiet for a moment at a time, and a list with one prop awake is solved whole every step.
+ // One that has stayed within 2 cm and about 8 degrees of one place for 2.5 s is put to sleep where it is. Not one
+ // held, riding, jointed, on springs of its own or on water, which stay awake for their own reasons.
+ for(int i=0;i<int(list.size());++i){auto&c=list[size_t(i)];
+  if(!inPlay(i)||c.sleeping||c.pinned||i==held||chained(c)||std::any_of(jointPairs.begin(),jointPairs.end(),[&](const auto&pair){return pair.first==i||pair.second==i;})){c.stillFor=0;continue;}
+  {Vec2 q=c.pos+shift;const World&w=physicalWorld(q);if(w.waterSurface(q.x,q.y)>c.z){c.stillFor=0;continue;}}
+  const Point3 at{c.pos.x,c.pos.y,c.z};const auto turn=propOrientation(c);const std::array<float,4> now{turn.w,turn.x,turn.y,turn.z};
+  const Point3 moved=at-c.stillAt;float same=0;for(size_t k=0;k<4;++k)same+=now[k]*c.stillTurn[k];
+  if(c.stillFor<=0||moved.x*moved.x+moved.y*moved.y+moved.z*moved.z>.02f*.02f||std::fabs(same)<.9975f){c.stillAt=at;c.stillTurn=now;c.stillFor=RigidStep;continue;}
+  c.stillFor+=float(steps)*RigidStep;
+  if(c.stillFor>=2.5f){c.sleeping=true;c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;c.restTime=1;c.projectile=false;c.stillFor=0;}}
  // The blows on men and creatures: hurt by the energy past a tap (as a body was always hurt by a prop), knocked
  // back by the speed the prop's momentum gave him: a mug nudges a man a centimetre; a thrown crate sends him
  // stumbling a metre back, its blow spoilt; a drum rolled into him at a run knocks a man down.

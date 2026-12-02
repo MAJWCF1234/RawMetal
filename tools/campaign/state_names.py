@@ -21,6 +21,7 @@ LITERAL = re.compile(r'"([A-Za-z0-9_./-]{2,96})"')
 def main():
     names = set()
     files = (glob.glob(os.path.join(SRC, 'world', '*.cpp')) + glob.glob(os.path.join(SRC, 'world', '*.h')) +
+             glob.glob(os.path.join(SRC, 'world', '*.inc')) +   # map builders kept in .inc files (CampaignEngineeringFloors.inc)
              glob.glob(os.path.join(SRC, 'game', '**', '*.cpp'), recursive=True))
     for path in files:
         if os.path.basename(path) == 'CampaignStateNames.inc':

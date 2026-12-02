@@ -44,7 +44,7 @@ int Game::nearbyBody()const{
   float distance=length(npc.pose.position-m_player.pos);if(distance<nearest&&std::fabs(npc.pose.z-m_player.z)<.5f){nearest=distance;chosen=int(actor);}
  }return chosen;
 }
-void Game::dropBody(){if(m_draggedNpc<0)return;if(size_t(m_draggedNpc)<m_friendlyActors.size())saveRestrainedPose(size_t(m_draggedNpc));m_draggedNpc=-1;m_pickupNotice="BODY LEFT";m_pickupNoticeTime=1.2f;}
+void Game::dropBody(){if(m_bodyGrab.active&&m_bodyGrab.npc>=0)releaseBodyGrab();if(m_draggedNpc<0)return;if(size_t(m_draggedNpc)<m_friendlyActors.size())saveRestrainedPose(size_t(m_draggedNpc));m_draggedNpc=-1;m_pickupNotice="BODY LEFT";m_pickupNoticeTime=1.2f;}
 Game::GuardCard Game::guardCard(size_t actor)const{
  GuardCard card;if(actor>=m_friendlyActors.size()||npcIncapacitated(actor))return card;const auto& npc=m_friendlyActors[actor];
  if(npc.track().ai.mode!=ActorAiMode::Guard||npc.pose.clip==4||(npc.track().deadState&&state(npc.track().deadState)))return card;
@@ -154,16 +154,19 @@ void Game::updateStealth(const InputState&input,float dt){
  // Held by a creature at the doors or by a guard: the frame is the hold's (LockerCapture.cpp).
  if(updateCapture(input,dt))return;
  if(updateLocker(input))return;
+ updateBodyGrab(input);
  if(input.vrTracked){if(heldNpc()>=0)releaseNpc(true);return;}
  if(m_draggedNpc>=0){
   if(size_t(m_draggedNpc)>=m_friendlyActors.size()){m_draggedNpc=-1;}
   else{auto& body=m_friendlyActors[size_t(m_draggedNpc)];
    if(dead()||body.level!=m_level||state(friendlyKey(size_t(m_draggedNpc),"restraint"))!=1||(body.track().deadState&&state(body.track().deadState))||input.jump||!m_player.grounded||(input.fire&&!m_previousFire)||subdue){dropBody();}
    else{Vec2 back{-std::cos(m_player.angle),-std::sin(m_player.angle)},target=m_player.pos+back*.85f;float feet=groundHeight(target);auto old=body.pose.position;
-    bool clear=target.x>=.25f&&target.y>=.25f&&target.x<23.75f&&target.y<23.75f&&std::fabs(feet-m_player.z)<.28f&&friendlyWalkSegment(m_level,old,body.pose.z,target,.45f);
+    // Held by his ragdoll (BodyGrab.cpp) he is where it lies; without one (no renderer) he trails behind.
+    const bool ragdoll=m_bodyGrab.active&&m_bodyGrab.held&&m_bodyGrab.npc==m_draggedNpc;
+    bool clear=!ragdoll&&target.x>=.25f&&target.y>=.25f&&target.x<23.75f&&target.y<23.75f&&std::fabs(feet-m_player.z)<.28f&&friendlyWalkSegment(m_level,old,body.pose.z,target,.45f);
     if(clear){body.pose.position=target;body.pose.z=feet;body.pose.yaw=wrapAngle(kPi*.5f-m_player.angle);}
     body.pose.clip=4;body.pose.phase=1;saveRestrainedPose(size_t(m_draggedNpc));
-    if(length(body.pose.position-m_player.pos)>1.6f)dropBody();
+    if(length(body.pose.position-m_player.pos)>(ragdoll?2.9f:1.6f))dropBody();
    }}
  }
  int index=heldNpc();

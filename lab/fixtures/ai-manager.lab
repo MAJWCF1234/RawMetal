@@ -1,0 +1,5 @@
+# Produced by running RawMetalEditor.exe --ai-manager-test from the repository root.
+world custom ".build/ai-manager-proof/director-graph.rmc"
+map 0
+frames 170
+step 0.05

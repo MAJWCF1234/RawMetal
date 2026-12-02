@@ -69,10 +69,10 @@ const bool registered = add({
     }
     if(frame==26)result.second=open(game,"Cage row 1")&&open(game,"Cage row 2")&&!open(game,"Cage row 3");
     if(frame==46)result.third=open(game,"Cage row 1")&&open(game,"Cage row 2")&&open(game,"Cage row 3");
-    if(frame==51)result.beforeThird=locked(game,"Ch3 door")&&locked(game,"Wall vent");
+    if(frame==51)result.beforeThird=locked(game,"Pump bay door")&&locked(game,"Wall vent");
     if(frame==58) {
-      result.power=!locked(game,"Ch3 door")&&open(game,"Ch3 door")&&open(game,"Wall vent")&&
-        LabAccess::scriptState(game,stateId("eng_power_restored"));
+      result.power=!locked(game,"Pump bay door")&&open(game,"Pump bay door")&&open(game,"Wall vent")&&
+        LabAccess::scriptState(game,stateId("eng_spine_power"));
       for(const auto& lamp:game.world().lights())
         if(lamp.enabledState&&LabAccess::scriptLampPower(game,lamp)>.1f)++result.litRooms;
     }
@@ -93,7 +93,7 @@ const bool registered = add({
     report.check("the entry physically closes and locks, and the alarm sounds",result.lockdown&&result.alarm,"Robotics hall");
     report.check("only row one opens, then two, then three",result.first&&result.second&&result.third,"0 / 20 / 40 seconds");
     report.check("all three physical controls restore the lamps and release both exits",
-                 result.breakers==3&&result.litRooms>=3&&result.beforeThird&&result.power,"Wall vent and Ch3 door");
+                 result.breakers==3&&result.litRooms>=3&&result.beforeThird&&result.power,"Wall vent and pump bay door");
     report.check("both fakes sound during quiet, then fight resumes",result.voice&&result.clank&&result.returnToFight,
       std::string("voice=")+(result.voice?"yes":"no")+", clank="+(result.clank?"yes":"no")+
       ", fight resumed="+(result.returnToFight?"yes":"no"));

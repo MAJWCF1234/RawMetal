@@ -5,6 +5,7 @@
 //  - MatchPlay.cpp: player state both ways, shots traced by the host, deathmatch and co-op rules, creatures,
 //    doors and pickups in co-op, what the presentation reads.
 //  - MatchTest.cpp: --net-test, several Games in one process on one LoopbackHub.
+#include "../game/NetBodyPose.h"
 #include "NetTypes.h"
 #include "../world/SkinbotWalker.h"
 #include <array>
@@ -21,7 +22,7 @@ namespace retro { class Game; struct InputState; struct CustomCampaign; class Wo
 namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
-constexpr std::uint16_t ProtocolVersion=7;      // 7: co-op carries and their contact effects
+constexpr std::uint16_t ProtocolVersion=8;      // 8: dragged bodies
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)
 constexpr int MaxSlots=16;
@@ -262,6 +263,10 @@ private:
  float m_voiceTimer=0;std::map<PeerId,float> m_peerVolume;std::map<PeerId,bool> m_peerMuted;
  void sendSkinbotSound(int level,const SoundEvent& event);
  void sendSkinbotSquib(int level,Point3 at,Point3 direction,float power);
+ // Bodies this machine is dragging out to the others, and theirs in. sender: the guest it came from (host), else -1.
+ void sendBodyPoses();
+ void sendBodyPose(const NetBodyPose& pose,int except);
+ void readBodyPose(wire::Reader& reader,int sender);
  friend class retro::Game;
  friend bool testMatch(std::ostream& report);
 };

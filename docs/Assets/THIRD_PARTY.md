@@ -41,3 +41,6 @@ The repository has an optional EOS SDK slot under `src/ThirdParty/EOS`. Propriet
 
 ## Leon (Boykisser Custom Low Poly Avatar)
 Credit: Leon's model is based on "Boykisser Custom Low Poly Avatar (Scratch Model)" by NEGATIVEMARE (https://skfb.ly/pO6ZD), licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Changes: the three meshes were joined and reduced, the rig was mapped onto the game's skeleton, the materials were reduced to flat colours, and it is animated with the game's character animations.
+
+## Prototyping Textures 32px (debug materials)
+Structure materials 54-80 are "Prototyping Textures 32px" by Emerald Eel, CC0 / public domain (credit appreciated, not required). Built by `tools/library/debug_materials.py` from the pack; each 32 px tile is scaled to 256 px with nearest-neighbour sampling.

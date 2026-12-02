@@ -86,6 +86,10 @@ MATERIALS = {0: 'default wall', 1: 'water (hidden)', 2: 'steel', 3: 'wall finish
              42: 'cast concrete', 43: 'weathered', 44: 'stained', 45: 'ribbed', 46: 'tread plate', 47: 'rusted steel',
              48: 'metal roofing', 49: 'asphalt', 50: 'floor tile', 51: 'plank floor',
              52: 'chain-link mesh', 53: 'light shaft (god rays; facing: the way it falls)'}
+# Debug materials 54-80: the prototype grid colours and symbols (tools/library/debug_materials.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
+import debug_materials  # noqa: E402
+MATERIALS.update({debug_materials.FIRST_MATERIAL + i: name for i, (_, name) in enumerate(debug_materials.DEBUG)})
 SURFACES = ['concrete', 'pressure works', 'brick', 'clinic tile', 'lab panel', 'rock', 'corrugated', 'office plaster',
             'mine timber', 'ancient stone', 'clinic teal', 'clinic green', 'clinic maroon']
 START_X = 2.2                     # museum rows start east of the section corridor
@@ -830,6 +834,12 @@ def architecture(s):
         s.sign(m, x, y - .31, .25, .56, .3, 'MAT %d' % k, MATERIALS[k], grey)
         s.zone(m, x - .6, y - 1.2, x + .6, y + .4, 'STRUCT material %d / %s' % (k, MATERIALS[k]))
     s.index.append({'map': i, 'section': 'ARCHITECTURE', 'x': 12, 'y': 21.2, 'title': 'MATERIALS 36-51', 'name': 'pack finishes'})
+    # Debug materials 54-80: floor swatches to walk over (stepping on one names it), so the row blocks nothing.
+    for n, k in enumerate(range(debug_materials.FIRST_MATERIAL, debug_materials.FIRST_MATERIAL + len(debug_materials.DEBUG))):
+        x, y = 1.35 + n * .79, 18.0
+        s.struct(m, x - .35, y - .35, x + .35, y + .35, 0, .03, k)
+        s.zone(m, x - .39, y - .6, x + .39, y + .6, 'STRUCT material %d / %s' % (k, MATERIALS[k]))
+    s.index.append({'map': i, 'section': 'ARCHITECTURE', 'x': 12, 'y': 18.0, 'title': 'MATERIALS 54-80', 'name': 'debug (prototype) materials'})
 
 
 def architecture_2(s):

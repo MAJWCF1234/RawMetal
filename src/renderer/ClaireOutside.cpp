@@ -11,9 +11,11 @@ bool ClaireOutside::prepare(const Mesh& mesh){
  if(m_ready)return true;if(m_failed)return false;m_failed=true;   // one try: a bank without her bones keeps the plain clips
  const size_t count=mesh.creatureVertexCount();if(!count)return false;
  m_clips=int(mesh.creatureClipCount());m_perMetre=std::max(.01f,mesh.maximum.y-mesh.minimum.y)/1.7f;
+ // Every bone from the chest up must be named, or what it moves is left on the legs' clip while the rest takes the
+ // hold: Kit's eyes (bones the others have not) stayed behind her head and rolled up into it.
  // The torso and arms: everything from the chest up, and half the waist, so
  // the hold blends into the legs over the belly instead of tearing at a seam.
- m_upper=mesh.creatureBoneWeights({"Spine3","Neck","Head","Head_end","Shoulder_L","Shoulder_R","Arm_L","Arm_R","ForeArm_L","ForeArm_R","Hand_L","Hand_R",
+ m_upper=mesh.creatureBoneWeights({"Spine3","Neck","Head","Head_end","Eye_L","Eye_R","Elbow_Twist_L","Elbow_Twist_R","Boob_Root","Boob_L","Boob_L.001","Boob_R","Boob_R.001","Shoulder_L","Shoulder_R","Arm_L","Arm_R","ForeArm_L","ForeArm_R","Hand_L","Hand_R",
   "Thumb1_L","Thumb2_L","Thumb3_L","Index1_L","Index2_L","Index3_L","Middle1_L","Middle2_L","Middle3_L","Ring1_L","Ring2_L","Ring3_L","Pinky1_L","Pinky2_L","Pinky3_L",
   "Thumb1_R","Thumb2_R","Thumb3_R","Index1_R","Index2_R","Index3_R","Middle1_R","Middle2_R","Middle3_R","Ring1_R","Ring2_R","Ring3_R","Pinky1_R","Pinky2_R","Pinky3_R"});
  {const auto spine2=mesh.creatureBoneWeights({"Spine2"}),spine1=mesh.creatureBoneWeights({"Spine1"});

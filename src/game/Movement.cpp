@@ -140,7 +140,7 @@ void Game::updateMovement(const InputState& input,float dt){
   bool grounded=m_player.grounded;auto old=m_player.pos;
   m_jumpBuffer=std::max(0.f,m_jumpBuffer-step);m_coyote=grounded?.075f:std::max(0.f,m_coyote-step);
   if(m_jumpBuffer>0&&m_coyote>0){m_player.verticalVelocity=5.4f;m_player.grounded=false;m_jumpBuffer=0;m_coyote=0;m_verticalSpringVelocity-=.45f;sound(Sound::Jump,.38f,.97f+(m_stepVariant%3)*.025f);}
-  float speed=length(m_velocity),wishSpeed=draggingBody()?1.1f:heldNpc()>=0?1.4f:m_player.prone?.9f:m_player.crouched?1.65f:input.sprint&&m_grabbed<=0?5.4f:3.6f;
+  float speed=length(m_velocity),wishSpeed=handlingBody()?1.1f:heldNpc()>=0?1.4f:m_player.prone?.9f:m_player.crouched?1.65f:input.sprint&&m_grabbed<=0?5.4f:3.6f;
   // In a Snatcher's hands the player can only struggle.
   if(m_grabbed>0){wishSpeed*=.35f;m_grabbed=std::max(0.f,m_grabbed-step);}
   if(m_player.grounded&&speed>0){float remaining=std::max(0.f,speed-std::max(1.5f,speed)*6.f*step);m_velocity=m_velocity*(remaining/speed);}
@@ -279,6 +279,7 @@ const char* Game::interactionHint()const{
  if(hiddenLocker()>=0)return lockerViewLocked()?nullptr:lockerBurstTarget()>=0?"E / BURST OUT   LMB / KNOCK":"E / STEP OUT   LMB / KNOCK";
  if(lockerViewLocked())return nullptr; // nothing to do mid-step: no hint for the frame that cannot take it
  if(heldNpc()>=0)return "E / RELEASE    Q / KNOCK OUT    FIRE / KILL";
+ if(m_bodyGrab.active&&!draggingBody())return "E / LET GO OF THE BODY";
  if(draggingBody())return stowLockerAhead()>=0?"E / STOW THE BODY":"E / DROP THE BODY";
  if(holdingClutter())return m_vrInputActive?"RELEASE GRIP / DROP":"E / DROP     FIRE / PUNT";
  if(holdingSkinbotBlade())return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
@@ -368,13 +369,13 @@ void Game::updateInteraction(const InputState& input,float dt){
  if(usePressed&&hiddenLocker()>=0){leaveLocker();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&heldNpc()>=0){releaseNpc(false);m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&holdingSkinbotBlade()){interactSkinbotBlade();m_previousUse=true;m_world.updateDoors(dt);return;}
- if(usePressed&&draggingBody()){if(!stowBody())dropBody();m_previousUse=true;m_world.updateDoors(dt);return;}
+ if(usePressed&&handlingBody()){if(draggingBody()){if(!stowBody())dropBody();}releaseBodyGrab();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&nearbyTakedown()>=0){restrainNpc(size_t(nearbyTakedown()),true);m_previousUse=true;m_world.updateDoors(dt);return;}
  // E on a knocked-out guard: take him by the collar and drag him. A door, a
  // terminal or a locker the player is squared up to comes first, as the hint
  // says: a man dropped at his post must not stand between the player and the
  // desk, nor one dropped by the lockers between the player and hiding.
- if(usePressed&&!input.vrTracked&&!holdingClutter()&&nearbyInteractionDoor()<0&&nearbyTerminal()<0&&lockerAhead()<0&&nearbyBody()>=0){m_draggedNpc=nearbyBody();equipWeapon(WeaponId::Fists);m_pickupNotice="DRAGGING THE BODY";m_pickupNoticeTime=1.5f;m_previousUse=true;m_world.updateDoors(dt);return;}
+ if(usePressed&&!input.vrTracked&&!holdingClutter()&&nearbyInteractionDoor()<0&&nearbyTerminal()<0&&lockerAhead()<0&&nearbyBody()>=0){m_draggedNpc=nearbyBody();equipWeapon(WeaponId::Fists);startBodyGrab(m_draggedNpc);m_pickupNotice="DRAGGING THE BODY";m_pickupNoticeTime=1.5f;m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&holdingClutter()){interactClutter();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&nearReactorDisk()&&m_world.takeReactorDisk()){giveQuestItem(ReactorAuthDisk);setObjective(stateId("restore_reactor_circulation"),ObjectiveStatus::Active);m_pickupNotice="REACTOR AUTH DISK ACQUIRED";m_pickupNoticeTime=4;sound(Sound::Pickup,.65f);m_previousUse=true;return;}
  if(usePressed){int door=nearbyInteractionDoor();
@@ -386,7 +387,9 @@ void Game::updateInteraction(const InputState& input,float dt){
    const int done=operateTerminal(terminal,players().front().id);
    if(done&1){m_logTime=0;m_activeLog=-1;sound(Sound::Door,.8f,.7f);}
    if(done&2)sound(Sound::Door,.6f,.8f);sound(Sound::Exit,.4f);}
-  if(!holdingClutter()&&door<0&&m_logTime==0&&!(!input.vrTracked&&enterLocker())&&!openDialogue()&&!(!input.vrTracked&&interactClutter())&&!commandFriendly())knockOnWall();   // (VR: a prop is taken only by the hand that closes on it, above)
+  if(!holdingClutter()&&door<0&&m_logTime==0&&!(!input.vrTracked&&enterLocker())&&!openDialogue()&&!(!input.vrTracked&&interactClutter())&&!commandFriendly()){
+   // Last of all: a body within reach is taken by whatever part is under the aim.
+   if(!handlingBody()&&bodyInReach())startBodyGrab(-1);else knockOnWall();}   // (VR: a prop is taken only by the hand that closes on it, above)
  }
  m_previousUse=input.use;m_world.updateDoors(dt);
 }
