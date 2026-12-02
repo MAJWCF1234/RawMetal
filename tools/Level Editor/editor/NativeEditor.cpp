@@ -11815,7 +11815,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.button(L"Write film list", FilmWrite);
     e.button(L"\u25B6 Render films", FilmRender);
     e.button(L"\u2707 Raw Metal Filmmaker...", FilmMaker);
-    e.button(L"AI && Entity Manager", AiManager);
+    e.button(L"AI & Entity Manager", AiManager);   // (labels are drawn as plain text: a doubled ampersand shows twice)
     e.button(L"↺ Start fresh", StartFresh);
     for (int i = 0; i < 3; ++i)
       e.ideaButtons.push_back(e.button(L"", IdeaBase + i));

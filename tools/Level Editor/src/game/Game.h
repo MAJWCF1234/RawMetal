@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 #include <functional>
+#include "NetBodyPose.h"
 #include "../world/SkinbotWalker.h"
 #include "../core/Math.h"
 #include "../world/World.h"
@@ -290,6 +291,8 @@ struct Clutter {
  // lives in spin (world z), pitchSpeed and rollSpeed (about the yaw-turned y and x axes): exact both ways.
  // island: the sleep island it rests in (-1 awake). Not in the save stream (the physics save section).
  std::array<float,4> orient{1,0,0,0};std::array<float,3> orientEuler{1e9f,1e9f,1e9f};int island=-1;
+ // Going nowhere (RigidClutter.cpp): where it was when it last got anywhere, and for how long it has been there since. Not saved.
+ Point3 stillAt{};std::array<float,4> stillTurn{};float stillFor=0;
  // A mattress or a pad (physics/PropBodies.h, chained): three segments along its length on springy hinges.
  // bend: each joint's bend (rad, the outer segment's turn about the width axis); bendSpeed its rate; boneRoot
  // which segment the prop's own frame is (1, the middle; the end in the hand while it is carried).
@@ -788,12 +791,33 @@ public:
     const std::vector<ShotRay>& shotRays()const{return m_shotRays;}
     // The skinbot walking on the map being played (null: none here), and sending it to a spot (a laser pointer).
     const skinbot::Walker* skinbotWalker()const;
+    bool skinbotSummoned()const;   // made by the console, not placed on the map (Summon.cpp)
     void pointSkinbot(Vec2 at);
     // Dead bodies' poses (SaveSections.h CorpsePose) by (creature, level, slot): the renderer keeps each body's current
     // pose here as it moves, the physics save section writes and reads them, and a body made again after a load takes
     // its pose back from here. (Kept by the game so a save holds them; written from the renderer's const view.)
     using CorpsePoses=std::map<std::tuple<bool,int,std::uint64_t>,CorpsePose>;
     CorpsePoses& corpsePoses()const{return m_corpsePoses;}
+    // Taking a body by the part aimed at (BodyGrab.cpp). The ragdolls live in the renderer: the game asks (a serial a
+    // press), the renderer finds the part under the aim and holds it at bodyGrabTarget(), and reports back through
+    // reportBodyGrab. `npc` is a knocked-out man already taken (-1 none).
+    struct BodyGrab {std::uint32_t serial=0;bool active=false,held=false;int level=0;bool creature=false;std::uint64_t slot=0;int section=-1;Point3 local{};float reach=1.2f;int npc=-1;
+     // In VR: the controller that has him (-1 the flat game), and the ray it reached along as its grip closed.
+     int hand=-1;Point3 from{},along{};};
+    struct BodyGrabReport {std::uint32_t serial=0;int status=0;int level=0;bool creature=false;std::uint64_t slot=0;int section=-1;Point3 local{};float reach=1.2f;Point3 centre{};};
+    enum BodyGrabStatus {GrabNothing=1,GrabHeld=2,GrabSnagged=3};
+    using BodyPoseNet=NetBodyPose;
+    const BodyGrab& bodyGrab()const{return m_bodyGrab;}
+    Point3 bodyGrabTarget()const;
+    void reportBodyGrab(const BodyGrabReport& report)const{m_bodyGrabReport=report;}
+    // A knocked-out man who has been taken hold of is a ragdoll from then on, not his lying clip.
+    bool npcLimp(size_t actor)const{return (m_bodyGrab.active&&m_bodyGrab.npc==int(actor))||std::find(m_limpNpcs.begin(),m_limpNpcs.end(),int(actor))!=m_limpNpcs.end();}
+    // The match's: poses this machine's hand is making (the renderer fills it, the match sends and empties it), and
+    // the newest of each body someone else is dragging, by (creature, slot).
+    std::vector<BodyPoseNet>& bodyPosesOut()const{return m_bodyPosesOut;}
+    const std::map<std::pair<bool,std::uint64_t>,BodyPoseNet>& bodyPosesIn()const{return m_bodyPosesIn;}
+    void receiveBodyPose(BodyPoseNet pose);
+    bool bodyInReach()const;
     const std::vector<HitBurst>& hitBursts()const{return m_hitBursts;}
     const std::vector<WaterSplash>& waterSplashes()const{return m_waterSplashes;}
     const std::vector<BarrelExplosion>& barrelExplosions()const{return m_barrelExplosions;}
@@ -1206,6 +1230,15 @@ public:
     // A knocked-out guard the player is dragging by the collar (not saved: the
     // body's own pose is, every step). -1 when the hands are free.
     int m_draggedNpc=-1;
+    BodyGrab m_bodyGrab;mutable BodyGrabReport m_bodyGrabReport;std::vector<int> m_limpNpcs;
+    mutable std::vector<BodyPoseNet> m_bodyPosesOut;std::map<std::pair<bool,std::uint64_t>,BodyPoseNet> m_bodyPosesIn;
+    std::uint32_t m_bodyPoseSerial=0;
+    void startBodyGrab(int npc);
+    void releaseBodyGrab();
+    void updateBodyGrab(const InputState& input);
+    // The dead man the slot is, moved to where his body now lies (his own men only: the A slots).
+    void moveBody(std::uint64_t slot,Point3 centre);
+    bool handlingBody()const{return draggingBody()||m_bodyGrab.active;}
     int nearbyBody()const;
     void dropBody();
     bool draggingBody()const{return m_draggedNpc>=0;}
@@ -1686,6 +1719,8 @@ private:
     bool m_aiOff=false;std::vector<std::pair<const ActorTrack*,AiFaction>> m_factionOverrides;
     bool consoleSummonCommand(const std::string& command);
     int summon(const std::string& kind,int count,const std::string& options,std::string& error);
+    // The skinbot is not a creature or a man (its own state, SkinbotWalker.h), so it is summoned by itself: one to a map.
+    int summonSkinbot(int count,const std::string& options,std::string& error);
     bool summonSpot(Vec2& at,float& z,float hull,float radius,const std::vector<Vec2>& taken)const;
     AiTargetRef aimedEntity(float range=40.f)const;
     void updateSummons(float dt);
@@ -1717,10 +1752,12 @@ private:
         Mode mode=Mode::Patrol;
         int stop=0,searchPoint=0,seenPlayer=-1;
         float wait=2.f,retry=0,timer=0,strikeZ=0,gripDepth=0;
+        float stalled=0,nearest=0; // on its beat: how long since it last got nearer the place, and how near that was
         Point3 gripOffset{};
         int gripHand=-1;
         bool gripping=false;
         bool pointed=false,remote=false;
+        bool summoned=false;   // made by the console (or a script), not placed on the map: there is no fixture to draw it by
     };
     std::map<int,SkinbotState> m_skinbots;
     void updateSkinbot(float dt);
