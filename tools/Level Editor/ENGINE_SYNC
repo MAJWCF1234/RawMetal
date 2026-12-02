@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 7d502ad952e8c4b4d7f1b86b98f3f662f6f2f27e
-# 2026-11-29 20:42, fix: restore Campaign Builder editor floor/guide API after engine sync
+commit 8824f03087536844f3cdab1a2909da0e1444cbeb
+# 2026-12-02 00:10, release: v1.8.0, hands on

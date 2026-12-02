@@ -74,10 +74,15 @@ constexpr SurfaceFinish surfaceFinishes[]={
  {2.4f,.8f,.06f},{2.4f,.9f,.06f},{2.f,.7f,.08f},            // formwork, board-form, cast concrete (40-42)
  {2.4f,.9f,.05f},{2.4f,.8f,.08f},{1.6f,1.1f,.08f},          // weathered, stained, ribbed concrete (43-45)
  {1.5f,1.f,.3f},{2.f,1.f,.12f},{2.f,1.f,.22f},              // tread plate, rusted steel, metal roofing (46-48)
- {3.f,.8f,.1f},{1.6f,.7f,.2f},{2.f,.9f,.1f}};               // asphalt, floor tile, plank floor (49-51)
+ {3.f,.8f,.1f},{1.6f,.7f,.2f},{2.f,.9f,.1f},                // asphalt, floor tile, plank floor (49-51)
+ // Debug materials 54-80 (resources 2444-2470): one grid tile a metre, flat, barely glossy; water a little wetter.
+ {1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},
+ {1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},
+ {1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.3f,.4f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f},{1,.15f,.04f}};
 constexpr int GrowthFinish=23,CrystalFinish=24,PaintFinish=25,TealBandFinish=26,CurtainFinish=29,ArchitectureFinish=30;
 constexpr int FirstArchitectureMaterial=40,ArchitectureMaterials=12;
-static_assert(std::size(surfaceFinishes)==ArchitectureFinish+ArchitectureMaterials);
+constexpr int DebugFinish=ArchitectureFinish+ArchitectureMaterials,FirstDebugResource=2444;
+static_assert(std::size(surfaceFinishes)==DebugFinish+DebugMaterials);
 std::vector<std::string> wrapUiText(std::string remaining,size_t columns,size_t limit=3){
  std::vector<std::string> lines;columns=std::max(size_t(1),columns);
  while(!remaining.empty()&&lines.size()<limit){size_t count=std::min(columns,remaining.size());
@@ -655,7 +660,9 @@ startupMark("engine textures"); m_concreteFloor=m_concrete;
   constexpr Material finishes[]={M::Concrete,M::SealedConcrete,M::Concrete, M::Plaster,M::Plaster,M::Plaster, M::GlazedTile,M::GlazedTile,M::Plaster,
    M::Plastic,M::Vinyl,M::Plastic, M::Stone,M::Stone,M::Stone, M::PaintedMetal,M::PaintedMetal,M::PaintedMetal, M::BareWood,M::Ground,
    M::Stone,M::Stone,M::Stone, M::Stone,M::Crystal, M::Plaster, M::Plastic,M::Plastic,M::Plastic, M::Fabric,
-   M::Concrete,M::Concrete,M::Concrete, M::Concrete,M::Concrete,M::Concrete, M::BareSteel,M::Rust,M::Aluminium, M::Ground,M::Vinyl,M::VarnishedWood};
+   M::Concrete,M::Concrete,M::Concrete, M::Concrete,M::Concrete,M::Concrete, M::BareSteel,M::Rust,M::Aluminium, M::Ground,M::Vinyl,M::VarnishedWood,
+   // debug materials 54-80: flat prototype paint, all of them plastic so the grid reads the same everywhere
+   M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic,M::Plastic};
   static_assert(std::size(finishes)==std::tuple_size_v<decltype(m_surfaceTextures)>);
   for(size_t i=0;i<m_surfaceTextures.size();++i)apply(m_surfaceTextures[i],finishes[i],("finish "+std::to_string(i)).c_str());
   const std::pair<Texture*,Material> named[]={
@@ -680,7 +687,7 @@ startupMark("engine textures"); m_concreteFloor=m_concrete;
 }
 SoftwareRenderer::Texture SoftwareRenderer::loadSurfaceFinish(int index){
  const auto& finish=surfaceFinishes[size_t(index)];
- const int resource=index<FirstBlockFinishes?FirstSurfaceFinish+index:SecondSurfaceFinish+index-FirstBlockFinishes;
+ const int resource=index>=DebugFinish?FirstDebugResource+index-DebugFinish:index<FirstBlockFinishes?FirstSurfaceFinish+index:SecondSurfaceFinish+index-FirstBlockFinishes;
  auto texture=loadTexture(resource);
  if(texture.width!=256||texture.height!=256)throw std::runtime_error("Surface finish "+std::to_string(resource)+" must be 256 x 256");
  deriveSurfaceNormal(texture,finish.normal);texture.glossStrength=finish.gloss;
@@ -707,6 +714,7 @@ const SoftwareRenderer::Texture* SoftwareRenderer::finishMaterial(int material)c
   case 39:return &m_surfaceTextures[CurtainFinish];
  }
  if(material>=FirstArchitectureMaterial&&material<FirstArchitectureMaterial+ArchitectureMaterials)return &m_surfaceTextures[size_t(ArchitectureFinish+material-FirstArchitectureMaterial)];
+ if(debugMaterial(material))return &m_surfaceTextures[size_t(DebugFinish+material-FirstDebugMaterial)];
  return nullptr;
 }
 Vec2 SoftwareRenderer::finishRepeat(const Texture& texture)const{
@@ -1586,7 +1594,7 @@ void SoftwareRenderer::render(const Game& game){
   m_chunkLighting={};m_chunkNormalLighting={};m_chunkLightCells={};m_chunkLightCounts={};m_chunkLightSourceKeys={};
   if(m_gpu)m_gpu->clearStaticCaches();
   m_plants.clear();
-  m_corpses.clear();m_corpseWarmCursor=0;
+  m_corpses.clear();m_corpseWarmCursor=0;m_grabView={};m_followed.clear();
   m_lightingGame=game.renderSerial();m_lightingWorld=game.worldId();m_lightingSession=game.renderEpoch();m_buildWarm=12;
   for(int level=0;level<Game::MaxChunks;++level)m_chunkStaticSeen[size_t(level)]=game.staticRevision(level);
  }
@@ -1618,7 +1626,7 @@ void SoftwareRenderer::render(const Game& game){
  warmChunks(game);
  struct CorpseBudgetRestore{bool& active;bool previous;~CorpseBudgetRestore(){active=previous;}} corpseBudgetRestore{m_corpseBudgetActive,m_corpseBudgetActive};
  m_corpseBudgetActive=!m_environmentInspection&&!game.titleScreen();
- if(!m_vrReuseScene){m_corpseWorkMs=0;m_corpseBuilds=0;m_corpseSteps=0;if(++m_corpseFrame==0)++m_corpseFrame;}
+ if(!m_vrReuseScene){m_corpseWorkMs=0;m_corpseBuilds=0;m_corpseSteps=0;m_corpseWatched=0;if(++m_corpseFrame==0)++m_corpseFrame;}
  // Warm nearby dead bodies before they are on screen. Play draw uses the same budget.
  // Round-robin unsettled bodies only — skip already-asleep ones so slots are not wasted on the first few.
  // Covers map-laid tracks (B slots) and autonomous NPCs (A slots).
@@ -1665,10 +1673,12 @@ void SoftwareRenderer::render(const Game& game){
     if(!humanCorpse(game,game.chunkWorld(body.level),body.level,*body.track,body.pose,body.actor,body.slot,false))continue;
     if(built)++warmedSlice;else ++warmedNew;}
   }else m_corpseWarmCursor=0;}
+ if(!game.titleScreen()&&!m_vrReuseScene)updateBodyGrab(game);
  // Both the scene and the viewmodel worker ask for the selected body.
  // Finish lazy character/arm construction on the render thread before either
  // can publish or replace those meshes while the other is already using them.
- if(!game.titleScreen())playerBody(game.settings().character);
+ // Whose arms are drawn is chosen here too: tracked hands (VR) never go through prepareViewModel.
+ if(!game.titleScreen())m_kitView=playerBody(game.settings().character).character==3;
  auto scene=[&]{bool parallel=!m_vrRendering&&!m_vrScripted&&!game.titleScreen()&&m_gpuFrame&&m_animationWorker&&!game.holdingClutter();m_poseReady=false;
   if(parallel)m_animationWorker->start([&]{prepareViewModel(game);});
   try{

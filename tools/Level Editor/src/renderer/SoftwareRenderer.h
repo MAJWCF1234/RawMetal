@@ -371,20 +371,33 @@ private:
     // `rayClock`: the newest round already put into him (the killing round lands on the part it hit).
     // `published`: the clock of the pose last put in the game's book (Game::corpsePoses) for the save.
     // `laid`: where he was laid into the world when his body was made (x, y, z, yaw), kept with his pose for the save.
-    struct Corpse {std::uint64_t signature=0,warmFrame=0;float seen=0,base=0,rayClock=-1e30f,lastSeen=0,published=-1;bool live=false,publishedAsleep=false;std::array<float,4> laid{};std::vector<int> faces;Carcass carcass;};
+    struct Corpse {std::uint64_t signature=0,warmFrame=0;float seen=0,base=0,rayClock=-1e30f,lastSeen=0,published=-1;bool live=false,publishedAsleep=false;std::array<float,4> laid{};std::vector<int> faces;Carcass carcass;
+     // Its map; moved: taken hold of (here or by another player), so it is never made again from where he now is
+     // reckoned to lie; owed: the clock a body running with the frame has been asked up to.
+     int level=-1;bool moved=false;float owed=0;};
     // A body's pose into the game's book (what a save keeps), when it has moved since; and back out of it after a load.
     static void publishPose(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,const Carcass& carcass,float& published,bool& publishedAsleep,const std::array<float,4>& laid={});
     static bool restoreSaved(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,Carcass& carcass);
     std::unordered_map<std::uint64_t,Corpse> m_corpses;float m_corpseClock=0;size_t m_corpseWarmCursor=0;
+    // The hand on a body (BodyGrabView.cpp): the press answered, what is held (or was, while it settles and is still
+    // sent to the match), and the newest pose of another player's drag put on each body.
+    struct GrabView {std::uint32_t serial=0;bool holding=false,creature=false;int level=0,section=-1;std::uint64_t slot=0;Point3 local{},was{};float clock=0,owed=0,snagged=0,sent=0,tail=0;};
+    GrabView m_grabView;std::map<std::pair<bool,std::uint64_t>,std::uint32_t> m_followed;
+    void updateBodyGrab(const Game& game);
+public:
+    static bool testBodyDrag();
+private:
+    Carcass* findBody(bool creature,std::uint64_t slot);
     // One shared render-frame budget, not a separate allowance per body, chunk or draw call.
     bool m_corpseBudgetActive=false;
     double m_corpseWorkMs=0;
     int m_corpseBuilds=0,m_corpseSteps=0;
     std::uint64_t m_corpseFrame=0;
     static constexpr double CorpseBudgetMs=3.;
-    static constexpr int CorpseBuildLimit=1,CorpseStepLimit=24;
+    static constexpr int CorpseBuildLimit=1,CorpseStepLimit=24,CorpseWatchedLimit=12;
+    int m_corpseWatched=0; // ticks paid this frame to falls being watched, apart from the shared budget
     bool corpseBuildAllowed()const{return !m_corpseBudgetActive||(m_corpseBuilds<CorpseBuildLimit&&m_corpseWorkMs<CorpseBudgetMs);}
-    void advanceCorpse(Carcass& carcass,const World& world,float target);
+    void advanceCorpse(Carcass& carcass,const World& world,float target,bool watched=false);
     Corpse* humanCorpse(const Game& game,const World& w,int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot,bool eager=true);
     // What a body on `level` near `centre` can lie on or be shoved by that the world does not hold: the
     // level's props, and the player, creatures and men moving about (not `selfActor`, the man himself).
@@ -597,7 +610,7 @@ private:
     // Pack finishes (tools/library/surfaces.py, resources 2100-2124 and 2150-2154):
     // structure materials 34 resonance growth and 35 crystal, then the clinic
     // paint, its three dado bands (materials 36-38) and ward curtain fabric (39).
-    std::array<Texture,42> m_surfaceTextures;
+    std::array<Texture,42+DebugMaterials> m_surfaceTextures;
     static Texture loadSurfaceFinish(int index);
     const SurfaceSet* surfaceSet(int surface)const{return surface>=0&&surface<SurfaceCount?&m_surfaceSets[size_t(surface)]:nullptr;}
     // Structure materials 26-29 and 31-39, or nullptr for every other material.

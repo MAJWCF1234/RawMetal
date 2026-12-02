@@ -1656,8 +1656,15 @@ void GpuRenderer::Impl::installFinished(int slot){
  auto&cache=staticCaches[slot];if(cache.shadowIndices.handle)shadowDirtyBounds.push_back(cache.bounds);retire(cache.buffer);retire(cache.shadowIndices);
  cache=std::move(*job->cache);uploadStaticCache(cache,job->indices);
 }
-void GpuRenderer::setLamps(const std::vector<std::array<float,16>>&input,bool enabled,int detail){
- size_t count=std::min(input.size(),size_t(Impl::MaxLamps));
+void GpuRenderer::setLamps(const std::vector<std::array<float,16>>&given,bool enabled,int detail){
+ size_t count=std::min(given.size(),size_t(Impl::MaxLamps));
+ // A lamp that has not got a centimetre from where it was last put is still there: a hung lamp's prop trembling a
+ // fraction of a millimetre would otherwise rebuild the whole light grid, and redraw its shadows, every frame.
+ // Held against the place last put, never the last frame's, so a slow swing still moves it, a centimetre at a time.
+ std::vector<std::array<float,16>> input(given.begin(),given.begin()+std::ptrdiff_t(count));
+ for(size_t i=0;i<count&&i<m->lamps.size();++i){const auto&old=m->lamps[i];bool same=true;
+  for(size_t k=3;k<16&&same;++k)same=k==4||input[i][k]==old[k];
+  if(same&&std::fabs(input[i][0]-old[0])<.01f&&std::fabs(input[i][1]-old[1])<.01f&&std::fabs(input[i][2]-old[2])<.01f)std::copy_n(old.begin(),3,input[i].begin());}
  uint64_t key=1469598103934665603ull;auto mix=[&](uint32_t value){key^=value;key*=1099511628211ull;};mix(enabled?1u:0u);mix(uint32_t(detail));mix(uint32_t(count));
  // Intensity is a record update, never shadow/grid identity. The lamp set
  // depends only on its pose, range and colour (plus renderer configuration).
