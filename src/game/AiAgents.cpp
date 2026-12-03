@@ -593,13 +593,17 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    walker.curse.quiver=1.f;
    const bool mine=!remote&&target->local;
    // The wound opens again as it is lifted, three times, each a flinch of the player's view.
-   for(const float at:{.62f,.50f,.30f})if(priorTimer>at&&bot.timer<=at){
+   for(const float at:{1.2f,.95f,.62f,.50f,.30f})if(priorTimer>at&&bot.timer<=at){
     squib({body.pos.x,body.pos.y,body.z+body.eye*.66f},.26f);
     SoundEvent wet{Sound::SkinbotJoint,{here.x,here.y},.52f,.66f+at*.3f,true,12.f,walker.z+1.05f};wet.aiRadius=-1;soundSkinbot(m_level,wet);
     if(mine&&!m_vrInputActive)m_verticalSpringVelocity-=.32f;
    }
    // A short latch, then the arm retracts under load and ratchets up.
-   if(bot.timer<.72f){
+   // Held on the blade, its face is all there is: a flat-screen view is dragged round to it (never in VR, where turning
+   // the player's head for them is sickening; there the face is already in front of the blade).
+   if(mine&&!m_vrInputActive){const Vec2 look=Vec2{mouth.x,mouth.y}-m_player.pos;
+    if(lengthSq(look)>.0001f){float turn=std::atan2(look.y,look.x)-m_player.angle;turn=std::remainder(turn,6.2831853f);m_player.angle+=turn*std::min(1.f,dt*9.f);}}
+   if(bot.timer<1.f){
     const Vec2 step=normalized(move)*std::min(length(move),2.85f*dt);
     if(lengthSq(step)>.000001f)tryMove(step,remote?&body:nullptr);
     if(lengthSq(near-body.pos)<.5f*.5f){
@@ -610,7 +614,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
      }
     }
    }
-   if(priorTimer>.42f&&bot.timer<=.42f){
+   if((priorTimer>.42f&&bot.timer<=.42f)||(priorTimer>.9f&&bot.timer<=.9f)){
     const auto tip=walker.bladeAt(skinbot::ArmR);
     SoundEvent ratchet{Sound::SkinbotJoint,{tip.x,tip.y},.67f,.83f,true,14.f,tip.z};
     ratchet.aiRadius=-1;soundSkinbot(m_level,ratchet);
@@ -667,14 +671,14 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    if(lengthSq(body.pos-bot.clue)<.85f*.85f&&lengthSq(body.pos-here)<BladeReach*BladeReach&&tipGap<.4f&&
       std::fabs(body.z-walker.z)<1.1f&&aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,2.4f,.25f,.5f)){
     // The blade sometimes catches instead of knocking the player away.
-    const bool hook=walker.curse.next()<.35f;
+    const bool hook=walker.curse.next()<.5f;
     if(hurtPlayer(*target,hook?24.f:42.f,here)&&hook&&target->alive()){
      stop();
      walker.pursuing=false;
      walker.velocityX=walker.velocityY=0;
      walker.hooking=true;
      bot.mode=Mode::Hook;
-     bot.timer=.82f;
+     bot.timer=1.45f;
      const Point3 contact{body.pos.x,body.pos.y,body.z+body.eye*.68f};
      squib(contact,.34f);
      squib(contact+Point3{-facing.y*.06f,facing.x*.06f,.035f},.24f);
@@ -684,6 +688,9 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
      }
      SoundEvent impact{Sound::SkinbotJoint,here,.72f,.74f,true,14.f,walker.z+1.05f};
      impact.aiRadius=-1;soundSkinbot(m_level,impact);
+     // The catch is the scare: the tear right in the ear, and the view snapped onto its face.
+     SoundEvent tear{Sound::SkinbotHit,body.pos,.95f,.7f,true,18.f,body.z+body.eye};tear.aiRadius=-1;soundSkinbot(m_level,tear);
+     if(target->local&&!m_vrInputActive){const Vec2 look=here-m_player.pos;if(lengthSq(look)>.0001f)m_player.angle=std::atan2(look.y,look.x);}
      return;
     }
     hit=true;
@@ -733,6 +740,13 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    // scare, and silent (the frozen stop the curse makes by itself ends in a surge of metal, a warning this must not give).
    // How long is its own, seeded, so that it cannot be timed: anticipation is the fear, and a rhythm is learned and loses it.
    if(nearest<6.5f)bot.timer=walker.curse.between(.7f,1.4f);
+   // Round a corner and it is already there, within arm's reach: no stillness then. The surge goes off in their face and it
+   // comes at once (the jump scare; the far sighting keeps its silent stare).
+   if(nearest<3.f){
+    SoundEvent sting{Sound::SkinbotSurge,body.pos,.95f,.8f,true,20.f,body.z+body.eye};sting.aiRadius=-1;soundSkinbot(m_level,sting);
+    if(seen->local&&!m_vrInputActive)m_verticalSpringVelocity-=.6f;
+    walker.curse.quiver=1.f;walker.curse.sagSpeed-=1.6f;bot.timer=.18f;
+   }
    return;
   }
   if(bot.mode==Mode::Watch&&bot.timer>0)return;
