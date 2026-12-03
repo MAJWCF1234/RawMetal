@@ -1852,7 +1852,7 @@ private:
     // batter a door that gives.
     void updateDoorPlay(const InputState& input,float dt);
     bool batterDoor(Enemy& e,Vec2 goal);
-    static bool battersDoors(Enemy::Kind kind){return kind==Enemy::Kind::Brute||kind==Enemy::Kind::Chimera||kind==Enemy::Kind::Machine;}
+    static bool battersDoors(Enemy::Kind kind){return kind==Enemy::Kind::Brute||kind==Enemy::Kind::Chimera||kind==Enemy::Kind::Machine||kind==Enemy::Kind::Miner;}
     int m_doorHand=-1;float m_doorHandTime=0,m_doorRattle=0;
     // Index of the door in chunk `level` across the boundary from this chunk's door, or -1.
     int boundaryPartner(int level,const Door& door)const;
@@ -2030,6 +2030,8 @@ private:
     void machineAttraction(const Enemy& e,Vec2& goal,float& goalZ)const;
     void shortMachine(Enemy& e,Point3 contact);
     Point3 machineLamp(const Enemy& e)const;
+    // The mining robot's servo faults: sparks and a crackle on the beats its clips jerk on.
+    void minerFaults(const Enemy& e,float dt);
     // Set while a blast resolves through resolveShot: what it does is not a round, and no hide turns it.
     bool m_blastShot=false;
     void hearPlayerNoise(const std::vector<AiStimulus>& stimuli);

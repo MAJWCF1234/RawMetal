@@ -652,7 +652,9 @@ Point3 Carcass::place(int vertex,int viewer)const{
  if(b.other>=0&&b.blend>0&&b.joint>=0&&!m_joints[size_t(b.joint)].cut&&(switchedOff()&8))at=at+(carry(m_sections[size_t(b.other)],rest)-at)*b.blend;
  else if(b.other>=0&&b.blend>0&&b.joint>=0&&!m_joints[size_t(b.joint)].cut){const auto&home=m_sections[size_t(b.home)],&other=m_sections[size_t(b.other)];
   const Point3 jr=m_joints[size_t(b.joint)].rest,jh=carry(home,jr),jo=carry(other,jr);float ih[4],d[4],r[4];qconj(home.q,ih);qmul(other.q,ih,d);qexp(qlog(d)*b.blend,r);
-  at=jh+(jo-jh)*b.blend+qrot(r,at-jh);}
+  const float own=at.z;at=jh+(jo-jh)*b.blend+qrot(r,at-jh);
+  // The solver keeps each section on the floor, not the skin bent between two: a seam never draws under a floor its own section lies on.
+  if(at.z<own)for(int i:home.members){const auto&p=m_particles[size_t(i)];if(p.region<0)continue;at.z=std::max(at.z,std::min(own,p.floor+.004f));break;}}
  return at;
 }
 

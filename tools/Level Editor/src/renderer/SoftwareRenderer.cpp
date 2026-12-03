@@ -1,3 +1,4 @@
+#include "LookTuning.h"
 #include "../core/FrameProfile.h"
 #include "SoftwareRenderer.h"
 #include "DebugLayer.h"
@@ -270,7 +271,7 @@ bool SoftwareRenderer::enableHardware(void* window){
   // Every atlas the engine holds, in this order, worked on all cores and uploaded in turn.
   std::vector<GpuRenderer::PrepareItem> queued;auto queue=[&](const Texture& texture){queued.push_back({&texture,nullptr});};
   for(const auto*texture:{&m_ashfallSky,&m_coastSky,&m_coastWater,&m_murkWater,&m_muzzleFlash,&m_pumpTexture,&m_compressorTexture,&m_pipeTexture,&m_gateTexture,&m_pressureWall,&m_pressureFloor,&m_pressureMetal,&m_transferSign,&m_pumpSign,&m_controlSign,&m_surfaceSign,  &m_liftSign,&m_liftDispatch,&m_wall,&m_floor,&m_metal,&m_serviceFloor,&m_serviceCeiling,&m_officeCarpet,&m_arms,&m_weaponTexture,&m_enemyTexture,&m_waspTexture,&m_bruteTexture,&m_wingTexture,&m_medkitTexture,&m_shellsTexture,&m_nineTexture,&m_barrelTexture,&m_crateTexture,&m_concrete,&m_concreteFloor,&m_bulkhead,    &m_hazard,&m_chemicalSign,  &m_signRust,&m_panelMetal,&m_routePaint,&m_redPaint,&m_terminalTexture,&m_cautionSign})queue(*texture);
-  for(const auto*texture:{&m_blood,&m_wardenTexture,&m_mutantTexture,&m_snatcherTexture,&m_chimeraTexture,&m_cursedTexture,&m_cursedGlow,&m_consoleTexture,&m_feedSign,&m_returnSign,  &m_terrainDirt,&m_terrainRock,&m_coastSand,&m_coastRock,&m_framePaint,&m_yellowSteel,&m_redSteel,&m_paleSteel,&m_panelSteel})queue(*texture);for(const auto&texture:m_bloodVariants)queue(texture);
+  for(const auto*texture:{&m_blood,&m_wardenTexture,&m_mutantTexture,&m_snatcherTexture,&m_chimeraTexture,&m_cursedTexture,&m_cursedGlow,&m_minerTexture,&m_minerGlow,&m_consoleTexture,&m_feedSign,&m_returnSign,  &m_terrainDirt,&m_terrainRock,&m_coastSand,&m_coastRock,&m_framePaint,&m_yellowSteel,&m_redSteel,&m_paleSteel,&m_panelSteel})queue(*texture);for(const auto&texture:m_bloodVariants)queue(texture);
   for(const auto&texture:m_hazmatTextures)queue(texture);
   // Worker/Witness materials are large too. Deferring their mip construction
   // until the first visible limb caused quarter-second gameplay stalls.
@@ -307,9 +308,10 @@ SoftwareRenderer::SoftwareRenderer(int w,int h):m_width(w),m_height(h),m_pixels(
  m_consoleTexture=loadTexture(241);m_wardenTexture=loadTexture(243);m_mutantTexture=loadTexture(273);m_snatcherTexture=loadTexture(2127);m_chimeraTexture=loadTexture(2130);
  // The cursed equipment: rusted steel with a little sheen; its lamp's lens (the *_glow material) lights
  // itself from its bright texels as a library *_glow finish does, and nothing else on the sheet glows.
- m_cursedTexture=loadTexture(2442);m_cursedTexture.glossStrength=.22f;m_cursedGlow=m_cursedTexture;m_cursedGlow.emission.resize(m_cursedGlow.pixels.size());
- for(size_t i=0;i<m_cursedGlow.pixels.size();++i){auto p=m_cursedGlow.pixels[i];float y=(((p>>16)&255)*.3f+((p>>8)&255)*.59f+(p&255)*.11f)/255.f;
-  float k=std::clamp((y-.28f)/.4f,0.f,1.f);unsigned r=unsigned(((p>>16)&255)*k),g=unsigned(((p>>8)&255)*k),b=unsigned((p&255)*k);m_cursedGlow.emission[i]=0xff000000u|(r<<16)|(g<<8)|b;}
+ m_cursedTexture=loadTexture(2442);m_cursedTexture.glossStrength=.22f;m_minerTexture=loadTexture(3431);m_minerTexture.glossStrength=.3f;
+ for(auto [sheet,lit]:{std::pair{&m_cursedTexture,&m_cursedGlow},std::pair{&m_minerTexture,&m_minerGlow}}){auto& glow=*lit;glow=*sheet;glow.emission.resize(glow.pixels.size());
+ for(size_t i=0;i<glow.pixels.size();++i){auto p=glow.pixels[i];float y=(((p>>16)&255)*.3f+((p>>8)&255)*.59f+(p&255)*.11f)/255.f;
+  float k=std::clamp((y-.28f)/.4f,0.f,1.f);unsigned r=unsigned(((p>>16)&255)*k),g=unsigned(((p>>8)&255)*k),b=unsigned((p&255)*k);glow.emission[i]=0xff000000u|(r<<16)|(g<<8)|b;}}
  for(auto& texture:m_hazmatTextures)texture=loadTexture(246);
  for(int i=0;i<3;++i){m_workerTextures[i]=loadTexture(279+i);deriveSurfaceNormal(m_workerTextures[i],.35f);m_workerTextures[i].glossStrength=.05f;}
  for(int i=0;i<10;++i){auto&texture=m_claireTextures[size_t(i)];texture=loadTexture(2302+i);deriveSurfaceNormal(texture,.3f);texture.glossStrength=i==3||i==4||i==7?.18f:.05f;}
@@ -675,7 +677,7 @@ startupMark("engine textures"); m_concreteFloor=m_concrete;
    {&m_officeTile,M::Vinyl},{&m_officeWall,M::Plaster},{&m_dropCeiling,M::Plaster},{&m_securityCarpet,M::Fabric},{&m_officeCarpet,M::Fabric},
    {&m_areaWalls[0],M::Plaster},{&m_areaWalls[1],M::Plaster},{&m_areaWalls[2],M::Plaster},{&m_areaFloors[0],M::SealedConcrete},{&m_areaFloors[1],M::SealedConcrete},{&m_areaFloors[2],M::SealedConcrete},
    {&m_handgunTexture,M::BareSteel},{&m_brassTexture,M::BareSteel},{&m_weaponTexture,M::BareSteel},{&m_terrainDirt,M::Ground},{&m_terrainRock,M::Stone},{&m_coastRock,M::Stone},{&m_coastSand,M::Ground},
-   {&m_cursedTexture,M::Rust},{&m_droneTexture,M::PaintedMetal},{&m_arms,M::Clothing}};
+   {&m_cursedTexture,M::Rust},{&m_minerTexture,M::PaintedMetal},{&m_droneTexture,M::PaintedMetal},{&m_arms,M::Clothing}};
   for(auto [t,m]:named)apply(*t,m,"engine");
   for(auto& t:m_workerTextures)apply(t,M::Clothing,"worker");for(auto& t:m_claireTextures)apply(t,M::Clothing,"claire");for(auto& t:m_staffTextures)apply(t,M::Clothing,"staff");if(m_limitatorTexturesReady)for(auto& t:m_limitatorTextures)apply(t,M::Clothing,"limitator");if(m_leonTexturesReady)for(auto& t:m_leonTextures)apply(t,M::Clothing,"leon");if(m_kitTexturesReady)for(auto& t:m_kitTextures)apply(t,M::Clothing,"kit");
   for(auto* t:{&m_transformedTexture,&m_transformedGloves,&m_transformedBoots})apply(*t,M::Clothing,"transformed");
@@ -1723,7 +1725,7 @@ void SoftwareRenderer::render(const Game& game){
   {std::vector<std::array<float,16>> lamps;std::vector<float> powers;
    for(int level=0;level<game.chunkCount();++level){if(!nearbyFull(level))continue;
     const auto&chunk=game.chunkWorld(level);auto offset=game.chunkOffset(level);
-    for(const auto&lamp:chunk.lights()){if((chunk.hasLift()&&&lamp==&chunk.lights().back())||lamp.intensity<=0)continue;auto e=lamp.emitter();game.hungLampAt(lamp,e);lamps.push_back({e.x+offset.x,e.y+offset.y,e.z,lamp.range,lamp.intensity,lamp.kelvin,lamp.tint,(lamp.shadows?1.f:-1.f)*(lamp.beamCode()+(lamp.switchable()?16.f:0.f)),lamp.fittingWidth*.5f,lamp.fittingDepth*.5f,chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z)-lamp.fittingHeight,chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z),lamp.yaw,lamp.gel.x,lamp.gel.y,lamp.gel.z});powers.push_back(game.lampPower(lamp));}
+    for(const auto&lamp:chunk.lights()){if((chunk.hasLift()&&&lamp==&chunk.lights().back())||lamp.intensity<=0)continue;auto e=lamp.emitter();game.hungLampAt(lamp,e);lamps.push_back({e.x+offset.x,e.y+offset.y,e.z,lamp.range*lookLampReach(),lamp.intensity*lookLampPunch(),lamp.kelvin,lamp.tint,(lamp.shadows?1.f:-1.f)*(lamp.beamCode()+(lamp.switchable()?16.f:0.f)),lamp.fittingWidth*.5f,lamp.fittingDepth*.5f,chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z)-lamp.fittingHeight,chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z),lamp.yaw,lamp.gel.x,lamp.gel.y,lamp.gel.z});powers.push_back(game.lampPower(lamp));}
    }
    if(lamps.size()>256){Point3 eye{m_view.pos.x+origin.x,m_view.pos.y+origin.y,m_view.z+m_view.eye};
     std::vector<std::pair<float,size_t>> order;for(size_t i=0;i<lamps.size();++i){float dx=lamps[i][0]-eye.x,dy=lamps[i][1]-eye.y,dz=lamps[i][2]-eye.z;order.push_back({dx*dx+dy*dy+dz*dz,i});}
