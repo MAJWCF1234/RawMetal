@@ -175,16 +175,18 @@
     SendMessageW(window,WM_COMMAND,Undo,0);require(doc.text()==quarryKept,"Undo did not bring the quarry back");
     passed.push_back("creature quarry picker (people by name and place), hunter name box, plan line, renumbered and cleared on delete, engine-valid, one-step Undo");
 
-    // Every creature the engine has is placeable, the Machine (kind 8, the cursed equipment) the last:
-    // the Creature list names it, a click writes CREATURE kind 8 there, it can be picked, the engine takes it.
-    reset();require(SendMessageW(creatureList,CB_GETCOUNT,0,0)==9,"The Creature list does not name all nine creatures (0-8, the Machine last)");
-    {wchar_t name[64]{};SendMessageW(creatureList,CB_GETLBTEXT,8,reinterpret_cast<LPARAM>(name));require(std::wstring(name)==L"Cursed equipment","The Creature list's ninth entry is not the Machine (Cursed equipment)");}
-    tool=CreatureTool;SendMessageW(creatureList,CB_SETCURSEL,8,0);place(12.5f,12.5f);tool=0;
-    {auto machines=doc.records("CREATURE",0);require(machines.size()==1,"Placing the Machine left no CREATURE record");auto f=NativeDocument::fields(doc.lines[machines.front()]);
-     require(f.size()>4&&f[2]=="8"&&std::fabs(std::stof(f[3])-12.5f)<.6f&&std::fabs(std::stof(f[4])-12.5f)<.6f,"Placing the Machine did not write CREATURE kind 8 where it was clicked");
+    // Every creature the engine has is placeable, the mining robot (kind 9) the last:
+    // the Creature list names it, a click writes its CREATURE kind there, it can be picked, the engine takes it.
+    reset();require(SendMessageW(creatureList,CB_GETCOUNT,0,0)==10,"The Creature list does not name all ten creatures (0-9, the mining robot last)");
+    {wchar_t name[64]{};SendMessageW(creatureList,CB_GETLBTEXT,8,reinterpret_cast<LPARAM>(name));require(std::wstring(name)==L"Cursed equipment","The Creature list's ninth entry is not the Machine (Cursed equipment)");
+     SendMessageW(creatureList,CB_GETLBTEXT,9,reinterpret_cast<LPARAM>(name));require(std::wstring(name)==L"Mining robot","The Creature list's tenth entry is not the Mining robot");}
+    for(int kind:{8,9}){if(kind==9)reset();
+    tool=CreatureTool;SendMessageW(creatureList,CB_SETCURSEL,kind,0);place(12.5f,12.5f);tool=0;
+    {auto machines=doc.records("CREATURE",0);require(machines.size()==1,"Placing the machine left no CREATURE record");auto f=NativeDocument::fields(doc.lines[machines.front()]);
+     require(f.size()>4&&f[2]==std::to_string(kind)&&std::fabs(std::stof(f[3])-12.5f)<.6f&&std::fabs(std::stof(f[4])-12.5f)<.6f,"Placing the machine did not write its CREATURE kind where it was clicked");
      selectRecord(int(machines.front()));require(record==int(machines.front()),"A placed Machine cannot be picked");}
-    require(validateDocument(),"The engine rejected a placed Machine (CREATURE kind 8)");
-    passed.push_back("the Machine (CREATURE kind 8) is in the Creature list, placeable where clicked, pickable and engine-valid");
+    require(validateDocument(),"The engine rejected a placed Machine (its CREATURE kind)");}
+    passed.push_back("the Machine and the mining robot (CREATURE kinds 8 and 9) are in the Creature list, placeable where clicked, pickable and engine-valid");
 
     reset();createFloorLayer();refresh();tool=2;SendMessageW(upperFloorTiles,CB_SETCURSEL,1,0);SendMessageW(window,WM_COMMAND,MAKEWPARAM(UpperFloorTiles,CBN_SELCHANGE),reinterpret_cast<LPARAM>(upperFloorTiles));gestureNow(6,6,7,7);
     require(doc.tile(0,1,6,6)=='.',"The upper-floor open-space brush cannot reproduce native empty cells");SendMessageW(upperFloorTiles,CB_SETCURSEL,0,0);SendMessageW(window,WM_COMMAND,MAKEWPARAM(UpperFloorTiles,CBN_SELCHANGE),reinterpret_cast<LPARAM>(upperFloorTiles));
