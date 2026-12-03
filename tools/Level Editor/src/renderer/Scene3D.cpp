@@ -1,3 +1,4 @@
+#include "LookTuning.h"
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
@@ -1029,12 +1030,15 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   illuminationAir=SoftwareRenderer::NoBounceAir;
   if(movingGeometry){
    const float dark=ambientDarkness();
-   float brightness=((w.outdoors()?outdoorFill*skyOpen(point,normal):w.definition().ambient*.13f)+.04f*std::max(normal.z,0.f))*(1.f-dark);
+   float brightness=((w.outdoors()?outdoorFill*skyOpen(point,normal):w.definition().ambient*.13f*lookAmbient())+.04f*lookAmbient()*std::max(normal.z,0.f))*(1.f-dark);
    Point3 room{};bool roomReady=false;
    // With probes the room's return comes from them, each lamp's flat share under it at half weight.
    if(probes)brightness+=probeFill(point,normal);
-   for(auto source:lightCells[lightCell(point)]){const auto& fixture=w.lights()[source];auto delta=lightFrames[source].emitter-point;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;float weight=fixture.reach(delta,d2)*lampPower(source);if(d2<.001f||weight<=0)continue;
-    if(float bounce=fixture.bounce(d2)*lampPower(source)*(probes&&!fixture.switchable()?.5f:1.f);bounce>.002f){if(!roomReady){room=bounceProbe(point,normal);roomReady=true;}
+   // The lamps as the per-pixel pass draws them (LookTuning lookLampReach/lookLampPunch), so a body, a prop and the
+   // player's hands stand in the same pools of light as the room round them.
+   const float reachIn=1.f/(lookLampReach()*lookLampReach()),punch=lookLampPunch();
+   for(auto source:lightCells[lightCell(point)]){const auto& fixture=w.lights()[source];auto delta=lightFrames[source].emitter-point;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;float weight=fixture.reach(delta,d2*reachIn)*punch*lampPower(source);if(d2<.001f||weight<=0)continue;
+    if(float bounce=fixture.bounce(d2*reachIn)*punch*lampPower(source)*(probes&&!fixture.switchable()?.5f:1.f);bounce>.002f){if(!roomReady){room=bounceProbe(point,normal);roomReady=true;}
      auto target=lightFrames[source].target;if(!fixture.shadows||w.lightRayClear({room.x,room.y},room.z,{target.x,target.y},target.z))brightness+=bounce;}
     float distance=std::sqrt(d2),facing=std::max(0.f,normal.x*delta.x+normal.y*delta.y+normal.z*delta.z)/distance;if(facing<=0)continue;
     auto start=point+delta*(.04f/distance),target=lightFrames[source].target;float visibility=!fixture.shadows||w.lightRayClear({start.x,start.y},start.z,{target.x,target.y},target.z)?1.f:.04f;
@@ -1083,7 +1087,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     }
     accessibility=1.f-.68f*occlusion*.25f;
    }
-   ambient=brightness=((w.outdoors()?outdoorFill*(pixelLamps?1.f:skyOpen(point,normal)):w.definition().ambient*.13f)+.04f*std::max(normal.z,0.f))*accessibility;
+   ambient=brightness=((w.outdoors()?outdoorFill*(pixelLamps?1.f:skyOpen(point,normal)):w.definition().ambient*.13f*lookAmbient())+.04f*lookAmbient()*std::max(normal.z,0.f))*accessibility;
    Point3 room{};bool roomReady=false;
    if(!pixelLamps)for(auto source:lightCells[lightCell(point)]){const auto&fixture=w.lights()[source];if(fixture.cargoLift)continue;auto light=lightFrames[source].emitter;
     if(std::fabs(light.x-point.x)>fixture.range||std::fabs(light.y-point.y)>fixture.range)continue;
@@ -1106,7 +1110,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // The shader lights a per-pixel bake's bounce from this open-air point's height.
   if(pixelLamps){Point3 out=normal;if(!w.outdoors()&&!w.fits(point.x+out.x*.09f,point.y+out.y*.09f,point.z+out.z*.09f,.01f,false,false)&&w.fits(point.x-out.x*.09f,point.y-out.y*.09f,point.z-out.z*.09f,.01f,false,false))out=out*-1.f;
    illuminationAir=bounceProbe(point,out).z;}
-  brightness=std::clamp(brightness-ambient*dark+switched,.075f*(1.f-dark),1.4f);
+  brightness=std::clamp(brightness-ambient*dark+switched,.075f*lookAmbient()*(1.f-dark),1.4f);
   float carried=0;
   if(!m_staticGeometryBuild)for(auto source:lightCells[lightCell(point)]){const auto&fixture=w.lights()[source];if(!fixture.cargoLift)continue;
    auto delta=lightFrames[source].emitter-point;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;
@@ -2405,10 +2409,13 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    movingGeometry=false;continue;
   }
   float headerTop=std::min(base+3.f,w.ceilingHeight(mid.x,mid.y)),headerBottom=std::min(base+2.5f,headerTop-.44f);
-  doorBox(door,x-half,x+half,y-.12f,y+1.12f,headerBottom,headerTop,m_metal,.8f);
+  // A grille gate with no wall a tile deep beside it (a cage's) stands in its own slim frame: no wall header over it.
+  const bool freeGate=door.leaf==1&&[&]{for(float side:{door.left-.25f,door.right+.25f}){const Vec2 p=door.world(side,door.y+.5f);if(!w.fits(p.x,p.y,base+1.5f,.02f,false))return false;}return true;}();
+  if(freeGate)doorBox(door,x-half,x+half,y-.04f,y+.04f,base+2.5f,base+2.58f,iron,.9f);
+  else doorBox(door,x-half,x+half,y-.12f,y+1.12f,headerBottom,headerTop,m_metal,.8f);
   // Tall walls: the wall continues over the opening up to the roof, so the
   // header and its sign are set in the wall instead of hanging under a slot.
-  if(float roof=w.ceilingHeight(mid.x,mid.y);roof>headerTop+.05f){
+  if(float roof=w.ceilingHeight(mid.x,mid.y);!freeGate&&roof>headerTop+.05f){
    const auto&fill=w.campaign()&&w.level()<3?m_areaWalls[size_t(w.level())]:m_pressureWall;
    for(float face:{y,y+1.f}){const auto q=doorFace(door,{x-half,face,headerTop},{x+half,face,headerTop},{x+half,face,roof},{x-half,face,roof});
     if(wallFinish)finishQuad(q[0],q[1],q[2],q[3],wallFinish->wall->above?*wallFinish->wall->above:*wallFinish->wall,.9f,wallFinish->wall->above?finishRepeat(*wallFinish->wall->above):wallFinish->wallRepeat);
@@ -2433,7 +2440,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     doorQuad(door,{door.right,door.y-.115f,bottom+.20f},{door.left,door.y-.115f,bottom+.20f},{door.left,door.y-.115f,bottom+.20f+stripeHeight},{door.right,door.y-.115f,bottom+.20f+stripeHeight},m_hazard,.95f);
     doorQuad(door,{door.left,door.y+.115f,bottom+.20f},{door.right,door.y+.115f,bottom+.20f},{door.right,door.y+.115f,bottom+.20f+stripeHeight},{door.left,door.y+.115f,bottom+.20f+stripeHeight},m_hazard,.95f);}
   }
-  for(float jamb:{door.left,door.right})doorBox(door,jamb-.055f,jamb+.055f,y-.08f,y+1.08f,base,base+2.75f,m_panelMetal,.85f);
+  for(float jamb:{door.left,door.right}){if(freeGate)doorBox(door,jamb-.03f,jamb+.03f,y-.04f,y+.04f,base,base+2.58f,iron,.9f);
+   else doorBox(door,jamb-.055f,jamb+.055f,y-.08f,y+1.08f,base,base+2.75f,m_panelMetal,.85f);}
   // Switch housings attach to the fixed wall on both sides, never to the moving leaf.
   for(float side:{-1.f,1.f}){const float switchX=door.left-.25f;
    float h=base;
@@ -2922,7 +2930,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const float age=game.elapsed()-rope.tornAt;float sinceBurst=0;const float arc=lead.live&&rope.torn?leadArc(age,&sinceBurst):0.f;
   const auto span=hi-lo;if(!sphereVisible((lo+hi)*.5f,std::sqrt(span.x*span.x+span.y*span.y+span.z*span.z)*.5f+(arc>0?.6f:.05f))||(arc<=0&&hidden(lo-Point3{.05f,.05f,.05f},hi+Point3{.05f,.05f,.05f})))continue;
   static const Texture insulation[2]={Texture{1,1,{0xff202124u}},Texture{1,1,{0xffa1221au}}};
-  const Texture&finish=lead.chain?m_paleSteel:lead.material>=7?insulation[lead.material-7]:lead.material==6?iron:lead.material==5?m_paleSteel:lead.material==4?m_redSteel:lead.material==3?m_yellowSteel:lead.material==2?m_panelSteel:lead.material==1?m_metal:m_pipeTexture;
+  const bool links=lead.chain&&lead.material<7;   // a hanging chain; 7 and up is a torn cable
+  const Texture&finish=links?m_paleSteel:lead.material>=7?insulation[lead.material-7]:lead.material==6?iron:lead.material==5?m_paleSteel:lead.material==4?m_redSteel:lead.material==3?m_yellowSteel:lead.material==2?m_panelSteel:lead.material==1?m_metal:m_pipeTexture;
   movingGeometry=true;objectLighting=true;objectLight=1;objectNormalLighting=nullptr;
   // The tube follows the cable's curve through its points (leadCurve), three pieces a segment,
   // so a bend (out of a clip's boot, over a prop's edge, in a sag) is round rather than a
@@ -2944,9 +2953,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    u=unit(u);if(u.x==0&&u.y==0&&u.z==0)u=unit(crossed(t,std::fabs(t.z)>.9f?Point3{0,1,0}:Point3{0,0,1}));across[k]=u;up[k]=crossed(t,u);}
   constexpr int sides=6;
   auto ring=[&](size_t k,int side,float radius){const float a=float(side%sides)*kTwoPi/sides;const auto o=across[k]*std::cos(a)+up[k]*std::sin(a);return MeshVertex{curve[k]+o*radius,float(side)/sides*.05f,float(k)*(.06f/float(pieces)),lit[k]*(.68f+.32f*(.5f+.5f*o.z))};};
-  for(size_t k=0;k+1<m;++k){const float radius=lead.chain&&(k%pieces==0)?lead.radius*1.55f:lead.radius;for(int side=0;side<sides;++side){auto a=ring(k,side,radius),b=ring(k,side+1,radius),c=ring(k+1,side+1,radius),d=ring(k+1,side,radius);tri(a,b,c,finish,1.f);tri(a,c,d,finish,1.f);}}
+  for(size_t k=0;k+1<m;++k){const float radius=links&&(k%pieces==0)?lead.radius*1.55f:lead.radius;for(int side=0;side<sides;++side){auto a=ring(k,side,radius),b=ring(k,side+1,radius),c=ring(k+1,side+1,radius),d=ring(k+1,side,radius);tri(a,b,c,finish,1.f);tri(a,c,d,finish,1.f);}}
   objectLighting=false;
   auto cube=[&](Point3 c,float half,const Texture&t,float light){box(c-Point3{half,half,half},c+Point3{half,half,half},t,light);};
+  if(lead.chain&&!links){movingGeometry=false;objectNormalLighting=nullptr;continue;}
   if(lead.chain){cube(rope.points[0],lead.radius*1.8f,m_paleSteel,1.05f);cube(rope.points[n-1],lead.radius*1.35f,m_paleSteel,1.05f);movingGeometry=false;objectNormalLighting=nullptr;continue;}
   // A test lead's plugs, in the tube's own lighting: from its tip a pin (hidden in the socket or
   // the post it is seated in, bare once torn), a steel ferrule, the moulded body in the lead's
@@ -5397,10 +5407,10 @@ void SoftwareRenderer::drawViewModel(const Game& game){
  // In true darkness the hands lose the room fill and floor too: only lamps,
  // the torch lens and the shot (longer and brighter there) show them.
  const float darkness=game.darkness(),handFloor=1.f-darkness;
- NormalLighting roomLights;float roomAmbient=std::max(.10f,game.world().definition().ambient*.55f)*handFloor;
+ NormalLighting roomLights;float roomAmbient=std::max(.10f*lookAmbient(),game.world().definition().ambient*.55f*lookAmbient())*handFloor;
  const auto&player=m_view;Point3 receiver{player.pos.x,player.pos.y,player.z+player.eye};
  for(const auto&source:game.world().lights()){
-  auto delta=source.emitter()-receiver;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;float weight=source.reach(delta,d2)*(source.switchable()?game.lampPower(source):1.f);if(d2<.001f||weight<=0)continue;
+  auto delta=source.emitter()-receiver;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;float weight=source.reach(delta,d2/(lookLampReach()*lookLampReach()))*lookLampPunch()*(source.switchable()?game.lampPower(source):1.f);if(d2<.001f||weight<=0)continue;
   // A lamp that cannot enter the existing top two cannot affect the result.
   // Reject it before tracing its shadow; retain source order and exact ties.
   int slot=weight>roomLights.weights[0]?0:1;if(weight<=roomLights.weights[slot])continue;
@@ -5480,7 +5490,7 @@ void SoftwareRenderer::drawViewModel(const Game& game){
     const auto weights=exteriorLightingWeights(m_handNormals,world);light=0;
     for(size_t i=0;i<6;++i)light+=m_handLight[i]*weights[i]*handFloor;}
    light+=game.muzzleFlash()*.65f;
-   for(auto&v:face.v)v.light=std::clamp(light,.10f*handFloor,2.5f);
+   for(auto&v:face.v)v.light=std::clamp(light,.10f*lookAmbient()*handFloor,2.5f);
    triangle3D(face.v[0],face.v[1],face.v[2],texture,1.f,&roomLights);
  };
  auto draw=[&](Mesh&mesh,const Texture&texture,bool arms){

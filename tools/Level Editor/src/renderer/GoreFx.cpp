@@ -169,7 +169,7 @@ GoreStats GoreFx::draw(const SoftwareRenderer& renderer,const std::vector<HitBur
 
 bool SoftwareRenderer::testGore(std::ostream& report){
  bool passed=true;auto check=[&](bool ok,const std::string&text){report<<(ok?"PASS":"FAIL")<<": "<<text<<'\n';report.flush();passed&=ok;};
- static const char*const names[]={"Huntsman","Wasp","Brute","Warden","Mutant","Snatcher","Chimera","Transformed","Cursed equipment"};
+ static const char*const names[]={"Huntsman","Wasp","Brute","Warden","Mutant","Snatcher","Chimera","Transformed","Cursed equipment","Mining robot"};
  constexpr int W=480,H=270,Kinds=CreatureKindCount;static_assert(std::size(names)==size_t(Kinds));
  auto number=[](float v){char text[32];std::snprintf(text,sizeof text,"%.3f",double(v));return std::string(text);};
  {auto storage=std::make_unique<SoftwareRenderer>(W,H);auto&d=*storage;
@@ -192,12 +192,12 @@ bool SoftwareRenderer::testGore(std::ostream& report){
    report<<name<<": "<<pose.size()<<" faces, "<<body.sections()<<" sections, "<<body.joints()<<" joints ("<<body.joints(true)<<" seams), built in "<<buildMs<<" ms; stands "<<standing.highest<<" tall\n";
    check(!pose.empty()&&body.built()&&body.triangles().size()==pose.size(),name+": its body is built from every face of its mesh");
    check(body.sections()>=2&&body.joints(true)>=1,name+": it is cut into sections that can part ("+std::to_string(body.sections())+" sections, "+std::to_string(body.joints(true))+" seams)");
-   bool finite=standing.finite;float lowest=1e9f,highest=-1e9f;Survey rest;
+   bool finite=standing.finite;float lowest=1e9f,highest=-1e9f,lowestAt=0;Survey rest;
    const auto fallBegan=std::chrono::steady_clock::now();
-   for(int step=1;step<=32;++step){body.advance(world,float(step)*.25f);rest=survey(body.triangles());finite&=rest.finite;lowest=std::min(lowest,rest.lowest);highest=std::max(highest,rest.highest);}
+   for(int step=1;step<=32;++step){body.advance(world,float(step)*.25f);rest=survey(body.triangles());finite&=rest.finite;if(rest.lowest<lowest){lowest=rest.lowest;lowestAt=float(step)*.25f;}highest=std::max(highest,rest.highest);}
    const float fallMs=std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-fallBegan).count();
    const Point3 moved=rest.centre-standing.centre;
-   report<<"  fell: lowest "<<lowest<<", highest "<<highest<<", rests "<<rest.highest<<" tall, centre moved "<<span(moved)<<" (down "<<-moved.z<<"), asleep "<<body.asleep()<<", 8 s simulated in "<<fallMs<<" ms\n";
+   report<<"  fell: lowest "<<lowest<<" at "<<lowestAt<<" s ("<<rest.lowest<<" at rest), highest "<<highest<<", rests "<<rest.highest<<" tall, centre moved "<<span(moved)<<" (down "<<-moved.z<<"), asleep "<<body.asleep()<<", 8 s simulated in "<<fallMs<<" ms\n";
    check(finite,name+": every vertex stays finite as it falls");
    check(lowest>=-.06f,name+": it never sinks through the floor (lowest "+number(lowest)+")");
    check(highest<=standing.highest+.4f,name+": it is never thrown above where it stood (highest "+number(highest)+" against "+number(standing.highest)+")");
