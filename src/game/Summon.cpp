@@ -37,7 +37,7 @@ constexpr SummonKind SummonKinds[]={
  {"snatcher",true,CreatureKind::Snatcher,{},{},{},false,"SNATCHER"},
  {"chimera",true,CreatureKind::Chimera,{},{},{},false,"CHIMERA"},
  {"transformed",true,CreatureKind::Transformed,{},{},{},false,"TRANSFORMED"},
- {"machine",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},{"equipment",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},
+ {"miner",true,CreatureKind::Miner,{},{},{},false,"MINING ROBOT"},{"machine",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},{"equipment",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},
  // R-117's kind: a recurring hunter that cannot be finished, runs when badly hurt and is gone.
  {"hunter",true,CreatureKind::Chimera,{},{},{},true,"HUNTER"},{"r117",true,CreatureKind::Chimera,{},{},{},true,"HUNTER"},{"r-117",true,CreatureKind::Chimera,{},{},{},true,"HUNTER"},
  {"guard",false,{},ActorVisual::Cleanup,GuardSquadRole::Default,ActorAiMode::Guard,false,"GUARD"},

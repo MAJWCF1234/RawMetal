@@ -1966,3 +1966,13 @@
 
 3421 RCDATA "assets/library/player/KitHands.png"
 3422 RCDATA "assets/library/player/KitNails.png"
+3423 RCDATA "assets/library/xrk_stand.obj"
+3424 RCDATA "assets/library/xrk_stand_mainbody.png"
+3425 RCDATA "assets/library/xrk_stand_head.png"
+3426 RCDATA "assets/library/xrk_stand_hands.png"
+3427 RCDATA "assets/library/xrk_hung.obj"
+3428 RCDATA "assets/library/xrk_drone.obj"
+3429 RCDATA "assets/library/xrk_drone_01_default_base_color.png"
+3430 RCDATA "assets/library/creatures/miner.fbx"
+3431 RCDATA "assets/library/creatures/miner.png"
+3432 RCDATA "assets/library/creatures/miner-animation.bin"

@@ -262,14 +262,16 @@ std::shared_ptr<const Map> engRoboticsHall(){
    for(float px:{x,x+2.34f})for(float py:{y,y+1.94f})wall(m,px,py,px+.06f,py+.06f,Ground,Ground+2.7f,12);
    const bool d4=r==0&&c==3;
    auto& d=slider(m,x+.2f,x+2.2f,y+2.f,0,false,1,d4?nullptr:rows[r],1,!d4,"CAGE","");if(d4)d.open=1;}}
- note(m,{7.37f,8.12f},0,Readable::Sticky,"CAGE TAG / UNIT D1","REPAIR, THEN RETURN TO LINE.","DO NOT POWER WITH THE DOOR OPEN.",0);
- note(m,{10.87f,8.12f},0,Readable::Sticky,"CAGE TAG / UNIT D2","REPAIR, THEN RETURN TO LINE.","DO NOT POWER WITH THE DOOR OPEN.",0);
- note(m,{17.87f,8.12f},0,Readable::Sticky,"CAGE TAG / UNIT D4 / SUPERVISOR","OUT OF SERVICE. DO NOT ISSUE ORDERS.","UNIT DOES NOT STOP WHEN ASKED.",0);
+ note(m,{7.37f,8.006f},1.45f,Readable::Sticky,"CAGE TAG / UNIT D1","REPAIR, THEN RETURN TO LINE.","DO NOT POWER WITH THE DOOR OPEN.",0);m.terminals.back().taped=true;
+ note(m,{10.87f,8.006f},1.45f,Readable::Sticky,"CAGE TAG / UNIT D2","REPAIR, THEN RETURN TO LINE.","DO NOT POWER WITH THE DOOR OPEN.",0);m.terminals.back().taped=true;
+ note(m,{17.87f,8.006f},1.45f,Readable::Sticky,"CAGE TAG / UNIT D4 / SUPERVISOR","OUT OF SERVICE. DO NOT ISSUE ORDERS.","UNIT DOES NOT STOP WHEN ASKED.",0);m.terminals.back().taped=true;
  // The mining robots stand dead in their cages (two to a row; the empty cages' units got out before you came). Walking in
  // starts the line: the lamps stutter, the lockdown horn, and row by row the cage doors roll up and the units come for you.
- for(int r=0;r<3;++r)for(int c:{0,2}){CreatureSpawn bot{CreatureKind::Machine,{5.f+c*3.5f+1.2f,6.f+r*5.f+1.f},Ground+.1f};   // on the cage's plinth
+ for(int r=0;r<3;++r)for(int c:{0,2}){CreatureSpawn bot{CreatureKind::Miner,{5.f+c*3.5f+1.2f,6.f+r*5.f+1.f},Ground+.1f};   // on the cage's plinth
   
-  bot.wakeState=stateId(rows[r]);bot.health=65;m.creatureSpawns.push_back(bot);}
+  bot.wakeState=stateId(rows[r]);bot.health=65;m.creatureSpawns.push_back(bot);
+  // The feed torn out of its back: it drags the cable after it.
+  kit::creatureChain(m,int(m.creatureSpawns.size())-1,{0,-.16f,1.5f},1.5f,.022f,7);}
  engDirector(m,Ground-1,R);
  {ScriptAction horn;horn.type=ScriptAction::Type::Noise;horn.sound=Sound::PaSystemLockdown;horn.amount=.8f;horn.value=20;
   ScriptAction stutter;stutter.type=ScriptAction::Type::Lights;stutter.id=stateId("engineering");stutter.value=1;stutter.amount=6;

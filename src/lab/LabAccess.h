@@ -40,6 +40,7 @@ struct LabAccess {
  static Player& player(Game& g){return g.m_player;}
  static void setCamera(Game& g,Vec2 pos,float z,float yaw,float pitch){g.m_inspectionCamera=true;g.m_player.pos=pos;g.m_player.angle=yaw;g.m_player.pitch=pitch;
   g.m_player.z=z>-998?z:(g.m_world.hasTerrain()?g.groundHeight(pos,float(World::TerrainMaxZ+1)):g.m_world.floorHeight(pos.x,pos.y));}
+ static size_t sparkBursts(const Game& g){return g.m_sparkBursts.size();}
  static void playerCamera(Game& g){g.m_inspectionCamera=false;}
  static bool hullFits(const Game& g,Vec2 p,float feet,float height){return g.hullFits(p,feet,height);}
  static float groundHeight(const Game& g,Vec2 p){return g.groundHeight(p);}

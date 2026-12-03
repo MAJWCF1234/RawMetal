@@ -92,7 +92,7 @@ static bool readResult(const fs::path& file,JobResult& r){
 }
 // ---------------------------------------------------------------- scene
 static CreatureKind creatureKind(const std::string& name){
- static const char* names[]={"huntsman","wasp","brute","warden","mutant","snatcher","chimera","transformed","machine"};
+ static const char* names[]={"huntsman","wasp","brute","warden","mutant","snatcher","chimera","transformed","machine","miner"};
  std::string n=name;for(auto& c:n)c=char(std::tolower(static_cast<unsigned char>(c)));
  for(int i=0;i<CreatureKindCount;++i)if(n==names[i])return CreatureKind(i);throw std::runtime_error("lab: no creature kind "+name);
 }
