@@ -358,7 +358,7 @@ inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     {{169,1416},{21.5f,14.5f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{145,1416},{21.5f,14.5f},-15.f,Environment::Interior,false,-10.5f,.25f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     // 182-203: the Engineering block's floors (see EngineeringFirstNewChunk).
-    {{169,1392},{12.f,20.f},-15.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{169,1392},{16.f,21.f},-15.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{169,1368},{18.f,18.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{121,1392},{12.f,22.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{121,1368},{18.f,18.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
@@ -373,7 +373,7 @@ inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     {{97,1440},{9.f,12.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{73,1440},{18.f,18.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{121,1464},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
-    {{97,1464},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{97,1464},{21.5f,12.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{73,1464},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{97,1488},{18.f,18.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{145,1464},{12.f,12.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},

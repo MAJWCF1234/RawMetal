@@ -18,7 +18,8 @@ const bool strikeView=add({
   auto& p=LabAccess::player(g);p.pos={7.4f,10.f};p.z=0;p.angle=3.14159265f;p.pitch=0;},
  .step=[](Scene& s,float){Game& g=s.g();
   // Stand still where it can reach, looking at it; a quarter turn round, so the blade is seen edge on.
-  auto& p=LabAccess::player(g);if(s.frame<300){p.pos={7.4f,10.f};p.angle=3.14159265f;p.pitch=0;}
+  auto& p=LabAccess::player(g);const auto* held=g.skinbotWalker();if(held&&held->hooking)s.board["held"]=1;
+  if(s.frame<300&&!s.board["held"]){p.pos={7.4f,10.f};p.angle=3.14159265f;p.pitch=0;}   // (let go once it has hold: the lift is the point)
   s.renderer->setBodyOrbit(4.4f,1.5708f);
   if(const auto* w=g.skinbotWalker()){
    const auto tip=w->bladeAt(skinbot::ArmR);s.board["rear"]=std::max(s.board["rear"],double(tip.z-w->z));

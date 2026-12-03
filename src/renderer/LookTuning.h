@@ -19,5 +19,15 @@ inline float lookTune(const char* name,float fallback){
 inline bool& lookReflections(){static bool on=true;return on;}
 // The probes' fill: the gain from a probe's stored value to the light scene.frag adds, and the soft
 // ceiling both renderers put on the bounce (LightProbes.h probeShoulder; scene.frag LookC.x, LookC.y).
+// The flat room ambient under the lamps (World definition ambient, Scene3D): the share of it kept.
+// Below 1 the light pools under the fittings and the dark between them stays dark.
+inline float lookAmbient(){static const float v=lookTune("ambient",.6f);return v;}
+// How hard auto exposure meters a scene toward its key (0 never, 1 fully): lower keeps a dark room dark.
+inline float lookMeter(){static const float v=lookTune("meter",.55f);return v;}
+// Every lamp's reach and core strength as drawn per pixel (the fixture records keep their authored values): a shorter
+// reach with a stronger core pools the light under each fitting and leaves the dark between them, instead of the long
+// overlapping tails that wash a room flat.
+inline float lookLampReach(){static const float v=lookTune("lampReach",.72f);return v;}
+inline float lookLampPunch(){static const float v=lookTune("lampPunch",1.35f);return v;}
 inline float lookFillCeiling(){static const float v=lookTune("fillCeiling",.62f);return v;}
 }

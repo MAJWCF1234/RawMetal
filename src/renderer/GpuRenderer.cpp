@@ -2052,7 +2052,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
    // stay dark; over-lit rooms come down instead of washing out.
    // Low key (.08) and a 1.3x ceiling: darkness stays dark instead of being metered up.
    // True darkness caps it at 1x: a black room is never metered up.
-   float exposureParams[32]={m->surface?.045f:1.f,.08f,.3f*m->skyExposure,(1.3f-.3f*m->darkness)*m->skyExposure, .55f,m->surface?.12f:1.f};
+   float exposureParams[32]={m->surface?.045f:1.f,.08f,.3f*m->skyExposure,(1.3f-.3f*m->darkness)*m->skyExposure, lookMeter(),m->surface?.12f:1.f};
    runStage(m->exposureStage,{m->target.view,m->exposureImages[size_t(read)].view},exposureParams,m->exposureFrames[size_t(write)],VkExtent2D{1,1});
    m->barrier(m->exposureImages[size_t(write)],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,1,cmd);
    m->exposureLayouts[size_t(write)]=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;m->exposureWrite=write;
