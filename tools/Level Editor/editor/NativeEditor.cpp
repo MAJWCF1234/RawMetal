@@ -11720,7 +11720,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       SendMessageW(*slider, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
     }
     e.pickupList =choices(PickupList, {L"Health", L"Shotgun shells", L"Handgun bullets", L"MAC-11 bullets", L"MAC-11", L"Handgun", L"Shotgun", L"Sniper rifle", L".308 rifle rounds"});
-    e.creatureList = choices(CreatureList, {L"Huntsman", L"Wasp", L"Brute", L"Warden", L"Mutant", L"Snatcher", L"Chimera", L"Transformed", L"Cursed equipment"});
+    e.creatureList = choices(CreatureList, {L"Huntsman", L"Wasp", L"Brute", L"Warden", L"Mutant", L"Snatcher", L"Chimera", L"Transformed", L"Cursed equipment", L"Mining robot"});
     e.upperFloorTiles=choices(UpperFloorTiles,{L"Floor",L"Open space"});
     e.tileList = choices(TileList, {L"Crate", L"Barrel (explodes)", L"Tank"});
     e.primList = choices(PrimList, {}, 0);

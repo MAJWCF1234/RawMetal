@@ -25,7 +25,7 @@ struct Runner {CreatureKind kind=CreatureKind::Huntsman;float scale=1;bool throu
 std::vector<Runner> runners(const Fixture& f){
  std::vector<Runner> list;const std::uint32_t colours[]={0xff3030,0xffa020,0xff40ff,0x40c0ff};
  for(int i=1;i<=4;++i){const auto t=f.value("runner-"+std::to_string(i));if(t.empty())continue;std::istringstream in(t);std::string kind,what;Runner r;
-  in>>kind>>r.scale>>what>>r.at.x>>r.at.y;static const char* kinds[]={"Huntsman","Wasp","Brute","Warden","Mutant","Snatcher","Chimera","Transformed","Machine"};
+  in>>kind>>r.scale>>what>>r.at.x>>r.at.y;static const char* kinds[]={"Huntsman","Wasp","Brute","Warden","Mutant","Snatcher","Chimera","Transformed","Machine","Miner"};
   for(int k=0;k<CreatureKindCount;++k)if(kind==kinds[k])r.kind=CreatureKind(k);r.through=what=="through";r.rgb=colours[i-1];
   for(auto& c:kind)c=char(std::toupper(unsigned(c)));r.name=kind+" "+fixed(creatureTraits(r.kind).hull*r.scale)+" M";list.push_back(r);}
  return list;}

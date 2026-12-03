@@ -26,6 +26,7 @@ constexpr float ShortSeconds=.55f,Seize=1.2f,StartUp=1.4f,TerminalReach=8.f,Torc
 StateId Game::machineAsleepState(){return Asleep;}
 // Where its lamp hangs: out in front of the vessel on its chain, on its left, at chest height.
 Point3 Game::machineLamp(const Enemy& e)const{
+ if(e.kind==CreatureKind::Miner){const float out=(e.sleeping()?.2f:.42f)*e.scale;return {e.pos.x+std::cos(e.heading)*out,e.pos.y+std::sin(e.heading)*out,e.z+1.8f*e.scale};}
  const Vec2 f{std::cos(e.heading),std::sin(e.heading)},left{-f.y,f.x};const Vec2 at=e.pos+f*(.42f*e.scale)+left*(.3f*e.scale);
  return {at.x,at.y,e.z+1.45f*e.scale};
 }
@@ -80,6 +81,22 @@ void Game::machineAttraction(const Enemy& e,Vec2& goal,float& goalZ)const{
   if(std::fabs(floor-e.z)>.3f)continue;const float d2=lengthSq(under-e.pos);
   if(d2<best&&m_world.rayClear(e.pos,e.z+1.2f,under,floor+1.2f)){best=d2;goal=under;goalZ=floor;}}
 }
+void Game::minerFaults(const Enemy& e,float dt){
+ const Vec2 f{std::cos(e.heading),std::sin(e.heading)},left{-f.y,f.x};
+ const auto fault=[&](float side,float up,float heat,int count,float gain){
+  const Point3 at{e.pos.x+left.x*side*e.scale-f.x*.1f,e.pos.y+left.y*side*e.scale-f.y*.1f,e.z+up*e.scale};
+  sparkBurst(m_level,at,{left.x*side-f.x*.3f,left.y*side-f.y*.3f,.5f},heat,count,false);
+  m_sounds.push_back({Sound::LeadArc,e.pos,gain,1.5f+side,true,9,at.z});};
+ // The same clock its idle clip plays on (creatureAnimationSample), so the spark and the jerk are one event.
+ const float idle=creatureTraits(e.kind).idleSeconds,now=std::fmod(m_elapsed/idle+idleOffset(e),1.f),before=now-dt/idle;
+ const auto beat=[&](float at){return before<at&&now>=at;};
+ if(e.sleeping()){
+  // Each unit skips some of its beats, or a row of them would spark like a metronome.
+  const unsigned cycle=unsigned(m_elapsed/idle+idleOffset(e))*2654435761u^unsigned(int(e.home.x*8+e.home.y*64))*40503u;
+  if(beat(.24f)&&(cycle>>9&3)!=0)fault(-.22f,1.5f,1.f,18,.3f);
+  if(beat(.62f)&&(cycle>>13&3)==0)fault(.24f,1.45f,.9f,12,.24f);}
+ else if(e.moving&&beat(.55f))fault(-.24f,1.3f,.9f,9,.22f);
+}
 bool Game::machineUpdate(Enemy& e,const std::vector<AiStimulus>& stimuli,float dt){
  const auto&t=creatureTraits(e.kind);const float mid=(e.bodyBottom()+e.bodyTop())*.5f;
  // Live current: it seizes, sparks and arcs, and a second of it shorts it out.
@@ -100,6 +117,7 @@ bool Game::machineUpdate(Enemy& e,const std::vector<AiStimulus>& stimuli,float d
  if(e.shock>0&&e.sparkClock>-Seize){e.sparkClock-=dt;e.moving=false;e.painFlash=std::max(e.painFlash,.7f);
   if(int((e.sparkClock+Seize)*6.f)!=int((e.sparkClock+dt+Seize)*6.f))sparkBurst(m_level,{e.pos.x,e.pos.y,mid},{0,0,1},.8f,4,false);
   return true;}
+ if(e.kind==CreatureKind::Miner)minerFaults(e,dt);
  if(e.sleeping()){
   e.moving=false;
   {const Player& near=*nearestPlayer(e.pos,e.z).body;

@@ -34,7 +34,7 @@ inline constexpr FieldRange fieldRanges[] = {
     {"DOOR", 18, nullptr, 0, 2, true, true, "DOOR|0|4|6|8|0|0|0|1|0|-1"},
     {"DOOR", 23, nullptr, 0, 10000, false, true, "DOOR|0|4|6|8|0|0|0|1|0|-1"},
     {"DOOR", 24, nullptr, 0, 3, true, true, "DOOR|0|4|6|8|0|0|0|1|0|-1"},
-    {"CREATURE", 2, nullptr, 0, 8, true, true, "CREATURE|0|0|4|20|0"},
+    {"CREATURE", 2, nullptr, 0, 9, true, true, "CREATURE|0|0|4|20|0"},
     {"CREATURE", 6, nullptr, .5, 2, false, true, "CREATURE|0|0|4|20|0"},
     {"CREATURE", 7, nullptr, 0, 5000, false, true, "CREATURE|0|0|4|20|0"},
     {"CREATURE", 10, nullptr, -1, 4096, true, true, "CREATURE|0|0|4|20|0"},

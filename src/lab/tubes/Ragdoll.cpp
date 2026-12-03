@@ -139,7 +139,7 @@ const bool fall=add({
   for(const char* k:{"prop","prop1","prop2","prop3"}){const auto v=s.fixture->value(k);if(v.empty())continue;int model=0;float x=0,y=0,yaw=0;if(std::sscanf(v.c_str(),"%d %f %f %f",&model,&x,&y,&yaw)<3)continue;
    Clutter c;c.kind=7;c.model=model;c.dims=Game::propTraits(model).size;c.pos={x,y};c.yaw=yaw*0.01745329f;c.z=s.g().world().floorHeight(x,y);c.home=c.pos;c.homeZ=c.z;LabAccess::clutter(s.g()).push_back(c);}
   if(!s.fixture->value("creature").empty()){const auto at=s.fixture->value("creature-at","12 12");float x=12,y=12;std::sscanf(at.c_str(),"%f %f",&x,&y);
-   static const char* names[]={"huntsman","wasp","brute","warden","mutant","snatcher","chimera","transformed","machine"};int kind=0;
+   static const char* names[]={"huntsman","wasp","brute","warden","mutant","snatcher","chimera","transformed","machine","miner"};int kind=0;
    for(int i=0;i<9;++i)if(s.fixture->value("creature")==names[i])kind=i;
    CreatureSpawn c{CreatureKind(kind),{x,y},0};LabAccess::spawnCreature(s.g(),c);}},
  .step=[](Scene& s,float){

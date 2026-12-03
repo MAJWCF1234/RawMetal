@@ -2930,7 +2930,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const float age=game.elapsed()-rope.tornAt;float sinceBurst=0;const float arc=lead.live&&rope.torn?leadArc(age,&sinceBurst):0.f;
   const auto span=hi-lo;if(!sphereVisible((lo+hi)*.5f,std::sqrt(span.x*span.x+span.y*span.y+span.z*span.z)*.5f+(arc>0?.6f:.05f))||(arc<=0&&hidden(lo-Point3{.05f,.05f,.05f},hi+Point3{.05f,.05f,.05f})))continue;
   static const Texture insulation[2]={Texture{1,1,{0xff202124u}},Texture{1,1,{0xffa1221au}}};
-  const Texture&finish=lead.chain?m_paleSteel:lead.material>=7?insulation[lead.material-7]:lead.material==6?iron:lead.material==5?m_paleSteel:lead.material==4?m_redSteel:lead.material==3?m_yellowSteel:lead.material==2?m_panelSteel:lead.material==1?m_metal:m_pipeTexture;
+  const bool links=lead.chain&&lead.material<7;   // a hanging chain; 7 and up is a torn cable
+  const Texture&finish=links?m_paleSteel:lead.material>=7?insulation[lead.material-7]:lead.material==6?iron:lead.material==5?m_paleSteel:lead.material==4?m_redSteel:lead.material==3?m_yellowSteel:lead.material==2?m_panelSteel:lead.material==1?m_metal:m_pipeTexture;
   movingGeometry=true;objectLighting=true;objectLight=1;objectNormalLighting=nullptr;
   // The tube follows the cable's curve through its points (leadCurve), three pieces a segment,
   // so a bend (out of a clip's boot, over a prop's edge, in a sag) is round rather than a
@@ -2952,9 +2953,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    u=unit(u);if(u.x==0&&u.y==0&&u.z==0)u=unit(crossed(t,std::fabs(t.z)>.9f?Point3{0,1,0}:Point3{0,0,1}));across[k]=u;up[k]=crossed(t,u);}
   constexpr int sides=6;
   auto ring=[&](size_t k,int side,float radius){const float a=float(side%sides)*kTwoPi/sides;const auto o=across[k]*std::cos(a)+up[k]*std::sin(a);return MeshVertex{curve[k]+o*radius,float(side)/sides*.05f,float(k)*(.06f/float(pieces)),lit[k]*(.68f+.32f*(.5f+.5f*o.z))};};
-  for(size_t k=0;k+1<m;++k){const float radius=lead.chain&&(k%pieces==0)?lead.radius*1.55f:lead.radius;for(int side=0;side<sides;++side){auto a=ring(k,side,radius),b=ring(k,side+1,radius),c=ring(k+1,side+1,radius),d=ring(k+1,side,radius);tri(a,b,c,finish,1.f);tri(a,c,d,finish,1.f);}}
+  for(size_t k=0;k+1<m;++k){const float radius=links&&(k%pieces==0)?lead.radius*1.55f:lead.radius;for(int side=0;side<sides;++side){auto a=ring(k,side,radius),b=ring(k,side+1,radius),c=ring(k+1,side+1,radius),d=ring(k+1,side,radius);tri(a,b,c,finish,1.f);tri(a,c,d,finish,1.f);}}
   objectLighting=false;
   auto cube=[&](Point3 c,float half,const Texture&t,float light){box(c-Point3{half,half,half},c+Point3{half,half,half},t,light);};
+  if(lead.chain&&!links){movingGeometry=false;objectNormalLighting=nullptr;continue;}
   if(lead.chain){cube(rope.points[0],lead.radius*1.8f,m_paleSteel,1.05f);cube(rope.points[n-1],lead.radius*1.35f,m_paleSteel,1.05f);movingGeometry=false;objectNormalLighting=nullptr;continue;}
   // A test lead's plugs, in the tube's own lighting: from its tip a pin (hidden in the socket or
   // the post it is seated in, bare once torn), a steel ferrule, the moulded body in the lead's

@@ -130,6 +130,24 @@ void ductFlangesX(Map& m,float yc,float x1,float x2,float z,float step=1.5f){for
 // ---------------------------------------------------------------- upper floor
 // 182: the control room is a glazed room on the deck at -8 with a dropped ceiling, two console banks either side of the line
 // of the north door; south of the glass a landing runs from the west door to the stair head, over a walled stair hall.
+// An overhead carcass or tool rail: a flat steel bar hung under the roof, drawn only.
+// An I-beam: two flanges and the web between them.
+void hangRail(Map& m,float x1,float y1,float x2,float y2,float z){
+ for(auto [t,lo,hi]:{std::tuple{.065f,z,z+.018f},{.012f,z+.018f,z+.132f},{.065f,z+.132f,z+.15f}}){
+  wall(m,std::min(x1,x2)-t,std::min(y1,y2)-t,std::max(x1,x2)+t,std::max(y1,y2)+t,lo,hi,Rust);m.structures.back().solid=false;}}
+// A heavy cable slung between two points, hanging `drop` metres at its middle.
+void slung(Map& m,Point3 a,Point3 b,float drop,float radius=.035f,int material=6){
+ Point3 last=a;const int n=8;
+ for(int i=1;i<=n;++i){const float t=float(i)/n;const Point3 p{a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t-drop*4*t*(1-t)};
+  m.pipes.push_back({{last.x,last.y},{p.x,p.y},last.z,radius,p.z,material});last=p;}}
+// A jointed assembly arm on a bolted base, reaching toward `yaw` (0 +y, a quarter turn +x): shoulder, elbow, wrist and a two-finger claw.
+void robotArm(Map& m,float x,float y,float f,float yaw,float lift=0){
+ wall(m,x-.42f,y-.42f,x+.42f,y+.42f,f,f+.22f,DarkSteel);wall(m,x-.24f,y-.24f,x+.24f,y+.24f,f+.22f,f+.95f,Yellow);
+ const float s=std::sin(yaw),c=std::cos(yaw);const Vec2 e{x-s*.35f,y-c*.35f},w{x+s*1.15f,y+c*1.15f};const float ez=f+2.25f+lift*.5f,wz=f+1.75f+lift;
+ m.pipes.push_back({{x,y},e,f+.9f,.13f,ez,Yellow});m.pipes.push_back({e,w,ez,.1f,wz,Yellow});
+ m.pipes.push_back({w,{w.x+s*.1f,w.y+c*.1f},wz,.07f,wz-.4f,DarkSteel});
+ for(float t:{-.13f,.13f})m.pipes.push_back({{w.x+s*.1f,w.y+c*.1f},{w.x+s*.16f+c*t,w.y+c*.16f-s*t},wz-.4f,.03f,wz-.68f,Steel});
+}
 void dressControlRoom(Map& m){
  surfaces(m,SurfacePaintedGreen,SurfaceClinicTile,SurfaceOfficePlaster);
  frame(m,NoPipes,true,false);const float R=roof(m),C=Up+2.9f;
@@ -137,7 +155,15 @@ void dressControlRoom(Map& m){
  wall(m,9.6f,8.8f,14.4f,9.f,Up+2.4f,R,3);for(float x:{9.6f,14.34f})wall(m,x,8.76f,x+.06f,9.04f,Up,Up+2.4f,Pale);
  dropCeiling(m,1,1,23,8.8f,C);
  for(float x:{3.5f,7.f,17.f,20.5f})for(float y:{3.f,6.6f})troffer(m,x,y,C);
- troffer(m,12,4.5f,C,.5f);
+ troffer(m,12,5.2f,C,.7f);
+ // The plant mimic: the board every desk faces. It stands across the north door, so you come in behind it.
+ wall(m,9.8f,3.2f,14.2f,3.42f,Up,Up+2.75f,DarkSteel);boxDado(m,9.8f,3.2f,14.2f,3.42f,Up);
+ for(float x:{10.7f,11.65f,13.3f})cabinet(m,x,2.95f,Up,drN);M(m,model::pwr_breaker_panel_open,12.5f,3.12f,Up+1.1f,drN,false);   // the board's own relays, at its back
+ for(int c=0;c<3;++c)for(int k=0;k<2;++k)M(m,model::lab_control_board,10.62f+1.38f*float(c),3.53f,Up+1.25f+.66f*float(k),drS,false);
+ m.lights.push_back(drGlow({12.f,3.95f},Up+1.8f,.5f,4.5f,{.45f,1.f,.75f},5200));
+ for(float x:{10.35f,12.f,13.65f})console(m,x,5.95f,Up,drS);
+ chair(m,10.5f,7.05f,Up,.3f);chair(m,13.5f,7.2f,Up,2.2f);
+ F(m,model::office_chair,12.1f,7.5f,Up,.55f,.55f,.95f,1.2f,false);
  // The banks: a row on the north wall and an island behind it, both facing their operators.
  for(float x:{2.3f,3.95f,5.6f,7.25f,16.75f,18.4f,20.05f,21.7f})console(m,x,1.45f,Up,drS);
  for(float x:{3.1f,4.75f,6.4f,17.6f,19.25f,20.9f})console(m,x,4.4f,Up,drS);
@@ -328,6 +354,22 @@ void dressCableGallery(Map& m){
  ductMouth(m,16.5f,9.2f,Up,true);
  for(auto [x,y,yaw]:{std::tuple{6.f,8.26f,drS},{21.5f,8.26f,drS},{11.f,15.74f,drN},{17.5f,15.74f,drN},{2.5f,15.74f,drN}})wlamp(m,x,y,Up+2.3f,yaw,.7f,7.5f,3400,x>20?.3f:0.f);
  for(auto [x,i,fl]:{std::tuple{3.f,.55f,0.f},{8.f,.25f,.5f},{16.f,.4f,0.f},{21.f,.6f,.15f}})tube(m,x,12.f,roof(m)-.3f,i,7.f,3800,fl);   // one dead, one dying
+ // Fire walls between the circuits, staggered: the run is walked as an S and neither end shows from the other.
+ P(m,7.7f,8.2f,8.f,12.5f,Up,roof(m));P(m,19.3f,11.4f,19.6f,15.8f,Up,roof(m));
+ for(float y:{9.3f,11.f})M(m,model::pwr_switchgear_cabinet,8.45f,y,Up,drE);
+ for(float y:{12.4f,14.1f})M(m,model::pwr_switchgear_cabinet,18.85f,y,Up,drW);
+ m.lights.push_back(drGlow({8.95f,10.2f},Up+1.9f,.35f,3.f,{1.f,.35f,.2f},2600));
+ // Concrete ribs carry the roof, so the run reads as bays: rib, pipe alcove, rib. Covers over the floor trenches, raised a finger.
+ for(float x:{4.2f,9.7f,14.6f,22.3f}){for(auto [a,b]:{std::pair{8.2f,8.62f},{15.38f,15.8f}})wall(m,x-.18f,a,x+.18f,b,Up,roof(m),Jamb);
+  wall(m,x-.18f,8.62f,x+.18f,15.38f,roof(m)-.42f,roof(m),Jamb);}
+ for(float x=1.1f;x<18.6f;x+=1.25f){floorLine(m,x,13.2f,x+1.2f,13.95f,Up,Tread);}
+ for(auto [a,b,d]:{std::tuple{4.2f,9.7f,.75f},{9.7f,14.6f,.5f},{14.6f,22.3f,.95f}})for(int k=0;k<3;++k)
+  slung(m,{a,10.f+.14f*float(k),roof(m)-.5f},{b,10.3f+.12f*float(k),roof(m)-.5f},d-.13f*float(k),.04f);
+ M(m,model::cave_oldcity_rubble,12.f,9.5f,Up,.7f,false);kit::propPose(m,model::mine_ore_cart,12.9f,14.2f,Up-.05f,.5f,0,1.5708f);
+ // The fire wall you face from the west door: the circuits come down it to their breakers.
+ for(int k=0;k<4;++k)m.pipes.push_back({{7.64f,9.1f+.13f*float(k)},{7.64f,9.1f+.13f*float(k)},Up+1.95f,.04f,roof(m),6});
+ M(m,model::mach_wall_box,7.62f,9.3f,Up+1.3f,drW,false);for(float y:{10.4f,11.2f})M(m,model::pwr_breaker_panel_open,7.6f,y,Up+1.05f,drW,false);
+ M(m,model::pwr_fire_cabinet,7.6f,12.1f,Up+1.1f,drW,false);
  // The north passage and the battery room.
  wallDoorY(m,1,8,9.8f,10.f,3.6f,4.6f,Up,roof(m),-1);P(m,14.f,1,14.2f,8,Up,roof(m));
  for(float x:{2.6f,4.4f,6.2f,8.f})M(m,model::store_shelf_metal,x,1.35f,Up,drS);
@@ -381,10 +423,28 @@ void dressLampRoom(Map& m){
   m.lights.push_back(drGlow({x,y},G+2.f,.75f,5,{1.f,.85f,.6f},3300));}
  for(float y=2;y<8.6f;y+=.6f){M(m,model::mine_cage_lamp,1.12f,y,G+1.5f,drE,false);M(m,model::mine_cage_lamp,22.88f,y,G+1.5f,drW,false);}
  M(m,model::scrap_server_cabinet,14.2f,4.5f,G,drW);M(m,model::lab_pa_horn,14.2f,4.5f,G+1.12f,drW,false);
+ // The issue counter, where a shift queued for its lamps: charging racks back to back inside a ring of counter. It is the
+ // brightest thing on the floor and it stands in the crossing, so every way through goes round it.
+ drCounter(m,10.6f,10.6f,13.4f,11.1f,G);drCounter(m,10.6f,12.9f,13.4f,13.4f,G);
+ for(float y:{11.75f,12.25f})M(m,model::store_shelf_metal,12.f,y,G,y<12?drN:drS);
+ for(int k=-3;k<=3;++k)for(float z:{.62f,1.22f,1.8f})if((k*7+int(z*10))%5)M(m,model::mine_lantern,12.f+float(k)*.22f,12.f+(k%2?.2f:-.2f),G+z,.4f*float(k),false);
+ m.lights.push_back(drGlow({12.f,11.2f},G+2.2f,.9f,6.f,{1.f,.85f,.6f},3300));m.lights.push_back(drGlow({12.f,12.8f},G+2.2f,.9f,6.f,{1.f,.85f,.6f},3300));
+ M(m,model::mine_hard_hat,10.95f,10.85f,G+.9f,.7f,false);M(m,model::mine_hard_hat,13.f,13.15f,G+.9f,2.f,false);
+ // Ribs along the outer walls, a trench cover across each way in, and the cart that went over in the rush for the lamps.
+ for(float s:{9.6f,14.4f})for(char side:{'N','S','W','E'})if(wallTile(m,side,int(s)))strip(m,side,s-.18f,s+.18f,G,roof(m),.34f,Jamb);
+ for(float t=1.2f;t<22.6f;t+=1.25f)if(t<9.3f||t>13.6f){floorLine(m,t,11.65f,t+1.2f,12.35f,G,Tread);}
+ for(float o:{0.f,.14f,.27f})slung(m,{6.f,9.5f+o,roof(m)-.45f},{18.f,9.9f+o,roof(m)-.45f},1.05f-o,.04f);
+ kit::propPose(m,model::mine_ore_cart,16.6f,10.6f,G-.05f,1.2f,0,1.5708f);M(m,model::cave_oldcity_rubble,7.4f,13.6f,G,1.9f,false);
+ for(auto [x,y,t]:{std::tuple{15.6f,11.9f,.3f},{17.f,11.f,2.f},{16.5f,12.5f,1.1f}})kit::propPose(m,model::mine_lantern,x,y,G-.1f,t,0,1.5708f);
+ // The pens: lockers, the tally board, the spares.
+ for(float x:{2.f,2.86f,3.72f})F(m,model::psx_locker,x,9.03f,G,.64f,.85f,2.42f,kPi*.5f);
+ for(float x:{20.3f,21.16f,22.02f})F(m,model::psx_locker,x,14.97f,G,.64f,.85f,2.42f,-kPi*.5f);
+ M(m,model::lab_notice_board,7.4f,1.06f,G+1.3f,drS,false);M(m,model::mine_ore_cart,16.6f,7.6f,G,.2f);
+ M(m,model::mine_crate,2.2f,16.4f,G,.15f);M(m,model::mine_crate,2.4f,16.4f,G+1.16f,.5f);M(m,model::ind_pallets,7.f,21.4f,G,.1f);
  F(m,model::bench,5.f,14.3f,G,1.86f,.44f,.63f,0);M(m,model::mine_hard_hat,4.6f,14.3f,G+.63f,.4f,false);
  for(Vec2 c:{Vec2{6,6},Vec2{18,6},Vec2{6,18},Vec2{18,18}})steelColumn(m,c.x,c.y,G,roof(m));
  pipeRoute(m,{{1.5f,12.f,roof(m)-.55f},{22.5f,12.f,roof(m)-.55f}},.14f,4,roof(m));
- for(auto [x,y]:{std::pair{12.f,6.5f},{12.f,17.5f},{6.5f,12.f},{17.5f,12.f},{12.f,12.f}})tube(m,x,y,roof(m)-.3f,.6f,6.5f,4000);
+ for(auto [x,y]:{std::pair{12.f,6.5f},{12.f,17.5f},{6.5f,12.f},{17.5f,12.f}})tube(m,x,y,roof(m)-.3f,.45f,6.f,4000);
 }
 // 191: the locker room on the deck (rows of lockers, benches, wash basins, a dropped ceiling) over the shower and drying room
 // at the foot of the stair, where the coveralls hang in rows.
@@ -424,12 +484,27 @@ void dressRoboticsHall(Map& m){
   cableTray(m,{4.6f,y+1.f},{17.6f,y+1.f},G+3.4f);
   for(int c=0;c<4;++c){const float x=5.f+float(c)*3.5f;
    equipmentPad(m,x+.2f,y+.2f,x+2.2f,y+1.8f,G);
-   looseLead(m,{x+1.2f,y+1.f,G+3.36f},{x+1.5f,y+1.2f,G+.2f},3.6f);}}
+   if(c==1||c==3){looseLead(m,{x+1.2f,y+1.f,G+3.36f},{x+1.5f,y+1.2f,G+.2f},3.6f,7,false,.018f);continue;}
+   // An occupied cage: round bars inside the mesh at the back and one side, a lamp low behind the unit that throws them and
+   // it across the floor, and the feed slung from the tray to the post behind its back.
+   for(float bx=x+.25f;bx<x+2.2f;bx+=.28f)m.pipes.push_back({{bx,y+.1f},{bx,y+.1f},G+.1f,.018f,G+2.55f,12});
+   const float side=c==0?x+2.28f:x+.12f;for(float by=y+.3f;by<y+1.9f;by+=.28f)m.pipes.push_back({{side,by},{side,by},G+.1f,.018f,G+2.55f,12});
+   slung(m,{x+1.2f,y+1.f,G+3.4f},{x+1.05f,y+.16f,G+1.7f},.12f,.03f);slung(m,{x+.5f,y+1.f,G+3.4f},{x+1.35f,y+.16f,G+1.55f},.35f,.024f);
+   auto fault=drGlow({x+1.2f,y+.45f},G+2.35f,(r+c/2)%2?.55f:.8f,6.f,(r+c/2)%2?Point3{1.f,.16f,.08f}:Point3{1.f,.6f,.22f},3000);fault.flicker=.25f+.15f*float((r*2+c)%3);fault.shadows=true;m.lights.push_back(fault);}}
  for(float x:{3.15f,20.85f})wall(m,x-.15f,3,x+.15f,22,G+9.6f,G+9.9f,Beam);
  for(float y:{8.5f,17.5f}){wall(m,3,y-.3f,21,y+.3f,G+9.9f,G+10.4f,Yellow);wall(m,11.5f,y-.4f,12.5f,y+.4f,G+9.5f,G+9.9f,Beam);chain(m,{12.f,y,G+9.5f},2.8f);}
- for(float x0:{5.f,12.f}){for(float dx:{1.f,3.4f})M(m,model::home_prep_table,x0+dx,21.f,G,drN);
-  M(m,model::store_toolbox,x0+.9f,21.f,G+.9f,.2f,false);M(m,model::dress_scrap_metal,x0+3.2f,21.1f,G+.9f,1.f,false);
-  M(m,model::anl_cell_spent,x0+3.8f,20.9f,G+.9f,0,false);}
+ // The repair line along the south wall, either side of the door: a unit on its stand, the arm that works on it, the bench.
+ for(auto [x,arm]:{std::pair{4.9f,6.5f},{8.9f,7.4f},{15.6f,17.1f},{19.2f,18.1f}}){(void)arm;
+  equipmentPad(m,x-.7f,21.3f,x+.7f,22.7f,G);M(m,model::xrk_stand,x,22.f,G+.1f,drN);}
+ for(float x:{6.9f,17.4f}){robotArm(m,x,22.2f,G,x<12?kPi*.5f:-kPi*.5f,.15f);M(m,model::store_toolbox,x,21.4f,G,.4f,false);}
+ floorLine(m,3.6f,21.f,10.f,21.1f,G,Hazard);floorLine(m,14.f,21.f,20.2f,21.1f,G,Hazard);
+ // Lifted off the line and left on the crane: one over the door, one in pieces.
+ M(m,model::xrk_hung,12.f,17.5f+2.1f,G+1.35f,drN,false);chain(m,{12.f,19.6f,G+9.5f},6.1f);
+ M(m,model::xrk_drone,12.2f,14.4f,G+4.2f,drE,false);chain(m,{12.2f,14.4f,G+9.5f},2.8f);
+ sparkShower(m,{12.2f,14.2f},G+5.3f,{.2f,-.3f,-.2f},3.5f,30);sparkShower(m,{12.1f,19.5f},G+2.7f,{-.3f,-.2f,.1f},6.f,22);
+ slung(m,{9.f,14.4f,G+9.f},{12.1f,14.4f,G+5.9f},1.6f);slung(m,{15.5f,15.f,G+9.f},{12.3f,14.5f,G+5.6f},2.2f,.028f);
+ {auto red=drGlow({12.2f,13.9f},G+5.f,.9f,7.f,{1.f,.22f,.1f},2600);red.flicker=.5f;m.lights.push_back(red);}
+ for(float x:{6.2f,13.2f})M(m,model::dress_scrap_metal,x,14.2f,G,x,false);
  for(float x:{4.5f,7.5f,15.5f})M(m,model::store_hanging_shelf,x,22.83f,G+1.5f,drN,false);
  for(Vec2 c:{Vec2{22.3f,21.2f},Vec2{21.5f,22.3f}})M(m,model::mine_crate,c.x,c.y,G,.2f);
  if(const auto* d=deckAt(m,Up))deckHangers(m,*d,R);
@@ -459,7 +534,13 @@ void dressCompressorRoom(Map& m){
  railing(m,1,15.95f,9.9f,16.05f,G);railing(m,14.1f,15.95f,23,16.05f,G);
  for(auto [x,y]:{std::pair{3.5f,6.5f},{9.f,6.5f},{14.5f,6.5f},{9.f,11.5f},{4.f,12.5f},{12.f,1.8f}})tube(m,x,y,R-.3f,.65f,6.5f,4400);
  // The pit below.
- M(m,model::mine_dewatering_pump,5.f,21.f,Low,drS);F(m,model::drum,20.f,21.5f,Low,.6f,.6f,.9f,0);F(m,model::drum,20.8f,22.f,Low,.6f,.6f,.9f,0);
+ M(m,model::mine_dewatering_pump,5.f,21.f,Low,drS);F(m,model::drum,16.2f,22.f,Low,.6f,.6f,.9f,0);F(m,model::drum,17.f,22.3f,Low,.6f,.6f,.9f,0);
+ // The air receivers: three tanks rising out of the pit past the rail, piped back to the compressors above.
+ for(auto [x,y,r]:{std::tuple{3.1f,18.4f,1.05f},{21.2f,18.3f,1.05f},{21.2f,21.4f,1.05f}}){
+  vessel(m,{x,y},r,Low,G+1.9f,1);m.pipes.push_back({{x,y},{x,y},G+1.9f,.1f,R-1.f,3});m.pipes.push_back({{x,y},{x,14.6f},R-1.f,.1f,R-1.f,3});
+  M(m,model::lab_pressure_gauge,x+(x<12?r+.03f:-r-.03f),y,Low+1.6f,x<12?drE:drW,false);}
+ m.lights.push_back(drGlow({4.6f,18.4f},Low+1.8f,.4f,3.5f,{1.f,.3f,.15f},2600));
+ for(float x:{6.5f,8.2f})M(m,model::pwr_switchgear_cabinet,x,16.7f,Low,drS);M(m,model::pwr_circulation_pump,16.f,17.f,Low,drS);
  for(float x:{3.f,7.f,17.f,21.f})m.pipes.push_back({{x,16.4f},{x,16.4f},Low+.6f,.06f,G-.25f,3});
  pipeRoute(m,{{2.5f,16.6f,Low+.6f},{21.5f,16.6f,Low+.6f}},.08f,3,G-.3f);
  wetBox(m,1,16.2f,23,23,.9f,true);
@@ -547,29 +628,42 @@ void dressPumpRoom(Map& m){
 // 197: the meat hall. A tiled wall with two doorways screens the rail room (north) where the coveralls hang like skins and the
 // bare chains swing; south of it the butchery bench, the drain, the nest. Barely lit.
 void dressMeatHall(Map& m){
- surfaces(m,SurfaceClinicTile,SurfaceStone,SurfaceConcrete);
- frame(m,BothPipes,true,false);const float R=roof(m);
+ surfaces(m,SurfacePressure,SurfaceClinicTile,SurfaceConcrete);
+ frame(m,BothPipes,true,false);const float R=roof(m),H=R-.55f;
+ // The canteen's butchery, worked in one direction: carcasses rolled in on the rail from the cold store (west), hung and bled
+ // in the north hall, scalded in the tank, cut on the line. It kept the line running. It changed what hangs on it.
  P(m,1,9.6f,5,9.8f,Low,R);P(m,7,9.6f,17,9.8f,Low,R);P(m,19,9.6f,23,9.8f,Low,R);
- for(float x:{5.f,17.f}){wall(m,x,9.6f,x+2.f,9.8f,Low+2.3f,R,3);for(float j:{x,x+1.94f})wall(m,j,9.56f,j+.06f,9.84f,Low,Low+2.3f,Pale);}
- // Hung where there was a hook free, not in a row: drops of different lengths, turned every way, and blood only under the fresh ones.
- for(auto [x,drop,turn,fresh]:{std::tuple{3.7f,2.3f,.4f,1.1f},{6.4f,2.05f,-.9f,0.f},{7.3f,2.45f,2.6f,.6f},{11.6f,2.2f,-2.2f,0.f},{12.35f,2.4f,.7f,.9f},{16.9f,2.38f,1.3f,1.4f},{19.6f,2.15f,-.3f,.35f}}){
-  hungSuit(m,{x,4.06f,Low+drop},kPi+turn);m.pipes.push_back({{x,4.06f},{x,4.06f},Low+drop,.012f,R-.2f,6});
-  if(fresh>0)blood(m,x-.3f*fresh,3.75f-.12f*fresh,x+.42f*fresh,4.3f+.2f*fresh,Low);}
- for(auto [x,len]:{std::pair{4.6f,1.6f},{9.2f,1.1f},{13.7f,2.f},{17.1f,1.35f},{20.4f,.9f}})chain(m,{x,7.2f+.6f*std::sin(x),R-.2f},len);
- for(Vec2 c:{Vec2{6,6},Vec2{18,6},Vec2{6,18},Vec2{18,18}})steelColumn(m,c.x,c.y,Low,R);
- M(m,model::med_autopsy_table,12.f,16.5f,Low,drS);M(m,model::hor_butcher_knife,12.3f,16.4f,Low+1.1f,.6f,false);
- M(m,model::hor_saw_blade,13.8f,22.95f,Low+1.6f,drN,false);M(m,model::med_floor_drain,12.f,18.2f,Low,0,false);blood(m,11.f,17.2f,13.f,18.6f,Low);
- M(m,model::home_prep_table,7.f,16.5f,Low,drS);M(m,model::mine_tray,7.f,16.5f,Low+.92f,.3f,false);M(m,model::hor_meat,7.65f,16.3f,Low+.92f,.8f,false);
- M(m,model::store_barrel_rusty,3.f,21.5f,Low);M(m,model::store_barrel_rusty,3.8f,22.2f,Low,.5f);
- blood(m,17.6f,10.f,18.2f,15.f,Low);blood(m,17.9f,15.f,18.6f,19.6f,Low);
+ wall(m,17.f,9.6f,19.f,9.8f,Low+2.3f,R,3);for(float x:{5.f,6.94f,17.f,18.94f})wall(m,x,9.56f,x+.06f,9.84f,Low,Low+2.3f,Pale);   // (the west way is open to the roof: the rail runs through it)
+ hangRail(m,1,12,6,12,H);hangRail(m,6,4,6,15,H);hangRail(m,3,4,21,4,H);hangRail(m,3,7,21,7,H);hangRail(m,21,4,21,7,H);hangRail(m,3,4,3,7,H);hangRail(m,6,15,20,15,H);
+ // The hanging hall: two lines of them, close enough to have to push between. Blood only under the fresh ones.
+ for(auto [x,y,drop,turn,fresh]:{std::tuple{3.6f,4.f,2.3f,.4f,1.1f},{5.1f,4.f,2.05f,-.9f,0.f},{7.3f,4.f,2.45f,2.6f,.6f},{8.f,4.f,2.2f,.3f,0.f},{11.1f,4.f,2.2f,-2.2f,0.f},{12.35f,4.f,2.4f,.7f,.9f},{15.6f,4.f,2.1f,1.9f,0.f},{16.9f,4.f,2.38f,1.3f,1.4f},{19.6f,4.f,2.15f,-.3f,.35f},
+   {4.4f,7.f,2.2f,1.2f,0.f},{8.8f,7.f,2.4f,-1.4f,.8f},{9.7f,7.f,2.1f,2.2f,0.f},{13.4f,7.f,2.35f,.1f,.5f},{16.2f,7.f,2.15f,-2.7f,0.f},{20.1f,7.f,2.3f,.9f,0.f}}){
+  hungSuit(m,{x,y,Low+drop},kPi+turn);m.pipes.push_back({{x,y},{x,y},Low+drop,.012f,H,6});
+  if(fresh>0)blood(m,x-.3f*fresh,y-.31f,x+.42f*fresh,y+.3f,Low);}
+ for(auto [x,y,len]:{std::tuple{6.3f,7.f,1.1f},{11.9f,7.f,1.4f},{18.f,4.f,1.f},{2.2f,12.f,1.2f},{4.f,12.f,.8f},{16.6f,15.f,1.3f},{18.9f,15.f,.9f},{3.f,5.2f,1.7f},{7.9f,7.f,1.9f},{10.4f,4.f,1.2f},{14.4f,4.f,1.8f},{14.9f,7.f,1.5f},{21.f,5.6f,1.6f},{6.f,8.6f,1.f},{6.f,10.9f,1.5f},{8.f,15.f,1.4f},{12.f,15.f,1.8f},{14.4f,15.f,1.1f}})chain(m,{x,y,H},len);
+ for(float y:{4.f,7.f}){floorLine(m,3.f,y+.42f,21.f,y+.6f,Low,DarkSteel);m.structures.back().solid=false;}   // the blood gutters
+ M(m,model::med_floor_drain,12.f,5.5f,Low,0,false);M(m,model::med_floor_drain,18.f,5.5f,Low,0,false);
+ for(float x:{1.7f,22.3f})M(m,model::store_barrel_rusty,x,2.2f,Low,x);M(m,model::store_barrel_rusty,2.5f,1.7f,Low,.8f);
+ // The scalding tank under its hood, across the way from door to door: you go round it, close along either side.
+ wall(m,9.7f,11.1f,14.3f,12.9f,Low,Low+1.05f,Steel);wall(m,9.6f,11.f,9.75f,13.f,Low,R,Pale);wall(m,14.25f,11.f,14.4f,13.f,Low,R,Pale);
+ wall(m,9.75f,11.f,14.25f,13.f,Low+2.35f,R,DarkSteel);floorLine(m,9.9f,11.3f,14.1f,12.7f,Low+1.05f,Blood);
+ tube(m,12.f,12.f,Low+2.2f,.6f,4.5f,5400,.2f);pipeRoute(m,{{14.6f,12.f,Low+.4f},{16.2f,12.f,Low+.4f}},.06f,3,R);
+ // The cutting line, under its own run of rail, either side of the way south.
+ for(float x:{4.9f,6.7f,8.5f,16.4f,18.2f})M(m,model::home_prep_table,x,15.95f,Low,drN);
+ M(m,model::hor_butcher_knife,6.4f,15.85f,Low+.92f,.6f,false);M(m,model::hor_saw_blade,16.1f,15.9f,Low+.92f,.4f,false);M(m,model::mine_tray,8.5f,15.9f,Low+.92f,.3f,false);
+ M(m,model::hor_meat,8.6f,15.85f,Low+.94f,.8f,false);M(m,model::hor_meat,18.4f,16.1f,Low+.92f,2.f,false);M(m,model::hor_meat,5.1f,16.1f,Low+.92f,-.6f,false);
+ M(m,model::med_autopsy_table,20.8f,14.6f,Low,drE);blood(m,19.9f,13.2f,21.9f,16.1f,Low);
+ for(float x:{5.4f,8.1f,17.f})blood(m,x,16.5f,x+.9f,17.1f,Low);
+ // The wash wall, across the south door: boots and hands before you came in. What lives here stands behind it.
+ P(m,9.6f,18.4f,12.5f,18.6f,Low,R);for(float x:{10.1f,10.9f,11.7f})M(m,model::med_scrub_sink,x,18.1f,Low,drN);
+ P(m,16.6f,18.4f,20.4f,18.6f,Low,R);for(float x:{17.3f,18.16f,19.02f})F(m,model::psx_locker,x,18.95f,Low,.64f,.85f,2.42f,-kPi*.5f);
+ M(m,model::store_barrel_rusty,3.f,21.5f,Low);M(m,model::store_barrel_rusty,3.8f,22.2f,Low,.5f);M(m,model::ind_pallets,5.5f,20.6f,Low,.15f);
  // Someone slept here.
- M(m,model::scrap_bedroll,18.5f,20.6f,Low,drE,false);M(m,model::dress_garbage_bag,21.1f,20.3f,Low,.5f,false);
- M(m,model::scrap_lantern,17.4f,21.7f,Low,0,false);m.lights.push_back(drGlow({17.4f,21.7f},Low+.5f,.35f,3.f,{1.f,.7f,.4f},2600));
- tube(m,12.f,6.f,R-.3f,.75f,9.f,2900,.5f);tube(m,5.f,4.f,R-.3f,.6f,7.f,2800,.2f);tube(m,19.f,4.f,R-.3f,.55f,7.f,2800);
- tube(m,8.f,15.f,R-.3f,.8f,8.f,3000,.15f);tube(m,12.f,16.5f,R-.4f,.35f,5.f,3200,.3f);tube(m,4.f,20.f,R-.3f,.5f,6.f,2900);   // its corner (14,20) is left dark
- wlamp(m,1.06f,17.f,Low+2.5f,drE,.45f,6.f,2900);wlamp(m,22.94f,17.f,Low+2.5f,drW,.45f,6.f,2900,.3f);
- remains(m,20.4f,16.6f,Low,-kPi*.5f,2.5f,false,3);remains(m,9.f,12.f,Low,0,0,false,5);remains(m,15.f,12.5f,Low,kPi,0,false,4);
-
+ M(m,model::scrap_bedroll,20.4f,21.4f,Low,drE,false);M(m,model::dress_garbage_bag,22.2f,20.3f,Low,.5f,false);
+ // Half the fittings are dead: one over each end of the hanging hall, one over the west of the line. Its corner (14,20) has none.
+ tube(m,5.f,5.5f,R-.3f,.7f,8.f,2800,.2f);tube(m,17.5f,5.5f,R-.3f,.6f,8.f,2700,.5f);tube(m,7.f,16.6f,R-.3f,.8f,7.f,3000,.15f);
+ wlamp(m,22.94f,15.f,Low+2.5f,drW,.45f,6.f,2900,.3f);wlamp(m,1.06f,17.f,Low+2.5f,drE,.45f,6.f,2900);
+ remains(m,4.f,13.4f,Low,kPi*.5f,2.f,false,4);
 }
 // 198: the cold store: an insulated room behind a steel-framed opening hung with strip curtain (shelving, the hooks, the recorder
 // on its crate), the anteroom with the fridges, the condenser and a forklift.

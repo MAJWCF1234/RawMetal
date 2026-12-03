@@ -209,7 +209,7 @@ template<class A> void Game::archiveChunk(A& a,int version,int index,unsigned pa
    if(version>=20)a(e.recognition);
    // Version 22: a recurring hunter's name and prey, and its walk in through a seam.
    if(version>=22){a(e.hunter,e.prey,e.arrive);if(e.prey<-1||e.prey>4096||!(e.arrive>=0&&e.arrive<=30))throw std::runtime_error("invalid creature fields");}
-   if(int(e.kind)>(version>=23?int(Enemy::Kind::Machine):version>=16?int(Enemy::Kind::Transformed):version>=15?int(Enemy::Kind::Chimera):version>=13?int(Enemy::Kind::Mutant):version>=3?3:2)||int(e.state)>int(Enemy::State::Search)||int(e.stalkMode)>int(Enemy::StalkMode::Recover)||e.stalkTimer<0||e.stalkTimer>60||std::fabs(e.stalkSide)>1.01f||e.maxHp<=0||!(e.recognition>=0&&e.recognition<=1))throw std::runtime_error("invalid creature (kind "+std::to_string(int(e.kind))+", state "+std::to_string(int(e.state))+", stalk "+std::to_string(int(e.stalkMode))+" for "+std::to_string(e.stalkTimer)+" s, max hp "+std::to_string(e.maxHp)+", recognition "+std::to_string(e.recognition)+")");},4096);
+   if(int(e.kind)>(version>=23?CreatureKindCount-1:version>=16?int(Enemy::Kind::Transformed):version>=15?int(Enemy::Kind::Chimera):version>=13?int(Enemy::Kind::Mutant):version>=3?3:2)||int(e.state)>int(Enemy::State::Search)||int(e.stalkMode)>int(Enemy::StalkMode::Recover)||e.stalkTimer<0||e.stalkTimer>60||std::fabs(e.stalkSide)>1.01f||e.maxHp<=0||!(e.recognition>=0&&e.recognition<=1))throw std::runtime_error("invalid creature (kind "+std::to_string(int(e.kind))+", state "+std::to_string(int(e.state))+", stalk "+std::to_string(int(e.stalkMode))+" for "+std::to_string(e.stalkTimer)+" s, max hp "+std::to_string(e.maxHp)+", recognition "+std::to_string(e.recognition)+")");},4096);
  if(parts&ChunkPickups)
   // The MAC-11's box and the gun itself came with the pickups section's version 2 (t_pickupSection); a positional
   // archive or a version 1 section holds at most the 9 mm box.
@@ -1182,7 +1182,7 @@ bool Game::testSaveFormat(std::ostream& report,int parts){
   const auto dir=refitDir;
   for(int version:versions){const auto t0=clock::now();Game g=source;++ran;
    // What this version could not hold is left out: its reader would refuse it.
-   const int maxKind=version>=23?int(Enemy::Kind::Machine):version>=16?int(Enemy::Kind::Transformed):version>=15?int(Enemy::Kind::Chimera):version>=13?int(Enemy::Kind::Mutant):version>=3?3:2;
+   const int maxKind=version>=23?CreatureKindCount-1:version>=16?int(Enemy::Kind::Transformed):version>=15?int(Enemy::Kind::Chimera):version>=13?int(Enemy::Kind::Mutant):version>=3?3:2;
    auto strip=[&](std::vector<Enemy>& enemies,std::vector<Pickup>& pickups){std::erase_if(enemies,[&](const Enemy&e){return int(e.kind)>maxKind;});if(version<19)std::erase_if(pickups,[](const Pickup&p){return int(p.kind)>int(PickupKind::Ammo);});};
    strip(g.m_enemies,g.m_pickups);for(auto&chunk:g.m_chunks)strip(chunk.enemies,chunk.pickups);
    const bool deadKept=hasDead&&std::any_of(g.m_chunks[size_t(deadChunk)].enemies.begin(),g.m_chunks[size_t(deadChunk)].enemies.end(),[&](const Enemy&e){return !e.alive&&e.kind==dead.kind&&lengthSq(e.home-dead.home)<.0004f;});

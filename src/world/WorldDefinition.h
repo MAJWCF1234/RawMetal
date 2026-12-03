@@ -30,9 +30,9 @@ enum class Environment { Interior, Outdoor };
 enum class FloorMaterial { Industrial, OfficeCarpet };
 // 24-38: OFFICE pack furniture and computers (assets/office, OFFICE-SOURCE.md).
 // 39-46: Mega Pack industrial set pieces (assets/facility/industrial).
-inline constexpr int FacilityModelCount=623;
-enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine };
-inline constexpr int CreatureKindCount=int(CreatureKind::Machine)+1;
+inline constexpr int FacilityModelCount=626;
+enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine, Miner };
+inline constexpr int CreatureKindCount=int(CreatureKind::Miner)+1;
 // One record per creature kind: what it is called, how much it takes, the
 // standing height navigation and hits use (hull) against its visible top, its
 // pace, bite, wind-up before a strike and the step it can climb; its call set
@@ -106,7 +106,11 @@ inline const CreatureTraits& creatureTraits(CreatureKind kind){
   // 2.3 m/s lurch at prey close by and a slow, wide swing of the lantern on its
   // chain that lands at a third of the clip. Rounds mostly spark off it (an eighth
   // gets through); live current takes it apart in a second or two. Loud on its feet.
-  {"CURSED EQUIPMENT",420,2.f, 2.1f,1.f, 34,1.15f,.26f,2,.45f, true, true, 2.5f,6.28f,1.7f,1.8f,1.75f,0.f,.67f,2.4f,false, 7, -.1f, 1100,1,  1.6f, .62f,.55f,.6f,Sound::Machine,.12f,.55f,6, 0,0,0,.33f,.42f,.75f,2.3f,.125f,true}};
+  {"CURSED EQUIPMENT",420,2.f, 2.1f,1.f, 34,1.15f,.26f,2,.45f, true, true, 2.5f,6.28f,1.7f,1.8f,1.75f,0.f,.67f,2.4f,false, 7, -.1f, 1100,1,  1.6f, .62f,.55f,.6f,Sound::Machine,.12f,.55f,6, 0,0,0,.33f,.42f,.75f,2.3f,.125f,true},
+  // Engineering's mining robot (the XRK line), hung dead on its own frame in its cage: it twitches and spits sparks
+  // until its row wakes (Machine.cpp), then comes at a dragging lurch, both arms out. A third of a round gets through
+  // its plating; live current stops it like the rest of the plant.
+  {"MINING ROBOT",   170,1.85f,2.05f,1.75f,18,.7f,.34f,2,.62f, true, true, 3.2f,4.76f,1.7f,1.9f,1.5f,0.f,.6f,1.7f,false, 9, -.2f, 800,.7f,1.4f, .5f, .8f, .6f,Sound::Machine,.1f, .9f, 6, 0,0,0,.4f,.28f,.5f,2.6f,.35f,true}};
  return table[int(kind)];
 }
 // The transformed's leap (seconds in the air), its pin and the stumble after a
@@ -366,7 +370,7 @@ inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     {{97,1392},{18.f,18.f},-15.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{145,1392},{12.f,12.f},-8.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{73,1416},{12.f,18.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
-    {{97,1416},{12.f,12.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{97,1416},{12.f,19.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{121,1440},{18.f,18.f},-21.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{121,1416},{18.f,18.f},-15.f,Environment::Interior,false,-4.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{145,1440},{18.f,18.f},-21.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
