@@ -4,6 +4,18 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.0 - Darker between the lamps (2026-12-03)
+
+The lamps down here were always doing less than they claimed. Now they admit it.
+
+- **Rooms are lit by their own lamps.** Indoor light falls away harder between fittings, so a corridor has pools of light and real dark in the gaps. Your hands and weapon follow the light of the room you are standing in; they no longer glow in an unlit one. Guards still use the older, brighter light.
+- **A mining robot for the Builder.** It stood in a cage until somebody's map let it out. It twitches, it sparks, it walks badly, and it comes for you. It is listed as "Mining robot" among the creatures in the Campaign Builder, and it comes apart and falls like everything else.
+- **Torn cables.** Cables hanging from a creature are drawn as dark torn cable, and they drop with the body when it dies.
+- **The dead keep their fingers.** Skin stretched between two joints of a fallen body no longer dips under the floor.
+- **Grille gates.** A gate with no wall beside it now has a slim frame where there used to be black slabs.
+
+Verified with tools/release/ship.py: the full suite, the gore and carcass tests, and the Campaign Builder's checks.
+
 ## v1.8.0 - Hands on (2026-12-02)
 
 What falls down here is no longer only something to step over.
