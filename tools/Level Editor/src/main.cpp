@@ -1371,6 +1371,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
      for(size_t li=1;li<lines.size();++li){std::istringstream f(lines[li]);std::string op;if(!(f>>op)||op[0]=='#')continue;
       if(op=="play"){play=true;continue;}
       if(op=="pose"){retro::FilmPuppet p;if(retro::readFilmPuppet(f,p)){retro::holdFilmPuppet(puppets,p);retro::applyFilmPuppet(scene,p);}else log<<"pose: unreadable: "<<lines[li]<<'\n';continue;}
+      if(op=="anim"){if(!retro::readFilmAnim(f,scene.level(),scene.m_animPreview))log<<"anim: unreadable: "<<lines[li]<<'\n';continue;}
       if(op=="hud"){int on=1;f>>on;renderer->setEnvironmentInspection(!on);continue;}
       if(op=="rec"){f>>recName;recFrame=0;recording=true;continue;}
       if(op=="stop"){recording=false;continue;}
