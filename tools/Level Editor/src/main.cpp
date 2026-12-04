@@ -1991,6 +1991,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
             report<<position.x<<", "<<position.y<<": "<<ms<<" ms/frame (render only)\n";
         }return 0;
     }
+    if(commandArguments().find(L"--menu-session-test")){std::ofstream report("menu-session-test.txt");return retro::Game::testComfortMenu(report)?0:1;}
     if(commandArguments().find(L"--command-arguments-test"))return commandArgumentsTest()?0:21;
     if(commandArguments().find(L"--content-integrity-test"))return contentIntegrityTest()?0:21;
     if(commandArguments().find(L"--load-validation-test"))return loadValidationTest()?0:21;
@@ -2387,7 +2388,10 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
     if(!*commandLine&&vrDetection.offered){TASKDIALOG_BUTTON buttons[]={{100,L"Play on PC"},{101,L"Play in VR"}};TASKDIALOGCONFIG dialog{};dialog.cbSize=sizeof(dialog);dialog.pszWindowTitle=L"Depthworks";dialog.pszMainInstruction=L"How would you like to play?";dialog.pszContent=L"VR requires SteamVR and a connected headset.";dialog.cButtons=2;dialog.pButtons=buttons;dialog.nDefaultButton=100;dialog.dwCommonButtons=TDCBF_CANCEL_BUTTON;int choice=0;HRESULT result=TaskDialogIndirect(&dialog,&choice,nullptr,nullptr);if(FAILED(result))throw std::runtime_error("Could not open the PC/VR launch chooser");if(choice==IDCANCEL)return 0;vrMode=choice==101;}
     std::unique_ptr<retro::VrRuntime> vrRuntime;
     if(vrMode){vrRuntime=std::make_unique<retro::VrRuntime>();std::string error;if(!vrRuntime->initialize(error))throw std::runtime_error(error);}
-    retro::Win32Window window(W,H,L"Depthworks");
+    const bool startupLoadingTest=commandArguments().find(L"--startup-loading-test")!=nullptr;
+    auto startupLastPump=std::chrono::steady_clock::now();double startupPumpGap=0;
+    auto noteStartupPump=[&]{auto now=std::chrono::steady_clock::now();startupPumpGap=std::max(startupPumpGap,std::chrono::duration<double>(now-startupLastPump).count());startupLastPump=now;};
+    retro::Win32Window window(W,H,L"Depthworks",nullptr,!startupLoadingTest);
     if(!window.valid()) return 1;
     // The world, the renderer's assets and the GPU take seconds to come up. They
     // load on a worker while this thread paints the loading screen and answers
@@ -2400,11 +2404,12 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
     // Game::update ticks it once a frame. Declared before the game, so the game (and any match over the session)
     // goes first and the session then leaves its lobby and shuts EOS down.
     std::unique_ptr<retro::net::Session> netSession=retro::net::makeEosSession();
-    std::unique_ptr<retro::Game> gameStorage;std::unique_ptr<retro::SoftwareRenderer> rendererStorage;
+    std::unique_ptr<retro::Game> gameStorage;std::unique_ptr<retro::SoftwareRenderer> rendererStorage;std::unique_ptr<retro::AudioEngine> audioStorage;
     std::atomic<int> loadStage{0};std::atomic<bool> loadDone{false};std::exception_ptr loadFailure;
     std::thread loader([&]{
      try{
       auto g=std::make_unique<retro::Game>();auto&game=*g;if(commandArguments().find(L"--dev"))game.setDeveloperMode(true);
+      loadStage=1;
       game.loadCustomCampaignDirectory(customMapsFolder());
       bool exclusionZone=commandArguments().find(L"--exclusion-zone")!=nullptr||commandArguments().find(L"--guard-lab")!=nullptr;
       bool directStart=commandArguments().find(L"--surface-lift")!=nullptr||exclusionZone;
@@ -2415,40 +2420,51 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
       if(!settingsPath.empty())game.loadSettings(settingsPath);
       if(settingsLength>0&&settingsLength<32768)game.setSaveDirectory(std::wstring(settingsFolder)+L"\\RawMetal\\saves");
       // Loads build the saved game on a worker so the window keeps answering Windows.
-      game.setAsyncLoads(true);
       if(!directPlay.empty()){std::string error;game.playCampaignFile(directPlay,error);}
       else if(!directStart)game.showTitleScreen();
-      loadStage=1;
+      game.setAsyncLoads(true);
+      loadStage=2;
       auto r=std::make_unique<retro::SoftwareRenderer>(W,H);auto&renderer=*r;
       renderer.setGpuActorPreparation(commandArguments().find(L"--cpu-actor-preparation")==nullptr);
       game.setAiQueryCaching(commandArguments().find(L"--uncached-ai-queries")==nullptr);
       game.setAiDecisionScheduling(commandArguments().find(L"--full-rate-ai-decisions")==nullptr);
       game.setNavAuthority(commandArguments().find(L"--lattice-walk-probes")==nullptr);
-      loadStage=2;
+      loadStage=3;
       if(vrMode){if(!renderer.enableHardware(window.handle()))throw std::runtime_error("SteamVR requires Vulkan hardware rendering: "+renderer.hardwareName());}else if(!commandArguments().find(L"--software"))renderer.enableHardware(window.handle());
-      gameStorage=std::move(g);rendererStorage=std::move(r);
+      loadStage=4;
+      auto a=std::make_unique<retro::AudioEngine>();
+      // Finish cold geometry/pipeline work while this thread owns the renderer
+      // and the window thread continues to pump and paint the loading screen.
+      if(!vrMode){loadStage=5;renderer.render(game);renderer.render(game);}
+      gameStorage=std::move(g);rendererStorage=std::move(r);audioStorage=std::move(a);
      }catch(...){loadFailure=std::current_exception();}
      loadDone=true;
     });
     {// Progress eases toward each stage's end on its usual duration (world 1.3 s, assets 6 s, GPU 3.6 s).
-     const float from[]={0,.12f,.62f},to[]={.12f,.62f,.97f},expected[]={1.3f,6.f,3.6f};const wchar_t* status[]={L"LOADING THE WORLD",L"LOADING TEXTURES AND MODELS",L"STARTING THE RENDERER"};
+     const float from[]={0,.08f,.25f,.60f,.82f,.94f},to[]={.08f,.25f,.60f,.82f,.94f,.99f},expected[]={1.3f,8.f,6.f,3.6f,2.f,.8f};const wchar_t* status[]={L"LOADING THE WORLD",L"LOADING CUSTOM MAPS",L"LOADING TEXTURES AND MODELS",L"STARTING THE RENDERER",L"LOADING AUDIO",L"PREPARING THE FIRST FRAME"};
      auto stageStart=std::chrono::steady_clock::now();int shown=0;bool closed=false;
      while(!loadDone){
-      if(!closed&&!window.pump())closed=true;
+      if(!closed&&!window.pump())closed=true;noteStartupPump();
       int stage=loadStage;if(stage!=shown){shown=stage;stageStart=std::chrono::steady_clock::now();}
       float t=std::chrono::duration<float>(std::chrono::steady_clock::now()-stageStart).count();
       if(!closed)window.showLoading(from[shown]+(to[shown]-from[shown])*(1-std::exp(-1.6f*t/expected[shown])),status[shown]);
       netSession->tick();   // sign-in can start while the world loads (no Game yet to tick it)
       Sleep(16);
      }
-     loader.join();if(loadFailure)std::rethrow_exception(loadFailure);
-     if(closed)return 0;
+     loader.join();if(closed)return 0;
+     if(loadFailure)std::rethrow_exception(loadFailure);
     }
     window.showLoading(1,L"STARTING THE RENDERER");
     auto& game=*gameStorage;auto& renderer=*rendererStorage;
     game.setNetSession(netSession.get());
-    retro::AudioEngine audio;
+    auto& audio=*audioStorage;
     std::ofstream("RawMetal-audio.txt")<<(audio.available()?"Stereo audio device opened. ":"No audio output device could be opened. ")<<int(retro::Sound::Count)<<" embedded samples loaded.";
+    if(startupLoadingTest){
+     window.pump();noteStartupPump();const double beforeFrameGap=startupPumpGap;const auto frameStart=std::chrono::steady_clock::now();
+     renderer.render(game);const double firstFrame=std::chrono::duration<double>(std::chrono::steady_clock::now()-frameStart).count();window.pump();noteStartupPump();
+     for(int frame=1;frame<8;++frame){renderer.render(game);window.pump();noteStartupPump();}
+     std::ofstream report("startup-loading-test.txt");report<<"startup before first frame peak gap seconds="<<beforeFrameGap<<"\nfirst frame seconds="<<firstFrame<<"\nstartup main-thread peak gap seconds="<<startupPumpGap<<'\n'<<(startupPumpGap<.25?"PASS":"FAIL")<<" startup stays responsive through audio and first frame\n";return startupPumpGap<.25?0:1;
+    }
     using clock=std::chrono::steady_clock; auto last=clock::now(); float titleTimer=0;
     int menuTestFrames=0;
     while(window.pump()){
