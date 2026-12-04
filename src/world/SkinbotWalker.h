@@ -47,6 +47,7 @@ public:
  static constexpr float Trigger=.30f,Settle=.10f,Ahead=.48f;  // m off its place before it steps (walking, standing); lead, in steps
  static constexpr float Climb=.99f;                 // the tallest thing a foot is set up onto (m)
  Curse curse{};
+ float paceScale=1;                       // its authored speed (skinbot.speed)
  bool watching=false,hooking=false;int bladeOverride=-1;W watched{},bladeTip{};                   // something it has noticed: the head goes to it
  void watch(W at){watching=true;watched=at;}
  void lookAway(){watching=false;}
@@ -136,7 +137,7 @@ public:
     const float off=std::remainder(std::atan2(tx,ty)+(backing?3.14159265f:0)-yaw,6.2831853f);
     wantTurn=std::clamp(off*2.5f,-TurnRate,TurnRate);
     const float pace=backing?-.90f:charge?ChargeSpeed:pursuing?HuntSpeed:curse.rush>0?RushSpeed:Speed;
-    wantSpeed=pace*std::clamp(1.2f-std::fabs(off),0.f,1.f)*std::clamp(std::hypot(tx,ty)/.8f,.3f,1.f);}}
+    wantSpeed=pace*paceScale*std::clamp(1.2f-std::fabs(off),0.f,1.f)*std::clamp(std::hypot(tx,ty)/.8f,.3f,1.f);}}
   float strain=0;for(int leg=0;leg<LegCount;++leg)if(feet[size_t(leg)].planted()&&leg!=bladeOverride){const W h=home(leg);strain=std::max(strain,std::hypot(h.x-feet[size_t(leg)].at.x,h.y-feet[size_t(leg)].at.y));}
   const float keep=std::clamp((.75f-strain)/.3f,0.f,1.f);   // a foot far behind holds the body back until it has stepped
   turning+=std::clamp(wantTurn*keep-turning,-5*dt,5*dt);yaw=std::remainder(yaw+turning*dt,6.2831853f);

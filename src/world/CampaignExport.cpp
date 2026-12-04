@@ -346,6 +346,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    for(const auto& k:c.keys){Rec r("ANIM_KEY");r.i(mi).f(encode(c.name)).f(AnimChannelNames[int(k.channel)]).n(k.time).b(k.ease);
     if(k.channel==AnimChannel::State)r.i(int(k.v[0])).f(encode(k.text));else for(float v:k.v)r.n(v);line(r);}}
   for(const auto& s:m.animSpawns)line(Rec("ANIM_SPAWN").i(mi).f(encode(s.name)).f(encode(s.clip)).n(s.pos.x).n(s.pos.y).n(s.z).n(s.yaw*180.f/3.14159265f).f(encode(s.state)).i(s.value).n(s.radius).n(s.delay).n(s.life).b(s.once).b(s.face).n(s.scale));
+  for(const auto& v:m.creatureMoves)line(Rec("CREATURE_MOVE").i(mi).f(encode(v.who)).f(AnimMoments[v.moment]).f(encode(v.clip)).f(encode(v.state)).i(v.value));
   {const auto ports=leadPorts();
    for(size_t li=0;li<m.leads.size();++li){const auto& l=m.leads[li];
     if(l.chain){Rec r("CHAIN");r.i(mi).n(l.anchor.x).n(l.anchor.y).n(l.anchor.z).n(l.length).n(l.radius);

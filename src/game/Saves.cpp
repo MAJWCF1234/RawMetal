@@ -707,16 +707,20 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
 void Game::adoptSession(Game& next)const{
  next.m_settings=m_settings;next.m_audioMuted=m_audioMuted;next.m_musicEnabled=m_musicEnabled;next.m_showFps=m_showFps;next.m_renderScale=m_renderScale;next.m_saveDirectory=m_saveDirectory;
  next.m_sessionRevision=m_sessionRevision+1;next.m_suppressFire=true;next.m_previousUse=true;next.m_previousSubdue=true;next.m_previousJump=true;next.m_previousEscape=true;next.m_menuPage=MenuPage::Pause;
- next.m_aiQueryCaching=m_aiQueryCaching;next.m_aiDecisionScheduling=m_aiDecisionScheduling;next.m_asyncLoads=m_asyncLoads;
+ next.m_aiQueryCaching=m_aiQueryCaching;next.m_aiDecisionScheduling=m_aiDecisionScheduling;next.m_navAuthority=m_navAuthority;next.m_asyncLoads=m_asyncLoads;
  next.m_customCampaigns=m_customCampaigns;next.m_customMapDirectory=m_customMapDirectory;
 }
 // A save being built on a worker. The worker only writes `result`, `ok` and the
 // counters; the main thread reads them after `done`, then joins.
 struct LoadJob {
+ enum class Kind{Save,Catalog,Campaign};Kind kind=Kind::Save;bool custom=false;
  std::thread worker;std::atomic<bool> done{false};std::atomic<int> progress{0};int expected=1,slot=-1;bool ok=false;std::optional<Game> result;std::string failure;std::filesystem::path path;
  Game::SaveRefit refit;
  ~LoadJob(){if(worker.joinable())worker.join();}
 };
+// Join before any Game members are destroyed: workers read the source session's
+// settings. A worker's own shared job reference must not outlive that source.
+Game::~Game(){if(m_loadJob&&m_loadJob->worker.joinable())m_loadJob->worker.join();}
 static std::string saveLabel(int level,float elapsed,float health){return "MAP "+std::to_string(level)+" / "+std::to_string(int(elapsed/60))+" MIN / HP "+std::to_string(int(health));}
 static std::filesystem::path labelPath(const std::filesystem::path& save){auto path=save;path+=".label";return path;}
 // The refit of an older save, run on the game just loaded from it (on the load's own thread).
@@ -757,8 +761,45 @@ void Game::noteRefit(const std::filesystem::path& path,const SaveRefit& refit){
 }
 bool Game::loadReady()const{return m_loadJob&&m_loadJob->done.load();}
 float Game::loadProgress()const{if(!m_loadJob)return 1.f;return std::clamp(float(m_loadJob->progress.load())/float(m_loadJob->expected),0.f,.99f);}
+const char* Game::loadLabel()const{
+ if(!m_loadJob)return "LOADING";
+ if(m_loadJob->kind==LoadJob::Kind::Catalog)return "LOADING CUSTOM MAPS";
+ if(m_loadJob->kind==LoadJob::Kind::Campaign)return m_loadJob->custom?"LOADING CUSTOM MAP":"LOADING CAMPAIGN";
+ return "LOADING SAVED GAME";
+}
+bool Game::loadIndeterminate()const{return m_loadJob&&m_loadJob->kind==LoadJob::Kind::Catalog;}
+bool Game::beginCustomCampaignScan(std::wstring directory){
+ if(m_loadJob)return false;
+ if(m_netSession)m_netSession->setTalking(false);
+ auto job=std::make_shared<LoadJob>();job->kind=LoadJob::Kind::Catalog;
+ job->worker=std::thread([job,directory=std::move(directory)]{
+  try{job->result.emplace(Game(WorldId::Campaign,true));job->result->loadCustomCampaignDirectory(directory);job->ok=true;}
+  catch(const std::exception& error){job->failure=error.what();}catch(...){job->failure="unknown error";}
+  job->done.store(true);
+ });
+ m_loadJob=std::move(job);return true;
+}
+bool Game::beginCampaignLoad(std::shared_ptr<const CustomCampaign> campaign,int level){
+ if(m_loadJob)return false;
+ if(m_netSession)m_netSession->setTalking(false);
+ auto job=std::make_shared<LoadJob>();job->kind=LoadJob::Kind::Campaign;job->custom=bool(campaign);
+ job->expected=std::max(1,campaign?int(campaign->maps.size()):CampaignChunkCount);
+ job->worker=std::thread([job,this,campaign=std::move(campaign),level]{
+  loadProgressCounter=&job->progress;
+  try{
+   job->result.emplace(Game(WorldId::Campaign,true));auto& next=*job->result;
+   adoptSession(next);next.m_asyncLoads=false;
+   next.m_netSession=m_netSession;next.m_god=m_god;next.m_peaceful=m_peaceful;next.m_unlockAll=m_unlockAll;next.m_noclip=m_noclip;
+   if(campaign)next.startCustomCampaign(campaign);else next.startMainCampaign(level);
+   next.m_asyncLoads=true;next.m_customCampaignErrors=m_customCampaignErrors;next.refreshSaveSlots();job->ok=true;
+  }catch(const std::exception& error){job->failure=error.what();}catch(...){job->failure="unknown error";}
+  loadProgressCounter=nullptr;job->done.store(true);
+ });
+ m_loadJob=std::move(job);return true;
+}
 bool Game::beginLoad(std::string data,int slot){
  if(m_loadJob)return false;
+ if(m_netSession)m_netSession->setTalking(false);
  auto job=std::make_shared<LoadJob>();job->slot=slot;job->path=slot>=0?slotPath(m_saveDirectory,slot):checkpointPath(m_saveDirectory);job->expected=std::max(1,chunkCount()*3);
  // The source session stays still while the worker reads its settings: update()
  // does nothing else until the job is done.
@@ -772,6 +813,17 @@ bool Game::beginLoad(std::string data,int slot){
 }
 void Game::finishLoad(){
  auto job=std::move(m_loadJob);m_loadJob.reset();if(job->worker.joinable())job->worker.join();
+ if(job->kind==LoadJob::Kind::Catalog){
+  if(job->ok){m_customCampaigns=std::move(job->result->m_customCampaigns);m_customCampaignErrors=std::move(job->result->m_customCampaignErrors);m_customMapDirectory=std::move(job->result->m_customMapDirectory);}
+  else{logLoadFailure({},job->failure);m_titleNotice="COULD NOT LOAD CUSTOM MAPS / SEE RAWMETAL-LOAD.TXT";}
+  return;
+ }
+ if(job->kind==LoadJob::Kind::Campaign){
+  if(job->ok){*this=std::move(*job->result);return;}
+  logLoadFailure({},job->failure);m_titleNotice="COULD NOT LOAD CAMPAIGN / SEE RAWMETAL-LOAD.TXT";
+  if(!m_titleScreen){m_paused=true;m_menuMessage=m_titleNotice;}
+  return;
+ }
  if(job->ok){*this=std::move(*job->result);noteRefit(job->path,job->refit);return;}
  logLoadFailure(job->path,job->failure);
  if(job->slot>=0){m_menuMessage=loadFailureLine("LOAD FAILED",job->failure);m_menuPage=MenuPage::Load;m_menuSelection=job->slot;}

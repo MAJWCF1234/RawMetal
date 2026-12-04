@@ -2516,7 +2516,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  movingGeometry=false;m_emissionScale=1.f;
  // The rigged one, every frame (where the others are drawn each frame, the loop below has it).
  // A summoned skinbot has no fixture: drawn where it has walked to, as a placed one is.
- if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&level==game.level()&&game.skinbotSummoned())if(const auto*walker=game.skinbotWalker()){const bool was=movingGeometry;movingGeometry=true;
+ if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&level==game.level()&&game.skinbotSummoned()&&!game.animStandsIn(level,-1))if(const auto*walker=game.skinbotWalker()){const bool was=movingGeometry;movingGeometry=true;
   facility(skinbot::Model,walker->x,walker->y,walker->z,2.36f,3.10f,2.4f,walker->yaw);movingGeometry=was;}
  // Authored animations' models: any model of the library, moved, turned, tipped and sized by its keys.
  if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk)for(const auto&puppet:game.animPuppets(level))if(puppet.rig==AnimRig::Model&&puppet.index>=0&&puppet.index<FacilityModelCount){
@@ -2533,7 +2533,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    tip.x+=right.x*key[0]+forward.x*key[1];tip.y+=right.y*key[0]+forward.y*key[1];tip.z=puppet.base+key[2];posed.feet[size_t(leg)]={tip,tip,tip,1};}
   const bool was=movingGeometry;movingGeometry=true;posedWalker=&posed;
   facility(skinbot::Model,posed.x,posed.y,posed.z,2.36f,3.10f,2.4f,posed.yaw);posedWalker=nullptr;movingGeometry=was;}
- if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk)for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
+ if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&!game.animStandsIn(level,-1))for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
  if(!staticFixtures)for(const auto&fixture:w.fixtures())if(fixture.visible&&!w.fixtureHasParts(int(&fixture-w.fixtures().data()))&&!soft::isSoft(fixture.model)){facilityLook=fixture.traits.get();facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;}
  // Padded fixtures have their own cache, drawn and lit as the static fixtures are: rebuilt only when a pad
  // on them moves (SoftPad::version) or wakes or sleeps, so undeformed they look exactly as they always did.
@@ -4192,6 +4192,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  for(size_t slotIndex=0;slotIndex<creatures.size();++slotIndex){const auto&e=creatures[slotIndex];
   const std::uint64_t key=(std::uint64_t(std::uint32_t(level))<<32)|std::uint64_t(slotIndex);
   if(!e.visible()){m_remains.erase(key);continue;}
+  if(level==game.level()&&game.animStandsIn(level,int(slotIndex)))continue;
   Remains*slot=nullptr;
   if(!e.alive||e.woundCount>0){slot=&m_remains[key];
    const std::uint64_t signature=(std::uint64_t(std::uint32_t(int(e.kind)+1))<<56)^(std::uint64_t(std::uint32_t(std::lround(e.home.x*64.f)))<<36)^(std::uint64_t(std::uint32_t(std::lround(e.home.y*64.f)))<<16)^std::uint64_t(std::uint32_t(std::lround(e.scale*256.f)));

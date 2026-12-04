@@ -4,6 +4,16 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.2 - Steady loading (2026-12-04)
+
+- Starting the game keeps the window responsive while audio and the first frame prepare.
+- Custom Maps refreshes and campaign starts use a loading screen while map work runs in the background.
+- The Campaign Builder Play path carries the same loading behavior.
+- The Campaign Builder gains direct Chain, Hung Suit and Wet Patch placement tools.
+- The Animator can play clips at creature behavior moments; the skinbot has authored behavior numbers.
+
+Verified with startup and menu responsiveness probes, settings and load checks, and Campaign Builder validation.
+
 ## v1.9.1 - Stage direction (2026-12-04)
 
 The last release gave the dark some depth. This one lets you direct what comes out of it.

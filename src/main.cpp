@@ -878,6 +878,66 @@ static bool loadValidationTest(){
  }
  report<<(ok?"PASS":"FAIL")<<'\n';return ok;
 }
+static int menuLoadingTest(const std::wstring& directory){
+ std::ofstream report("menu-loading-test.txt");bool ok=true;
+ auto check=[&](bool pass,const char* what){report<<(pass?"PASS ":"FAIL ")<<what<<'\n';report.flush();ok&=pass;};
+ retro::net::LoopbackHub hub;auto session=hub.connect("Loading check");
+ auto game=std::make_unique<retro::Game>();game->showTitleScreen();game->setAsyncLoads(true);game->setNetSession(session.get());
+ session->tick();session->fakeVoiceRoom=true;session->setTalking(true);
+ double longest=0;int ticks=0;
+ auto wait=[&]{const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(90);
+  while(game->loading()&&std::chrono::steady_clock::now()<deadline){const auto before=std::chrono::steady_clock::now();game->update({},.001f);longest=std::max(longest,std::chrono::duration<double>(std::chrono::steady_clock::now()-before).count());++ticks;Sleep(1);}
+  check(!game->loading(),"loading job completes");return !game->loading();};
+ auto request=[&](auto action,const char* label){const auto before=std::chrono::steady_clock::now();action();const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-before).count();report<<label<<" request seconds="<<seconds<<'\n';check(seconds<.1,"request returns within 100 ms");check(game->loading(),label);return game->loading();};
+ check(session->voiceStatus().transmitting,"push-to-talk was active before loading");
+ if(!request([&]{game->loadCustomCampaignDirectory(directory);},"initial catalog scan is asynchronous"))return 1;
+ check(!session->voiceStatus().transmitting,"loading request closes push-to-talk immediately");game->update({},.001f);
+ check(!session->voiceStatus().transmitting,"releasing push-to-talk during loading closes transmission");
+ if(session->voiceStatus().transmitting||!wait())return 1;
+ check(game->customCampaignCount()>=2,"completed catalog includes built-in campaigns");
+ auto key=[&](bool retro::InputState::*member){retro::InputState input{};input.*member=true;game->update(input,.001f);game->update({},.001f);};
+ key(&retro::InputState::menuDown);
+ if(!request([&]{retro::InputState input{};input.menuAccept=true;game->update(input,.001f);},"Custom Maps menu refresh is asynchronous"))return 1;
+ check(game->customMapsOpen()&&std::string(game->loadLabel())=="LOADING CUSTOM MAPS"&&game->loadIndeterminate(),"Custom Maps shows its loading label and indeterminate bar");
+ {auto renderer=std::make_unique<retro::SoftwareRenderer>(640,360);renderer->render(*game);
+  std::ofstream picture("custom-maps-loading.bmp",std::ios::binary);BITMAPFILEHEADER file{};BITMAPINFOHEADER info{};
+  file.bfType=0x4d42;file.bfOffBits=sizeof(file)+sizeof(info);file.bfSize=file.bfOffBits+640*360*4;
+  info.biSize=sizeof(info);info.biWidth=640;info.biHeight=-360;info.biPlanes=1;info.biBitCount=32;
+  picture.write(reinterpret_cast<const char*>(&file),sizeof file);picture.write(reinterpret_cast<const char*>(&info),sizeof info);picture.write(reinterpret_cast<const char*>(renderer->pixels()),640*360*4);}
+ if(!wait())return 1;
+ // Refresh a private fixture: an invalid neighbor must be reported, and file changes must be seen.
+ const auto fixture=std::filesystem::current_path()/"catalog-refresh-fixture";std::filesystem::create_directories(fixture);
+ std::string text="--- CUSTOM_CAMPAIGN_DATA_START ---\nCAMPAIGN|Loading fixture|0\nMAP|0|Room|0|0|12|12|0|0|5|0.3|industrial_night|0|0|0|0|0\nLAYER|0|0|Floor|0|0\n";
+ for(int y=0;y<24;++y)text+="ROW|0|0|"+std::to_string(y)+"|########################\n";
+ // A real 24 m room, with the player on open floor.
+ for(size_t at=0;(at=text.find("|########################",at))!=std::string::npos;){const size_t lineStart=text.rfind("ROW|",at);const auto number=text.substr(lineStart+8,at-lineStart-8);if(number!="0"&&number!="23")text.replace(at+1,24,"#......................#");at+=25;}
+ text+="--- CUSTOM_CAMPAIGN_DATA_END ---\n";
+ {std::ofstream(fixture/"Fixture.rmc")<<text;std::ofstream(fixture/"Broken.rmc")<<"not a campaign\n";}
+ if(!request([&]{game->loadCustomCampaignDirectory(fixture.wstring());},"changed directory refresh is asynchronous")||!wait())return 1;
+ check(game->customCampaignCount()==3&&!game->customCampaignErrors().empty(),"valid maps and built-ins remain available beside a rejected map");
+ {std::filesystem::remove(fixture/"Fixture.rmc");const auto at=text.find("Loading fixture");text.replace(at,15,"Refreshed fixture");std::ofstream(fixture/"Changed.rmc")<<text;}
+ if(!request([&]{game->loadCustomCampaignDirectory(fixture.wstring());},"second directory refresh is asynchronous")||!wait())return 1;
+ int selected=-1;for(int row=0;row<game->titleRows();++row)if(game->customMenuLabel(row)=="Refreshed fixture")selected=row;
+ check(selected>=0&&game->customCampaignCount()==3,"refresh sees removed and changed campaign files");if(selected<0)return 1;
+ for(int i=0;i<selected;++i)key(&retro::InputState::menuDown);
+ game->setDeveloperMode(true);const auto settings=game->settings();const int catalogCount=game->customCampaignCount();
+ const auto saveDirectory=std::filesystem::current_path()/"loading-check-saves";std::filesystem::create_directories(saveDirectory);game->setSaveDirectory(saveDirectory.wstring());
+ if(!request([&]{retro::InputState input{};input.menuAccept=true;game->update(input,.001f);},"custom campaign start is asynchronous")||!wait())return 1;
+ check(!game->titleScreen()&&game->worldId()==retro::WorldId::Custom,"selected custom campaign starts after loading");
+ check(game->netSession()==session.get()&&game->developerMode()&&game->customCampaignCount()==catalogCount&&game->settings().master==settings.master&&game->settings().playerName==settings.playerName,"campaign start preserves session, developer mode, catalog and settings");
+ check(game->saveSlot(0),"campaign start preserves the save directory");
+ const auto position=game->player().pos;game->inspectAt(position+retro::Vec2{1,0},0);
+ if(!request([&]{game->loadSlot(0);},"saved game load remains asynchronous")||!wait())return 1;
+ check(retro::length(game->player().pos-position)<.01f,"saved game still restores the player");
+ game->showTitleScreen();
+ if(!request([&]{retro::InputState input{};input.menuAccept=true;game->update(input,.001f);},"New Game start is asynchronous")||!wait())return 1;
+ check(!game->titleScreen()&&game->worldId()==retro::WorldId::Campaign&&game->level()==retro::PrologueChunk,"New Game starts in the prologue after loading");
+ game->showTitleScreen();
+ if(!request([&]{game->loadCustomCampaignDirectory(fixture.wstring());},"shutdown while catalog loads is safe"))return 1;
+ game.reset();check(true,"destroying a loading Game joins its worker before member teardown");
+ check(ticks>0&&longest<.1,"game updates stay below 100 ms while loading");
+ report<<"update peak seconds="<<longest<<" ticks="<<ticks<<'\n';report<<(ok?"ALL PASSED":"FAILED")<<'\n';return ok?0:1;
+}
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     SetUnhandledExceptionFilter(writeCrashReport);
     try {
@@ -1957,6 +2017,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
             report<<position.x<<", "<<position.y<<": "<<ms<<" ms/frame (render only)\n";
         }return 0;
     }
+    if(commandArguments().find(L"--menu-session-test")){std::ofstream report("menu-session-test.txt");return retro::Game::testComfortMenu(report)?0:1;}
+    if(auto path=commandArguments().find(L"--menu-loading-test="))return menuLoadingTest(path+20);
     if(commandArguments().find(L"--command-arguments-test"))return commandArgumentsTest()?0:21;
     if(commandArguments().find(L"--content-integrity-test"))return contentIntegrityTest()?0:21;
     if(commandArguments().find(L"--load-validation-test"))return loadValidationTest()?0:21;
@@ -2337,7 +2399,10 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(!*commandLine&&vrDetection.offered){TASKDIALOG_BUTTON buttons[]={{100,L"Play on PC"},{101,L"Play in VR"}};TASKDIALOGCONFIG dialog{};dialog.cbSize=sizeof(dialog);dialog.pszWindowTitle=L"Depthworks";dialog.pszMainInstruction=L"How would you like to play?";dialog.pszContent=L"VR requires SteamVR and a connected headset.";dialog.cButtons=2;dialog.pButtons=buttons;dialog.nDefaultButton=100;dialog.dwCommonButtons=TDCBF_CANCEL_BUTTON;int choice=0;HRESULT result=TaskDialogIndirect(&dialog,&choice,nullptr,nullptr);if(FAILED(result))throw std::runtime_error("Could not open the PC/VR launch chooser");if(choice==IDCANCEL)return 0;vrMode=choice==101;}
     std::unique_ptr<retro::VrRuntime> vrRuntime;
     if(vrMode){vrRuntime=std::make_unique<retro::VrRuntime>();std::string error;if(!vrRuntime->initialize(error))throw std::runtime_error(error);}
-    retro::Win32Window window(W,H,L"Depthworks");
+    const bool startupLoadingTest=commandArguments().find(L"--startup-loading-test")!=nullptr;
+    auto startupLastPump=std::chrono::steady_clock::now();double startupPumpGap=0;
+    auto noteStartupPump=[&]{auto now=std::chrono::steady_clock::now();startupPumpGap=std::max(startupPumpGap,std::chrono::duration<double>(now-startupLastPump).count());startupLastPump=now;};
+    retro::Win32Window window(W,H,L"Depthworks",nullptr,!startupLoadingTest);
     if(!window.valid()) return 1;
     // The world, the renderer's assets and the GPU take seconds to come up. They
     // load on a worker while this thread paints the loading screen and answers
@@ -2350,11 +2415,12 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     // Game::update ticks it once a frame. Declared before the game, so the game (and any match over the session)
     // goes first and the session then leaves its lobby and shuts EOS down.
     std::unique_ptr<retro::net::Session> netSession=retro::net::makeEosSession();
-    std::unique_ptr<retro::Game> gameStorage;std::unique_ptr<retro::SoftwareRenderer> rendererStorage;
+    std::unique_ptr<retro::Game> gameStorage;std::unique_ptr<retro::SoftwareRenderer> rendererStorage;std::unique_ptr<retro::AudioEngine> audioStorage;
     std::atomic<int> loadStage{0};std::atomic<bool> loadDone{false};std::exception_ptr loadFailure;
     std::thread loader([&]{
      try{
       auto g=std::make_unique<retro::Game>();auto&game=*g;if(commandArguments().find(L"--dev"))game.setDeveloperMode(true);
+      loadStage=1;
       game.loadCustomCampaignDirectory(customMapsFolder());
       bool exclusionZone=commandArguments().find(L"--exclusion-zone")!=nullptr||commandArguments().find(L"--guard-lab")!=nullptr;
       bool directStart=commandArguments().find(L"--surface-lift")!=nullptr||exclusionZone;
@@ -2365,39 +2431,50 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
       if(!settingsPath.empty())game.loadSettings(settingsPath);
       if(settingsLength>0&&settingsLength<32768)game.setSaveDirectory(std::wstring(settingsFolder)+L"\\RawMetal\\saves");
       // Loads build the saved game on a worker so the window keeps answering Windows.
-      game.setAsyncLoads(true);
       if(!directStart)game.showTitleScreen();
-      loadStage=1;
+      game.setAsyncLoads(true);
+      loadStage=2;
       auto r=std::make_unique<retro::SoftwareRenderer>(W,H);auto&renderer=*r;
       renderer.setGpuActorPreparation(commandArguments().find(L"--cpu-actor-preparation")==nullptr);
       game.setAiQueryCaching(commandArguments().find(L"--uncached-ai-queries")==nullptr);
       game.setAiDecisionScheduling(commandArguments().find(L"--full-rate-ai-decisions")==nullptr);
       game.setNavAuthority(commandArguments().find(L"--lattice-walk-probes")==nullptr);
-      loadStage=2;
+      loadStage=3;
       if(vrMode){if(!renderer.enableHardware(window.handle()))throw std::runtime_error("SteamVR requires Vulkan hardware rendering: "+renderer.hardwareName());}else if(!commandArguments().find(L"--software"))renderer.enableHardware(window.handle());
-      gameStorage=std::move(g);rendererStorage=std::move(r);
+      loadStage=4;
+      auto a=std::make_unique<retro::AudioEngine>();
+      // Finish cold geometry/pipeline work while this thread owns the renderer
+      // and the window thread continues to pump and paint the loading screen.
+      if(!vrMode){loadStage=5;renderer.render(game);renderer.render(game);}
+      gameStorage=std::move(g);rendererStorage=std::move(r);audioStorage=std::move(a);
      }catch(...){loadFailure=std::current_exception();}
      loadDone=true;
     });
     {// Progress eases toward each stage's end on its usual duration (world 1.3 s, assets 6 s, GPU 3.6 s).
-     const float from[]={0,.12f,.62f},to[]={.12f,.62f,.97f},expected[]={1.3f,6.f,3.6f};const wchar_t* status[]={L"LOADING THE WORLD",L"LOADING TEXTURES AND MODELS",L"STARTING THE RENDERER"};
+     const float from[]={0,.08f,.25f,.60f,.82f,.94f},to[]={.08f,.25f,.60f,.82f,.94f,.99f},expected[]={1.3f,8.f,6.f,3.6f,2.f,.8f};const wchar_t* status[]={L"LOADING THE WORLD",L"LOADING CUSTOM MAPS",L"LOADING TEXTURES AND MODELS",L"STARTING THE RENDERER",L"LOADING AUDIO",L"PREPARING THE FIRST FRAME"};
      auto stageStart=std::chrono::steady_clock::now();int shown=0;bool closed=false;
      while(!loadDone){
-      if(!closed&&!window.pump())closed=true;
+      if(!closed&&!window.pump())closed=true;noteStartupPump();
       int stage=loadStage;if(stage!=shown){shown=stage;stageStart=std::chrono::steady_clock::now();}
       float t=std::chrono::duration<float>(std::chrono::steady_clock::now()-stageStart).count();
       if(!closed)window.showLoading(from[shown]+(to[shown]-from[shown])*(1-std::exp(-1.6f*t/expected[shown])),status[shown]);
       netSession->tick();   // sign-in can start while the world loads (no Game yet to tick it)
       Sleep(16);
      }
-     loader.join();if(loadFailure)std::rethrow_exception(loadFailure);
-     if(closed)return 0;
+     loader.join();if(closed)return 0;
+     if(loadFailure)std::rethrow_exception(loadFailure);
     }
     window.showLoading(1,L"STARTING THE RENDERER");
     auto& game=*gameStorage;auto& renderer=*rendererStorage;
     game.setNetSession(netSession.get());
-    retro::AudioEngine audio;
+    auto& audio=*audioStorage;
     std::ofstream("RawMetal-audio.txt")<<(audio.available()?"Stereo audio device opened. ":"No audio output device could be opened. ")<<int(retro::Sound::Count)<<" embedded samples loaded.";
+    if(startupLoadingTest){
+     window.pump();noteStartupPump();const double beforeFrameGap=startupPumpGap;const auto frameStart=std::chrono::steady_clock::now();
+     renderer.render(game);const double firstFrame=std::chrono::duration<double>(std::chrono::steady_clock::now()-frameStart).count();window.pump();noteStartupPump();
+     for(int frame=1;frame<8;++frame){renderer.render(game);window.pump();noteStartupPump();}
+     std::ofstream report("startup-loading-test.txt");report<<"startup before first frame peak gap seconds="<<beforeFrameGap<<"\nfirst frame seconds="<<firstFrame<<"\nstartup main-thread peak gap seconds="<<startupPumpGap<<'\n'<<(startupPumpGap<.25?"PASS":"FAIL")<<" startup stays responsive through audio and first frame\n";return startupPumpGap<.25?0:1;
+    }
     using clock=std::chrono::steady_clock; auto last=clock::now(); float titleTimer=0;
     while(window.pump()){
         auto now=clock::now(); float dt=std::chrono::duration<float>(now-last).count(); last=now;

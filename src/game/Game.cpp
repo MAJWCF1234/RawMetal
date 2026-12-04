@@ -35,6 +35,7 @@ World Game::makeWorld(int level)const{
  return World(level,m_worldId);
 }
 void Game::loadCustomCampaignDirectory(std::wstring directory){
+ if(m_asyncLoads){beginCustomCampaignScan(std::move(directory));return;}
  m_customMapDirectory=std::move(directory);std::vector<std::string> errors;
  m_customCampaigns=retro::loadCustomCampaignDirectory(std::filesystem::path(m_customMapDirectory),&errors);
  // The Exclusion Zone ships inside the exe: list it whenever no copy is installed beside it.
@@ -540,6 +541,9 @@ bool Game::testPickups(){
 // A frame: the multiplayer session first (it may make or drop the Match), then the game, then the Match,
 // which reads what the player did this frame and sends it, and writes what the others did.
 void Game::update(const InputState& input, float dt) {
+    // The worker reads this session's configuration. Keep Game immutable until
+    // publication; only the external session pumps its transport/sign-in here.
+    if(m_loadJob){m_sounds.clear();if(m_netSession){m_netSession->setTalking(false);m_netSession->tick();}if(loadReady())finishLoad();return;}
     updateNet();
     updateVoice(input);
     m_sounds.clear();
@@ -552,7 +556,7 @@ void Game::update(const InputState& input, float dt) {
 void Game::updateFrame(const InputState& input, float dt) {
     if(!input.vrTracked)m_padPrompts=input.padActive;   // the prompts name the pad's buttons while it is the hands' choice
     if(m_loadJob){if(loadReady())finishLoad();return;}
-    if(m_pendingMainCampaign)startMainCampaign();
+    if(m_pendingMainCampaign){startMainCampaign();if(loading())return;}
     if(m_hitStopRemaining>0.f){m_hitStopRemaining=std::max(0.f,m_hitStopRemaining-std::clamp(dt,0.f,.05f));return;}
     // While the chat line is open its keys are letters, never gameplay: F, I, Tab and the rest do nothing.
     bool flashlightPressed=!m_chatOpen&&input.flashlight&&!m_previousFlashlight;m_previousFlashlight=input.flashlight;

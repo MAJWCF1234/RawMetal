@@ -667,6 +667,7 @@ struct AuthoredMapData {
     // Authored animations and where they play (ANIM, ANIM_KEY, ANIM_SPAWN; Animation.h).
     std::vector<AnimClip> animClips;
     std::vector<AnimSpawn> animSpawns;
+    std::vector<CreatureMove> creatureMoves;
     std::vector<ObjectiveText> objectiveTexts;
     std::vector<AuthoredNavHint> navHints;
     std::vector<AuthoredZone> zones;
@@ -853,6 +854,7 @@ public:
     const std::vector<ScriptEvent>& scriptEvents()const{return m_scriptEvents;}
     const std::vector<AiAgent>& aiAgents()const{return m_aiAgents;}
     const std::vector<AnimClip>& animClips()const{static const std::vector<AnimClip> none;return m_mapData?m_mapData->animClips:none;}
+    const std::vector<CreatureMove>& creatureMoves()const{static const std::vector<CreatureMove> none;return m_mapData?m_mapData->creatureMoves:none;}
     const std::vector<AnimSpawn>& animSpawns()const{static const std::vector<AnimSpawn> none;return m_mapData?m_mapData->animSpawns:none;}
     const std::vector<Hazard>& hazards()const{return m_hazards;}
     const std::vector<Compactor>& compactors()const{return m_compactors;}

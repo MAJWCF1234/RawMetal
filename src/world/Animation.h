@@ -53,6 +53,13 @@ struct AnimSpawn {
  std::string state;int value=1;float radius=0,delay=0,life=0,scale=1;bool once=true,face=false;
 };
 
+// A creature's move: when `who` reaches `moment`, the clip plays where it stands, in its place. who: skinbot,
+// kind:K (every creature of that kind) or a creature's name=. The first move whose state holds is the one, so a
+// director picks between them by setting states. A skinbot clip for the skinbot; any rig for a creature.
+inline constexpr const char* AnimMoments[]={"wake","notice","windup","strike","hold","hurt","death"};
+inline int animMoment(std::string_view word){for(int i=0;i<7;++i)if(word==AnimMoments[i])return i;return -1;}
+struct CreatureMove {std::string who;int moment=0;std::string clip,state;int value=1;};
+
 struct AnimPose {
  std::array<float,3> offset{};float yaw=0,pitch=0,roll=0;       // offset right, forward, up; angles in radians
  std::array<float,3> head{};

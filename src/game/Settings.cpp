@@ -4,6 +4,8 @@
 #include <fstream>
 #include <sstream>
 #include <cmath>
+#include <chrono>
+#include <thread>
 namespace retro {
 int Game::titleRows()const{
  if(!m_customMapsOpen)return TitleMenuLayout::Rows;
@@ -15,6 +17,7 @@ std::string Game::customMenuLabel(int row)const{
  return "BACK TO TITLE";
 }
 void Game::startMainCampaign(int level){
+ if(m_asyncLoads&&!m_match){m_pendingMainCampaign=false;beginCampaignLoad({},level);return;}
  m_pendingMainCampaign=false;m_customCampaign.reset();m_customCampaignKey=0;m_worldId=WorldId::Campaign;m_titleScreen=false;m_menuFromTitle=false;m_customMapsOpen=false;m_level=level;restart();m_suppressFire=true;
 }
 // New Game: the night shift in the Security Office, on the campaign grid north
@@ -25,6 +28,7 @@ void Game::selectCustomCampaign(int index){
  startCustomCampaign(m_customCampaigns[size_t(index)]);
 }
 void Game::startCustomCampaign(std::shared_ptr<const CustomCampaign> campaign){
+ if(m_asyncLoads&&!m_match){beginCampaignLoad(std::move(campaign),0);return;}
  m_customCampaign=campaign;m_customCampaignKey=campaign->key;m_worldId=WorldId::Custom;
  m_level=std::clamp(m_customCampaign->startMap,0,int(m_customCampaign->maps.size())-1);
  m_titleScreen=false;m_menuFromTitle=false;m_customMapsOpen=false;restart();m_suppressFire=true;
@@ -184,6 +188,19 @@ bool Game::testComfortMenu(std::ostream& report){
   const auto&r=reloaded.settings();check(r.vrSeated&&r.vrLeftHanded&&r.vrFrameRate&&r.vrVignette==0&&std::fabs(r.vrTurnSpeed-1.125f)<.001f&&std::fabs(r.vrRenderScale-.9f)<.001f,"comfort settings survive a save and load");
   std::ofstream(path)<<"1 .75 1 1 0 1 1\n";Game old;old.loadSettings(path.wstring());std::filesystem::remove(path,error);check(old.settings().vrTurnSpeed==1&&old.settings().vrVignette==.5f&&!old.settings().vrSeated,"an older settings file keeps the comfort defaults");}
  key(&InputState::escape);key(&InputState::escape);check(game.menuPage()==MenuPage::Pause&&game.menuSelection()==PauseSettings,"Esc, Esc returns to PAUSE on SETTINGS");
+ // Campaign loading must retain the engine switches supplied at startup.
+ {auto map=std::make_shared<AuthoredMapData>();map->name="Loading session room";map->definition={{0,0},{6.5f,6.5f},0,Environment::Interior,false,8,.3f,42};
+  AuthoredLayerData layer;for(auto& row:layer.rows)row=std::string(24,'.');map->layers.push_back(layer);
+  auto campaign=std::make_shared<CustomCampaign>();campaign->name="Loading session";campaign->key=918274;campaign->maps.push_back(map);
+  Game source(WorldId::Campaign,true);source.setAsyncLoads(true);source.setNavAuthority(false);source.setAiQueryCaching(false);source.setAiDecisionScheduling(false);source.setDeveloperMode(true);
+  source.startCustomCampaign(campaign);const bool pending=source.loading();const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+  while(source.loading()&&std::chrono::steady_clock::now()<deadline){source.update({},.001f);std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+  check(pending&&!source.loading()&&source.worldId()==WorldId::Custom,"campaign loading completes asynchronously");
+  check(!source.m_navAuthority&&!source.m_aiQueryCaching&&!source.m_aiDecisionScheduling&&source.developerMode(),"campaign loading preserves navigation and AI switches and developer mode");
+  const auto references=campaign.use_count();
+  {Game closing(WorldId::Campaign,true);closing.setAsyncLoads(true);closing.startCustomCampaign(campaign);check(closing.loading(),"campaign worker is pending when its source is closed");}
+  check(campaign.use_count()==references,"closing during campaign loading joins the worker and releases its result");
+ }
  return ok;
 }
 bool Game::testSettings(){

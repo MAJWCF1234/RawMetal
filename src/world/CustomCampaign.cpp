@@ -964,6 +964,14 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(given(15))s.scale=number(f,15,"spawn scale");
    if(s.radius<0||s.delay<0||s.life<0||!(s.scale>=.05f&&s.scale<=20))throw std::runtime_error("ANIM_SPAWN "+s.name+": radius, delay and life cannot be negative; scale 0.05 through 20");
    if(map->animSpawns.size()>=128)throw std::runtime_error("too many ANIM_SPAWN records in one map");map->animSpawns.push_back(std::move(s));
+  }else if(tag=="CREATURE_MOVE"){
+   // CREATURE_MOVE|map|who|moment|anim[|state|value] (Animation.h CreatureMove).
+   if(f.size()<5||f.size()>7)throw std::runtime_error("malformed CREATURE_MOVE record");auto map=mapAt(maps,f);CreatureMove m;
+   m.who=decode(f[2]);if(m.who.empty()||m.who.size()>64)throw std::runtime_error("CREATURE_MOVE who is skinbot, kind:K or a creature's name");
+   m.moment=animMoment(decode(f[3]));if(m.moment<0)throw std::runtime_error("unknown moment "+decode(f[3])+"; use wake notice windup strike hold hurt death");
+   (void)scriptName(f,4,"animation name");m.clip=decode(f[4]);if(!findAnim(map->animClips,m.clip))throw std::runtime_error("CREATURE_MOVE names no ANIM "+m.clip+" above it");
+   if(given(5)){(void)scriptName(f,5,"move state");m.state=decode(f[5]);}if(given(6))m.value=integer(f,6,"move value");
+   if(map->creatureMoves.size()>=128)throw std::runtime_error("too many CREATURE_MOVE records in one map");map->creatureMoves.push_back(std::move(m));
   }else if(tag=="CHAIN"){
    // CHAIN|map|ax|ay|az|length|radius[|creature|ox|oy|oz]: a free hanging physics chain.
    // Without creature it hangs from ax|ay|az. With a CREATURE spawn index it hangs from that
