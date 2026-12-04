@@ -725,7 +725,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         {perf::Scope profile(perf::Movement);updateHungSuits(dt);}
         // The Simulate camera flies over the edges; the open map stays the open map.
         if(!m_editorObserver){perf::Scope profile(perf::Streaming);crossChunkBoundary();}
-        {perf::Scope profile(perf::Scripts);updateScripts(dt);updateBreakables(dt);
+        {perf::Scope profile(perf::Scripts);updateScripts(dt);updateAnimations(dt);updateBreakables(dt);
         updateDarkness(dt);}
         {perf::Scope profile(perf::Hazards);updateHazards(dt);updateStorm(dt);
         for(size_t i=0;i<m_pendingBarrels.size();){if(m_elapsed>=m_pendingBarrels[i].time){auto b=m_pendingBarrels[i];m_pendingBarrels.erase(m_pendingBarrels.begin()+long(i));detonateBarrel(b.level,int(std::floor(b.pos.x)),int(std::floor(b.pos.y)));}else ++i;}}

@@ -10,6 +10,7 @@
 #include "../core/Math.h"
 #include "WorldDefinition.h"
 #include "GlassFracture.h"
+#include "Animation.h"
 #include "ScriptDefinition.h"
 #include "TerrainField.h"
 #include "Footing.h"
@@ -663,6 +664,9 @@ struct AuthoredMapData {
     std::vector<ScriptEvent> scriptEvents;
     // The AIs placed over zones of this map (AI records; ScriptDefinition.h AiAgent).
     std::vector<AiAgent> aiAgents;
+    // Authored animations and where they play (ANIM, ANIM_KEY, ANIM_SPAWN; Animation.h).
+    std::vector<AnimClip> animClips;
+    std::vector<AnimSpawn> animSpawns;
     std::vector<ObjectiveText> objectiveTexts;
     std::vector<AuthoredNavHint> navHints;
     std::vector<AuthoredZone> zones;
@@ -848,6 +852,8 @@ public:
     const std::vector<Shelter>& shelters()const{static const std::vector<Shelter> none;return m_mapData?m_mapData->shelters:none;}
     const std::vector<ScriptEvent>& scriptEvents()const{return m_scriptEvents;}
     const std::vector<AiAgent>& aiAgents()const{return m_aiAgents;}
+    const std::vector<AnimClip>& animClips()const{static const std::vector<AnimClip> none;return m_mapData?m_mapData->animClips:none;}
+    const std::vector<AnimSpawn>& animSpawns()const{static const std::vector<AnimSpawn> none;return m_mapData?m_mapData->animSpawns:none;}
     const std::vector<Hazard>& hazards()const{return m_hazards;}
     const std::vector<Compactor>& compactors()const{return m_compactors;}
     const std::vector<Breakable>& breakables()const{static const std::vector<Breakable> none;return m_mapData?m_mapData->breakables:none;}

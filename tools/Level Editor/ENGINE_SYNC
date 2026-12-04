@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 0e9901fce34d7cd73de7a55f36bfb007929c647f
-# 2026-12-03 08:58, test: the Builder places the mining robot
+commit 307e3c47c94eacbff31b4944a74bd4a572106434
+# 2026-12-04 12:21, release: v1.9.1, stage direction

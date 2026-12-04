@@ -405,6 +405,12 @@ int runEditorPreview(const EditorPreviewOptions& options){
   playing=play!=0&&valid;
   // Over the shoulder in play when asked: the renderer draws her from outside only out of inspection.
   {const bool third=playing&&lookThird;if(third!=thirdShown){thirdShown=third;renderer->setEnvironmentInspection(!third);SoftwareRenderer::setThirdPerson(third);}}
+  // The Animator's preview (anim.txt): "ANIM name time x y feet facing" holds that animation's pose there; "ANIM 0" none.
+  if(scene){AnimPreview asked;std::istringstream ask(get(options.control.parent_path()/L"anim.txt"));std::string tag,name;float yaw=0;
+   if(!playing&&!simulating&&ask>>tag>>name&&tag=="ANIM"&&name!="0"&&ask>>asked.time>>asked.pos.x>>asked.pos.y>>asked.z>>yaw){
+    std::string plain;for(size_t i=0;i<name.size();++i){if(name[i]=='%'&&i+2<name.size()){plain+=char(std::strtol(name.substr(i+1,2).c_str(),nullptr,16));i+=2;}else plain+=name[i];}
+    asked.clip=plain;asked.yaw=yaw*kPi/180.f;asked.level=scene->level();}
+   scene->m_animPreview=asked;}
   // The Filmmaker's preview: never in play or Simulate, which own the picture.
   if(scene&&filmWanted&&!playing&&!simulating){
    if(!filmOn){filmOn=true;filmFree=scene->player();filmSnapshot();}
