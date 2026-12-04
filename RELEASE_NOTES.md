@@ -4,6 +4,17 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.1 - Stage direction (2026-12-04)
+
+The last release gave the dark some depth. This one lets you direct what comes out of it.
+
+- **The Animator.** A new window in the Campaign Builder. Name an animation, scrub its timeline, key it, watch the pose in the 3D view, and say where and when it plays: when someone walks near or a state changes, after a delay, for so many seconds, once or every time. It moves the skin stealer limb by limb, any creature or person on their own clips, or any model in the library, and its keys can sound, set doors and lamps, jolt the view and drag your eyes toward it (never in VR). It is all ordinary map records (ANIM, ANIM_KEY, ANIM_SPAWN), with no code written for any one scare.
+- **Something in the corner.** In the Starter Map's Levels room, walk toward the north-west corner. Open it in the Animator as "ambush" to see how it was done.
+- **Brutalist City, rebuilt.** Blue haze and ribbed towers, a lit bridge over the gulf, a tiled passage into a hall under great fans, a diner, an outfall hall over black water, and a rail station hung on red girders below. It is heavier than the old one and takes a few seconds longer to first appear.
+- **Prototype Arena.** A new deathmatch map in the debug finishes: four coloured quarters, an upper ring with gantries, a nest on top, sixteen spawns, guns, ammunition and first aid.
+
+Verified with tools/release/ship.py: the full suite, the gore and carcass tests, and the Campaign Builder's checks.
+
 ## v1.9.0 - Darker between the lamps (2026-12-03)
 
 The lamps down here were always doing less than they claimed. Now they admit it.
