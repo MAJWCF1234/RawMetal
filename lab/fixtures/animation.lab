@@ -1,0 +1,5 @@
+world custom "lab/fixtures/anim-room.rmc"
+map 0
+camera 12 19.5 0 -1.5708 2
+size 960 540
+frames 420

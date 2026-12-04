@@ -7,6 +7,7 @@
 #include "../src/world/TerrainField.h" // the ground the engine builds, sampled the same here (NativeOutdoorMethods.inc)
 #include "../src/world/Footing.h" // footings planned as the engine plans them (NativeGroundMethods.inc)
 #include "../src/world/PrimitiveKinds.h" // the Shape tool's kinds, sizes and outlines (NativeShapeTool.inc)
+#include "../src/world/Animation.h" // the Animator keys and samples what the engine plays (NativeAnimator.inc)
 #include "../src/world/PrefabTransform.h" // a placed kit's pieces where the game puts them (NativeKitMethods.inc)
 #include "../src/world/CampaignFieldRanges.h" // the loader's limits on a field, in one table (apply, authorKind, NativeAuditRegression.inc)
 #include "NativeCommands.h"
@@ -795,7 +796,7 @@ enum {
   TurnList=2660,TurnFineBox,
   // The Multiplayer page and the Spawn tool (NativeMultiplayer.inc).
   MultiplayerTab=2670,SpawnTeamList,MpDeathmatch,MpCoop,MpMapList,MpPlayersList,MpFragList,MpTimeList,MpFriendlyFire,MpPlaceSpawns,
-  TriggerAllPlayers=2680, AiManager
+  TriggerAllPlayers=2680, AiManager, AnimatorButton=2899
 };
 // Every tool keeps its historical number (tests and saved habits use them).
 // shape: s select, t tile paint, R room, w window, c copy, v paste, a action,
@@ -1094,6 +1095,7 @@ struct Editor {
   int viewX0 = 0, viewY0 = 0, viewX1 = 0, viewY1 = 0;
   std::vector<std::pair<size_t, std::string>> dragMates;
   bool connectTest = false, caveTest = false, kitTest = false, aiManagerTest = false, aiEngineeringTest = false, aiLiveTest = false;
+  bool animatorTest = false;
   bool backgroundTest = false, layoutTest = false, editingTest = false, funTest = false, skyTest = false, menuTest = false, outdoorTest = false, formatTest = false, finishTest = false, groundTest = false, soakTest = false, flooringTest = false, glazingTest = false, breachTest = false, growthTest = false, picturesTest = false, shapeTest = false, ghostTest = false, turnTest = false, nudgeTest = false, multiplayerTest = false, auditTest = false, padTest = false;
   int menuTestAction = 0; // 0 close, 1 play the full game from the editor
   bool menuShown = false;
@@ -1198,6 +1200,7 @@ struct Editor {
 #include "NativeMultiplayerRegression.inc" // --multiplayer-test
 #include "NativeAuditRegression.inc"       // --audit-test: the 2026-11-20 audit as checks
 #include "NativeAiManager.inc"
+#include "NativeAnimator.inc"
 #include "NativePad.inc"                   // the Xbox-style controller drives the whole Builder
 #include "NativePadRegression.inc"         // --pad-test
   // Furniture dropped near a wall backs onto it and faces the room.
@@ -5969,7 +5972,9 @@ struct Editor {
       ShowWindow(GetDlgItem(window, FilmMaker), SW_SHOW);
       y += 42;
     }
-    placeControl(GetDlgItem(window, AiManager), rx, y, 312, 30, TRUE);
+    placeControl(GetDlgItem(window, AiManager), rx, y, 153, 30, TRUE);
+    placeControl(GetDlgItem(window, AnimatorButton), rx + 159, y, 153, 30, TRUE);
+    ShowWindow(GetDlgItem(window, AnimatorButton), SW_SHOW);
     y += 36;
     if (tool == 23)
       row(groundList, L"Ground");
@@ -10922,6 +10927,9 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       case FilmMaker:
         e->openFilmmaker();
         break;
+      case AnimatorButton:
+        e->openAnimator();
+        break;
       case AiManager:
         e->openAiManager();
         break;
@@ -11102,6 +11110,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
           edperf::baseline = NativeDocument::scanOnly = true;
         if (a == L"--ai-manager-test")
           e.backgroundTest = e.aiManagerTest = true;
+        if (a == L"--animator-test")
+          e.backgroundTest = e.aiManagerTest = e.animatorTest = true;
         if (a == L"--ai-engineering-test")
           e.backgroundTest = e.aiManagerTest = e.aiEngineeringTest = true;
         if (a == L"--ai-live-test")
@@ -11815,6 +11825,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.button(L"Write film list", FilmWrite);
     e.button(L"\u25B6 Render films", FilmRender);
     e.button(L"\u2707 Raw Metal Filmmaker...", FilmMaker);
+    e.button(L"Animator", AnimatorButton);
     e.button(L"AI & Entity Manager", AiManager);   // (labels are drawn as plain text: a doubled ampersand shows twice)
     e.button(L"↺ Start fresh", StartFresh);
     for (int i = 0; i < 3; ++i)
@@ -11989,7 +12000,10 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       std::ofstream report(folder / (e.aiLiveTest ? L"live-editor-test.txt" : e.aiEngineeringTest ? L"engineering-editor-test.txt" : L"editor-test.txt"));
       int code = 0;
       try {
-        if(e.aiLiveTest){
+        if(e.animatorTest){
+          e.verifyAnimator(folder, e.root / L"animator-room.rmc");
+          report << "PASS: Animator: new, rename, keys on four channels with a state key, undo, a place, a picked diamond, engine-valid save\n";
+        }else if(e.aiLiveTest){
           e.verifyAiLive(folder);
           report << "PASS: Test it ran every Engineering rule group in the live engine\n";
         }else if(e.aiEngineeringTest){

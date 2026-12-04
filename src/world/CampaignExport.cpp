@@ -342,6 +342,10 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   // Curtains, straps and cables likewise (a strap hung from a point alone writes its one end).
   for(const auto& c:m.cloths){Rec r("CLOTH");r.i(mi).f(clothWord(c.kind)).n(c.at.x).n(c.at.y).n(c.at.z);if(c.kind!=ClothKind::Strap||c.to.x!=c.at.x||c.to.y!=c.at.y||c.to.z!=c.at.z)r.n(c.to.x).n(c.to.y).n(c.to.z);line(r);}
   for(const auto& p:m.pipes)line(Rec("PIPE").i(mi).n(p.start.x).n(p.start.y).n(p.end.x).n(p.end.y).n(p.z).n(p.radius).n(p.endZ).i(p.material));
+  for(const auto& c:m.animClips){line(Rec("ANIM").i(mi).f(encode(c.name)).f(animRigText(c)).n(c.seconds).b(c.loop));
+   for(const auto& k:c.keys){Rec r("ANIM_KEY");r.i(mi).f(encode(c.name)).f(AnimChannelNames[int(k.channel)]).n(k.time).b(k.ease);
+    if(k.channel==AnimChannel::State)r.i(int(k.v[0])).f(encode(k.text));else for(float v:k.v)r.n(v);line(r);}}
+  for(const auto& s:m.animSpawns)line(Rec("ANIM_SPAWN").i(mi).f(encode(s.name)).f(encode(s.clip)).n(s.pos.x).n(s.pos.y).n(s.z).n(s.yaw*180.f/3.14159265f).f(encode(s.state)).i(s.value).n(s.radius).n(s.delay).n(s.life).b(s.once).b(s.face).n(s.scale));
   {const auto ports=leadPorts();
    for(size_t li=0;li<m.leads.size();++li){const auto& l=m.leads[li];
     if(l.chain){Rec r("CHAIN");r.i(mi).n(l.anchor.x).n(l.anchor.y).n(l.anchor.z).n(l.length).n(l.radius);

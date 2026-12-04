@@ -1471,10 +1471,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  auto softLight=[&](Point3 at){Point3 best{.3f,.2f,.93f};float nearest=1e9f;
   for(const auto&l:w.lights()){if(l.intensity<=0)continue;const auto e=l.emitter();if(e.z<at.z+.3f)continue;const Point3 d{e.x-at.x,e.y-at.y,e.z-at.z};const float d2=d.x*d.x+d.y*d.y+d.z*d.z;if(d2<nearest){nearest=d2;best=d;}}
   const float l=std::sqrt(best.x*best.x+best.y*best.y+best.z*best.z);return best*(1/l);};
+ float modelPitch=0,modelRoll=0;   // an authored animation's model, tipped while it is drawn
+ const skinbot::Walker*posedWalker=nullptr;   // an authored animation's skinbot, while it is drawn
  auto facility=[&](int model,float x,float y,float base,float width,float depth,float height,float yaw,unsigned parts=~0u,int partFixture=-1,float slopeX=0.f,float slopeY=0.f){
   auto&mesh=m_facilityMeshes[model];Point3 center=(mesh.minimum+mesh.maximum)*.5f,range=mesh.maximum-mesh.minimum;
   // The skinbot is drawn where it has walked to, not where it was put.
-  const skinbot::Walker*walker=model==skinbot::Model?game.skinbotWalker():nullptr;
+  const skinbot::Walker*walker=model==skinbot::Model?(posedWalker?posedWalker:game.skinbotWalker()):nullptr;
   if(walker){x=walker->x;y=walker->y;base=walker->z;yaw=walker->yaw;}
   if(!m_staticGeometryBuild&&base+height<dormantFloor)return;Point3 receiver{x,y,base+height*.5f};if(!sphereVisible(receiver,std::max({width,depth,height})))return;
   float radius=std::max(width,depth);if(hidden({x-radius,y-radius,base},{x+radius,y+radius,base+height}))return;
@@ -1513,7 +1515,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   for(auto face:facilitySoft?softmesh::refined(model,mesh):mesh.triangles){
    if(walker&&size_t(face.part)<sectionsOf.size()){const auto[leg,section]=sectionsOf[size_t(face.part)];
     for(auto&v:face.v){skinbot::V q{v.p.x,v.p.y,v.p.z};q=leg>=0?skinbot::moveVertex(leg,section,legs[size_t(leg)],q):walker->skin(q);q=leaning(q);v.p={q.x,q.y,q.z};}}
-   auto place=[&](Point3 p){p={p.x*width/std::max(.001f,range.x),p.y*height/std::max(.001f,range.y),p.z*depth/std::max(.001f,range.z)};const float ex=p.x*c+p.z*s,ey=-p.x*s+p.z*c;return Point3{x+ex,y+ey,base+p.y+height*.5f+ex*slopeX+ey*slopeY};};
+   auto place=[&](Point3 p){p={p.x*width/std::max(.001f,range.x),p.y*height/std::max(.001f,range.y),p.z*depth/std::max(.001f,range.z)};if(modelPitch!=0||modelRoll!=0){const float cp=std::cos(modelPitch),sp=std::sin(modelPitch),cr=std::cos(modelRoll),sr=std::sin(modelRoll);p={p.x,p.y*cp+p.z*sp,-p.y*sp+p.z*cp};p={p.x*cr-p.y*sr,p.x*sr+p.y*cr,p.z};}const float ex=p.x*c+p.z*s,ey=-p.x*s+p.z*c;return Point3{x+ex,y+ey,base+p.y+height*.5f+ex*slopeX+ey*slopeY};};
    if(facilitySoft){const Point3 a=place(face.v[0].p-center);flatNormal=cross3(place(face.v[1].p-center)-a,place(face.v[2].p-center)-a);}
    softFace=facilitySoft?0.f:1.f;
    for(auto&v:face.v){auto p=v.p-center;if(facilitySoft){const float bent=softmesh::bend(model,*facilitySoft,mesh,v.p),k=softmesh::shade(model,*facilitySoft,mesh,v.p,bent,softL);p.y-=bent;v.light*=k;softFace+=k/3;}v.p=place(p);}
@@ -2516,6 +2518,21 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // A summoned skinbot has no fixture: drawn where it has walked to, as a placed one is.
  if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&level==game.level()&&game.skinbotSummoned())if(const auto*walker=game.skinbotWalker()){const bool was=movingGeometry;movingGeometry=true;
   facility(skinbot::Model,walker->x,walker->y,walker->z,2.36f,3.10f,2.4f,walker->yaw);movingGeometry=was;}
+ // Authored animations' models: any model of the library, moved, turned, tipped and sized by its keys.
+ if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk)for(const auto&puppet:game.animPuppets(level))if(puppet.rig==AnimRig::Model&&puppet.index>=0&&puppet.index<FacilityModelCount){
+  const auto&mesh=m_facilityMeshes[puppet.index];const Point3 range=mesh.maximum-mesh.minimum;const auto&size=puppet.pose.size;
+  const bool was=movingGeometry;movingGeometry=true;modelPitch=puppet.pose.pitch;modelRoll=puppet.pose.roll;
+  facility(puppet.index,puppet.pos.x,puppet.pos.y,puppet.z,range.x*puppet.scale*size[0],range.z*puppet.scale*size[2],range.y*puppet.scale*size[1],kPi*.5f-puppet.yaw);
+  modelPitch=modelRoll=0;movingGeometry=was;}
+ // Authored animations' skinbots: posed from their keys, limb by limb (Animation.h).
+ if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk)for(const auto&puppet:game.animPuppets(level))if(puppet.rig==AnimRig::Skinbot){
+  skinbot::Walker posed;posed.curse.on=false;posed.x=puppet.pos.x;posed.y=puppet.pos.y;posed.z=puppet.z;posed.yaw=kPi*.5f-puppet.yaw;posed.pitch=puppet.pose.pitch;posed.roll=puppet.pose.roll;
+  posed.curse.headYaw=-puppet.pose.head[0];posed.curse.headPitch=puppet.pose.head[1];posed.curse.headRoll=puppet.pose.head[2];
+  const Vec2 forward{std::cos(puppet.yaw),std::sin(puppet.yaw)},right{-std::sin(puppet.yaw),std::cos(puppet.yaw)};
+  for(int leg=0;leg<skinbot::LegCount;++leg){const auto&key=puppet.pose.limb[size_t(leg)];skinbot::W tip=posed.home(leg);
+   tip.x+=right.x*key[0]+forward.x*key[1];tip.y+=right.y*key[0]+forward.y*key[1];tip.z=puppet.base+key[2];posed.feet[size_t(leg)]={tip,tip,tip,1};}
+  const bool was=movingGeometry;movingGeometry=true;posedWalker=&posed;
+  facility(skinbot::Model,posed.x,posed.y,posed.z,2.36f,3.10f,2.4f,posed.yaw);posedWalker=nullptr;movingGeometry=was;}
  if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk)for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
  if(!staticFixtures)for(const auto&fixture:w.fixtures())if(fixture.visible&&!w.fixtureHasParts(int(&fixture-w.fixtures().data()))&&!soft::isSoft(fixture.model)){facilityLook=fixture.traits.get();facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;}
  // Padded fixtures have their own cache, drawn and lit as the static fixtures are: rebuilt only when a pad
@@ -4047,6 +4064,11 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(human&&track.tool&&!armed&&pose.clip!=4){auto hand=transform(mesh.poseAnchor(0)),elbow=transform(mesh.poseAnchor(1));auto direction=hand-elbow;float length=std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);if(length>.01f)cylinder(hand-direction*(.12f/length),hand+direction*(.65f/length),.023f,m_pressureMetal);}
  };
  for(size_t i=0;i<w.actorTracks().size();++i)if(!game.autonomousActor(w.actorTracks()[i]))drawActor(w.actorTracks()[i],w.actorPose(i),nullptr,-1,0xB000000000000000ull|(std::uint64_t(std::uint32_t(level))<<32)|i);
+ // Authored animations' people: drawn as any actor is, from the clip and phase their keys name.
+ {std::uint64_t n=0;for(const auto&puppet:game.animPuppets(level))if(puppet.rig==AnimRig::Person){
+  ActorTrack track;track.visual=ActorVisual(puppet.index);track.scale=1.7f*puppet.scale;
+  ActorPose pose{puppet.pos,puppet.z,puppet.yaw,std::min(puppet.pose.clip,lastActorClip(track.visual)),std::clamp(puppet.pose.phase,0.f,1.f)};
+  drawActor(track,pose,nullptr,-1,0xA900000000000000ull|(std::uint64_t(std::uint32_t(level))<<32)|n++);}}
  for(size_t i=0;i<game.npcActors().size();++i){const auto&npc=game.npcActors()[i];if(npc.level==level&&game.autonomousActor(npc.track())&&!game.npcStowed(i)){auto weapon=game.npcWeaponPose(i);drawActor(npc.track(),npc.pose,&weapon,int(i),0xA000000000000000ull|i);}}
  // What each guard makes of the player, over his head: a "?" that fills from
  // its foot, yellow turning orange, as he works out what he is looking at (dim
@@ -4158,7 +4180,14 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    burst.reach=std::clamp(w.shotFraction(event.point+dir*.04f,event.point+dir*2.6f,normal),0.f,1.f)*2.6f;
    if(m_goreBursts.size()>=32)m_goreBursts.erase(m_goreBursts.begin());
    m_goreBursts.push_back(burst);}};
- const auto&creatures=game.chunkEnemies(level);
+ // Authored animations' creatures stand among the live ones for the drawing only (no mind, nothing to hit).
+ std::vector<Enemy> withPuppets;
+ for(const auto&puppet:game.animPuppets(level))if(puppet.rig==AnimRig::Creature){
+  if(withPuppets.empty())withPuppets=game.chunkEnemies(level);
+  Enemy e;e.kind=CreatureKind(puppet.index);e.pos=puppet.pos;e.home=puppet.pos;e.z=puppet.z;e.heading=puppet.yaw;e.scale=puppet.scale;e.alive=true;
+  const auto&pose=puppet.pose;e.moving=pose.clip==1;e.gait=pose.phase*2*kPi;e.strike=pose.clip==2?std::max(.001f,1-pose.phase):0;e.painFlash=pose.clip==3?std::max(.001f,1-pose.phase):0;
+  withPuppets.push_back(e);}
+ const auto&creatures=withPuppets.empty()?game.chunkEnemies(level):withPuppets;
  const bool creatureStream=m_gpuFrame&&m_gpuActorPreparation&&m_creatureStream&&!m_staticGeometryBuild&&retro::tune("creature_stream",1.f)>.5f;
  for(size_t slotIndex=0;slotIndex<creatures.size();++slotIndex){const auto&e=creatures[slotIndex];
   const std::uint64_t key=(std::uint64_t(std::uint32_t(level))<<32)|std::uint64_t(slotIndex);

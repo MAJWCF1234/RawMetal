@@ -464,6 +464,10 @@ struct TitleItem {
 };
 
 
+// An authored animation's run in play (Animations.cpp), the body it draws, and the Builder's preview of a clip.
+struct AnimRun {enum Phase {Waiting,Counting,Playing};int level=0,spawn=0;Phase phase=Waiting;bool armed=true;float age=0,heard=-1,yaw=0;};
+struct AnimPuppet {AnimRig rig=AnimRig::Skinbot;int index=0;AnimPose pose{};Vec2 pos{};float z=0,base=0,yaw=0,scale=1;};
+struct AnimPreview {int level=-1;std::string clip;float time=0;Vec2 pos{};float z=0,yaw=0;};
 class Game {
     friend struct GuardCtx;
     friend struct CivilianMindView;
@@ -1767,6 +1771,14 @@ private:
     // Props held by anchored= or frozen= (Clutter::pinned), refreshed each physics step.
     void refreshPinnedClutter();
     void updateScripts(float dt);
+    void updateAnimations(float dt);
+    std::vector<AnimRun> m_animRuns;
+    float m_animClock=0;
+  public:
+    std::vector<AnimPuppet> animPuppets(int level)const;
+    const std::vector<AnimRun>& animRuns()const{return m_animRuns;}
+    AnimPreview m_animPreview;   // the Animator's scrubbed pose (--film "anim", the Builder's live view)
+  private:
 public:
     // Preview-only observer. An index of -1 marks the trigger and its gates.
     void setScriptTrace(std::function<void(StateId, int)> trace) { m_scriptTrace = std::move(trace); }
