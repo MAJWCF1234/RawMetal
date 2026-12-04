@@ -674,7 +674,7 @@
 
   // ---- Water: pools that find their level on the land.
   HWND waterModeList = nullptr, waterMurkSlider = nullptr, waterWetSlider = nullptr;
-  int waterMode() const { return std::clamp(listIndex(waterModeList), 0, 2); }
+  int waterMode() const { return std::clamp(listIndex(waterModeList), 0, 3); }
   // A dragged pool outdoors: its surface just under the lowest point of its bank, its bed under the ground.
   void groundWater(std::vector<std::string> &f) {
     if (!onTerrain() || f.size() < 8)
@@ -823,7 +823,8 @@
       message(listIndex(natureModeList) == 1 ? L"Erase: brush over plants, trees and rocks to clear them." : L"Plant: brush to grow what is picked.");
     else if (id == WaterModeList) {
       const wchar_t *how[] = {L"Drag a pool. Outdoors its surface sits just under its lowest bank.", L"Click in a hollow: the water rises until it would spill.",
-                              L"Pick a pool, then click its bank: the surface goes to the ground there."};
+                              L"Pick a pool, then click its bank: the surface goes to the ground there.",
+                              L"Click for a leak or a puddle; drag from its middle to size it."};
       message(how[waterMode()]);
     }
     relayout();

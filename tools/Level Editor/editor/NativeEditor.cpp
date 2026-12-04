@@ -796,7 +796,7 @@ enum {
   TurnList=2660,TurnFineBox,
   // The Multiplayer page and the Spawn tool (NativeMultiplayer.inc).
   MultiplayerTab=2670,SpawnTeamList,MpDeathmatch,MpCoop,MpMapList,MpPlayersList,MpFragList,MpTimeList,MpFriendlyFire,MpPlaceSpawns,
-  TriggerAllPlayers=2680, AiManager, AnimatorButton=2899
+  TriggerAllPlayers=2680, AiManager, AnimatorButton=2899, HangModeList=2890
 };
 // Every tool keeps its historical number (tests and saved habits use them).
 // shape: s select, t tile paint, R room, w window, c copy, v paste, a action,
@@ -1095,7 +1095,7 @@ struct Editor {
   int viewX0 = 0, viewY0 = 0, viewX1 = 0, viewY1 = 0;
   std::vector<std::pair<size_t, std::string>> dragMates;
   bool connectTest = false, caveTest = false, kitTest = false, aiManagerTest = false, aiEngineeringTest = false, aiLiveTest = false;
-  bool animatorTest = false;
+  bool animatorTest = false, hangTest = false;
   bool backgroundTest = false, layoutTest = false, editingTest = false, funTest = false, skyTest = false, menuTest = false, outdoorTest = false, formatTest = false, finishTest = false, groundTest = false, soakTest = false, flooringTest = false, glazingTest = false, breachTest = false, growthTest = false, picturesTest = false, shapeTest = false, ghostTest = false, turnTest = false, nudgeTest = false, multiplayerTest = false, auditTest = false, padTest = false;
   int menuTestAction = 0; // 0 close, 1 play the full game from the editor
   bool menuShown = false;
@@ -1201,6 +1201,7 @@ struct Editor {
 #include "NativeAuditRegression.inc"       // --audit-test: the 2026-11-20 audit as checks
 #include "NativeAiManager.inc"
 #include "NativeAnimator.inc"
+#include "NativeHanging.inc"
 #include "NativePad.inc"                   // the Xbox-style controller drives the whole Builder
 #include "NativePadRegression.inc"         // --pad-test
   // Furniture dropped near a wall backs onto it and faces the room.
@@ -4617,6 +4618,9 @@ struct Editor {
       corridor(ax, ay, bx, by);
       return;
     }
+    // The Cable tool's chains and hung suits, and the Water tool's wet patches (NativeHanging.inc).
+    if (hangGesture(ax, ay, bx, by))
+      return;
     // Water that finds its own level (NativeOutdoorMethods.inc): a click fills the hollow
     // under it, or sets the picked pool's surface to the bank clicked.
     if (tool == WaterTool && waterMode() != 0) {
@@ -5775,7 +5779,7 @@ struct Editor {
                       emitterHeadingSlider, emitterStrengthSlider, GetDlgItem(window, FilmWrite), GetDlgItem(window, FilmRender),
                       GetDlgItem(window, FilmMaker), terrainModeList, terrainSizeList, terrainStrengthList, terrainHeightBox,
                       natureSetList, natureDensityList, natureScaleList, natureModeList, GetDlgItem(window, NatureAlignToggle),
-                      waterModeList, waterMurkSlider, waterWetSlider, footingModeList, footingSnapList, footingRaiseBox, footingHeightBox,
+                      hangModeList, waterModeList, waterMurkSlider, waterWetSlider, footingModeList, footingSnapList, footingRaiseBox, footingHeightBox,
                       GetDlgItem(window, FootingStepsToggle), GetDlgItem(window, FootingAdvancedToggle), flooringLookList, flooringSlopeList,
                       GetDlgItem(window, FlooringTrimToggle), turnList, turnFineBox})
       if (list)
@@ -5948,6 +5952,8 @@ struct Editor {
     }
     if (tool == WaterTool)
       row(waterModeList, L"Water");
+    if (tool == CableTool)
+      row(hangModeList, L"Hang");
     if (tool == GlazingTool)
       glazingRows(row);
     if (tool == BreachTool)
@@ -11110,6 +11116,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
           edperf::baseline = NativeDocument::scanOnly = true;
         if (a == L"--ai-manager-test")
           e.backgroundTest = e.aiManagerTest = true;
+        if (a == L"--hang-test")
+          e.backgroundTest = e.aiManagerTest = e.hangTest = true;
         if (a == L"--animator-test")
           e.backgroundTest = e.aiManagerTest = e.animatorTest = true;
         if (a == L"--ai-engineering-test")
@@ -11724,7 +11732,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.makeGrowthControls(choices);
     e.makeCaveControls(choices);
     e.makeMultiplayerControls(choices);
-    e.waterModeList = choices(WaterModeList, {L"Draw a pool (drag)", L"Fill a hollow (click)", L"Surface from the bank (click)"});
+    e.waterModeList = choices(WaterModeList, {L"Draw a pool (drag)", L"Fill a hollow (click)", L"Surface from the bank (click)", L"Wet patch (click, or drag its radius)"});
+    e.hangModeList = choices(HangModeList, {L"Cable (drag)", L"Chain (click; on a creature to hang from it)", L"Hung suit (click, drag to face)"});
     for (auto [slider, id] : {std::pair{&e.waterMurkSlider, int(WaterMurkSlider)}, std::pair{&e.waterWetSlider, int(WaterWetSlider)}}) {
       *slider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, id);
       SendMessageW(*slider, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
@@ -12000,7 +12009,10 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       std::ofstream report(folder / (e.aiLiveTest ? L"live-editor-test.txt" : e.aiEngineeringTest ? L"engineering-editor-test.txt" : L"editor-test.txt"));
       int code = 0;
       try {
-        if(e.animatorTest){
+        if(e.hangTest){
+          e.verifyHanging();
+          report << "PASS: chains (free and on a creature), a hung suit and wet patches placed by the tools, engine-valid, one-step Undo";
+        }else if(e.animatorTest){
           e.verifyAnimator(folder, e.root / L"animator-room.rmc");
           report << "PASS: Animator: new, rename, keys on four channels with a state key, undo, a place, a picked diamond, engine-valid save\n";
         }else if(e.aiLiveTest){

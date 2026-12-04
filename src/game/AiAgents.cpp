@@ -4,6 +4,7 @@
 // Director over Chapter 2's Engineering is a zone, its knobs and the blocks wired to it, like any other.
 #include "Game.h"
 #include "SkinbotImpact.h"
+#include <charconv>
 #include "ai/Perception.h"
 #include "../net/Match.h"
 #include <algorithm>
@@ -268,7 +269,11 @@ void Game::updateSkinbot(float dt){
   bot.home=spawn->position;
   if(const auto* map=m_world.mapData()){
    const auto fields=map->recordFields.find(recordFieldKey("FIXTURE","",int(spawn-m_world.fixtures().data())));
+   bot.tune={};
    if(fields!=map->recordFields.end()){
+    auto tuned=[&](const char* key,float& value,float lo,float hi){if(const auto* field=findNamedField(fields->second,key)){float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);if(r.ec==std::errc{}&&r.ptr==t.data()+t.size())value=std::clamp(v,lo,hi);}};
+    tuned("skinbot.sight",bot.tune.sight,1,40);tuned("skinbot.reach",bot.tune.reach,.8f,6);tuned("skinbot.stare",bot.tune.stare,0,10);tuned("skinbot.jump",bot.tune.jump,0,20);
+    tuned("skinbot.windup",bot.tune.windup,.05f,5);tuned("skinbot.lunge",bot.tune.lunge,.2f,5);tuned("skinbot.hold",bot.tune.hold,.5f,8);tuned("skinbot.damage",bot.tune.damage,0,200);tuned("skinbot.speed",bot.tune.speed,.1f,4);
     if(const auto* hunt=findNamedField(fields->second,"skinbot.hunt");hunt&&!hunt->value.empty())
      bot.huntSwitch=stateId(hunt->value);
     if(const auto* service=findNamedField(fields->second,"skinbot.service");service&&!service->value.empty())
@@ -564,7 +569,8 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
  }
  if(walker.catching())return;
 
- constexpr float Sight=10.f,WindUpRange=1.95f,BladeReach=1.6f,StrikeStandoff=1.3f;   // the body stops this far short of them and the blade reaches the rest
+ const float Sight=bot.tune.sight,WindUpRange=bot.tune.reach;walker.paceScale=bot.tune.speed;
+ constexpr float BladeReach=1.6f,StrikeStandoff=1.3f;   // the body stops this far short of them and the blade reaches the rest
  const Vec2 here{walker.x,walker.y};
  const float eye=walker.z+1.7f,heading=walker.yaw+walker.curse.headYaw*.35f;
  const Vec2 facing{std::sin(heading),std::cos(heading)};
@@ -593,9 +599,10 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    walker.curse.quiver=1.f;
    const bool mine=!remote&&target->local;
    // The wound opens again as it is lifted, three times, each a flinch of the player's view.
-   for(const float at:{1.2f,.95f,.62f,.50f,.30f})if(priorTimer>at&&bot.timer<=at){
+   const float held=bot.tune.hold/1.45f;   // the hold's beats keep their places in it, however long it is
+   for(const float beat:{1.2f,.95f,.62f,.50f,.30f})if(const float at=beat*held;priorTimer>at&&bot.timer<=at){
     squib({body.pos.x,body.pos.y,body.z+body.eye*.66f},.26f);
-    SoundEvent wet{Sound::SkinbotJoint,{here.x,here.y},.52f,.66f+at*.3f,true,12.f,walker.z+1.05f};wet.aiRadius=-1;soundSkinbot(m_level,wet);
+    SoundEvent wet{Sound::SkinbotJoint,{here.x,here.y},.52f,.66f+beat*.3f,true,12.f,walker.z+1.05f};wet.aiRadius=-1;soundSkinbot(m_level,wet);
     if(mine&&!m_vrInputActive)m_verticalSpringVelocity-=.32f;
    }
    // A short latch, then the arm retracts under load and ratchets up.
@@ -603,7 +610,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    // the player's head for them is sickening; there the face is already in front of the blade).
    if(mine&&!m_vrInputActive){const Vec2 look=Vec2{mouth.x,mouth.y}-m_player.pos;
     if(lengthSq(look)>.0001f){float turn=std::atan2(look.y,look.x)-m_player.angle;turn=std::remainder(turn,6.2831853f);m_player.angle+=turn*std::min(1.f,dt*9.f);}}
-   if(bot.timer<1.f){
+   if(bot.timer<1.f*held){
     const Vec2 step=normalized(move)*std::min(length(move),2.85f*dt);
     if(lengthSq(step)>.000001f)tryMove(step,remote?&body:nullptr);
     if(lengthSq(near-body.pos)<.5f*.5f){
@@ -614,7 +621,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
      }
     }
    }
-   if((priorTimer>.42f&&bot.timer<=.42f)||(priorTimer>.9f&&bot.timer<=.9f)){
+   if((priorTimer>.42f*held&&bot.timer<=.42f*held)||(priorTimer>.9f*held&&bot.timer<=.9f*held)){
     const auto tip=walker.bladeAt(skinbot::ArmR);
     SoundEvent ratchet{Sound::SkinbotJoint,{tip.x,tip.y},.67f,.83f,true,14.f,tip.z};
     ratchet.aiRadius=-1;soundSkinbot(m_level,ratchet);
@@ -628,7 +635,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    if(bot.timer>0)return;
    if(lengthSq(body.pos-near)<.30f*.30f&&std::fabs(body.z+chest-mouth.z)<.27f&&
       aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,2.f,-1.f)){
-    hurtPlayer(*target,68.f,here,false,false);
+    hurtPlayer(*target,bot.tune.damage,here,false,false);
     squib({body.pos.x,body.pos.y,body.z+chest},.8f);
     squib({body.pos.x,body.pos.y,body.z+chest+.12f},.5f);
     SoundEvent tear{Sound::SkinbotHit,{here.x,here.y},.85f,.8f,true,16.f,walker.z+1.05f};tear.aiRadius=-1;soundSkinbot(m_level,tear);
@@ -649,7 +656,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
   reachSkinbotBlade(walker,skinbot::ArmR,{here.x-facing.x*.3f,here.y-facing.y*.3f,walker.z+2.2f},std::min(1.f,dt*11.f));
   if(bot.timer>0)return;
   bot.mode=Mode::Lunge;
-  bot.timer=.90f;
+  bot.timer=bot.tune.lunge;
   walker.pursuing=true;
   walker.curse.sagSpeed+=1.1f;
   // It stops at arm's length and strikes outward: sent to their very place it ended with its body on top of them, the
@@ -678,7 +685,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
      walker.velocityX=walker.velocityY=0;
      walker.hooking=true;
      bot.mode=Mode::Hook;
-     bot.timer=1.45f;
+     bot.timer=bot.tune.hold;
      const Point3 contact{body.pos.x,body.pos.y,body.z+body.eye*.68f};
      squib(contact,.34f);
      squib(contact+Point3{-facing.y*.06f,facing.x*.06f,.035f},.24f);
@@ -735,14 +742,14 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    return;
   }
   if(bot.mode!=Mode::Watch&&bot.mode!=Mode::Pursue){
-   bot.mode=Mode::Watch;bot.timer=.60f;stop();
+   bot.mode=Mode::Watch;bot.timer=.60f*bot.tune.stare;stop();
    // Close enough, it stands dead still with its head fixed on them a moment longer before it moves: the stillness is the
    // scare, and silent (the frozen stop the curse makes by itself ends in a surge of metal, a warning this must not give).
    // How long is its own, seeded, so that it cannot be timed: anticipation is the fear, and a rhythm is learned and loses it.
-   if(nearest<6.5f)bot.timer=walker.curse.between(.7f,1.4f);
+   if(nearest<6.5f)bot.timer=walker.curse.between(.7f,1.4f)*bot.tune.stare;
    // Round a corner and it is already there, within arm's reach: no stillness then. The surge goes off in their face and it
    // comes at once (the jump scare; the far sighting keeps its silent stare).
-   if(nearest<3.f){
+   if(nearest<bot.tune.jump){
     SoundEvent sting{Sound::SkinbotSurge,body.pos,.95f,.8f,true,20.f,body.z+body.eye};sting.aiRadius=-1;soundSkinbot(m_level,sting);
     if(seen->local&&!m_vrInputActive)m_verticalSpringVelocity-=.6f;
     walker.curse.quiver=1.f;walker.curse.sagSpeed-=1.6f;bot.timer=.18f;
@@ -751,7 +758,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
   }
   if(bot.mode==Mode::Watch&&bot.timer>0)return;
   if(nearest<WindUpRange){
-   stop();bot.mode=Mode::WindUp;bot.timer=.32f;bot.seenPlayer=seen->id;
+   stop();bot.mode=Mode::WindUp;bot.timer=bot.tune.windup;bot.seenPlayer=seen->id;
    // Their view flinches as it rears (silent: the metal is only heard once it moves, at the lunge).
    if(seen->local&&!m_vrInputActive)m_verticalSpringVelocity-=.4f;
    bot.strikeZ=body.z+body.eye*.68f;

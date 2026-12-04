@@ -11,7 +11,8 @@ enum : int {
   AnClipList = 2900, AnNew, AnDelete, AnName, AnRig, AnSeconds, AnLoop, AnApply, AnPicked,
   AnChannelList, AnTime, AnEase, AnValue0, AnText = AnValue0 + 6, AnSetKey, AnDropKey, AnPlay, AnPreviewBox,
   AnSpawnList, AnSpawnName, AnX, AnY, AnZ, AnYaw, AnState, AnStateValue, AnRadius, AnDelay, AnLife, AnScale, AnOnce, AnFace,
-  AnHere, AnSaveSpawn, AnDropSpawn, AnStatus, AnLabel0 = 2970
+  AnHere, AnSaveSpawn, AnDropSpawn, AnStatus,
+  AnMoveList, AnWho, AnMoment, AnMoveState, AnMoveValue, AnSaveMove, AnDropMove, AnNumber, AnNumberValue, AnSetNumber, AnLabel0 = 2970
 };
 std::string anGet(int id) const {
   wchar_t t[256]{};
@@ -187,6 +188,8 @@ void anRefresh() {
       SendMessageW(anSpawns, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(decoded(f[2])).c_str()));
   }
   SendMessageW(anSpawns, CB_SELECTSTRING, WPARAM(-1), reinterpret_cast<LPARAM>(wide(anGet(AnSpawnName)).c_str()));
+  anMoves();
+  anShowNumber();
   anFilling = false;
   anFields();
   anMoved(false);
@@ -387,6 +390,91 @@ void anDeleteSpawn() {
   publish();
   anRefresh();
 }
+// ---- Moves: a creature plays an animation in its place at a moment (CREATURE_MOVE) ----
+static constexpr const char *AnNumbers[] = {"sight", "reach", "stare", "jump", "windup", "lunge", "hold", "damage", "speed"};
+static constexpr const char *AnUsual[] = {"10", "1.95", "1", "3", "0.32", "0.9", "1.45", "68", "1"};
+void anMoves() {
+  HWND list = GetDlgItem(an, AnMoveList);
+  SendMessageW(list, CB_RESETCONTENT, 0, 0);
+  for (auto i : doc.records("CREATURE_MOVE", map)) {
+    auto f = NativeDocument::fields(doc.lines[i]);
+    if (f.size() < 5)
+      continue;
+    std::string line = decoded(f[2]) + "  " + f[3] + "  >  " + decoded(f[4]);
+    if (!anField(f, 5).empty())
+      line += "   when " + decoded(f[5]) + " = " + anField(f, 6);
+    SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(line).c_str()));
+  }
+}
+std::optional<size_t> anMovePicked() const {
+  const auto at = SendMessageW(GetDlgItem(an, AnMoveList), CB_GETCURSEL, 0, 0);
+  const auto records = doc.records("CREATURE_MOVE", map);
+  if (at < 0 || size_t(at) >= records.size())
+    return {};
+  return records[size_t(at)];
+}
+void anSaveMove() {
+  if (!anRecord("ANIM", anClip))
+    return anSay(L"Pick the animation the move plays first.");
+  std::string who = anGet(AnWho), moment = anGet(AnMoment);
+  who = who.substr(0, who.find(' '));
+  if (who.empty())
+    return anSay(L"Who makes the move: skinbot, kind:K or a creature's name.");
+  std::vector<std::string> f{"CREATURE_MOVE", std::to_string(map), encoded(who), moment, encoded(anClip), encoded(anGet(AnMoveState)),
+                             std::to_string(int(anNumber(AnMoveValue, 1)))};
+  remember();
+  doc.add(f);
+  publish();
+  anRefresh();
+  anSay(wide(who) + L" now plays " + wide(anClip) + L" at " + wide(moment) + L". The first move whose state holds is the one played.");
+}
+void anDeleteMove() {
+  auto at = anMovePicked();
+  if (!at)
+    return anSay(L"Pick a move in the list first.");
+  remember();
+  doc.eraseRecord(*at);
+  publish();
+  anRefresh();
+}
+std::optional<size_t> anSkinbot() const {
+  for (auto i : doc.records("FIXTURE", map)) {
+    auto f = NativeDocument::fields(doc.lines[i]);
+    if (f.size() > 2 && f[2] == "622")
+      return i;
+  }
+  return {};
+}
+// One of the skinbot's numbers onto its fixture, as a named field (an empty value takes it back to its own).
+void anSetNumber() {
+  auto at = anSkinbot();
+  if (!at)
+    return anSay(L"This map has no skinbot (model 622).");
+  const auto pick = SendMessageW(GetDlgItem(an, AnNumber), CB_GETCURSEL, 0, 0);
+  if (pick < 0)
+    return;
+  const std::string key = std::string("skinbot.") + AnNumbers[pick], value = anGet(AnNumberValue);
+  auto fields = NativeDocument::named(doc.lines[*at]);
+  fields.erase(std::remove_if(fields.begin(), fields.end(), [&](const auto &n) { return n.first == key; }), fields.end());
+  if (!value.empty())
+    fields.push_back({key, value});
+  remember();
+  doc.replaceNamed(*at, NativeDocument::fields(doc.lines[*at]), fields);
+  publish();
+  anSay(L"The skinbot's " + wide(AnNumbers[pick]) + (value.empty() ? L" is its own again." : L" is " + wide(value) + L"."));
+}
+void anShowNumber() {
+  const auto pick = SendMessageW(GetDlgItem(an, AnNumber), CB_GETCURSEL, 0, 0);
+  auto at = anSkinbot();
+  std::string value;
+  if (at && pick >= 0)
+    for (const auto &n : NativeDocument::named(doc.lines[*at]))
+      if (n.first == std::string("skinbot.") + AnNumbers[pick])
+        value = n.second;
+  anPut(AnNumberValue, value);
+  if (pick >= 0)
+    SendMessageW(GetDlgItem(an, AnNumberValue), EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(wide(std::string("usually ") + AnUsual[pick]).c_str()));
+}
 // ---- The timeline: a lane a channel, a diamond a key; click or drag to scrub, click a key to pick it ----
 static constexpr int AnGutter = 70, AnRuler = 22, AnLane = 20;
 float anX(float t, int width) const { return AnGutter + t / anSeconds() * float(std::max(1, width - AnGutter - 10)); }
@@ -529,6 +617,13 @@ void anCommand(int id, int code) {
   case AnHere: anHere(); break;
   case AnSaveSpawn: anSaveSpawn(); break;
   case AnDropSpawn: anDeleteSpawn(); break;
+  case AnSaveMove: anSaveMove(); break;
+  case AnDropMove: anDeleteMove(); break;
+  case AnSetNumber: anSetNumber(); break;
+  case AnNumber:
+    if (code == CBN_SELCHANGE)
+      anShowNumber();
+    break;
   }
 }
 static LRESULT CALLBACK animLineProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -620,7 +715,7 @@ void openAnimator() {
   RECT owner{};
   GetWindowRect(window, &owner);
   an = CreateWindowExW(WS_EX_CONTROLPARENT, L"RawMetalAnimator", L"Raw Metal Animator", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
-                       owner.left + 60, owner.top + 90, 1016, 668, window, nullptr, instance, this);
+                       owner.left + 60, owner.top + 40, 1016, 756, window, nullptr, instance, this);
   if (!an)
     return;
   anFilling = true;
@@ -690,7 +785,30 @@ void openAnimator() {
   tick(AnOnce, L"Only once", 10, 554, 110), tick(AnFace, L"Face the player", 126, 554, 140);
   push(AnSaveSpawn, L"Save place", 280, 552, 120);
   push(AnDropSpawn, L"Delete place", 406, 552, 120);
-  child(L"STATIC", L"Click or drag the timeline to scrub. Click a lane to pick its channel, a diamond to pick its key.", 0, AnStatus, 10, 594, 980, 22);
+  child(L"STATIC", L"Click or drag the timeline to scrub. Click a lane to pick its channel, a diamond to pick its key.", 0, AnStatus, 10, 686, 980, 22);
+  label(L"Creature moves (this animation, in a creature's place)", 10, 590, 330);
+  child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, AnMoveList, 344, 590, 520, 300);
+  push(AnDropMove, L"Delete move", 874, 588, 116);
+  label(L"Who", 10, 622, 36);
+  HWND who = child(L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, AnWho, 50, 622, 150, 260);
+  for (auto w : {L"skinbot", L"kind:0  Huntsman", L"kind:2  Brute", L"kind:5  Snatcher", L"kind:6  Chimera", L"kind:9  Mining robot"})
+    SendMessageW(who, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(w));
+  SetWindowTextW(who, L"skinbot");
+  label(L"at", 208, 622, 20);
+  HWND moment = child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, AnMoment, 232, 622, 92, 220);
+  for (auto m : retro::AnimMoments)
+    SendMessageW(moment, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(m).c_str()));
+  SendMessageW(moment, CB_SETCURSEL, 1, 0);
+  label(L"only when", 334, 622, 70), edit(AnMoveState, 408, 622, 130);
+  label(L"=", 544, 622, 12), edit(AnMoveValue, 560, 622, 40), anPut(AnMoveValue, "1");
+  push(AnSaveMove, L"Add move", 610, 620, 110);
+  label(L"Skinbot number", 10, 654, 100);
+  HWND numbers = child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, AnNumber, 114, 654, 110, 240);
+  for (auto n : AnNumbers)
+    SendMessageW(numbers, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(n).c_str()));
+  SendMessageW(numbers, CB_SETCURSEL, 0, 0);
+  edit(AnNumberValue, 232, 654, 110);
+  push(AnSetNumber, L"Set", 350, 652, 70);
   anPut(AnX, nativeNumber(anSpot[0])), anPut(AnY, nativeNumber(anSpot[1])), anPut(AnZ, nativeNumber(anSpot[2])), anPut(AnYaw, nativeNumber(anSpot[3]));
   anPut(AnStateValue, "1"), anPut(AnRadius, "6"), anPut(AnDelay, "0"), anPut(AnLife, "0"), anPut(AnScale, "1");
   anCheck(AnOnce, true);
@@ -745,6 +863,18 @@ void verifyAnimator(const fs::path &folder, const fs::path &project) {
   require(std::fabs(number(anField(NativeDocument::fields(doc.lines[anKeys("pounce")[2].line]), 7), 0)) >= 0, "undo broke the keys");
   anPut(AnSpawnName, "by_door"), anPut(AnX, "12"), anPut(AnY, "9"), anPut(AnZ, "0"), anPut(AnYaw, "90"), anPut(AnRadius, "6"), anPut(AnLife, "2");
   press(AnSaveSpawn);
+  // A move for the skinbot, and one of its numbers on the room's skinbot.
+  doc.add({"FIXTURE", "0", "622", "12", "6", "0", "2.36", "3.1", "2.4", "0", "0"});
+  publish(), anRefresh();
+  anPut(AnWho, "skinbot"), anPut(AnMoveState, "calm"), anPut(AnMoveValue, "1");
+  press(AnSaveMove);
+  require(doc.records("CREATURE_MOVE", map).size() == 1, "Add move wrote no CREATURE_MOVE");
+  SendMessageW(GetDlgItem(an, AnNumber), CB_SETCURSEL, 7, 0);
+  anPut(AnNumberValue, "20");
+  press(AnSetNumber);
+  require(doc.text().find("skinbot.damage=20") != std::string::npos, "the skinbot number was not written on its fixture");
+  anRefresh();
+  SendMessageW(GetDlgItem(an, AnMoveList), CB_SETCURSEL, 0, 0);
   require(anRecord("ANIM_SPAWN", "by_door").has_value(), "Save place wrote no ANIM_SPAWN");
   RECT line{};
   GetClientRect(anLine, &line);

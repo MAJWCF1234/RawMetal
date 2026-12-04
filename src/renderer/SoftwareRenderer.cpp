@@ -1422,9 +1422,14 @@ void SoftwareRenderer::drawLoading(const Game& game){
  if(!hardwarePresentsWindow())for(auto&p:m_pixels)p=shade(p,.1f);
  fill(0,0,m_width,m_height,black,.82f);
  const int w=std::min(420,m_width-80),x=(m_width-w)/2,y=m_height/2+10;
- const char* label="LOADING";uiText((m_width-uiTextWidth(label,0,14))/2,y-34,label,bone,0,14);
- fill(x,y,w,6,bone,.12f);fill(x,y,std::max(2,int(float(w)*game.loadProgress())),6,red,1);
- const int percent=int(game.loadProgress()*100.f+.5f);char text[16];std::snprintf(text,sizeof text,"%d%%",percent);
+ const char* label=game.loadLabel();uiText((m_width-uiTextWidth(label,0,14))/2,y-34,label,bone,0,14);
+ fill(x,y,w,6,bone,.12f);
+ char text[16];
+ if(game.loadIndeterminate()){
+  static const auto began=std::chrono::steady_clock::now();
+  const float phase=float(std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count(),1.5)/1.5);
+  fill(x+int(float(w-w/5)*phase),y,w/5,6,red,1);std::snprintf(text,sizeof text,"PLEASE WAIT");
+ }else{fill(x,y,std::max(2,int(float(w)*game.loadProgress())),6,red,1);std::snprintf(text,sizeof text,"%d%%",int(game.loadProgress()*100.f+.5f));}
  uiText((m_width-uiTextWidth(text,3,11))/2,y+18,text,dim,3,11);
 }
 // drawTitle: FrontEnd.cpp.
