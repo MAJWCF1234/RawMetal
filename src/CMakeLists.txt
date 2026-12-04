@@ -113,6 +113,7 @@ add_executable(RawMetal WIN32
     game/physics/PropQueries.cpp
     game/Script.cpp
     game/AiAgents.cpp
+    game/Animations.cpp
     game/Settings.cpp
     game/SettingsMenu.cpp
     game/Saves.cpp

@@ -205,7 +205,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   auto map=mapAt(maps,f);const int mapIndex=integer(f,1,"map index");
   std::string parent;int ordinal=-1;
   auto eventIndex=[&]{const auto id=scriptName(f,2,"event name");for(size_t i=0;i<map->scriptEvents.size();++i)if(map->scriptEvents[i].id==id)return std::to_string(i);return std::string("?");};
-  if(tag.rfind("ACTOR_",0)==0||tag=="SEQUENCE_SIGHT")parent=f[2];
+  if(tag.rfind("ACTOR_",0)==0||tag=="SEQUENCE_SIGHT"||tag=="ANIM_KEY")parent=f[2];
   else if(tag=="SCRIPT_REQUIRE"||tag=="SCRIPT_TRIGGER"||tag=="SCRIPT_ACTION")parent=eventIndex();
   else if(tag=="DIALOGUE_REPLY"){const auto node=stateField(f[2]);for(size_t i=0;i<map->dialogue.size();++i)if(map->dialogue[i].id==node)parent=std::to_string(i);}
   else if(tag=="ROW"){parent=f[2];ordinal=integer(f,3,"row index");}
@@ -936,6 +936,34 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(panel!=!socket.empty()||(!terminal.empty()&&v.prop<0))throw std::runtime_error("a LEAD panel needs its socket, and a terminal its prop");
    if(panel||!terminal.empty()){if(panel&&v.loose)v.terminal={0,0,1};seats.push_back({map,map->leads.size(),panel?integer(f,18,"lead panel"):-1,socket,terminal});}
    map->leads.push_back(v);
+  }else if(tag=="ANIM"){
+   // ANIM|map|name|rig|seconds|loop: an animation clip. rig skinbot, creature:K, person:V, model:N or none.
+   if(f.size()!=6)throw std::runtime_error("malformed ANIM record");auto map=mapAt(maps,f);AnimClip c;
+   (void)scriptName(f,2,"animation name");c.name=decode(f[2]);if(findAnim(map->animClips,c.name))throw std::runtime_error("duplicate ANIM name "+c.name);
+   if(!readAnimRig(decode(f[3]),c))throw std::runtime_error("ANIM rig "+decode(f[3])+" is not skinbot, creature:K, person:V, model:N or none");
+   if((c.rig==AnimRig::Creature&&c.index>=CreatureKindCount)||(c.rig==AnimRig::Person&&c.index>int(LastActorVisual))||(c.rig==AnimRig::Model&&c.index>=FacilityModelCount))throw std::runtime_error("ANIM rig "+decode(f[3])+" is out of range");
+   c.seconds=number(f,4,"animation seconds");if(!(c.seconds>=.05f&&c.seconds<=600))throw std::runtime_error("animation seconds must be 0.05 through 600");
+   c.loop=boolean(f,5,"animation loop");if(map->animClips.size()>=128)throw std::runtime_error("too many ANIM records in one map");map->animClips.push_back(std::move(c));
+  }else if(tag=="ANIM_KEY"){
+   // ANIM_KEY|map|anim|channel|time|ease|a|b|c|d|e|f (Animation.h AnimChannel says what a..f move); channel state: |value|name.
+   if(f.size()<7||f.size()>12)throw std::runtime_error("malformed ANIM_KEY record");auto map=mapAt(maps,f);(void)scriptName(f,2,"animation name");const auto name=decode(f[2]);
+   AnimClip* clip=nullptr;for(auto& c:map->animClips)if(c.name==name)clip=&c;if(!clip)throw std::runtime_error("ANIM_KEY has no ANIM "+name+" above it");
+   const int channel=animChannel(decode(f[3]));if(channel<0)throw std::runtime_error("unknown animation channel "+decode(f[3])+"; use root head armL armR legL legR clip sound state shake view size");
+   AnimKey k;k.channel=AnimChannel(channel);k.time=number(f,4,"key time");if(!(k.time>=0&&k.time<=600))throw std::runtime_error("key time must be 0 through 600");k.ease=boolean(f,5,"key ease");
+   if(k.channel==AnimChannel::State){if(f.size()!=8)throw std::runtime_error("a state key is |value|name");k.v[0]=float(integer(f,6,"state value"));(void)scriptName(f,7,"state name");k.text=decode(f[7]);}
+   else for(size_t i=6;i<f.size();++i)if(!f[i].empty())k.v[i-6]=number(f,i,"key value");
+   if(clip->keys.size()>=1024)throw std::runtime_error("too many keys in animation "+name);clip->keys.push_back(k);
+  }else if(tag=="ANIM_SPAWN"){
+   // ANIM_SPAWN|map|name|anim|x|y|z|yaw[|state|value|radius|delay|life|once|face|scale]
+   if(f.size()<8||f.size()>16)throw std::runtime_error("malformed ANIM_SPAWN record");auto map=mapAt(maps,f);AnimSpawn s;
+   (void)scriptName(f,2,"spawn name");s.name=decode(f[2]);for(const auto& other:map->animSpawns)if(other.name==s.name)throw std::runtime_error("duplicate ANIM_SPAWN name "+s.name);
+   (void)scriptName(f,3,"animation name");s.clip=decode(f[3]);if(!findAnim(map->animClips,s.clip))throw std::runtime_error("ANIM_SPAWN "+s.name+" names no ANIM "+s.clip+" above it");
+   s.pos={number(f,4,"spawn x"),number(f,5,"spawn y")};s.z=number(f,6,"spawn z");s.yaw=number(f,7,"spawn yaw")*3.14159265f/180.f;
+   if(given(8)){(void)scriptName(f,8,"spawn state");s.state=decode(f[8]);}if(given(9))s.value=integer(f,9,"spawn value");if(given(10))s.radius=number(f,10,"spawn radius");
+   if(given(11))s.delay=number(f,11,"spawn delay");if(given(12))s.life=number(f,12,"spawn life");if(given(13))s.once=boolean(f,13,"spawn once");if(given(14))s.face=boolean(f,14,"spawn face");
+   if(given(15))s.scale=number(f,15,"spawn scale");
+   if(s.radius<0||s.delay<0||s.life<0||!(s.scale>=.05f&&s.scale<=20))throw std::runtime_error("ANIM_SPAWN "+s.name+": radius, delay and life cannot be negative; scale 0.05 through 20");
+   if(map->animSpawns.size()>=128)throw std::runtime_error("too many ANIM_SPAWN records in one map");map->animSpawns.push_back(std::move(s));
   }else if(tag=="CHAIN"){
    // CHAIN|map|ax|ay|az|length|radius[|creature|ox|oy|oz]: a free hanging physics chain.
    // Without creature it hangs from ax|ay|az. With a CREATURE spawn index it hangs from that

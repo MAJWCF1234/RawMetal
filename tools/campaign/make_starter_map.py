@@ -350,6 +350,36 @@ def models():
     return result
 
 
+def animation_corner(s):
+    """ANIMATION, the north-west corner of Levels: an authored ambush (ANIM, ANIM_KEY, ANIM_SPAWN, nothing in code).
+    Walk up to it: it crouches, rears with both blades and lunges, jolting and drawing the view; step back and it
+    waits for the next one. The Builder's Animator opens it as "ambush"."""
+    m = next(x for x in s.maps if x['name'] == 'Levels')
+    i = m['index']
+    s.rec(m, 'ANIM', i, 'ambush', 'skinbot', 2.4, 0)
+
+    def key(channel, t, ease, *v):
+        s.rec(m, 'ANIM_KEY', i, 'ambush', channel, t, ease, *v)
+    for t, e, v in ((0, 1, (0, 0, -.35, 0, 0, 0)), (.7, 1, (0, -.3, .25, 0, 28, 0)), (1.05, 1, (0, 1.6, 0, 0, -8, 0)), (2.4, 0, (0, 1.5, -.1, 0, -4, 0))):
+        key('root', t, e, *v)
+    for t, e, v in ((0, 1, (50, -20, 0)), (.5, 0, (0, 0, 25)), (.62, 0, (0, 10, -30)), (1.1, 1, (0, 5, 0))):
+        key('head', t, e, *v)
+    for leg, side in (('armL', -1), ('armR', 1)):
+        for t, e, v in ((0, 1, (0, 0, 0)), (.7, 1, (side * .35, .2, 1.5)), (1.05, 0, (-side * .15, 2.1, .75)), (1.4, 1, (-side * .1, 1.95, .15))):
+            key(leg, t, e, *v)
+    for leg in ('legL', 'legR'):
+        for t, e, v in ((0, 0, (0, 0, 0)), (.8, 1, (0, 0, 0)), (1.1, 1, (0, 1.35, 0))):
+            key(leg, t, e, *v)
+    key('sound', .55, 0, 153, .8)          # the skinbot's surge
+    key('view', 0, 0, 0)
+    key('view', .6, 0, .7)
+    key('view', 1.6, 0, 0)
+    key('shake', 1.1, 0, 1)
+    s.rec(m, 'ANIM_SPAWN', i, 'levels_ambush', 'ambush', 3.4, 2.6, 0, 60, '', 1, 4.2, .4, 3.4, 0, 1, 1)
+    s.zone(m, 1, 1, 8, 8, 'ANIMATION / walk up to the ambush')
+    s.index.append({'map': i, 'section': 'ANIMATION', 'x': 3.4, 'y': 2.6, 'title': 'ANIM_SPAWN', 'name': 'authored ambush (Animator)'})
+
+
 def build():
     s = Starter()
     allm = models()
@@ -664,6 +694,7 @@ def build():
     physics_room(s, slot, catalogue)
     atrium(s, slot, catalogue)  # south of Predator, built last too
     shapes_room(s)              # west of Physics, on the forest's map there (every number stays)
+    animation_corner(s)
     return s
 
 

@@ -93,7 +93,7 @@ Nothing below Session knows about the game. Nothing in the game knows about EOS.
   - Damage, hits, deaths and the shot's marks go to everyone.
 - **Deathmatch:**
   - No creatures.
-  - Players spawn at the map's SPAWN records, or on open floor spread from the start. A respawn comes after 3 s, at the spawn farthest from living opponents, with full health and a fresh map's shotgun.
+  - Players spawn at the map's SPAWN records, or on open floor spread from the start. A respawn comes after 3 s, at the spawn farthest from living opponents, with full health. Deathmatch starts bare: guns and ammunition are taken from the map, a taken pickup is gone from every screen, and it lies there again 30 s later (`Match::PickupRespawn`, on the host's word).
   - The frag or time limit ends the round, and the host starts the next 10 s later.
 - **Co-op:**
   - Guests' minds and scripts are off (`Game::m_netCreaturesRemote`, `m_netScriptsOff`): creatures, guards, civilians, escorts and engineers think on the host only, and scripts run there. Each guest is sent the creatures (15 Hz) and doors (5 Hz) of the map it stands on and the maps stitched beside it, and the people (10 Hz).

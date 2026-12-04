@@ -35,6 +35,13 @@ inline bool readFilmPuppet(std::istream& in,FilmPuppet& p){
  p.pose.position={x,y};p.pose.z=feet;p.pose.yaw=yaw*kPi/180.f;p.pose.clip=std::max(0,clip);p.pose.phase=std::clamp(phase,0.f,1.f);
  return true;
 }
+// "anim CLIP TIME X Y FEET YAW": the map's animation CLIP held at TIME seconds there (YAW degrees); "anim off".
+inline bool readFilmAnim(std::istream& in,int level,AnimPreview& p){
+ if(!(in>>p.clip))return false;
+ if(p.clip=="off"){p={};return true;}
+ float yaw=0;if(!(in>>p.time>>p.pos.x>>p.pos.y>>p.z>>yaw))return false;
+ p.yaw=yaw*kPi/180.f;p.level=level;return true;
+}
 // Keep one entry per puppet: a later line replaces it, "off" drops it.
 inline void holdFilmPuppet(std::vector<FilmPuppet>& held,const FilmPuppet& p){
  std::erase_if(held,[&](const FilmPuppet& q){return q.same(p);});
