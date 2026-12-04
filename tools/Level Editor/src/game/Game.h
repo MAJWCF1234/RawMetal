@@ -467,6 +467,11 @@ struct TitleItem {
 
 // An authored animation's run in play (Animations.cpp), the body it draws, and the Builder's preview of a clip.
 struct AnimRun {enum Phase {Waiting,Counting,Playing};int level=0,spawn=0;Phase phase=Waiting;bool armed=true;float age=0,heard=-1,yaw=0;};
+// A creature's move in play (CREATURE_MOVE): a clip played where a creature stands (target -1: the skinbot).
+struct AnimMoveRun {int level=0,target=-1;std::string clip;float age=0,heard=-1;};
+struct CreatureSeen {bool alive=true,awake=false,noticed=false,winding=false,striking=false,hurt=false;};
+// The skinbot's authored numbers (named fields on its fixture); these are its own.
+struct SkinbotTune {float sight=10,reach=1.95f,stare=1,jump=3,windup=.32f,lunge=.9f,hold=1.45f,damage=68,speed=1;};
 struct AnimPuppet {AnimRig rig=AnimRig::Skinbot;int index=0;AnimPose pose{};Vec2 pos{};float z=0,base=0,yaw=0,scale=1;};
 struct AnimPreview {int level=-1;std::string clip;float time=0;Vec2 pos{};float z=0,yaw=0;};
 class Game {
@@ -475,6 +480,9 @@ class Game {
     friend struct LabAccess; // the feature lab (src/lab) stages scenes and snapshots them
 public:
     explicit Game(WorldId id=WorldId::Campaign);
+    ~Game();
+    Game(const Game&)=default;Game& operator=(const Game&)=default;
+    Game(Game&&)=default;Game& operator=(Game&&)=default;
     explicit Game(std::shared_ptr<const CustomCampaign> campaign);
     WorldId worldId()const{return m_worldId;}
     static bool testWorldIsolation();
@@ -1031,6 +1039,8 @@ public:
     void setAsyncLoads(bool enabled){m_asyncLoads=enabled;}
     bool loading()const{return m_loadJob!=nullptr;}
     float loadProgress()const;
+    const char* loadLabel()const;
+    bool loadIndeterminate()const;
     unsigned sessionRevision()const{return m_sessionRevision;}
     // What the renderer keys baked geometry and lighting by. The epoch changes
     // when everything must be rebuilt (a restart, a load); a map's static
@@ -1680,6 +1690,8 @@ private:
     bool prepareLoad(const std::string& data,Game& next)const;
     void adoptSession(Game& next)const;
     bool beginLoad(std::string data,int slot);
+    bool beginCustomCampaignScan(std::wstring directory);
+    bool beginCampaignLoad(std::shared_ptr<const CustomCampaign> campaign,int level);
     void finishLoad();
     bool loadReady()const;
     std::shared_ptr<LoadJob> m_loadJob;bool m_asyncLoads=false;
@@ -1750,6 +1762,7 @@ private:
     struct SkinbotState {
         enum class Mode {Patrol, Watch, Pursue, Investigate, Listen, Search, Retreat, WindUp, Lunge, Hook, Recover};
         skinbot::Walker walker;
+        SkinbotTune tune;
         Vec2 home{},clue{};
         std::vector<Vec2> detour;
         StateId huntSwitch=0,serviceSwitch=0;
@@ -1808,10 +1821,16 @@ private:
     void refreshPinnedClutter();
     void updateScripts(float dt);
     void updateAnimations(float dt);
+    void updateCreatureMoves(float dt);
+    void startMove(int target,const std::string& kindWho,const std::string& name,int moment);
+    void stepAnimKeys(const AnimClip& clip,Vec2 at,float z,float yaw,float age,float& heard,float dt);
+    std::vector<AnimMoveRun> m_animMoves;std::vector<CreatureSeen> m_creatureSeen;int m_creatureSeenLevel=-1,m_skinbotSeenMode=-1,m_skinbotSeenLevel=-1;
     std::vector<AnimRun> m_animRuns;
     float m_animClock=0;
   public:
     std::vector<AnimPuppet> animPuppets(int level)const;
+    // A move stands in for its creature while it plays (target -1: the skinbot).
+    bool animStandsIn(int level,int target)const;
     const std::vector<AnimRun>& animRuns()const{return m_animRuns;}
     AnimPreview m_animPreview;   // the Animator's scrubbed pose (--film "anim", the Builder's live view)
   private:

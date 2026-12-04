@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 307e3c47c94eacbff31b4944a74bd4a572106434
-# 2026-12-04 12:21, release: v1.9.1, stage direction
+commit 1a7ace52df6f5f3d821b6566801d2d06f196d974
+# 2026-12-04 17:16, release: v1.9.2, steady loading
