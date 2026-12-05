@@ -518,8 +518,13 @@ void SoftwareRenderer::triangle3D(MeshVertex a,MeshVertex b,MeshVertex c,const T
   return out;};
  // Clip in camera space before perspective division; preserve UVs at intersections.
  const Projection projection{float(m_width)/m_height};
+ const auto outsideA=projection.outside(a.p.x,a.p.y,a.p.z);
+ const auto outsideB=projection.outside(b.p.x,b.p.y,b.p.z);
+ const auto outsideC=projection.outside(c.p.x,c.p.y,c.p.z);
+ if(outsideA & outsideB & outsideC)return;
+ const bool needsClipping=(outsideA | outsideB | outsideC)!=0;
  MeshVertex input[8]={a,b,c},output[8];int count=3;
- for(int plane=0;plane<5;++plane){
+ for(int plane=0;needsClipping && plane<5;++plane){
   auto distance=[&](MeshVertex v){switch(plane){case 0:return v.p.z-Projection::nearPlane;case 1:return v.p.z+v.p.x*Projection::horizontal;case 2:return v.p.z-v.p.x*Projection::horizontal;case 3:return v.p.z+v.p.y*projection.vertical();default:return v.p.z-v.p.y*projection.vertical();}};
   int next=0;
   for(int i=0;i<count;++i){auto v=input[i],w=input[(i+1)%count];float d=distance(v),e=distance(w);

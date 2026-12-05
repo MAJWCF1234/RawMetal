@@ -1,4 +1,5 @@
 #include "Projection.h"
+#include "core/BootHardware.h"
 #include <mutex>
 #include <atomic>
 #include <thread>
@@ -1112,7 +1113,7 @@ struct GpuRenderer::Impl {
    if(!item.texture){if(item.reserveSlot)*item.reserveSlot=++sortCount;continue;}
    const auto key=materialKey(*item.texture,scale);if(materials.count(key)||!seen.insert(key).second)continue;
    todo.push_back(item.texture);keys.push_back(key);slots.push_back(sortSlot(*item.texture));}
-  const unsigned threads=std::clamp(std::thread::hardware_concurrency(),1u,16u);const size_t batch=size_t(threads)*2;
+  const unsigned threads=retro::bootHardware().workers();const size_t batch=size_t(threads)*2;
   for(size_t from=0;from<todo.size();from+=batch){const size_t to=std::min(todo.size(),from+batch);
    std::vector<MaterialPayload> payloads(to-from);std::atomic<size_t> next{from};std::exception_ptr failure;std::mutex failureLock;std::vector<std::thread> workers;
    for(unsigned i=0;i<std::min<size_t>(threads,to-from);++i)workers.emplace_back([&]{for(size_t k;(k=next++)<to;)try{payloads[k-from]=materialPayload(*todo[k],scale);}catch(...){std::lock_guard hold(failureLock);if(!failure)failure=std::current_exception();}});
