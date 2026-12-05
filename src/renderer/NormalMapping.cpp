@@ -1,4 +1,5 @@
 #include "SoftwareRenderer.h"
+#include "core/BootHardware.h"
 #include "Materials.h"
 #include <atomic>
 #include <thread>
@@ -70,7 +71,7 @@ void SoftwareRenderer::applyMaterial(Texture& texture,int material,const char* n
 void SoftwareRenderer::applyMaterials(std::vector<MaterialJob>& jobs){
  // Largest first, so no core is left with one big atlas at the end.
  std::sort(jobs.begin(),jobs.end(),[](const MaterialJob& a,const MaterialJob& b){return a.texture->pixels.size()>b.texture->pixels.size();});
- std::atomic<size_t> next{0};const unsigned count=std::clamp(std::thread::hardware_concurrency(),1u,16u);std::vector<std::thread> workers;
+ std::atomic<size_t> next{0};const unsigned count=retro::bootHardware().workers();std::vector<std::thread> workers;
  for(unsigned i=0;i<count;++i)workers.emplace_back([&]{for(size_t k;(k=next++)<jobs.size();)applyMaterial(*jobs[k].texture,jobs[k].material,jobs[k].name.c_str());});
  for(auto& worker:workers)worker.join();
  // The lab reads the records in a fixed order whatever finished first.

@@ -4,6 +4,13 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.3 - Adaptive startup (2026-12-05)
+
+- Desktop startup uses Vulkan by default. If the process stops during graphics initialization or first-frame warmup, the next launch tries software rendering. Use `--vulkan` to retry after a driver change, or `--software` to choose CPU rendering.
+- Texture preparation uses smaller batches on PCs with limited memory. Run `DepthWorks.exe --simulate-low-spec` to try the conservative desktop path. This mode simulates resource settings and does not certify native Windows 7 support.
+- For startup troubleshooting, open `%LOCALAPPDATA%/RawMetal/game-boot/startup.txt`. The log records processor count, memory, renderer selection, and startup stages. Simulation uses the separate game-boot-simulation directory.
+- The CPU renderer skips unnecessary triangle clipping. Co-op creature updates skip unloaded maps. The Campaign Builder Play mode carries the same engine changes.
+
 ## v1.9.2 - Steady loading (2026-12-04)
 
 - Starting the game keeps the window responsive while audio and the first frame prepare.
