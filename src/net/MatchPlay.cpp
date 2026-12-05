@@ -440,9 +440,14 @@ void Match::clearCreatures(){Game& g=m_game;g.m_enemies.clear();for(auto& c:g.m_
 // or a map stitched beside it (the host runs them all: Game::updateForeignChunks).
 void Match::sendCreatures(){
  const Game& g=m_game;
+ std::vector<int> recipients;
  for(int level=0;level<g.chunkCount();++level){
-  std::vector<int> to;for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))to.push_back(i);
-  if(to.empty()||!g.chunkResident(level))continue;
+  if(!g.chunkResident(level))continue;
+  recipients.clear();
+  for(int slot=0;slot<MaxSlots;++slot){
+   if(slot!=m_selfSlot&&seesLevel(slot,level))recipients.push_back(slot);
+  }
+  if(recipients.empty())continue;
   if(const auto bot=g.m_skinbots.find(level);bot!=g.m_skinbots.end()){
    const auto& pose=bot->second.walker;
    const unsigned flags=(pose.going?1u:0u)|(pose.curse.freeze>0?2u:0u)|(pose.catching()?4u:0u)
@@ -468,7 +473,7 @@ void Match::sendCreatures(){
      }else w.u8(255);
     }else w.u8(255);
    }
-   for(int i:to)send(m_slots[size_t(i)].peer,State,w,false);
+   for(int i:recipients)send(m_slots[size_t(i)].peer,State,w,false);
   }
   const auto& list=g.chunkEnemies(level);std::vector<int> alive;
   for(size_t i=0;i<list.size()&&i<1024;++i)if(list[i].alive||list[i].deathTime<Enemy::CorpseLifetime+1)alive.push_back(int(i));
@@ -479,7 +484,7 @@ void Match::sendCreatures(){
     .u8((e.alive?1u:0u)|(e.moving?2u:0u)|(unsigned(std::clamp(e.surfaceMode,0,3))<<2)).u8(unsigned(std::lround(std::fmod(std::fabs(e.gait),kTwoPi)/kTwoPi*255)))
     .unit8(t.windup>0?e.windup/t.windup:0).unit8(e.strike).unit8(e.painFlash).u16(unsigned(std::clamp(int(std::ceil(e.hp)),0,65535)))
     .u8(unsigned(std::clamp(int(e.deathTime*10),0,255))).u8(unsigned(e.stalkMode)).u8(unsigned(std::clamp(int(e.stalkTimer*50),0,255)));}
-  w.b[countAt]=std::uint8_t(n&255);w.b[countAt+1]=std::uint8_t(n>>8);for(int i:to)send(m_slots[size_t(i)].peer,State,w,false);
+  w.b[countAt]=std::uint8_t(n&255);w.b[countAt+1]=std::uint8_t(n>>8);for(int i:recipients)send(m_slots[size_t(i)].peer,State,w,false);
   }while(at<alive.size());
  }
 }

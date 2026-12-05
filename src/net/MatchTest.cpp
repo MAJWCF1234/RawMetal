@@ -597,9 +597,11 @@ bool Match::selfTest(std::ostream& report){
     victimBursts=std::max(victimBursts,victim.hitBursts().size());
     observerBursts=std::max(observerBursts,observer.hitBursts().size());
    }
-   check(sawLift&&sawObserverLift&&victim.m_player.health==8.f&&observer.m_player.health==100.f&&
-         victim.m_player.grounded&&victim.m_grabbed<=0,
-         "the host lifts, damages and releases the guest, whose raised body is visible to a second guest");
+   check(sawLift&&sawObserverLift,"the victim and the observing guest both see the lift");
+   check(victim.m_player.health==8.f&&observer.m_player.health==100.f,"only the grabbed guest takes both hits");
+   check(victim.m_grabbed<=0&&!victim.m_match->m_skinbotHeld,"the guest regains control when the hook releases");
+   // Release can happen in midair. Allow half a second for the normal fall from the blade.
+   check(until(30,[&]{return victim.m_player.grounded;}),"the released guest lands");
    check(sawBlade&&sawHold&&victimBursts>=3&&observerBursts>=3,
          "the extended blade, hold and three impact effects reach both co-op views");
   }
