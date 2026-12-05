@@ -1,4 +1,5 @@
 #include "LookTuning.h"
+#include "core/BootHardware.h"
 #include "../core/FrameProfile.h"
 #include "SoftwareRenderer.h"
 #include "DebugLayer.h"
@@ -179,7 +180,7 @@ void SoftwareRenderer::warmChunks(const Game& game){
    // The map in play: decoded on every core before its first frame, its atlases on the GPU with it.
    std::vector<std::vector<const Texture*>> textures(models.size());
    std::atomic<size_t> next{0};std::exception_ptr failure;std::mutex failureLock;
-   const unsigned count=std::clamp(std::thread::hardware_concurrency(),1u,16u);std::vector<std::thread> workers;
+   const unsigned count=retro::bootHardware().workers();std::vector<std::thread> workers;
    for(unsigned i=0;i<std::min<size_t>(count,models.size());++i)workers.emplace_back([&]{for(size_t k;(k=next++)<models.size();)try{warmModel(models[k],&textures[k]);}catch(...){std::lock_guard hold(failureLock);if(!failure)failure=std::current_exception();}});
    for(auto& worker:workers)worker.join();
    if(failure)std::rethrow_exception(failure);

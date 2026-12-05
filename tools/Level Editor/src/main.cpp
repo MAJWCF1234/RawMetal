@@ -32,6 +32,7 @@
 #include "renderer/Carcass.h"
 #include "renderer/Particles.h"
 #include "platform/Win32Window.h"
+#include "platform/GraphicsBoot.h"
 #include "platform/EditorPreview.h"
 #include "platform/EditorShots.h"
 #include "../editor/NativeEditorApp.h"
@@ -2405,11 +2406,19 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
     // goes first and the session then leaves its lobby and shuts EOS down.
     std::unique_ptr<retro::net::Session> netSession=retro::net::makeEosSession();
     std::unique_ptr<retro::Game> gameStorage;std::unique_ptr<retro::SoftwareRenderer> rendererStorage;std::unique_ptr<retro::AudioEngine> audioStorage;
+    const bool simulatedBoot=commandArguments().find(L"--simulate-low-spec")!=nullptr;
+    retro::simulateWeakBoot.store(simulatedBoot,std::memory_order_relaxed);
+    const auto diagnostics = settingsPath.empty() ? std::filesystem::path{} :
+        std::filesystem::path(settingsPath).parent_path() / (simulatedBoot?"builder-boot-simulation":"builder-boot");
+    retro::GraphicsBoot boot(diagnostics);
+    const bool softwareRequested=simulatedBoot || commandArguments().find(L"--software")!=nullptr;
+    const bool recovering=boot.recovering() && !commandArguments().find(L"--vulkan");
+    boot.log<<"Loading world"<<std::endl;
     std::atomic<int> loadStage{0};std::atomic<bool> loadDone{false};std::exception_ptr loadFailure;
     std::thread loader([&]{
      try{
       auto g=std::make_unique<retro::Game>();auto&game=*g;if(commandArguments().find(L"--dev"))game.setDeveloperMode(true);
-      loadStage=1;
+      loadStage=1;boot.log<<"Loading maps and settings"<<std::endl;
       game.loadCustomCampaignDirectory(customMapsFolder());
       bool exclusionZone=commandArguments().find(L"--exclusion-zone")!=nullptr||commandArguments().find(L"--guard-lab")!=nullptr;
       bool directStart=commandArguments().find(L"--surface-lift")!=nullptr||exclusionZone;
@@ -2423,19 +2432,35 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
       if(!directPlay.empty()){std::string error;game.playCampaignFile(directPlay,error);}
       else if(!directStart)game.showTitleScreen();
       game.setAsyncLoads(true);
-      loadStage=2;
+      loadStage=2;boot.log<<"Loading textures and models"<<std::endl;
       auto r=std::make_unique<retro::SoftwareRenderer>(W,H);auto&renderer=*r;
       renderer.setGpuActorPreparation(commandArguments().find(L"--cpu-actor-preparation")==nullptr);
       game.setAiQueryCaching(commandArguments().find(L"--uncached-ai-queries")==nullptr);
       game.setAiDecisionScheduling(commandArguments().find(L"--full-rate-ai-decisions")==nullptr);
       game.setNavAuthority(commandArguments().find(L"--lattice-walk-probes")==nullptr);
       loadStage=3;
-      if(vrMode){if(!renderer.enableHardware(window.handle()))throw std::runtime_error("SteamVR requires Vulkan hardware rendering: "+renderer.hardwareName());}else if(!commandArguments().find(L"--software"))renderer.enableHardware(window.handle());
-      loadStage=4;
+      bool graphicsStarted=false;
+      if(vrMode || (!softwareRequested && !recovering)){
+       boot.log<<"Trying Vulkan"<<std::endl;
+       if(!vrMode)boot.graphicsActive(true);
+       graphicsStarted=renderer.enableHardware(window.handle());
+       if(!vrMode)boot.graphicsActive(false);
+       boot.log<<renderer.hardwareName()<<std::endl;
+       if(vrMode && !graphicsStarted)throw std::runtime_error("SteamVR requires Vulkan hardware rendering: "+renderer.hardwareName());
+      }else{
+       boot.log<<(softwareRequested?"Software requested":"Software recovery after interrupted graphics startup; use --vulkan to retry")<<std::endl;
+      }
+      loadStage=4;boot.log<<"Opening audio"<<std::endl;
       auto a=std::make_unique<retro::AudioEngine>();
       // Finish cold geometry/pipeline work while this thread owns the renderer
       // and the window thread continues to pump and paint the loading screen.
-      if(!vrMode){loadStage=5;renderer.render(game);renderer.render(game);}
+      if(!vrMode){
+       loadStage=5;boot.log<<"Preparing first frame"<<std::endl;
+       if(graphicsStarted)boot.graphicsActive(true);
+       renderer.render(game);renderer.render(game);
+       if(graphicsStarted)boot.graphicsActive(false);
+      }
+      boot.log<<"Startup complete"<<std::endl;
       gameStorage=std::move(g);rendererStorage=std::move(r);audioStorage=std::move(a);
      }catch(...){loadFailure=std::current_exception();}
      loadDone=true;
