@@ -402,6 +402,7 @@ struct Settings {PadOptions pad;float master=1,music=.75f,effects=1,sensitivity=
  float vrTurnSpeed=1,vrVignette=.5f;bool vrSeated=false,vrLeftHanded=false,vrFrameRate=false;float vrRenderScale=0;
  int vrHeightCm=0,vrArmLength=0;   // VR body fit overrides: YOUR HEIGHT (cm, 0 AUTO), ARM LENGTH (0 AUTO, 1 SHORT, 2 AVERAGE, 3 LONG)
  int pullHighlight=1;   // pullHighlight: the Physgloves target's outline, 1 subtle, 0 none
+ bool postEffects=true;
  int viewDistance=1;    // viewDistance: VIDEO > VIEW DISTANCE, 0 near (x0.7), 1 normal, 2 far (x2), 3 very far (x3.5)
  std::string playerName; // playerName: MULTIPLAYER > NAME, what others see; empty uses the Windows user name
  int character=0;       // character: the player's body, 0 Claire, 1 the Limitator, 2 Leon (SoftwareRenderer::playerBody)
@@ -1148,7 +1149,14 @@ public:
     const std::string& consoleLine()const{return m_consoleLine;}
     const std::vector<std::string>& consoleLog()const{return m_consoleLog;}
     bool showFps()const{return m_showFps;}
+    inline static constexpr std::array<int,5> RenderScalePercent{25,35,50,75,100};
     float renderScale()const{return m_renderScale;}
+    void setRenderScale(float scale){
+        auto nearest=std::min_element(RenderScalePercent.begin(),RenderScalePercent.end(),[scale](int a,int b){
+            return std::abs(a-scale*100)<std::abs(b-scale*100);
+        });
+        m_renderScale=*nearest/100.f;
+    }
     // How far outdoor views reach, metres (docs/Systems/render-distance.md): the map's own distance (a
     // VIEW record, else 70 m, 110 m under the open-zone sky) times the player's VIEW DISTANCE choice.
     float viewDistance()const;
