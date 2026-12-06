@@ -4,6 +4,12 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.5 - Renderer performance (2026-12-06)
+
+- Preload both locker doors with their frame. This removes a repeatable first-draw hitch in Security Yard on Vulkan and software rendering.
+- Reuse animated weapon attachment transforms for each pose. Vulkan spends less CPU time drawing first-person weapons.
+- Reuse cached Vulkan architecture without scanning the map's solids again. The software renderer skips lighting work on fully clipped triangles and reuses repeated rows when scaling the scene.
+
 ## v1.9.4 - Low-spec video settings (2026-12-05)
 
 - Settings > Video adds 35% and 25% internal resolution. The game scales the scene to the screen and keeps the HUD sharp. Full resolution remains the default.
