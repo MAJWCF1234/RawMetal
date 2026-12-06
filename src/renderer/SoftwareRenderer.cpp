@@ -156,6 +156,16 @@ void SoftwareRenderer::warmModel(int model,std::vector<const Texture*>* textures
  for(const auto& face:mesh.triangles)parts.insert(face.part);
  for(int part:parts){const auto& texture=facilityTexture(model,part);if(textures)textures->push_back(&texture);}
 }
+// Some fixtures draw additional models without listing them as separate map objects.
+static void collectFixtureModels(const World& world,int modelCount,std::vector<int>& models){
+ for(const auto& fixture:world.fixtures()){
+  if(fixture.model>=0&&fixture.model<modelCount)models.push_back(fixture.model);
+  if(fixture.model==model::psx_locker){
+   models.push_back(model::psx_locker_door_l);
+   models.push_back(model::psx_locker_door_r);
+  }
+ }
+}
 void SoftwareRenderer::warmChunks(const Game& game){
  const int chunks=game.chunkCount();if(int(m_warmKeys.size())<chunks)m_warmKeys.resize(size_t(chunks),0);
  std::erase_if(m_warmJobs,[](std::future<void>& job){return !job.valid()||job.wait_for(std::chrono::seconds(0))==std::future_status::ready;});
@@ -172,7 +182,7 @@ void SoftwareRenderer::warmChunks(const Game& game){
   m_warmKeys[size_t(level)]=key;
   std::vector<int> models;
   auto want=[&](int model){if(model>=0&&model<int(m_facilityMeshes.size()))models.push_back(model);};
-  for(const auto& fixture:w.fixtures())want(fixture.model);
+  collectFixtureModels(w,int(m_facilityMeshes.size()),models);
   for(const auto& c:clutter)want(c.model);
   std::sort(models.begin(),models.end());models.erase(std::unique(models.begin(),models.end()),models.end());
   if(models.empty())continue;
@@ -223,7 +233,7 @@ void SoftwareRenderer::prepareAhead(const Game& game){
  if(m_aheadLevel!=target||m_aheadStamp!=stamp||!m_aheadWorld){
   // This frame only reads the map in; its models and textures decode behind play.
   m_aheadWorld=std::make_unique<World>(game.previewChunkWorld(target));m_aheadLevel=target;m_aheadStamp=stamp;
-  std::vector<int> models;for(const auto& f:m_aheadWorld->fixtures())if(f.model>=0&&f.model<int(m_facilityMeshes.size()))models.push_back(f.model);
+  std::vector<int> models;collectFixtureModels(*m_aheadWorld,int(m_facilityMeshes.size()),models);
   std::sort(models.begin(),models.end());models.erase(std::unique(models.begin(),models.end()),models.end());
   if(!models.empty())m_warmJobs.push_back(std::async(std::launch::async,[this,models]{std::vector<const Texture*> textures;
    for(int model:models)try{warmModel(model,&textures);}catch(...){}
@@ -777,7 +787,11 @@ const SoftwareRenderer::Texture* SoftwareRenderer::findFacilityTexture(const std
  if(auto found=m_facilityTextures.find(name);found!=m_facilityTextures.end())return &found->second;
  auto lazy=m_libraryTextures.find(name);if(lazy==m_libraryTextures.end())return nullptr;
  auto& entry=*lazy->second;
- if(!entry.ready.load(std::memory_order_acquire))std::call_once(entry.once,[&]{entry.texture=libraryTexture(name,entry.resource);entry.texture.sortSlot=entry.sortSlot;entry.ready.store(true,std::memory_order_release);});
+ if(!entry.ready.load(std::memory_order_acquire))std::call_once(entry.once,[&]{
+  entry.texture=libraryTexture(name,entry.resource);
+  entry.texture.sortSlot=entry.sortSlot;
+  entry.ready.store(true,std::memory_order_release);
+ });
  return &entry.texture;
 }
 const SoftwareRenderer::Texture& SoftwareRenderer::facilityTexture(int mesh,int part)const{
@@ -1687,14 +1701,21 @@ void SoftwareRenderer::render(const Game& game){
  // can publish or replace those meshes while the other is already using them.
  // Whose arms are drawn is chosen here too: tracked hands (VR) never go through prepareViewModel.
  if(!game.titleScreen())m_kitView=playerBody(game.settings().character).character==3;
- auto scene=[&]{bool parallel=!m_vrRendering&&!m_vrScripted&&!game.titleScreen()&&m_gpuFrame&&m_animationWorker&&!game.holdingClutter();m_poseReady=false;
+ auto scene=[&]{
+  const bool trackedHands=(m_vrRendering||m_vrScripted)&&!game.titleScreen();
+  const bool showViewModel=!game.titleScreen()&&!m_environmentInspection&&!m_bodyOutside&&
+      ((game.hiddenLocker()<0&&!game.lockerViewLocked())||game.lockerHands());
+  const bool poseVisible=showViewModel&&game.scopeBlend()<=.2f&&
+      (!game.handsLowered()||game.heldNpc()>=0||game.lockerHands());
+  const bool parallel=!trackedHands&&poseVisible&&m_gpuFrame&&m_animationWorker&&!game.holdingClutter();
+  m_poseReady=false;
   if(parallel)m_animationWorker->start([&]{prepareViewModel(game);});
   try{
    const float background=1.f-game.darkness();clear(rgb(int(12*background),int(16*background),int(18*background)));
    {perf::Scope profile(perf::Sky);drawSky(game);}
    drawScene(game);m_renderedChunks.push_back(game.level());for(int level=0;level<game.chunkCount();++level)if(level!=game.level()&&nearby(level)){m_farChunk=isFar(level);drawScene(game,false,level);m_farChunk=false;m_renderedChunks.push_back(level);}
    prepareAhead(game);
-   if(parallel){perf::Scope profile(perf::PoseWait);m_animationWorker->wait();m_poseReady=true;}if((m_vrRendering||m_vrScripted)&&!game.titleScreen())drawTrackedHands(game);else if(!game.titleScreen()&&!m_environmentInspection&&!m_bodyOutside&&((game.hiddenLocker()<0&&!game.lockerViewLocked())||game.lockerHands()))drawViewModel(game);m_poseReady=false;
+   if(parallel){perf::Scope profile(perf::PoseWait);m_animationWorker->wait();m_poseReady=true;}if(trackedHands)drawTrackedHands(game);else if(showViewModel)drawViewModel(game);m_poseReady=false;
   }catch(...){if(parallel)m_animationWorker->wait();m_poseReady=false;throw;}
  };
  if(m_gpu){try{if(m_vrReuseScene)m_gpu->beginReuse();else m_gpu->begin(m_width,m_height);auto origin=game.chunkOffset(game.level());float muzzleFlash=game.muzzleFlash();m_gpu->setView(m_view.pos.x+origin.x,m_view.pos.y+origin.y,m_view.z+m_view.eye,m_view.angle,m_view.pitch/140.f,float(m_width)/std::max(1,m_height),game.flashlightOn(),muzzleFlash,game.elapsed());
@@ -1791,7 +1812,19 @@ void SoftwareRenderer::render(const Game& game){
   for(auto&c:m_pixels){unsigned cr=std::min(255u,unsigned((c>>16&255u)*r)+lift),cg=unsigned((c>>8&255u)*g),cb=unsigned((c&255u)*bl);c=(c&0xff000000u)|(cr<<16)|(cg<<8)|cb;}
  }
  if(scaled){int scaledWidth=m_width,scaledHeight=m_height;m_width=fullWidth;m_height=fullHeight;m_pixels.swap(m_scenePixels);m_zbuffer.swap(m_sceneZ);
-  for(int y=0;y<m_height;++y)for(int x=0;x<m_width;++x)m_pixels[size_t(y*m_width+x)]=m_scenePixels[size_t((y*scaledHeight/m_height)*scaledWidth+x*scaledWidth/m_width)];}
+  int previousSourceY=-1;
+  for(int y=0;y<m_height;++y){
+   const int sourceY=y*scaledHeight/m_height;
+   auto* row=m_pixels.data()+size_t(y)*m_width;
+   if(sourceY==previousSourceY){
+    std::copy_n(row-m_width,m_width,row);
+   }else{
+    const auto* source=m_scenePixels.data()+size_t(sourceY)*scaledWidth;
+    for(int x=0;x<m_width;++x)row[x]=source[x*scaledWidth/m_width];
+    previousSourceY=sourceY;
+   }
+  }
+ }
  if(nativeTarget){m_width=logicalWidth;m_height=logicalHeight;}
  if(directPresentation)std::fill(m_pixels.begin(),m_pixels.end(),0u);
 #include "DebugLayer.inc"

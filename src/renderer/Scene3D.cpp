@@ -437,6 +437,15 @@ void SoftwareRenderer::triangle3D(MeshVertex a,MeshVertex b,MeshVertex c,const T
  // and zero specular light. Water still needs its tangent frame for Fresnel.
  // Per-pixel lamps keep the tangent frame (and normal map) even with no baked light.
  const float wet=m_triangleWet;m_triangleWet=0;
+ const Projection projection{float(m_width)/m_height};
+ bool needsClipping=false;
+ if(!m_gpuFrame){
+  const auto outsideA=projection.outside(a.p.x,a.p.y,a.p.z);
+  const auto outsideB=projection.outside(b.p.x,b.p.y,b.p.z);
+  const auto outsideC=projection.outside(c.p.x,c.p.y,c.p.z);
+  if(outsideA & outsideB & outsideC){m_triangleAir.fill(NoBounceAir);return;}
+  needsClipping=(outsideA | outsideB | outsideC)!=0;
+ }
  bool tangentActive=normalLighting!=nullptr&&(texture.transparent||normalLighting->weights[0]!=0.f||normalLighting->weights[1]!=0.f||(m_pixelLighting&&m_staticGeometryBuild));bool normalActive=tangentActive&&!texture.normalLevels.empty();std::array<Point3,2> tangentLights{};float flatResponse=.22f;
  auto dot=[](Point3 p,Point3 q){return p.x*q.x+p.y*q.y+p.z*q.z;};
  auto unitWithSquared=[&](Point3 v,float squared){
@@ -517,12 +526,6 @@ void SoftwareRenderer::triangle3D(MeshVertex a,MeshVertex b,MeshVertex c,const T
   for(int shift=0;shift<24;shift+=8){const float v=linearByte[(c>>shift)&255u]*soak+lightLinear;out|=std::uint32_t(v>=1.f?255u:encodeLinear[size_t(std::max(v,0.f)*4095.f)])<<shift;}
   return out;};
  // Clip in camera space before perspective division; preserve UVs at intersections.
- const Projection projection{float(m_width)/m_height};
- const auto outsideA=projection.outside(a.p.x,a.p.y,a.p.z);
- const auto outsideB=projection.outside(b.p.x,b.p.y,b.p.z);
- const auto outsideC=projection.outside(c.p.x,c.p.y,c.p.z);
- if(outsideA & outsideB & outsideC)return;
- const bool needsClipping=(outsideA | outsideB | outsideC)!=0;
  MeshVertex input[8]={a,b,c},output[8];int count=3;
  for(int plane=0;needsClipping && plane<5;++plane){
   auto distance=[&](MeshVertex v){switch(plane){case 0:return v.p.z-Projection::nearPlane;case 1:return v.p.z+v.p.x*Projection::horizontal;case 2:return v.p.z-v.p.x*Projection::horizontal;case 3:return v.p.z+v.p.y*projection.vertical();default:return v.p.z-v.p.y*projection.vertical();}};
@@ -1219,12 +1222,6 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // architecture is drawn; null draws every face.
  const cull::CullIndex* cullIndex=nullptr;std::vector<cull::Polygon> cullParts,cellParts;double cullClipSeconds=0;int cullCut=0,cullBuried=0;
  auto passStarted=std::chrono::steady_clock::now();std::uint64_t trianglesBefore=m_trianglesSubmitted;bool architectureDrawn=false;
- for(int y=0;y<World::Height;++y)for(int x=0;x<World::Width;++x)if(w.tile(x,y)=='#')
-  surfaceBoxes.push_back({{float(x),float(y),w.floorHeight(x+.5f,y+.5f)},{float(x+1),float(y+1),w.wallHeight(x,y)},y*World::Width+x});
- for(size_t i=0;i<w.structures().size();++i){const auto&s=w.structures()[i];
-  if(s.rail||s.shape!=ShapeBox||w.isBreakableStructure(int(i))||s.material==1||s.material==6||s.material==9||seeThroughMaterial(s.material)||s.material==CollisionProxyMaterial||s.x2<=s.x1||s.y2<=s.y1||s.top<=s.bottom)continue;
-  surfaceBoxes.push_back({{s.x1,s.y1,s.bottom},{s.x2,s.y2,s.top},World::Width*World::Height+int(i)});
- }
  auto emitQuad=[&](Point3 a,Point3 b,Point3 c,Point3 d,const Texture&t,float light,Vec2 uvScale=Vec2{1,1},Vec2 uvOffset=Vec2{}){
   if(!m_staticGeometryBuild&&std::max({a.z,b.z,c.z,d.z})<dormantFloor)return;
   if(outside(cameraPoint(a,game))&outside(cameraPoint(b,game))&outside(cameraPoint(c,game))&outside(cameraPoint(d,game)))return;
@@ -1761,6 +1758,13 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    MeshVertex a{{lx-1,ly,z-1},-1,-1},b{{lx+1,ly,z-1},1,-1},c{{lx+1,ly,z+1},1,1},d{{lx-1,ly,z+1},-1,1};
    tri(a,b,c,impostor->atlas,.92f);tri(a,c,d,impostor->atlas,.92f);objectLighting=false;m_gpu->setLodTag(nullptr);
   }
+ }
+ // Cached geometry skips the solid scan used only to clip architecture during a bake.
+ for(int y=0;y<World::Height;++y)for(int x=0;x<World::Width;++x)if(w.tile(x,y)=='#')
+  surfaceBoxes.push_back({{float(x),float(y),w.floorHeight(x+.5f,y+.5f)},{float(x+1),float(y+1),w.wallHeight(x,y)},y*World::Width+x});
+ for(size_t i=0;i<w.structures().size();++i){const auto&s=w.structures()[i];
+  if(s.rail||s.shape!=ShapeBox||w.isBreakableStructure(int(i))||s.material==1||s.material==6||s.material==9||seeThroughMaterial(s.material)||s.material==CollisionProxyMaterial||s.x2<=s.x1||s.y2<=s.y1||s.top<=s.bottom)continue;
+  surfaceBoxes.push_back({{s.x1,s.y1,s.bottom},{s.x2,s.y2,s.top},World::Width*World::Height+int(i)});
  }
  // The map's solids as convex pieces (ShapeCulling.h), indexed once per change of the map: tiles
  // of wall, then every structure drawn as a solid box or shape, in record order.
@@ -5218,13 +5222,34 @@ SoftwareRenderer::FpClip SoftwareRenderer::fpShotgunClip(const Game& game)const{
  if(game.player().crouched)return loop("crouch",160);
  return loop("idle",160);
 }
+namespace {
+struct WeaponAttachment {
+ Point3 origin,x,y,z;
+
+ Point3 viewPoint(Point3 local,float drop,float push)const{
+  const Point3 point=origin+x*local.x+y*local.y+z*local.z;
+  return {point.x,point.y-drop,-point.z+push};
+ }
+};
+
+WeaponAttachment weaponAttachment(const Mesh& rig,const char* const (&bones)[4]){
+ const auto origin=rig.bonePosition(bones[0]);
+ return {origin,rig.bonePosition(bones[1])-origin,rig.bonePosition(bones[2])-origin,rig.bonePosition(bones[3])-origin};
+}
+
+constexpr const char* shotgunAttachments[][4]={
+ {"gun_o","gun_x","gun_y","gun_z"},{"pump_o","pump_x","pump_y","pump_z"}
+};
+constexpr const char* sidearmAttachments[][4]={
+ {"gun_o","gun_x","gun_y","gun_z"},{"mag_o","mag_x","mag_y","mag_z"},{"knob_o","knob_x","knob_y","knob_z"}
+};
+}
+
 // A point on the Remington (its model coordinates) where this frame's pose
 // carries it, in view space (x right, y up, z forward). The baked gun and pump
 // points are its origin and unit axes in the rig's camera space (z back).
 Point3 SoftwareRenderer::fpShotgunPoint(Point3 e,bool pump)const{
- const char*o=pump?"pump_o":"gun_o";auto at=[&](const char*n){return shotgunRig().bonePosition(n);};
- const Point3 origin=at(o),x=at(pump?"pump_x":"gun_x")-origin,y=at(pump?"pump_y":"gun_y")-origin,z=at(pump?"pump_z":"gun_z")-origin;
- const Point3 p=origin+x*e.x+y*e.y+z*e.z;return Point3{p.x,p.y-m_fpDrop,-p.z+m_fpPush};
+ return weaponAttachment(shotgunRig(),shotgunAttachments[pump]).viewPoint(e,m_fpDrop,m_fpPush);
 }
 // The MAC-11 on the pack's pistol clips (24 fps). The reload clip (37 frames) is
 // one empty-magazine change: the magazine out at frame 11 and seated at 26-27, the
@@ -5263,10 +5288,7 @@ SoftwareRenderer::FpClip SoftwareRenderer::fpRifleClip(const Game& game)const{
  return loop("idle",120);
 }
 Point3 SoftwareRenderer::fpMacPoint(Point3 e,int part)const{
- static const char* const names[3][4]={{"gun_o","gun_x","gun_y","gun_z"},{"mag_o","mag_x","mag_y","mag_z"},{"knob_o","knob_x","knob_y","knob_z"}};const auto&n=names[std::clamp(part,0,2)];
- auto at=[&](const char*name){return fpRig().bonePosition(name);};
- const Point3 origin=at(n[0]),x=at(n[1])-origin,y=at(n[2])-origin,z=at(n[3])-origin;
- const Point3 p=origin+x*e.x+y*e.y+z*e.z;return Point3{p.x,p.y-m_fpDrop,-p.z+m_fpPush};
+ return weaponAttachment(fpRig(),sidearmAttachments[std::clamp(part,0,2)]).viewPoint(e,m_fpDrop,m_fpPush);
 }
 void SoftwareRenderer::prepareViewModel(const Game& game){
  m_kitView=playerBody(game.settings().character).character==3;
@@ -5396,12 +5418,15 @@ void SoftwareRenderer::drawViewModel(const Game& game){
   const float x=p.x*std::cos(macYaw)+p.z*std::sin(macYaw);z=-p.x*std::sin(macYaw)+p.z*std::cos(macYaw);p={x,p.y,z};
   const float rx=p.x*std::cos(macRoll)-p.y*std::sin(macRoll),ry=p.x*std::sin(macRoll)+p.y*std::cos(macRoll);
   return Point3{rx-macLeft,ry+macRise,p.z-macBack}+macPivot;};
- auto assembly=[&](Point3 p){float roll=motion.roll;float x=p.x*std::cos(roll)-p.y*std::sin(roll),y=p.x*std::sin(roll)+p.y*std::cos(roll);
-  if(heldActor>=0||locker||fpShotgun)return p;   // the clips carry their own sway and draw
+ const bool authoredAssembly=heldActor>=0||locker||fpShotgun;
+ const float rollCos=std::cos(motion.roll),rollSin=std::sin(motion.roll);
+ // The pistol tips down first (pistolHold) and drops late, so a switch shows it.
+ const float drop=pistol?game.holster()*game.holster():game.holster();
+ const float verticalOffset=fists?(game.guarding()?.08f:-.04f)+motion.bob:-drop*.85f;
+ auto assembly=[&](Point3 p){
+  if(authoredAssembly)return p;
   if(fpMac)return macMotion(p);
-  // The pistol tips down first (pistolHold) and drops late, so a switch shows it.
-  const float drop=pistol?game.holster()*game.holster():game.holster();
-  return Point3{x,y+(fists?(game.guarding()?.08f:-.04f)+motion.bob:-drop*.85f),p.z};};
+  return Point3{p.x*rollCos-p.y*rollSin,p.x*rollSin+p.y*rollCos+verticalOffset,p.z};};
  m_gripError=0;
  if(heldActor>=0||game.takedownActive()||locker){auto grips=locker?lockerGrips:game.takedownActive()?game.takedownGrips():game.heldNpcGrips();for(int side=0;side<2;++side){auto delta=fromRig(armsMesh().bonePosition(side?"hand.L":"hand.R"))-cameraPoint(grips[side],game);m_gripError=std::max(m_gripError,std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z));}}
  // A pistol's support hand off the gun (at the belt in a reload) is free.
@@ -5510,6 +5535,10 @@ void SoftwareRenderer::drawViewModel(const Game& game){
   else if(va<=0&&d4-d3>=0&&d5-d6>=0)q=b+(c-b)*((d4-d3)/((d4-d3)+(d5-d6)));
   else{const float s=1.f/std::max(1e-12f,va+vb+vc);q=a+ab*(vb*s)+ac*(vc*s);}
   const Point3 d=p-q;torchGap=std::min(torchGap,std::sqrt(dot(d,d)));};
+ const float cy=std::cos(m_view.angle),sy=std::sin(m_view.angle);
+ const float cp=std::cos(m_view.pitch/140.f),sp=std::sin(m_view.pitch/140.f);
+ const float flashLight=game.muzzleFlash()*.65f;
+ const float minHandLight=.10f*lookAmbient()*handFloor;
  auto shade=[&](MeshTriangle face,const Texture&texture){
    for(auto&v:face.v)v.p=assembly(v.p);
    if(carrier&&torch)noteCarrier(face);
@@ -5520,12 +5549,11 @@ void SoftwareRenderer::drawViewModel(const Game& game){
    if(m_handLightReady&&!m_inspectRig){
     // Lit as the world lights her body: the face's normal turned into the world
     // and given the brightness of the probe side it faces.
-    const float cy=std::cos(m_view.angle),sy=std::sin(m_view.angle),cp=std::cos(m_view.pitch/140.f),sp=std::sin(m_view.pitch/140.f);
     const Point3 out=n;const float forward=out.z*cp-out.y*sp;const Point3 world{-out.x*sy+forward*cy,out.x*cy+forward*sy,out.y*cp+out.z*sp};
     const auto weights=exteriorLightingWeights(m_handNormals,world);light=0;
     for(size_t i=0;i<6;++i)light+=m_handLight[i]*weights[i]*handFloor;}
-   light+=game.muzzleFlash()*.65f;
-   for(auto&v:face.v)v.light=std::clamp(light,.10f*lookAmbient()*handFloor,2.5f);
+   const float faceLight=std::clamp(light+flashLight,minHandLight,2.5f);
+   for(auto&v:face.v)v.light=faceLight;
    triangle3D(face.v[0],face.v[1],face.v[2],texture,1.f,&roomLights);
  };
  auto draw=[&](Mesh&mesh,const Texture&texture,bool arms){
@@ -5557,8 +5585,15 @@ void SoftwareRenderer::drawViewModel(const Game& game){
    const int claire=claireMaterial(shotgunRig(),face.part);shade(face,claire>=0?(*armTextures)[size_t(claire)]:m_arms);}
   // The sniper rifle rides the same baked points as the Remington (its model is fitted into the Remington's frame).
   const bool rifle=game.activeFirearm()==WeaponId::Sniper;const Mesh& longGun=rifle?m_sniperMesh:m_weaponMesh;
-  for(auto face:longGun.triangles){if(!rifle&&face.part==3)continue;   // the spent shell flies as a real case (Casings.cpp)
-   for(auto&v:face.v)v.p=fpShotgunPoint(v.p,!rifle&&face.part==2);carrier=rifle||face.part!=2;shade(face,rifle?m_sniperTexture:m_weaponTexture);}
+  const auto receiverAttachment=weaponAttachment(shotgunRig(),shotgunAttachments[0]);
+  const auto pump=rifle?receiverAttachment:weaponAttachment(shotgunRig(),shotgunAttachments[1]);
+  for(auto face:longGun.triangles){
+   if(!rifle&&face.part==3)continue;   // the spent shell flies as a real case (Casings.cpp)
+   const auto& attachment=!rifle&&face.part==2?pump:receiverAttachment;
+   for(auto&v:face.v)v.p=attachment.viewPoint(v.p,m_fpDrop,m_fpPush);
+   carrier=rifle||face.part!=2;
+   shade(face,rifle?m_sniperTexture:m_weaponTexture);
+  }
  }else if(macGun){
   // The MAC-11: her arms on the clip, the gun on its baked frame. The magazine
   // rides the pack's magazine in a reload; the knob (part 9) is the pack's slide
@@ -5586,7 +5621,10 @@ void SoftwareRenderer::drawViewModel(const Game& game){
    // The pack's hand cups its pistol magazine's base; the MAC-11's is 10 cm longer below the grip. Out of the
    // well it slides up through the hand so the hand holds its base, and back as it goes home.
    const float magOut=reloading?dist3(fpMacPoint({0,0,0},1),fpMacPoint({0,0,0},0)):0.f,magSlide=rifleRig?0.f:.10f*std::clamp((magOut-.02f)/.12f,0.f,1.f);
-   auto magPoint=[&](Point3 q){return fpMacPoint(Point3{q.x,q.y+magSlide,q.z},reloading?1:0);};
+   const auto receiverAttachment=weaponAttachment(fpRig(),sidearmAttachments[0]);
+   const auto magazine=reloading?weaponAttachment(fpRig(),sidearmAttachments[1]):receiverAttachment;
+   const auto bolt=boltOnClip||rifleRig?weaponAttachment(fpRig(),sidearmAttachments[2]):receiverAttachment;
+   auto magPoint=[&](Point3 q){return magazine.viewPoint({q.x,q.y+magSlide,q.z},m_fpDrop,m_fpPush);};
    for(auto face:fpRig().triangles){for(auto&v:face.v)v.p=Point3{v.p.x,v.p.y-m_fpDrop,-v.p.z+m_fpPush};
     const int claire=claireMaterial(fpRig(),face.part);shade(face,claire>=0?(*armTextures)[size_t(claire)]:m_arms);}
    for(auto face:gunMesh.triangles){
@@ -5595,8 +5633,11 @@ void SoftwareRenderer::drawViewModel(const Game& game){
     const bool lens=rifleRig&&face.part==0&&std::fabs(face.v[0].p.z-face.v[1].p.z)<1e-4f&&std::fabs(face.v[1].p.z-face.v[2].p.z)<1e-4f&&face.v[0].p.z>-.02f&&face.v[0].p.z<.30f&&face.v[0].p.y>-.03f&&face.v[1].p.y>-.03f&&face.v[2].p.y>-.03f;
     if(lens){const float R=(face.v[0].p.z<.15f?.0165f:.0215f)*2.f/.96f;for(auto&v:face.v){v.u=.5f+v.p.x/R;v.v=.5f+v.p.y/R;}}   // the cap's own mapping: the lens (eyepiece 16.5 mm, objective 21.5 mm) fills the texture's disc
     for(auto&v:face.v){auto q=v.p;
-     if(face.part==9){if(boltOnClip||rifleRig)v.p=fpMacPoint(q,2);else{q.z-=knobTravel;v.p=fpMacPoint(q,0);}}
-     else v.p=face.part==8?magPoint(q):fpMacPoint(q,0);}
+     if(face.part==9){
+      if(!boltOnClip&&!rifleRig)q.z-=knobTravel;
+      v.p=bolt.viewPoint(q,m_fpDrop,m_fpPush);
+     }else v.p=face.part==8?magPoint(q):receiverAttachment.viewPoint(q,m_fpDrop,m_fpPush);
+    }
     carrier=face.part!=8;shade(face,lens?scopeLens:gunSkin);}
    // The rifle's reload: the round the right hand brings to the open action, pinched between thumb and finger, from the pouch up to the port
    // (the clip's frames 17-61, five trips). It lies along the bore: the .308 round (3397), at the length the view model's frame gives it.

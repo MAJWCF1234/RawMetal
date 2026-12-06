@@ -293,6 +293,7 @@ __declspec(noinline) static int ashfallPerformance(bool yardOnly=false,bool sust
 //   open               every door in every chunk swung open first (--map-shots' open views)
 // God mode keeps the player standing, so the AI never stops on a death.
 // Switches: --perf-software (the CPU rasteriser; default Vulkan),
+// --perf-settings=FILE (apply saved settings before any scene scale override),
 // --perf-norender, --perf-bare (no section timers: the update/render totals
 // alone, to measure what the timers cost), --perf-leaf (time fits, support
 // and structure sweeps too; costly at their call rates), --perf-out=PREFIX
@@ -346,7 +347,7 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
   if(!(fields>>name>>level>>xText>>yText>>feetText>>yaw>>pitch>>frames)){report<<"SKIP malformed line: "<<line<<"\n\n";continue;}
   // "start start -" stands at the map's own player start.
   const float x=xText=="start"?std::nanf(""):std::stof(xText),y=yText=="start"?std::nanf(""):std::stof(yText),feet=feetText=="-"?-999.f:std::stof(feetText);
-  bool clear=false,wake=false,guards=false,caution=false,still=false,open=false,shove=false,walk=false;int propCount=0,scalePercent=100;int warm=30;float distance=6;std::vector<std::pair<int,int>> spawns;std::vector<std::string> states;std::string word;
+  bool clear=false,wake=false,guards=false,caution=false,still=false,open=false,shove=false,walk=false;int propCount=0,scalePercent=-1;int warm=30;float distance=6;std::vector<std::pair<int,int>> spawns;std::vector<std::string> states;std::string word;
   while(fields>>word){
    if(word=="clear")clear=true;else if(word=="wake"){wake=true;guards=true;}else if(word=="creatures")wake=true;else if(word=="caution")caution=true;else if(word=="still")still=true;else if(word=="walk")walk=true;else if(word=="open")open=true;
    else if(word=="props")fields>>propCount;else if(word=="shove")shove=true;
@@ -356,12 +357,17 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
    else report<<"note: ignored option "<<word<<'\n';
   }
   auto built=Clock::now();auto scene=retro::Game::perfScene(level,{x,y},feet,yaw,pitch,open);double buildMs=ms(built,Clock::now());
-  scene.setRenderScale(scalePercent/100.f);
+  if(auto settingsArg=args.find(L"--perf-settings=")){
+   const auto* settings=settingsArg+16;
+   if(!std::filesystem::is_regular_file(settings)){report<<"ERROR: cannot open benchmark settings file\n";return 21;}
+   scene.loadSettings(settings);
+  }
+  if(scalePercent>=0)scene.setRenderScale(scalePercent/100.f);
   for(const auto&state:states)scene.setState(retro::stateId(state));
   if(caution)for(size_t i=0;i<scene.npcActors().size();++i)if(scene.npcActors()[i].level==scene.level())scene.startGuardCaution(i);
   if(clear)scene.perfClearCreatures();
   std::string placed;if(propCount)placed=" props "+std::to_string(scene.perfSpawnProps(propCount))+"/"+std::to_string(propCount);for(auto [kind,count]:spawns){int n=scene.perfSpawn(retro::CreatureKind(kind),count,distance);placed+=" "+std::string(kindNames[kind])+" "+std::to_string(n)+"/"+std::to_string(count);}
-  report<<"== "<<name<<" ("<<int(std::lround(scene.renderScale()*100))<<"% scale): level "<<level<<" at ("<<scene.player().pos.x<<", "<<scene.player().pos.y<<") feet "<<scene.player().z<<", yaw "<<yaw<<", pitch "<<pitch<<"; "<<frames<<" measured frames after "<<warm<<" warm-up"
+  report<<"== "<<name<<" ("<<int(std::lround(scene.renderScale()*100))<<"% scale, GPU post "<<(scene.settings().postEffects?"on":"off")<<"): level "<<level<<" at ("<<scene.player().pos.x<<", "<<scene.player().pos.y<<") feet "<<scene.player().z<<", yaw "<<yaw<<", pitch "<<pitch<<"; "<<frames<<" measured frames after "<<warm<<" warm-up"
         <<(wake?guards?"; wake: creatures and guards":"; wake: creatures":"; no wake")<<(placed.empty()?"":"; spawned"+placed)<<"\n   scene build "<<buildMs<<" ms\n   at start: "<<scene.perfPopulation()<<'\n';
   std::vector<std::vector<double>> samples(columns.size());double firstFrame=0;std::uint64_t lastBuilds=0;std::array<size_t,4> lastResidency{};
   for(int frame=-warm;frame<frames;++frame){
