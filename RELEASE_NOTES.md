@@ -4,6 +4,12 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.4 - Low-spec video settings (2026-12-05)
+
+- Settings > Video adds 35% and 25% internal resolution. The game scales the scene to the screen and keeps the HUD sharp. Full resolution remains the default.
+- Apply Low Settings selects 25% scale, near view distance, and disables depth of field, lens effects and GPU post effects. GPU post effects also have their own switch. Reset to Defaults restores the original video settings.
+- The frame-time readout now shows the actual software render resolution. On a two-core, 4 GiB game-budget test from a physical hard drive, dropping from 50% to 25% raised average software-rendered FPS from 11.6 to 13.5 in Foundry and 9.5 to 11.3 in Security Yard. Older PCs can still hitch during startup.
+
 ## v1.9.3 - Adaptive startup (2026-12-05)
 
 - Desktop startup uses Vulkan by default. If the process stops during graphics initialization or first-frame warmup, the next launch tries software rendering. Use `--vulkan` to retry after a driver change, or `--software` to choose CPU rendering.

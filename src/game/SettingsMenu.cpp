@@ -26,7 +26,7 @@ namespace {
 enum Row:int{RMaster=1,RMusic,REffects,RVoiceVolume,RRenderScale,RDepth,RLens,RFrameTime,RSensitivity,RInvert,RPull,RCharacter,
  RTextChat,RChatFilter,RVoiceMode,RTalkKey,ROpenMic,RMic,RSpeakers,RMicVolume,RProximity,RMuted,RMicTest,
  RVrTurn,RVrVignette,RVrSeated,RVrHeight,RVrBodyHeight,RVrArms,RVrLefty,RVrScale,RVrRate,RViewDistance,
- RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RMutedName=200};
+ RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RMutedName=200};
 constexpr int TabCount=int(SettingsTab::Count);   // the page column's rows; BACK is row TabCount
 struct TalkKey{int code;const char* name;};
 constexpr TalkKey TalkKeys[]={{0x56,"V"},{0x42,"B"},{0x58,"X"},{0x48,"H"},{0x14,"CAPS LOCK"},{0xA4,"LEFT ALT"},{0x05,"MOUSE 4"},{0x06,"MOUSE 5"}};
@@ -64,7 +64,7 @@ std::vector<int> Game::settingsRows()const{
  if(m_settingsMuted){std::vector<int> r{RMutedBack};const auto names=mutedListNames(*this);for(size_t i=0;i<names.size()&&i<12;++i)r.push_back(RMutedName+int(i));return r;}
  switch(m_settingsTab){
   case SettingsTab::Audio:return {RMaster,RMusic,REffects,RVoiceVolume,RReset};
-  case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RFrameTime,RViewDistance,RReset};
+  case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RFrameTime,RViewDistance,RPostEffects,RLowVideo,RReset};
   case SettingsTab::Controls:return {RSensitivity,RInvert,RReset};
   case SettingsTab::Controller:return {RPadLook,RPadCurve,RPadDead,RPadSteady,RPadFilter,RPadAssist,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadRumble,RReset};
   case SettingsTab::Gameplay:return {RPull,RCharacter,RReset};
@@ -104,6 +104,8 @@ std::vector<MenuItem> Game::settingsItems()const{
    case RDepth:m.label="DEPTH OF FIELD";m.value=percent(s.depthOfField);m.help="How much the lens blurs what you are not looking at. 100% is the intended look.";break;
    case RLens:m.label="LENS EFFECTS";m.value=percent(s.lensEffects);m.help="Grain, glow and the edge of the lens. 100% is the intended look.";break;
    case RViewDistance:{static constexpr const char* names[]={"NEAR","NORMAL","FAR","VERY FAR"};m.kind=MenuItem::Choice;m.label="VIEW DISTANCE";m.value=names[std::clamp(s.viewDistance,0,3)];m.help="How far outdoor maps are drawn. Farther looks grander and costs frames; NORMAL is the intended look.";break;}
+   case RPostEffects:m.label="GPU POST EFFECTS";m.value=onOff(s.postEffects);m.help="Toggle the GPU effects pass for bloom, haze and ambient occlusion.";break;
+   case RLowVideo:m.kind=MenuItem::Action;m.label="APPLY LOW SETTINGS";m.help="Use 25% resolution, near view distance and turn off lens and post effects.";break;
    case RFrameTime:m.label="FRAME TIME READOUT";m.value=onOff(m_showFps);m.help="Shows how long each frame takes to draw, at the bottom left.";break;
    case RSensitivity:{m.label="MOUSE SENSITIVITY";char b[16];std::snprintf(b,sizeof b,"%.1fX",s.sensitivity);m.value=b;m.help="How far a hand on the mouse turns your head.";break;}
    case RInvert:m.label="INVERT LOOK Y";m.value=onOff(s.invertMouse);m.warn=s.invertMouse;m.help="Pushing the mouse or the controller's look stick forward looks down instead of up.";break;
@@ -182,7 +184,7 @@ void Game::settingsReset(SettingsTab tab){
  const Settings d;auto& s=m_settings;
  switch(tab){
   case SettingsTab::Audio:s.master=d.master;s.music=d.music;s.effects=d.effects;s.voiceVolume=d.voiceVolume;m_audioMuted=false;m_musicEnabled=true;break;
-  case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.viewDistance=d.viewDistance;m_renderScale=1;m_showFps=false;break;
+  case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.viewDistance=d.viewDistance;s.postEffects=d.postEffects;m_renderScale=1;m_showFps=false;break;
   case SettingsTab::Controls:s.sensitivity=d.sensitivity;s.invertMouse=d.invertMouse;break;
   case SettingsTab::Controller:s.pad=d.pad;break;
   case SettingsTab::Gameplay:s.pullHighlight=d.pullHighlight;s.character=d.character;break;
@@ -217,7 +219,16 @@ void Game::settingsChange(int id,int direction,bool activate){
  if(!step)return;
  auto cycle=[&](int at,int count){return ((at+step)%count+count)%count;};
  switch(id){
-  case RRenderScale:{static constexpr float steps[]={.5f,.75f,1};int at=2;for(int i=0;i<3;++i)if(std::fabs(steps[i]-m_renderScale)<.01f)at=i;m_renderScale=steps[cycle(at,3)];break;}
+  case RRenderScale:{
+   const auto current=std::find(RenderScalePercent.begin(),RenderScalePercent.end(),int(std::lround(100*m_renderScale)));
+   const int at=int(current-RenderScalePercent.begin());
+   setRenderScale(RenderScalePercent[cycle(at,int(RenderScalePercent.size()))]/100.f);
+   break;
+  }
+  case RPostEffects:s.postEffects=!s.postEffects;break;
+  case RLowVideo:
+   if(activate){setRenderScale(.25f);s.viewDistance=0;s.depthOfField=0;s.lensEffects=0;s.postEffects=false;}
+   break;
   case RViewDistance:s.viewDistance=cycle(s.viewDistance,4);break;
   case RFrameTime:m_showFps=!m_showFps;break;
   case RInvert:s.invertMouse=!s.invertMouse;break;
@@ -420,6 +431,15 @@ bool Game::testSettingsMenu(std::ostream& report){
  // Every page draws its rows where SettingsLayout says and each row has its own plain line.
  {bool lines=true;for(int t=0;t<TabCount;++t){game.m_settingsTab=SettingsTab(t);for(const auto& m:game.settingsItems())lines&=!m.help.empty()&&!m.label.empty();}
   check(lines,"every tab and row on every page has a label and a line saying what it does");game.m_settingsTab=SettingsTab::Audio;}
+ {game.openSettings(SettingsTab::Video);
+  game.settingsChange(RLowVideo,0,true);
+  check(game.renderScale()==.25f&&game.settings().viewDistance==0&&!game.settings().postEffects&&game.settings().lensEffects==0&&game.settings().depthOfField==0,"low video preset applies the lowest scene and effects settings");
+  game.settingsChange(RRenderScale,1,false);
+  const auto path=std::filesystem::temp_directory_path()/"rawmetal-settings-low-video.txt";
+  game.saveSettings(path.wstring());game.settingsReset(SettingsTab::Video);game.loadSettings(path.wstring());std::filesystem::remove(path);
+  check(game.renderScale()==.35f&&!game.settings().postEffects,"35 percent scale and disabled GPU post effects survive reload");
+  game.settingsReset(SettingsTab::Video);
+  check(game.renderScale()==1&&game.settings().postEffects,"reset restores full resolution and post effects");}
  // CONTROLS: the controller options each change their setting, survive a save and load, and reset with the page.
  {game.openSettings(SettingsTab::Controller);key(game,&InputState::menuRight);auto rows=game.settingsRows();auto at=[&](int id){return int(std::find(rows.begin(),rows.end(),id)-rows.begin());};
   const auto step=[&](int id){game.m_menuSelection=at(id);key(game,&InputState::menuRight);};

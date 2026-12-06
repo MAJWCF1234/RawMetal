@@ -67,7 +67,7 @@ void Game::executeConsole(std::string command){
   m_consoleLog.push_back("MAP <ID> / FREIGHT / RECEIVING / WAREHOUSE / MANIFEST / YARD / PLATFORM / DEPOT / TUNNELS.");
   m_consoleLog.push_back("MAP REACTOR STARTS AFTER THE CRASH.");
   m_consoleLog.push_back("MAPS ENGINEERING LISTS THE ENGINEERING DISTRICTS. MAP ENGINEERING OPENS SERVICE SPINE.");
-  m_consoleLog.push_back("RELOAD / WHERE / GOD / NOCLIP / FPS / R_SCALE 50|75|100 / TEX_UP 1|2|4 / GIVE FLASHLIGHT|HANDGUN|9MM / CLEAR. ESC: CLOSE.");m_consoleLog.push_back("NOCLIP: FLY THROUGH WALLS WHERE YOU LOOK. JUMP RISES, CROUCH SINKS, SPRINT IS FASTER. NOT SAVED.");m_consoleLog.push_back("UNLOCK: OPENS THE DOOR OR TERMINAL YOU ARE LOOKING AT (PLAYTESTING; CHAPTER 2 STARTS AT MAP 68).");
+  m_consoleLog.push_back("RELOAD / WHERE / GOD / NOCLIP / FPS / R_SCALE 25|35|50|75|100 / TEX_UP 1|2|4 / GIVE FLASHLIGHT|HANDGUN|9MM / CLEAR. ESC: CLOSE.");m_consoleLog.push_back("NOCLIP: FLY THROUGH WALLS WHERE YOU LOOK. JUMP RISES, CROUCH SINKS, SPRINT IS FASTER. NOT SAVED.");m_consoleLog.push_back("UNLOCK: OPENS THE DOOR OR TERMINAL YOU ARE LOOKING AT (PLAYTESTING; CHAPTER 2 STARTS AT MAP 68).");
   m_consoleLog.push_back("DEBUGLAYER MAP: TOGGLE COLLISION, NAVIGATION AND MAP ISSUES.");
   m_consoleLog.push_back("GIVE 12 GA / 12GA / SHELLS: ADDS 16 SHOTGUN SHELLS.");
   m_consoleLog.push_back("SUMMON <KIND> [N] [ALLY|ENEMY|NEUTRAL] [AI=..] / ALLY / ENEMY / KILL / KILLALL / FREEZE / AI ON|OFF / LIST. HELP SUMMON.");
@@ -139,8 +139,9 @@ void Game::executeConsole(std::string command){
  }
  else if(verb=="fps"){m_showFps=!m_showFps;m_consoleLog.push_back(m_showFps?"FRAME-TIME DISPLAY ON":"FRAME-TIME DISPLAY OFF");}
  else if(verb=="r_scale"){
-  if(arg=="50"||arg=="75"||arg=="100"){m_renderScale=arg=="50"?.5f:arg=="75"?.75f:1.f;m_consoleLog.push_back("3D RENDER SCALE "+arg+" PERCENT. HUD STAYS FULL RESOLUTION.");}
-  else m_consoleLog.push_back("USE R_SCALE 50, 75 OR 100. 100 IS THE FULL-RES DEFAULT.");
+  auto scale=std::find_if(RenderScalePercent.begin(),RenderScalePercent.end(),[&](int value){return arg==std::to_string(value);});
+  if(scale!=RenderScalePercent.end()){setRenderScale(*scale/100.f);m_consoleLog.push_back("3D RENDER SCALE "+arg+" PERCENT. HUD STAYS FULL RESOLUTION.");}
+  else m_consoleLog.push_back("USE R_SCALE 25, 35, 50, 75 OR 100. 100 IS THE FULL-RES DEFAULT.");
  }
  else if(verb=="tex_up"){
   if(arg=="1"||arg=="2"||arg=="4"){SoftwareRenderer::setTexturePresentScale(std::stoi(arg));m_consoleLog.push_back("TEXTURE PRESENT SCALE "+arg+"X (STORE-LOW / RUN-HIGH). ATLASES REBUILD ON NEXT DRAW.");}
