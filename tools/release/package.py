@@ -188,8 +188,8 @@ def main():
             '- [%s](%s%s): the game on its own (one file, all assets inside)\n'
             '%s'
             '- [%s](%s%s): SHA-256 checksums\n\n'
-            'Windows 10/11 x64 with a Vulkan 1.0 GPU driver and the Microsoft Visual C++ x64 '
-            'Redistributable. Unzip anywhere and run %s; nothing is installed. Custom maps go in the '
+            'Windows 10/11 x64 with the Microsoft Visual C++ x64 '
+            'Redistributable. Hardware rendering requires a Vulkan 1.0 driver; launch with `--software` for CPU rendering. Unzip anywhere and run %s; nothing is installed. Custom maps go in the '
             '`custom maps` folder beside it: open `custom maps/GUIDE.html` to make your own.\n\n'
             '---\n\n' % (archive.name, base, archive.name, contents, exe.name, base, exe.name, editor_line, checksums.name, base, checksums.name, exe.name)) + notes
     (out / 'body.md').write_text(body, encoding='utf-8')
