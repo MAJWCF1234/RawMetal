@@ -134,21 +134,22 @@ void Game::loadSettings(const std::wstring& path){
    if(file>>chat>>filter>>mode>>key>>threshold>>mic>>voice>>proximity>>render>>fps&&std::isfinite(threshold)&&std::isfinite(mic)&&std::isfinite(voice)&&std::isfinite(render)){
     settings.textChat=chat!=0;settings.chatFilter=filter!=0;settings.voiceMode=std::clamp(mode,0,2);settings.pushToTalkKey=key>0&&key<256?key:0x56;
     settings.openMicThreshold=std::clamp(threshold,0.f,1.f);settings.micVolume=std::clamp(mic,0.f,2.f);settings.voiceVolume=std::clamp(voice,0.f,2.f);settings.proximityVoice=proximity!=0;
-    renderScale=render<.6f?.5f:render<.9f?.75f:1.f;showFps=fps!=0;
+    renderScale=render;showFps=fps!=0;
     // The view distance came after (a number; the named lines that follow start with a letter).
     file>>std::ws;if(file.peek()>='0'&&file.peek()<='9'){int view=1;if(file>>view)settings.viewDistance=std::clamp(view,0,3);}
     for(std::string line;std::getline(file,line);){
      if(!line.empty()&&line.back()=='\r')line.pop_back();
      const auto space=line.find(' ');if(space==std::string::npos)continue;
      const std::string tag=line.substr(0,space),value=line.substr(space+1);
-     if(tag=="name")settings.playerName=value.substr(0,24);
+     if(tag=="postfx")settings.postEffects=value!="0";
+     else if(tag=="name")settings.playerName=value.substr(0,24);
      else if(tag=="pad"){int v[12]={3,0,0,0,0,0,0,0,0,1,1,2};std::istringstream in(value);for(int& x:v)if(!(in>>x))break;   // an older file stops at 9: the rest keep their defaults
       settings.pad={std::clamp(v[0],0,6),std::clamp(v[1],0,3),std::clamp(v[2],0,3),std::clamp(v[3],0,3),v[4]!=0,v[5]!=0,v[6]!=0,v[7]!=0,v[8]!=0,std::clamp(v[9],0,2),std::clamp(v[10],0,2),std::clamp(v[11],0,2)};}
      else if(tag=="vrbody"){int height=0,arms=0;std::istringstream in(value);if(in>>height>>arms){settings.vrHeightCm=height>=120&&height<=220?height-height%5:0;settings.vrArmLength=std::clamp(arms,0,3);}}
      else if(tag=="mic")settings.micDevice=value;else if(tag=="speakers")settings.speakerDevice=value;
      else if(tag=="muted"&&!value.empty()&&settings.mutedPlayers.size()<256&&!settings.muted(value))settings.mutedPlayers.push_back(value);
     }}}}
- m_settings=settings;m_renderScale=renderScale;m_showFps=showFps;
+ m_settings=settings;setRenderScale(renderScale);m_showFps=showFps;
 }
 void Game::saveSettings(const std::wstring& path)const{
  std::error_code error;auto filePath=std::filesystem::path(path);std::filesystem::create_directories(filePath.parent_path(),error);if(error)return;
@@ -158,6 +159,7 @@ void Game::saveSettings(const std::wstring& path)const{
   <<' '<<int(s.textChat)<<' '<<int(s.chatFilter)<<' '<<s.voiceMode<<' '<<s.pushToTalkKey<<' '<<s.openMicThreshold<<' '<<s.micVolume<<' '<<s.voiceVolume<<' '<<int(s.proximityVoice)
   <<' '<<m_renderScale<<' '<<int(m_showFps)<<' '<<s.viewDistance<<'\n';
  auto oneLine=[](std::string v){for(auto& c:v)if(c=='\r'||c=='\n')c=' ';return v;};
+ file<<"postfx "<<int(s.postEffects)<<'\n';
  file<<"pad "<<s.pad.look<<' '<<s.pad.dead<<' '<<s.pad.steady<<' '<<s.pad.filter<<' '<<int(s.pad.toggleAim)<<' '<<int(s.pad.toggleSprint)<<' '<<int(s.pad.toggleCrouch)<<' '<<int(s.pad.bumpers)<<' '<<int(s.pad.swapSticks)<<' '<<s.pad.curve<<' '<<s.pad.assist<<' '<<s.pad.rumble<<'\n';
  if(s.vrHeightCm||s.vrArmLength)file<<"vrbody "<<s.vrHeightCm<<' '<<s.vrArmLength<<'\n';
  if(!s.playerName.empty())file<<"name "<<oneLine(s.playerName)<<'\n';

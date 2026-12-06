@@ -1618,8 +1618,8 @@ void SoftwareRenderer::render(const Game& game){
  int fullWidth=logicalWidth,fullHeight=logicalHeight;
  if(nativeTarget){auto extent=m_gpu->surfaceExtent();m_width=std::max(1,int(extent.first*game.renderScale()));m_height=std::max(1,int(extent.second*game.renderScale()));}
  bool scaled=!nativeTarget&&game.renderScale()<1;
- int sceneWidth=m_width,sceneHeight=m_height;
- if(scaled){m_width=int(fullWidth*game.renderScale());m_height=int(fullHeight*game.renderScale());m_scenePixels.resize(size_t(m_width*m_height));m_sceneZ.resize(size_t(m_width*m_height));m_pixels.swap(m_scenePixels);m_zbuffer.swap(m_sceneZ);}
+ if(scaled){m_width=std::max(1,int(fullWidth*game.renderScale()));m_height=std::max(1,int(fullHeight*game.renderScale()));m_scenePixels.resize(size_t(m_width*m_height));m_sceneZ.resize(size_t(m_width*m_height));m_pixels.swap(m_scenePixels);m_zbuffer.swap(m_sceneZ);}
+ const int sceneWidth=m_width,sceneHeight=m_height;
  m_renderedChunks.clear();m_buildSpentMs=m_buildWarm>0?(--m_buildWarm,-1e12):0; // a fresh scene bakes all at once for its first frames
  // Chunks drawn: within the full-detail range (48 m) as always; a longer view distance adds the chunks out to it
  // as far LODs (m_farChunk, Scene3D drawScene), lamps and per-pixel lighting stay with the near ones.
@@ -1758,7 +1758,7 @@ void SoftwareRenderer::render(const Game& game){
    m_gpu->setSun(sunData);}
   {const auto tone=world.skyAmbientTone();if(m_gpu)m_gpu->setSkyAmbient(tone.x,tone.y,tone.z,world.outdoors(),world.skyExposure());}
   m_gpu->setLens(game.settings().depthOfField,game.settings().lensEffects);
-  m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing,g_postOcclusionView);
+  m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
   // The air the eye is in: its zone's, its map's or the environment's, eased between them.
   std::array<float,4> atmosphere=game.haze();
   m_gpu->setSkyStyle(world.zoneSky()?1:0);m_gpu->setStorm(game.stormIntensity());
