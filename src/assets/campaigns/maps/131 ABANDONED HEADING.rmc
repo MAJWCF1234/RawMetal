@@ -1,0 +1,49 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: ABANDONED HEADING
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: ABANDONED HEADING
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=131|version=1.9.5|hash=149f1bc4d9db8f5389e122f69db70a814c5d5349bba70469536ad06285af1828
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|ABANDONED HEADING|0
+
+# ==== Map 0: ABANDONED HEADING (campaign chunk 131, DEEP BORE, sealed) ====
+MAP|0|ABANDONED HEADING|193|1680|12|2.2|-28|0|-24|0.26|industrial_night|1|0|1|0|0|64|0|5|1.571|0|0
+LAYER|0|0|ABANDONED HEADING|-28|0
+ROW|0|0|0|#########......#########
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|.......................#
+ROW|0|0|10|.......................#
+ROW|0|0|11|.......................#
+ROW|0|0|12|.......................#
+ROW|0|0|13|.......................#
+ROW|0|0|14|.......................#
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|########################
+LIGHT|0|6|6|-24.4|0|0|1.2|10|4200|0
+LIGHT|0|6|18|-24.4|0|0|1.2|10|4200|0
+LIGHT|0|18|6|-24.4|0|0|1.2|10|4200|0
+LIGHT|0|18|18|-24.4|0|0|1.2|10|4200|0
+ZONE|0|0|0|24|24|ABANDONED HEADING / UNDER CONSTRUCTION|-1000|1000
+--- CUSTOM_CAMPAIGN_DATA_END ---

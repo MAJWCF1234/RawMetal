@@ -129,7 +129,7 @@ std::filesystem::path campaignWorkspace(){
 #ifdef _WIN32
   std::wstring exe(32768,L'\0');exe.resize(GetModuleFileNameW(nullptr,exe.data(),DWORD(exe.size())));std::error_code ec;
   auto dir=std::filesystem::path(exe).parent_path();
-  for(int up=0;up<3&&!dir.empty();++up,dir=dir.parent_path())if(std::filesystem::exists(dir/"src"/"world"/"CampaignChapters.cpp",ec))return dir;
+  for(int up=0;up<3&&!dir.empty();++up,dir=dir.parent_path())if(std::filesystem::exists(dir/"src"/"world"/"CampaignMaps.cpp",ec))return dir;
 #endif
   return {};}();
  return root;

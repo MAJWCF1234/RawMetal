@@ -7861,7 +7861,7 @@ struct Editor {
   fs::path campaignGameRoot(bool ask = false) const {
     std::error_code ec;
     auto game = root.parent_path().parent_path();
-    if (fs::exists(game / L"src" / L"world" / L"CampaignChapters.cpp", ec) && fs::exists(game / L"RawMetal.exe", ec))
+    if (fs::exists(game / L"src" / L"world" / L"CampaignMaps.cpp", ec) && fs::exists(game / L"RawMetal.exe", ec))
       return game;
     auto isGame = [&](const fs::path &folder) {
       return !folder.empty() && !fs::equivalent(folder, root, ec) &&

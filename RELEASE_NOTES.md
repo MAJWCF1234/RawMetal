@@ -4,6 +4,11 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.6 - Campaign maps (2026-12-07)
+
+- The campaign's rooms are map files now, the same records a custom map uses, and the Campaign Builder edits them like any other map. What a file cannot carry, such as a lift or a breach, stays with that room.
+- Steam, sparks, smoke and the research levels' sound live in those files. A plume in Containment Service that sat inside a duct is in the aisle beside it.
+
 ## v1.9.5 - Renderer performance (2026-12-06)
 
 - Preload both locker doors with their frame. This removes a repeatable first-draw hitch in Security Yard on Vulkan and software rendering.

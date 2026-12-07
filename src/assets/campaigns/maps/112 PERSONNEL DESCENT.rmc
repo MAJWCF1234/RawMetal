@@ -1,0 +1,53 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: PERSONNEL DESCENT
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: PERSONNEL DESCENT
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=112|version=1.9.5|hash=1d59a468b50a96ce4e4fabbf917f1e00a39d6211e0ede63ad3249dd37b1b3643
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|PERSONNEL DESCENT|0
+
+# ==== Map 0: PERSONNEL DESCENT (campaign chunk 112, MINEHEAD, sealed) ====
+MAP|0|PERSONNEL DESCENT|193|1488|12|2.2|-4|0|2|0.26|industrial_night|1|1|0|0|0|53|0|5|1.571|0|0
+LAYER|0|0|PERSONNEL DESCENT|-28|0
+ROW|0|0|0|#########......#########
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|#......................#
+ROW|0|0|10|#......................#
+ROW|0|0|11|#......................#
+ROW|0|0|12|#......................#
+ROW|0|0|13|#......................#
+ROW|0|0|14|#......................#
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|#########......#########
+STRUCT|0|9|0|15|3|-28|-4|0|15
+LIGHT|0|6|6|1.6|0|0|1.2|10|4200|0
+LIGHT|0|6|18|1.6|0|0|1.2|10|4200|0
+LIGHT|0|18|6|1.6|0|0|1.2|10|4200|0
+LIGHT|0|18|18|1.6|0|0|1.2|10|4200|0
+ZONE|0|0|0|24|24|PERSONNEL DESCENT / UNDER CONSTRUCTION|-1000|1000
+STAIR|0|9|3|15|38.56|-28|-4|127|1|0|1||1
+PIPE|0|9.12|3|9.12|38.56|-4.08|0.085|-28.08|2
+PIPE|0|14.88|3|14.88|38.56|-4.08|0.085|-28.08|2
+--- CUSTOM_CAMPAIGN_DATA_END ---
