@@ -1,0 +1,5 @@
+world custom "lab/fixtures/moves-room.rmc"
+map 0
+camera 12 18 0 -1.5708 2
+size 640 360
+frames 400
