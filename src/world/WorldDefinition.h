@@ -169,9 +169,9 @@ inline constexpr int EngineeringServiceChunk=180,EngineeringIsolationChunk=181;
 // control-room stair from 180), ground 189-195 with the Chapter 3 passage 202 and the vent trunk 203, basement 196-201;
 // laid west of 181 on the world grid.
 inline constexpr int EngineeringFirstNewChunk=182,EngineeringLastChunk=203;
-// Engineering is authored data, not C++: chunk c is resource EngineeringResourceBase + c - EngineeringServiceChunk
-// (src/assets/campaigns/engineering/, edited in the Campaign Builder like any map).
-inline constexpr int EngineeringResourceBase=3440;
+// Every campaign map is authored data: chunk c is resource CampaignMapResourceBase + c (src/assets/campaigns/maps/,
+// edited in the Campaign Builder like any map; the prologue is its own file, resource 398).
+inline constexpr int CampaignMapResourceBase=7000;
 static_assert(CampaignChunkCount<=WorldChunkCapacity&&AshfallChunkCount<=WorldChunkCapacity,"World storage must cover every authored chunk");
 inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     // Maps 0-2: brighter fill for their darker brick, rust panel and green steel finishes.

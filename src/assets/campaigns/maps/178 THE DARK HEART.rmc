@@ -1,0 +1,50 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: THE DARK HEART
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: THE DARK HEART
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=178|version=1.9.5|hash=28c38335824845cc7abd058f8baed2803f27e716124a81217f3f09bae447bef0
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|THE DARK HEART|0
+
+# ==== Map 0: THE DARK HEART (campaign chunk 178, THE DEEP, sealed) ====
+MAP|0|THE DARK HEART|169|2400|12|2.2|-24|0|24|0.26|industrial_night|0|0|0|0|0|95|0|7|1.571|0|0
+LAYER|0|0|THE DARK HEART|-24|0
+ROW|0|0|0|#########......#########
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|#......................#
+ROW|0|0|10|#......................#
+ROW|0|0|11|#......................#
+ROW|0|0|12|#......................#
+ROW|0|0|13|#......................#
+ROW|0|0|14|#......................#
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|########################
+DOOR|0|9|15|0.5|0|1|0|0|0|-1||1
+LIGHT|0|6|6|23.6|0|0|1.2|10|4200|0
+LIGHT|0|6|18|23.6|0|0|1.2|10|4200|0
+LIGHT|0|18|6|23.6|0|0|1.2|10|4200|0
+LIGHT|0|18|18|23.6|0|0|1.2|10|4200|0
+ZONE|0|0|0|24|24|THE DARK HEART / UNDER CONSTRUCTION|-1000|1000
+--- CUSTOM_CAMPAIGN_DATA_END ---

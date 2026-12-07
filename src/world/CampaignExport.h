@@ -28,7 +28,7 @@ inline bool campaignChunkSealed(int chunk){
  if(chunk>=EngineeringServiceChunk&&chunk<=EngineeringLastChunk)return !Chapter2Released;
  return chunk>=FirstChapter3Chunk?!(Chapter2Released&&Chapter3Released):!Chapter2Released;
 }
-// The source workspace the exe runs from (src/world/CampaignChapters.cpp in its folder or
+// The source workspace the exe runs from (src/world/CampaignMaps.cpp in its folder or
 // up to two above it: the owner's own build), or empty for a released copy.
 std::filesystem::path campaignWorkspace();
 // A public release: public-release.txt beside the exe (tools/release/package.py puts it

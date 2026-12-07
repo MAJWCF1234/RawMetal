@@ -232,39 +232,6 @@ add_executable(RawMetal WIN32
     audio/DecodeMusic.cpp
     world/World.cpp
     world/CampaignMaps.cpp
-    world/CampaignSoundscape.cpp
-    world/CampaignParticles.cpp
-    world/CampaignChapters.cpp
-    world/CampaignChapterPower.cpp
-    world/CampaignChapterMachineHall.cpp
-    world/CampaignChapterWater.cpp
-    world/CampaignChapterMaintenance.cpp
-    world/CampaignChapterPerimeterA.cpp
-    world/CampaignChapterPerimeterB.cpp
-    world/CampaignChapterResearchFront.cpp
-    world/CampaignChapterMedicalFront.cpp
-    world/CampaignChapterMedicalWard.cpp
-    world/CampaignChapterMedicalDeep.cpp
-    world/CampaignChapterAnalysis.cpp
-    world/CampaignChapterAnalysisLabs.cpp
-    world/CampaignChapterEnergyTestLabs.cpp
-    world/CampaignChapterObservationRing.cpp
-    world/CampaignChapterContainmentA.cpp
-    world/CampaignChapterContainmentB.cpp
-    world/CampaignChapterDeepResearch.cpp
-    world/CampaignChapterMinehead.cpp
-    world/CampaignChapterUpperMineA.cpp
-    world/CampaignChapterUpperMineB.cpp
-    world/CampaignChapterLowerMine.cpp
-    world/CampaignChapterDeepBore.cpp
-    world/CampaignChapterWildsA.cpp
-    world/CampaignChapterWildsB.cpp
-    world/CampaignChapterScrap.cpp
-    world/CampaignChapterHavenA.cpp
-    world/CampaignChapterHavenB.cpp
-    world/CampaignChapterFinaleA.cpp
-    world/CampaignChapterFinaleB.cpp
-    world/CampaignChapterFinaleC.cpp
     world/CustomCampaign.cpp
     world/EntityTraits.cpp
     world/Openings.cpp

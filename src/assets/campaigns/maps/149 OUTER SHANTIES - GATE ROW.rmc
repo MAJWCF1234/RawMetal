@@ -1,0 +1,50 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: OUTER SHANTIES / GATE ROW
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: OUTER SHANTIES / GATE ROW
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=149|version=1.9.5|hash=4b33ef3c0a45484782754dda20b84519aeb19a1caea5cdb7386ac23318be67b4
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|OUTER SHANTIES / GATE ROW|0
+
+# ==== Map 0: OUTER SHANTIES / GATE ROW (campaign chunk 149, THE SCRAP CITY, sealed) ====
+MAP|0|OUTER SHANTIES / GATE ROW|169|1944|12|2.2|-20|0|6|0.26|industrial_night|0|1|1|0|0|76|0|2|1.571|0|0
+LAYER|0|0|OUTER SHANTIES / GATE ROW|-20|0
+ROW|0|0|0|#########......#########
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|.......................#
+ROW|0|0|5|.......................#
+ROW|0|0|6|.......................#
+ROW|0|0|7|.......................#
+ROW|0|0|8|.......................#
+ROW|0|0|9|.......................#
+ROW|0|0|10|.......................#
+ROW|0|0|11|.......................#
+ROW|0|0|12|.......................#
+ROW|0|0|13|.......................#
+ROW|0|0|14|.......................#
+ROW|0|0|15|.......................#
+ROW|0|0|16|.......................#
+ROW|0|0|17|.......................#
+ROW|0|0|18|.......................#
+ROW|0|0|19|.......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|######............######
+DOOR|0|9|15|0.5|0|1|0|0|0|-1||1
+LIGHT|0|6|6|5.6|0|0|1.2|10|4200|0
+LIGHT|0|6|18|5.6|0|0|1.2|10|4200|0
+LIGHT|0|18|6|5.6|0|0|1.2|10|4200|0
+LIGHT|0|18|18|5.6|0|0|1.2|10|4200|0
+ZONE|0|0|0|24|24|OUTER SHANTIES / GATE ROW / UNDER CONSTRUCTION|-1000|1000
+--- CUSTOM_CAMPAIGN_DATA_END ---

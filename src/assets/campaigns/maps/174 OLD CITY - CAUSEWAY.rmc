@@ -1,0 +1,50 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: OLD CITY / CAUSEWAY
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: OLD CITY / CAUSEWAY
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=174|version=1.9.5|hash=91a4ddecf2d2a42556ef1f30e49b9306393e0473714b86f5282a51a86eaa9893
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|OLD CITY / CAUSEWAY|0
+
+# ==== Map 0: OLD CITY / CAUSEWAY (campaign chunk 174, THE DEEP, sealed) ====
+MAP|0|OLD CITY / CAUSEWAY|169|2328|12|2.2|-24|0|16|0.26|industrial_night|1|0|0|1|0|92|0|6|1.571|0|0
+LAYER|0|0|OLD CITY / CAUSEWAY|-24|0
+ROW|0|0|0|########........########
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#.......................
+ROW|0|0|9|#.......................
+ROW|0|0|10|#.......................
+ROW|0|0|11|#.......................
+ROW|0|0|12|#.......................
+ROW|0|0|13|#.......................
+ROW|0|0|14|#.......................
+ROW|0|0|15|#.......................
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|#########......#########
+DOOR|0|9|15|23.5|0|0|1|0|0|-1|oldcity_seal|1
+LIGHT|0|6|6|15.6|0|0|1.2|10|4200|0
+LIGHT|0|6|18|15.6|0|0|1.2|10|4200|0
+LIGHT|0|18|6|15.6|0|0|1.2|10|4200|0
+LIGHT|0|18|18|15.6|0|0|1.2|10|4200|0
+ZONE|0|0|0|24|24|OLD CITY / CAUSEWAY / UNDER CONSTRUCTION|-1000|1000
+--- CUSTOM_CAMPAIGN_DATA_END ---

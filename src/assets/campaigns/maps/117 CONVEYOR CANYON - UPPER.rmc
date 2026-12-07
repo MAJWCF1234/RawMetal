@@ -1,0 +1,53 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: CONVEYOR CANYON / UPPER
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: CONVEYOR CANYON / UPPER
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=117|version=1.9.5|hash=6642709267ae7cc201db80cb1e5f5b258015a05aaaa19b6a4f3a4bdb6c5c8ffe
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|CONVEYOR CANYON / UPPER|0
+
+# ==== Map 0: CONVEYOR CANYON / UPPER (campaign chunk 117, UPPER MINE, sealed) ====
+MAP|0|CONVEYOR CANYON / UPPER|169|1536|11|2.2|-28|0|16|0.26|industrial_night|1|1|1|0|0|56|0|5|1.571|0|0
+LAYER|0|0|CONVEYOR CANYON / UPPER|-28|0
+ROW|0|0|0|########......##########
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|.......................#
+ROW|0|0|10|.......................#
+ROW|0|0|11|.......................#
+ROW|0|0|12|.......................#
+ROW|0|0|13|.......................#
+ROW|0|0|14|.......................#
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|#......................#
+STRUCT|0|0|9|3|15|-28|-20|0|15
+LIGHT|0|6|6|15.6|0|0|1.2|10|4200|0
+LIGHT|0|6|18|15.6|0|0|1.2|10|4200|0
+LIGHT|0|18|6|15.6|0|0|1.2|10|4200|0
+LIGHT|0|18|18|15.6|0|0|1.2|10|4200|0
+ZONE|0|0|0|24|24|CONVEYOR CANYON / UPPER / UNDER CONSTRUCTION|-1000|1000
+STAIR|0|3|9|15.04|15|-28|-20|43|0|0|1||1
+PIPE|0|3|9.12|15.04|9.12|-20.08|0.085|-28.08|2
+PIPE|0|3|14.88|15.04|14.88|-20.08|0.085|-28.08|2
+--- CUSTOM_CAMPAIGN_DATA_END ---

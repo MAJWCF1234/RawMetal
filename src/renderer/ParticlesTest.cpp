@@ -202,11 +202,11 @@ bool testParticles(){
  {int maps=0,dressed=0,over=0,sparkMaps=0,bad=0,shut=0,inside=0,cards=0,probes=0;std::string worst,limits;int most=0,least=1000;
   auto probe=[&](const World& w,Point3 p){++probes;return Particles::open(w,p);};
   for(int level:{0,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109}){
-   const auto map=campaignMap(level);if(!map)continue;++maps;const int added=dressedAirCount(level);const auto&e=map->emitters;int sparks=0;for(const auto&x:e)sparks+=x.kind==ParticleKind::Sparks;
-   dressed+=added>0;most=std::max(most,int(e.size()));least=std::min(least,int(e.size()));sparkMaps+=sparks>0;if(sparks>2||added>MostDressedEmitters){++over;limits="map "+std::to_string(level)+" has "+std::to_string(e.size())+" emitters, "+std::to_string(sparks)+" sparking";}
-   {report<<"  map "<<level<<": "<<e.size()<<" emitters ("<<added<<" dressed):";for(const auto&x:e)report<<' '<<int(x.kind);report<<"\n";}
+   const auto map=campaignMap(level);if(!map)continue;++maps;const auto&e=map->emitters;int sparks=0;for(const auto&x:e)sparks+=x.kind==ParticleKind::Sparks;
+   dressed+=!e.empty();most=std::max(most,int(e.size()));least=std::min(least,int(e.size()));sparkMaps+=sparks>0;if(sparks>2||int(e.size())>MostDressedEmitters){++over;limits="map "+std::to_string(level)+" has "+std::to_string(e.size())+" emitters, "+std::to_string(sparks)+" sparking";}
+   {report<<"  map "<<level<<": "<<e.size()<<" emitters:";for(const auto&x:e)report<<' '<<int(x.kind);report<<"\n";}
    const Vec2 start=map->definition.playerStart;Game m=Game::mapInspection(start,0,0,level,true,-999,true);const World&w=m.chunkWorld(m.level());
-   for(size_t i=e.size()-size_t(std::min<int>(added,int(e.size())));i<e.size();++i){const auto&x=e[i];const bool fine=Particles::open(w,{x.position.x,x.position.y,x.z})&&validParticleEmitter(x);if(!fine){++bad;limits="map "+std::to_string(level)+" emitter "+std::to_string(i)+" kind "+std::to_string(int(x.kind))+" at "+number(x.position.x)+","+number(x.position.y)+","+number(x.z)+" is in a solid or out of range";}}
+   for(size_t i=0;i<e.size();++i){const auto&x=e[i];const bool fine=Particles::open(w,{x.position.x,x.position.y,x.z})&&validParticleEmitter(x);if(!fine){++bad;limits="map "+std::to_string(level)+" emitter "+std::to_string(i)+" kind "+std::to_string(int(x.kind))+" at "+number(x.position.x)+","+number(x.position.y)+","+number(x.z)+" is in a solid or out of range";report<<"  BAD "<<limits<<"\n";}}
    // From the start and from beside each emitter, a blast at the start too.
    std::vector<Point3> eyes{{start.x,start.y,w.supportBelow(start.x,start.y,m.player().z+1.f)+1.6f}};
    for(const auto&x:e){for(Point3 d:{Point3{2.5f,0,0},{-2.5f,0,0},{0,2.5f,0},{0,-2.5f,0}}){const Point3 at{x.position.x+d.x,x.position.y+d.y,0};const float floor=w.supportBelow(at.x,at.y,x.z+1.f);if(Particles::open(w,{at.x,at.y,floor+1.6f})){eyes.push_back({at.x,at.y,floor+1.6f});break;}}if(eyes.size()>5)break;}

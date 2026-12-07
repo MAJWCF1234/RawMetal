@@ -1,0 +1,49 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: PUMP STATION DEEP
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: PUMP STATION DEEP
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=122|version=1.9.5|hash=fa5177f8e421b49949134207c54475868e8e2b0c57e21f57c3c591f9c76cc6d2
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|PUMP STATION DEEP|0
+
+# ==== Map 0: PUMP STATION DEEP (campaign chunk 122, LOWER MINE, sealed) ====
+MAP|0|PUMP STATION DEEP|145|1584|21.8|12|-20|0|-12|0.26|industrial_night|0|0|0|1|0|58|0|5|3.142|0|0
+LAYER|0|0|PUMP STATION DEEP|-20|0
+ROW|0|0|0|########################
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|#.......................
+ROW|0|0|10|#.......................
+ROW|0|0|11|#.......................
+ROW|0|0|12|#.......................
+ROW|0|0|13|#.......................
+ROW|0|0|14|#.......................
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|########################
+LIGHT|0|6|6|-12.4|0|0|1.2|10|4200|0
+LIGHT|0|6|18|-12.4|0|0|1.2|10|4200|0
+LIGHT|0|18|6|-12.4|0|0|1.2|10|4200|0
+LIGHT|0|18|18|-12.4|0|0|1.2|10|4200|0
+ZONE|0|0|0|24|24|PUMP STATION DEEP / UNDER CONSTRUCTION|-1000|1000
+--- CUSTOM_CAMPAIGN_DATA_END ---
