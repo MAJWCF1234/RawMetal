@@ -1,0 +1,166 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: ENGINEERING / SERVICE SPINE
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: ENGINEERING / SERVICE SPINE
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=180|version=1.9.5|hash=1ea690f533e3977b58de95c593ff4c25918b73d5ef424d2ca6335d32056e0c67
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+FORMAT|2
+CAMPAIGN|ENGINEERING / SERVICE SPINE|0
+
+# ==== Map 0: ENGINEERING / SERVICE SPINE (campaign chunk 180, DEEP RESEARCH SERVICES, sealed) ====
+MAP|0|ENGINEERING / SERVICE SPINE|169|1416|21.5|14.5|-15|0|-11.2|0.26|industrial_night|1|0|1|1|0|97|0|9|3.1415927|0|0
+SURFACE|0|0|0|0
+LAYER|0|0|ENGINEERING / SERVICE SPINE|-15|0
+ROW|0|0|0|#################..#####
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|#......................#
+ROW|0|0|10|#......................#
+ROW|0|0|11|#......................#
+ROW|0|0|12|#......................#
+ROW|0|0|13|#......................#
+ROW|0|0|14|........................
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|########################
+DOOR|0|13.4|15.6|21.1|0|0|0|0|0|-1|eng_lockdown|0||||1|1||Robotics hall doors||1|||3|editorlabel=Robotics hall doors
+DOOR|0|16.3|17.3|21.1|0|0|0|0|0|-1|eng_spine_power|1||||||1|Wall vent||1|||3|editorlabel=Wall vent
+DOOR|0|10|12|17.9|0|0|0|0|0|-1|eng_spine_power|1|||||||Pump bay door|||||3|editorlabel=Pump bay door
+DOOR|0|6|8.7|9.6|0|0|0|0|0|-1|eng_cage_1|1||||||1|Cage row 1|||||3|1|editorlabel=Cage row 1
+DOOR|0|10|12.7|9.6|0|0|0|0|0|-1|eng_cage_2|1||||||1|Cage row 2|||||3|1|editorlabel=Cage row 2
+DOOR|0|14|16.7|9.6|0|0|0|0|0|-1|eng_cage_3|1||||||1|Cage row 3|||||3|1|editorlabel=Cage row 3
+STRUCT|0|3.68|12.7|4.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|8.68|12.7|9.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|14.68|12.7|15.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|19.68|12.7|20.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|3.86|1|4.14|10.5|-15|-11.2|0|3
+STRUCT|0|3.86|18.3|4.14|23|-15|-11.2|0|3
+STRUCT|0|19.86|1|20.14|10.5|-15|-11.2|0|3
+STRUCT|0|19.86|18.3|20.14|23|-15|-11.2|0|3
+STRUCT|0|22.845|15.25|22.955|16.95|-13.370001|-12.68|0|2
+STRUCT|0|1.045|15.125|1.1550001|17.075|-13.370001|-12.68|0|2
+STRUCT|0|6.05|2.05|13.349999|3|-15|-14.92|0|8
+STRUCT|0|6|2|13.4|3.05|-14.92|-14.14|0|20
+STRUCT|0|6|2|13.4|3.05|-14.14|-14.1|0|28
+STRUCT|0|21|1|21.2|13.4|-15|-11.2|0|2
+STRUCT|0|21|15.6|21.2|16.3|-15|-11.2|0|2
+STRUCT|0|21|17.3|21.2|23|-15|-11.2|0|2
+STRUCT|0|21|16.3|21.2|17.3|-13.940001|-11.2|0|2
+STRUCT|0|8|17.8|10|18|-15|-11.2|0|2
+STRUCT|0|12|17.8|15|18|-15|-11.2|0|2
+STRUCT|0|20.145|12.15|20.255001|13.65|-13.42|-12.73|0|2
+STRUCT|0|20.445|16.099998|20.555|17.5|-13.620001|-12.93|0|2
+STRUCT|0|5.8|6|6|9.7|-15|-11.2|0|2
+STRUCT|0|8.7|6|8.9|9.7|-15|-11.2|0|2
+STRUCT|0|6|6|8.7|6.2|-15|-11.2|0|2
+STRUCT|0|9.8|6|10|9.7|-15|-11.2|0|2
+STRUCT|0|12.7|6|12.9|9.7|-15|-11.2|0|2
+STRUCT|0|10|6|12.7|6.2|-15|-11.2|0|2
+STRUCT|0|13.8|6|14|9.7|-15|-11.2|0|2
+STRUCT|0|16.7|6|16.9|9.7|-15|-11.2|0|2
+STRUCT|0|14|6|16.7|6.2|-15|-11.2|0|2
+STRUCT|0|15.85|16|16.05|23|-15|-14.15|0|2
+STRUCT|0|19.95|16|20.15|23|-15|-14.15|0|2
+STRUCT|0|16|22.8|20|23|-15|-14.15|0|2
+FIXTURE|0|544|8.1|2.5|0.8999996|0.6|0.34|0.45|0|0
+FIXTURE|0|280|15.5|2.2|0|0.8|0.4|1.6|0|1
+FIXTURE|0|279|6.5|20.05|0|1.428|0.85|0.6698|3.1415927|1
+FIXTURE|0|279|10|20.05|0|1.428|0.85|0.6698|3.1415927|1
+FIXTURE|0|279|13.5|20.05|0|1.428|0.85|0.6698|3.1415927|1
+FIXTURE|0|286|16.2|21.2|1.1300001|0.494|0.285|0.334|3.1415927|0
+LIGHT|0|4|14.5|-11.5|0|0|0.64|6|4200|0
+LIGHT|0|9|14.5|-11.5|0|0|0.64|6|4200|0
+LIGHT|0|15|14.5|-11.5|0|0|0.64|6|4200|0
+LIGHT|0|20|14.5|-11.5|0|0|0.64|6|4200|0
+LIGHT|0|9|5|-11.5|0|0|0.72|6.5|3700|0
+LIGHT|0|10|19|-11.5|0|0|0.7|6|3700|0
+LIGHT|0|18.6|21.5|-11.5|0|0|1.4|4|2700|0
+LIGHT|0|6|11|-11.5|0|0|1.4|5.5|4300|0|eng_breaker_1|editorlabel=Robotics hall lamps
+LIGHT|0|11|11|-11.5|0|0|1.4|5.5|4300|0|eng_breaker_2|editorlabel=Cage bay lamps
+LIGHT|0|16|19|-11.5|0|0|1.4|5.5|4300|0|eng_breaker_3|editorlabel=Service bay lamps
+ZONE|0|4.2|17.8|19.8|23|ENGINEERING / PUMP BAY|-1000|1000
+ZONE|0|0|0|24|24|ENGINEERING / SERVICE SPINE|-1000|1000||0.1|0.11|0.13|0.006
+TERMINAL|0|14.1|5.3|0|0|ENGINEERING / SHIFT HANDOVER|CORE ISOLATION DROPPED THE RESEARCH LOAD. LEFT THE EXTRACTION COOLANT ON THE BACKUP FEED.|SPARE DOSIMETERS ARE AT FEED ISOLATION. RETURN TO DEEP ACCESS CONTROL BY THIS PASSAGE.||0||3.1415927
+TERMINAL|0|6|11.7|-15|0|Breaker 1|RESTORE ROOM LIGHTING|CIRCUIT RESET|eng_breaker_1|0||3.1415927|editorlabel=Breaker 1
+TERMINAL|0|11|11.7|-15|0|Breaker 2|RESTORE ROOM LIGHTING|CIRCUIT RESET|eng_breaker_2|0||3.1415927|editorlabel=Breaker 2
+TERMINAL|0|16|11.7|-15|0|Breaker 3|RESTORE ROOM LIGHTING|CIRCUIT RESET|eng_breaker_3|0||3.1415927|editorlabel=Breaker 3
+SIGN|0|22.84|16.1|-13.35|1.7|0.65|-1.5707964|DEEP ACCESS CONTROL|AUTHORISED STAFF ONLY|13277517
+SIGN|0|1.16|16.1|-13.35|1.95|0.65|1.5707964|FEED ISOLATION|WEST / ENGINEERING ONLY|13277517
+SIGN|0|20.140001|12.9|-13.4|1.5|0.65|-1.5707964|ROBOTICS HALL|SERVICE ENTRY|13277517
+SIGN|0|20.44|16.8|-13.6|1.4|0.65|-1.5707964|WALL VENT|RETURN TO ACCESS CONTROL|13277517
+AMBIENT|0|fan_large|20|16.8|-13.75|0.65|12|0|0|0|eng_spine_power|0|editorlabel=Vent fans
+CREATURE|0|8|7.3|7.8|-15||65|eng_cage_1|editorlabel=Cage robot 1
+CREATURE|0|8|11.3|7.8|-15||65|eng_cage_2|editorlabel=Cage robot 2
+CREATURE|0|8|15.3|7.8|-15||65|eng_cage_3|editorlabel=Cage robot 3
+CREATURE|0|3|17.8|21.5|-15|||eng_stalker_awake|eng_skinbot|editorlabel=Skin-suit robot
+CREATURE|0|8|14.5|11|-15||65|eng_fight_resumed|editorlabel=Backup mining robot
+PIPE|0|6.5|20.2|6.5|21.2|-13.9|0.1|-13.7|6
+PIPE|0|10|20.2|10|21.2|-13.9|0.1|-13.7|6
+PIPE|0|13.5|20.2|13.5|21.2|-13.9|0.1|-13.7|6
+PIPE|0|5.7|21.2|18.2|21.2|-13.9|0.14|-13.6|6
+SCRIPT_EVENT|0|engineering_rule_lockdown|17.5|12.5|20.5|15.8|-100|100||1|0|editorlabel=Lockdown|editorgroup=Lockdown|editorarea=Robotics hall
+SCRIPT_ACTION|0|engineering_rule_lockdown|STATE|eng_lockdown|1|editortarget=Lockdown started
+SCRIPT_ACTION|0|engineering_rule_lockdown|RAW|5||0|0|0|0|0|-999|0|27||editortarget=Robotics hall doors
+SCRIPT_ACTION|0|engineering_rule_lockdown|LIGHTS|engineering|flicker|6|editortarget=Robotics hall lamps
+SCRIPT_ACTION|0|engineering_rule_lockdown|NOISE|pa_system_lockdown|0.8|behind|20|editortarget=Lockdown alarm
+SCRIPT_EVENT|0|engineering_rule_cages|0|0|24|24|-100|100||1|0|editorlabel=Cages wake|editorgroup=Cages wake
+SCRIPT_REQUIRE|0|engineering_rule_cages|eng_lockdown|=|1
+SCRIPT_ACTION|0|engineering_rule_cages|STATE|eng_cage_1|1|editortarget=Cage row 1
+SCRIPT_ACTION|0|engineering_rule_cages|LATER|eng_cage_2|1|20|editortarget=Cage row 2
+SCRIPT_ACTION|0|engineering_rule_cages|LATER|eng_cage_3|1|40|editortarget=Cage row 3
+SCRIPT_EVENT|0|engineering_rule_stalker|16|17.2|19.7|23|-100|100||1|0|editorlabel=Stalker|editorgroup=Stalker|editorarea=Robotics sub-bay
+SCRIPT_REQUIRE|0|engineering_rule_stalker|eng_lockdown|=|1
+SCRIPT_ACTION|0|engineering_rule_stalker|STATE|#1079147442|1|editortarget=Torch-shy retreat
+SCRIPT_ACTION|0|engineering_rule_stalker|STATE|eng_stalker_awake|1|editortarget=Skin-suit robot
+SCRIPT_ACTION|0|engineering_rule_stalker|NOISE|metal_drag|0.8|behind|0|editortarget=Wall pipes
+SCRIPT_EVENT|0|engineering_rule_stalker_searches|0|0|24|24|-100|100||1|0|editorlabel=Stalker searches|editorgroup=Stalker|editorhelper=1
+SCRIPT_REQUIRE|0|engineering_rule_stalker_searches|eng_stalker_awake|=|1
+SCRIPT_REQUIRE|0|engineering_rule_stalker_searches|engineering_pulse|=|1
+SCRIPT_TRIGGER|0|engineering_rule_stalker_searches|box|all|1
+SCRIPT_ACTION|0|engineering_rule_stalker_searches|NOISE|metal_drag|0.8|lead|30|editortarget=Search where you were heard
+SCRIPT_EVENT|0|engineering_rule_breakers|0|0|24|24|-100|100||1|0|editorlabel=Breakers|editorgroup=Breakers
+SCRIPT_REQUIRE|0|engineering_rule_breakers|eng_lockdown|=|1
+SCRIPT_REQUIRE|0|engineering_rule_breakers|eng_breaker_1|=|1
+SCRIPT_REQUIRE|0|engineering_rule_breakers|eng_breaker_2|=|1
+SCRIPT_REQUIRE|0|engineering_rule_breakers|eng_breaker_3|=|1
+SCRIPT_ACTION|0|engineering_rule_breakers|STATE|eng_spine_power|1|editortarget=Vent fans
+SCRIPT_ACTION|0|engineering_rule_breakers|RAW|4||0|1|0|0|0|-999|0|27||editortarget=Wall vent
+SCRIPT_ACTION|0|engineering_rule_breakers|RAW|4||0|2|0|0|0|-999|0|27||editortarget=Pump bay door
+SCRIPT_EVENT|0|engineering_rule_pacing|0|0|24|24|-100|100||1|0|editorlabel=Pacing|editorgroup=Pacing
+SCRIPT_REQUIRE|0|engineering_rule_pacing|eng_lockdown|=|1
+SCRIPT_REQUIRE|0|engineering_rule_pacing|engineering_beat|>=|1
+SCRIPT_ACTION|0|engineering_rule_pacing|STATE|eng_quiet_phase|1|editortarget=Quiet phase
+SCRIPT_ACTION|0|engineering_rule_pacing|LATER|eng_fake_due|1|34|editortarget=Fake sound due
+SCRIPT_EVENT|0|engineering_rule_quiet_fakes|0|0|24|24|-100|100||1|0|editorlabel=Quiet fakes|editorgroup=Pacing|editorhelper=1
+SCRIPT_REQUIRE|0|engineering_rule_quiet_fakes|eng_quiet_phase|=|1
+SCRIPT_REQUIRE|0|engineering_rule_quiet_fakes|eng_fake_due|=|1
+SCRIPT_ACTION|0|engineering_rule_quiet_fakes|NOISE|pa_evacuate|0.8|behind|0|editortarget=Fake evacuation voice
+SCRIPT_ACTION|0|engineering_rule_quiet_fakes|NOISE|metal_drag|0.8|behind|0|editortarget=Wall pipes
+SCRIPT_ACTION|0|engineering_rule_quiet_fakes|LATER|eng_fake_played|1|2|editortarget=Fakes have played
+SCRIPT_EVENT|0|engineering_rule_fight_returns|0|0|24|24|-100|100||1|0|editorlabel=Fight returns|editorgroup=Pacing|editorhelper=1
+SCRIPT_REQUIRE|0|engineering_rule_fight_returns|eng_fake_played|=|1
+SCRIPT_REQUIRE|0|engineering_rule_fight_returns|engineering_beat|>=|2
+SCRIPT_ACTION|0|engineering_rule_fight_returns|STATE|eng_quiet_phase|0|editortarget=Quiet phase
+SCRIPT_ACTION|0|engineering_rule_fight_returns|STATE|eng_fight_resumed|1|editortarget=Backup mining robot
+AI|0|engineering|director|0|0|24|24|-20|-11.2|pressure=0.85|calm=34|peak=50|editorlabel=Engineering Director
+--- CUSTOM_CAMPAIGN_DATA_END ---

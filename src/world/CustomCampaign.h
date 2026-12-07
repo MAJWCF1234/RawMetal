@@ -21,6 +21,8 @@ std::shared_ptr<const CustomCampaign> loadEmbeddedDeathmatchCampaign();
 // The main campaign's opening (assets.rc id 398). New Game starts here and its
 // ENTER_CAMPAIGN hands off to campaign Map 0. It is not listed in Custom Maps.
 std::shared_ptr<const CustomCampaign> loadEmbeddedPrologueCampaign();
+// An embedded text resource (an authored map file built into the exe), empty when there is none.
+std::string embeddedText(int id);
 // A Cleanup-force man on a keyed (scripted) track with no health could be shot,
 // flinch and never die. Each one gets a man's health and its own damage and
 // dead states, so a round kills him like any other (the body falls through the

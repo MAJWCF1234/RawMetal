@@ -68,17 +68,21 @@ bool boolean(const std::vector<std::string>& f,size_t index,const char* label){
 // "#1234567" names a state by its id (stateId's hash) instead of its spelling:
 // what the campaign exporter writes for a state whose name it does not know.
 // It loads back to the identical state. Any other text is hashed as a name.
+// Every state name the file spells, so a map written back out keeps its names (CampaignExport.cpp stateReference):
+// a map whose only source is its file has no C++ name table behind it.
+thread_local std::vector<std::pair<StateId,std::string>>* spelledStates=nullptr;
+StateId spelled(std::string_view name){const StateId id=stateId(name);if(spelledStates&&!name.empty())spelledStates->emplace_back(id,std::string(name));return id;}
 bool rawState(std::string_view value,StateId& id){
  if(value.size()<2||value[0]!='#')return false;std::uint64_t n=0;
  for(char c:value.substr(1)){if(c<'0'||c>'9')return false;n=n*10+unsigned(c-'0');if(n>0xffffffffull)return false;}
  id=StateId(n);return true;
 }
-StateId stateField(std::string_view raw){auto value=decode(raw);StateId id=0;return rawState(value,id)?id:stateId(value);}
+StateId stateField(std::string_view raw){auto value=decode(raw);StateId id=0;return rawState(value,id)?id:spelled(value);}
 StateId scriptName(const std::vector<std::string>& f,size_t index,const char* label){
  if(index>=f.size())throw std::runtime_error(std::string("missing ")+label);auto value=decode(f[index]);
  if(StateId id=0;rawState(value,id)){if(!id)throw std::runtime_error(std::string("invalid ")+label);return id;}
  if(value.empty()||value.size()>96||!std::all_of(value.begin(),value.end(),[](unsigned char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.'||c=='/';}))throw std::runtime_error(std::string("invalid ")+label);
- return stateId(value);
+ return spelled(value);
 }
 std::uint64_t campaignKey(std::string value){
  std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return char(std::tolower(c));});
@@ -170,6 +174,7 @@ int armScriptedCleanup(AuthoredMapData& map){
  return armed;
 }
 std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,std::string sourceFile){
+ std::vector<std::pair<StateId,std::string>> spellings;struct Collect{std::vector<std::pair<StateId,std::string>>* was;Collect(std::vector<std::pair<StateId,std::string>>* s):was(spelledStates){spelledStates=s;}~Collect(){spelledStates=was;}} collect(&spellings);
  auto start=text.find(DataStart),end=text.find(DataEnd);
  if(start==std::string::npos||end==std::string::npos||end<=start)throw std::runtime_error("missing CUSTOM_CAMPAIGN_DATA markers");
  start+=DataStart.size();std::istringstream stream(text.substr(start,end-start));std::string line;
@@ -349,7 +354,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(map->aiAgents.size()>=16)throw std::runtime_error("too many AIs on one map (16 at most)");map->aiAgents.push_back(std::move(ai));
   }else if(tag=="OBJECTIVE_TEXT"){
    if(f.size()!=4)throw std::runtime_error("malformed OBJECTIVE_TEXT record");auto map=mapAt(maps,f);auto id=scriptName(f,2,"objective name");auto label=decode(f[3]);
-   if(label.empty()||label.size()>80||!std::all_of(label.begin(),label.end(),[](unsigned char c){return c>=32&&c<=126;})||std::all_of(label.begin(),label.end(),[](char c){return c==' ';}))throw std::runtime_error("invalid objective text; use 1 to 80 printable ASCII characters");
+   if(label.empty()||label.size()>120||!std::all_of(label.begin(),label.end(),[](unsigned char c){return c>=32&&c<=126;})||std::all_of(label.begin(),label.end(),[](char c){return c==' ';}))throw std::runtime_error("invalid objective text; use 1 to 120 printable ASCII characters");
    for(const auto&other:maps)if(other)for(const auto&text:other->objectiveTexts)if(text.id==id)throw std::runtime_error("duplicate objective name");
    if(map->objectiveTexts.size()>=128)throw std::runtime_error("too many objective texts");map->objectiveTexts.push_back({id,std::move(label)});
   }else if(tag=="SCRIPT_EVENT"){
@@ -983,6 +988,9 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(v.length<=0||v.radius<=0)throw std::runtime_error("invalid chain length or radius");
    if(f.size()==11){v.creature=integer(f,7,"chain creature");v.offset={number(f,8,"chain ox"),number(f,9,"chain oy"),number(f,10,"chain oz")};
     if(v.creature<0)throw std::runtime_error("chain creature out of range");}
+   // cable=: what it is made of (LEAD's materials; 7 and up a torn cable, drawn dark and loose); absent, chain links.
+   if(const auto* cable=findNamedField(namedFields,"cable")){int c=0;const auto& t=cable->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),c);
+    if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||c<0||c>20)throw std::runtime_error("cable="+t+" is not a cable material 0 to 20");v.material=c;}
    v.end={v.anchor.x,v.anchor.y+.05f,v.anchor.z-v.length};map->leads.push_back(v);
   }else if(tag=="WATER"){
    // WATER|map|x1|y1|x2|y2|bed|surface[|murk]: murk 0 clear to 1 black, standing water.
@@ -1074,6 +1082,9 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
  }
  if(!openPrefab.empty())throw std::runtime_error("PREFAB "+openPrefab+" has no PREFAB_END");
  // Campaign-wide named fields ride on map 0; scripts' @entity.key resolve to property states.
+  // The names every map spells, once each, on each map (an exported map keeps them).
+ {std::sort(spellings.begin(),spellings.end());spellings.erase(std::unique(spellings.begin(),spellings.end()),spellings.end());
+  for(auto& map:maps)if(map)for(const auto& s:spellings)if(std::none_of(map->stateSpellings.begin(),map->stateSpellings.end(),[&](const auto& p){return p.first==s.first;}))map->stateSpellings.push_back(s);}
  if(!maps.empty()&&maps[0])for(auto& [key,value]:campaignFields)maps[0]->recordFields[key]=std::move(value);
  for(auto& n:namedEntities){
   auto& t=*n.traits;
@@ -1157,6 +1168,7 @@ std::shared_ptr<const CustomCampaign> loadEmbeddedDeathmatchCampaign(){
  // Packed resource 3398 is Industry Deathmatch, the game's own deathmatch map.
  auto bytes=loadResource(3398);return loadCustomCampaignText(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),DeathmatchMapFile);
 }
+std::string embeddedText(int id){try{const auto bytes=loadResource(id);return std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size());}catch(...){return {};}}
 std::shared_ptr<const CustomCampaign> loadEmbeddedPrologueCampaign(){
  // Parsed once: New Game, checkpoints and tests share the same payload.
  static const auto prologue=[]{auto bytes=loadResource(398);return loadCustomCampaignText(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),"RawMetal-Security-Office-Prologue.txt");}();
