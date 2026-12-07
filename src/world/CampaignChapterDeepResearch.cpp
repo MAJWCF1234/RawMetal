@@ -12,6 +12,7 @@
 #include "CampaignExport.h"
 #include "Primitives.h"
 #include "HunterPolicy.h"
+#include "CustomCampaign.h"
 #include <cmath>
 #include <string>
 #include <vector>
@@ -1607,68 +1608,12 @@ std::shared_ptr<const Map> makeExtractionInterface(){
  return p;
 }
 
-#include "CampaignEngineering.inc"
-#include "CampaignEngineeringFloors.inc"
-
-std::shared_ptr<const Map> makeEngineering(int chunk){
- auto map=std::make_shared<Map>();auto& m=*map;
- m.name=CampaignMapNames[size_t(chunk)];m.definition=CampaignChunks[size_t(chunk)];
- m.wallSurface=SurfaceConcrete;m.floorSurface=SurfaceConcrete;m.ceilingSurface=SurfaceConcrete;
- const float f=m.definition.spawnHeight,R=m.definition.ceiling;
- const bool service=chunk==EngineeringServiceChunk;
- m.layers.push_back(floorLayer(m.name.c_str(),f));
- openEdge(m,{'E',14.f,15.f,f,false,0});
- openEdge(m,{'W',14.f,15.f,f,false,0});   // 180 to 181; 181 on to the robotics hall (192)
- if(service)openEdge(m,{'N',17.f,19.f,f,false,0});   // up to the control room (182)
-
- // Both rooms keep the crossing at 14.5 m clear. The side bays are floor-level,
- // so the machinery is readable without putting a step in the return route.
- for(float x:{4.f,9.f,15.f,20.f}){
-  m.lights.push_back(drTube(x,14.5f,R,.64f,6.f,4200));
-  floorLine(m,x-.32f,12.7f,x+.32f,12.78f,f,13);
- }
- for(float x:{4.f,20.f}){
-  wall(m,x-.14f,1.f,x+.14f,10.5f,f,R,3);
-  wall(m,x-.14f,18.3f,x+.14f,23.f,f,R,3);
- }
- wallSign(m,22.9f,16.1f,f+1.65f,service?"DEEP ACCESS CONTROL":"SERVICE SPINE","AUTHORISED STAFF ONLY",1.7f,drW);
- if(service){
-  wallSign(m,1.1f,16.1f,f+1.65f,"FEED ISOLATION","WEST / ENGINEERING ONLY",1.95f,drE);
-  drCounter(m,6.f,2.f,13.4f,3.05f,f);
-  drModel(m,model::store_toolbox,8.1f,2.5f,f+.9f,drS,false);
-  drModel(m,model::pwr_control_cabinet,15.5f,2.2f,f,drS,true);
-  for(float x:{6.5f,10.f,13.5f}){
-   drModel(m,model::pwr_circulation_pump,x,20.05f,f,drN,true,1.7f);
-   m.pipes.push_back({{x,20.2f},{x,21.2f},f+1.1f,.10f,f+1.3f,6});
-  }
-  m.pipes.push_back({{5.7f,21.2f},{18.2f,21.2f},f+1.1f,.14f,f+1.4f,6});
-  drModel(m,model::pwr_gate_valve,16.2f,21.2f,f+1.13f,drN,false);
-  m.lights.push_back(drTube(9.f,5.f,R,.72f,6.5f,3700));
-  m.lights.push_back(drTube(10.f,19.f,R,.70f,6.f,3700));
-  terminal(m,{14.1f,5.3f},"ENGINEERING / SHIFT HANDOVER",
-    "CORE ISOLATION DROPPED THE RESEARCH LOAD. LEFT THE EXTRACTION COOLANT ON THE BACKUP FEED.",
-    "SPARE DOSIMETERS ARE AT FEED ISOLATION. RETURN TO DEEP ACCESS CONTROL BY THIS PASSAGE.",0.f);
-  zone(m,"ENGINEERING / PUMP BAY",4.2f,17.8f,19.8f,23.f);
-  buildEngineeringDirector(m,f,R);
- }else{
-  wallSign(m,5.1f,3.f,f+1.7f,"BACKUP SUPPLY","ISOLATE BEFORE SERVICING",2.8f,drE);
-  for(float x:{6.f,9.f,12.f,15.f,18.f}){
-   drModel(m,model::pwr_switchgear_cabinet,x,4.f,f,drS,true);
-   m.lights.push_back(drTube(x,6.f,R,.68f,5.5f,4700));
-  }
-  drModel(m,model::mach_generator,9.5f,19.5f,f,drN,true);
-  drModel(m,model::pwr_step_transformer,14.f,19.6f,f,drN,true,1.35f);
-  drModel(m,model::store_shelf_metal,18.5f,21.4f,f,drN,true);
-  drGlow({10.5f,18.f},f+1.6f,.43f,4.5f,{1.f,.55f,.24f},3400);
-  terminal(m,{6.2f,8.5f},"FEED ISOLATION / OPERATIONS LOG",
-    "THE HEAD STILL NEEDS COOLANT AFTER THE CORE GOES DARK. KEEP THE BACKUP LOOP RUNNING.",
-    "LAST WALKDOWN: THE INVESTIGATOR TOOK THE HOIST. SENT THE CREW BACK THROUGH ACCESS CONTROL.",0.f);
-  m.pickupSpawns.push_back({{17.7f,19.1f},PickupKind::Ammo,f});
-  m.pickupSpawns.push_back({{17.9f,20.4f},PickupKind::Health,f});
-  zone(m,"ENGINEERING / STANDBY GENERATION",4.2f,17.8f,19.8f,23.f);
- }
- zone(m,m.name.c_str(),0,0,24,24,-1000,1000,LabAir);
- return map;
+// Engineering (180-203) is authored data: one map file a chunk, embedded (src/assets/campaigns/engineering, read as a
+// campaign override is, so it stands where the chunk table puts it). The Campaign Builder opens, edits and saves it.
+std::shared_ptr<const Map> engineeringMap(int chunk){
+ auto text=embeddedText(EngineeringResourceBase+chunk-EngineeringServiceChunk);
+ if(text.empty())throw std::runtime_error("Engineering map "+std::to_string(chunk)+" is not built into this copy");
+ return campaignOverrideFromText(chunk,std::move(text),CampaignMapNames[size_t(chunk)]);
 }
 }
 void buildChapterDeepResearch(CampaignMapTable& maps){
@@ -1678,8 +1623,6 @@ void buildChapterDeepResearch(CampaignMapTable& maps){
  maps[107]=makeEnergyCoreResearch();
  maps[108]=makeDeepAccessControl();
  maps[109]=makeExtractionInterface();
- maps[EngineeringServiceChunk]=makeEngineering(EngineeringServiceChunk);
- maps[EngineeringIsolationChunk]=makeEngineering(EngineeringIsolationChunk);
- buildEngineeringFloors(maps);   // 182-203: the Engineering floors (CampaignEngineeringFloors.inc)
+ for(int chunk=EngineeringServiceChunk;chunk<=EngineeringLastChunk;++chunk)maps[size_t(chunk)]=engineeringMap(chunk);
 }
 }

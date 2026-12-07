@@ -1,0 +1,79 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: ENGINEERING / FEED ISOLATION
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: ENGINEERING / FEED ISOLATION
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=181|version=1.9.5|hash=24f3bb87f5b1bbde3da101daf280e1f0d2514585ee19d523d2f4dab84b58a402
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|ENGINEERING / FEED ISOLATION|0
+
+# ==== Map 0: ENGINEERING / FEED ISOLATION (campaign chunk 181, DEEP RESEARCH SERVICES, sealed) ====
+MAP|0|ENGINEERING / FEED ISOLATION|145|1416|21.5|14.5|-15|0|-10.5|0.25|industrial_night|0|0|1|1|0|97|0|9|3.1415927|0|0
+SURFACE|0|0|0|0
+LAYER|0|0|ENGINEERING / FEED ISOLATION|-15|0
+ROW|0|0|0|########################
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|#......................#
+ROW|0|0|10|#......................#
+ROW|0|0|11|#......................#
+ROW|0|0|12|#......................#
+ROW|0|0|13|#......................#
+ROW|0|0|14|........................
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|########################
+STRUCT|0|3.68|12.7|4.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|8.68|12.7|9.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|14.68|12.7|15.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|19.68|12.7|20.32|12.78|-14.993|-14.985|0|13
+STRUCT|0|3.86|1|4.14|10.5|-15|-10.5|0|3
+STRUCT|0|3.86|18.3|4.14|23|-15|-10.5|0|3
+STRUCT|0|19.86|1|20.14|10.5|-15|-10.5|0|3
+STRUCT|0|19.86|18.3|20.14|23|-15|-10.5|0|3
+STRUCT|0|22.845|15.25|22.955|16.95|-13.370001|-12.68|0|2
+STRUCT|0|5.045|1.6|5.1549997|4.4|-13.320001|-12.63|0|2
+FIXTURE|0|296|6|4|0|1.5|0.82|2.7|0|1
+FIXTURE|0|296|9|4|0|1.5|0.82|2.7|0|1
+FIXTURE|0|296|12|4|0|1.5|0.82|2.7|0|1
+FIXTURE|0|296|15|4|0|1.5|0.82|2.7|0|1
+FIXTURE|0|296|18|4|0|1.5|0.82|2.7|0|1
+FIXTURE|0|545|9.5|19.5|0|3.4|1|1.8|3.1415927|1
+FIXTURE|0|295|14|19.6|0|0.864|1.1961|2.25855|3.1415927|1
+FIXTURE|0|535|18.5|21.4|0|1.6|0.55|1.8|3.1415927|1
+LIGHT|0|4|14.5|-10.8|0|0|0.64|6|4200|0
+LIGHT|0|9|14.5|-10.8|0|0|0.64|6|4200|0
+LIGHT|0|15|14.5|-10.8|0|0|0.64|6|4200|0
+LIGHT|0|20|14.5|-10.8|0|0|0.64|6|4200|0
+LIGHT|0|6|6|-10.8|0|0|0.68|5.5|4700|0
+LIGHT|0|9|6|-10.8|0|0|0.68|5.5|4700|0
+LIGHT|0|12|6|-10.8|0|0|0.68|5.5|4700|0
+LIGHT|0|15|6|-10.8|0|0|0.68|5.5|4700|0
+LIGHT|0|18|6|-10.8|0|0|0.68|5.5|4700|0
+ZONE|0|4.2|17.8|19.8|23|ENGINEERING / STANDBY GENERATION|-1000|1000
+ZONE|0|0|0|24|24|ENGINEERING / FEED ISOLATION|-1000|1000||0.1|0.11|0.13|0.006
+TERMINAL|0|6.2|8.5|0|0|FEED ISOLATION / OPERATIONS LOG|THE HEAD STILL NEEDS COOLANT AFTER THE CORE GOES DARK. KEEP THE BACKUP LOOP RUNNING.|LAST WALKDOWN: THE INVESTIGATOR TOOK THE HOIST. SENT THE CREW BACK THROUGH ACCESS CONTROL.||0||3.1415927
+SIGN|0|22.84|16.1|-13.35|1.7|0.65|-1.5707964|SERVICE SPINE|AUTHORISED STAFF ONLY|13277517
+SIGN|0|5.16|3|-13.3|2.8|0.65|1.5707964|BACKUP SUPPLY|ISOLATE BEFORE SERVICING|13277517
+PICKUP|0|1|17.7|19.1|-15
+PICKUP|0|0|17.9|20.4|-15
+--- CUSTOM_CAMPAIGN_DATA_END ---

@@ -180,7 +180,10 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
  // same key the parser filed them under (recordFieldKey: tag, parent record, ordinal).
  const std::map<std::string,NamedFields>* fieldsOf=nullptr;std::map<std::string,int> ordinal;std::string parent;std::set<std::string> written;
  std::vector<std::pair<StateId,std::string>> spellings;bool formatTwo=false;
- for(const auto& source:sources)if(source.map){formatTwo|=!source.map->recordFields.empty();spellings.insert(spellings.end(),source.map->stateSpellings.begin(),source.map->stateSpellings.end());}
+ for(const auto& source:sources)if(source.map){formatTwo|=!source.map->recordFields.empty();
+  // Fields of the struct written as named fields (a flight's finishes, a chain's cable) need the version too.
+  for(const auto& s:source.map->stairs)formatTwo|=s.tread>=0||s.riser>=0||s.stringer>=0||s.treadTurn!=0;
+  for(const auto& l:source.map->leads)formatTwo|=l.chain&&l.material!=5;spellings.insert(spellings.end(),source.map->stateSpellings.begin(),source.map->stateSpellings.end());}
  struct Spelled {Spelled(const std::vector<std::pair<StateId,std::string>>* s){exportSpellings=s;}~Spelled(){exportSpellings=nullptr;}} spelled(spellings.empty()?nullptr:&spellings);
  const auto* campaignFields=!sources.empty()&&sources[0].map?&sources[0].map->recordFields:nullptr;
  auto named=[&](const Rec& r)->std::string{
@@ -319,7 +322,11 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    if(e.kind!=ParticleKind::Plume||e.strength!=1||e.enabledFlag||e.invertFlag||e.period>0)r.i(int(e.kind)).f(e.strength!=1?num(e.strength):"").st(e.enabledFlag).f(e.enabledValue!=1?std::to_string(e.enabledValue):"").f(e.invertFlag?"1":"")
     .f(e.period?num(e.period):"").f(e.onTime?num(e.onTime):"").f(e.phase?num(e.phase):"");
    line(r,12);if(!validParticleEmitter(e))note("an emitter is outside the EMITTER ranges and will not load");}
-  for(const auto& s:m.stairs)line(Rec("STAIR").i(mi).n(s.x1).n(s.y1).n(s.x2).n(s.y2).n(s.bottom).n(s.top).i(s.steps).b(s.alongY).b(s.ascending).f(s.openUnderside?"1":"").f(s.treadThickness!=.12f?num(s.treadThickness):"").f(s.sideRails?"1":""),11);
+  // A flight's finishes are fields of the flight: a map built in C++ sets them with no named field behind them.
+  for(const auto& s:m.stairs){Rec r("STAIR");r.i(mi).n(s.x1).n(s.y1).n(s.x2).n(s.y2).n(s.bottom).n(s.top).i(s.steps).b(s.alongY).b(s.ascending).f(s.openUnderside?"1":"").f(s.treadThickness!=.12f?num(s.treadThickness):"").f(s.sideRails?"1":"");
+   Rec out("STAIR");out.s=r.trimmed(11);
+   if(s.tread>=0)out.f("tread="+std::to_string(s.tread));if(s.riser>=0)out.f("riser="+std::to_string(s.riser));if(s.stringer>=0)out.f("stringer="+std::to_string(s.stringer));
+   if(s.treadTurn!=0)out.f("treadturn="+num(s.treadTurn));line(out);}
   for(const auto& c:m.creatureSpawns)line(Rec("CREATURE").i(mi).i(int(c.kind)).n(c.position.x).n(c.position.y).n(c.z).f(c.scale!=1?num(c.scale):"").f(c.health?num(c.health):"").st(c.wakeState).st(c.hunter).f(c.prey>=0?std::to_string(c.prey):""),6);
   for(const auto& p:m.pickupSpawns)line(Rec("PICKUP").i(mi).i(int(p.kind)).n(p.position.x).n(p.position.y).f(p.z!=-999?num(p.z):""),5);
   for(size_t c=0;c<m.clutterSpawns.size();++c){const auto& v=m.clutterSpawns[c];Rec r("CLUTTER");r.i(mi).i(v.kind).n(v.position.x).n(v.position.y).n(v.z).n(v.yaw);
@@ -350,7 +357,8 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   {const auto ports=leadPorts();
    for(size_t li=0;li<m.leads.size();++li){const auto& l=m.leads[li];
     if(l.chain){Rec r("CHAIN");r.i(mi).n(l.anchor.x).n(l.anchor.y).n(l.anchor.z).n(l.length).n(l.radius);
-     if(l.creature>=0)r.i(l.creature).n(l.offset.x).n(l.offset.y).n(l.offset.z);line(r,l.creature>=0?11:7);continue;}
+     if(l.creature>=0)r.i(l.creature).n(l.offset.x).n(l.offset.y).n(l.offset.z);
+     Rec out("CHAIN");out.s=r.trimmed(l.creature>=0?11:7);if(l.material!=5)out.f("cable="+std::to_string(l.material));line(out);continue;}
     Rec r("LEAD");
     r.i(mi).n(l.anchor.x).n(l.anchor.y).n(l.anchor.z).n(l.end.x).n(l.end.y).n(l.end.z).n(l.length).n(l.radius).i(l.material).b(l.live).st(l.state).f(l.prop>=0?std::to_string(l.prop):"").n(l.offset.x).n(l.offset.y).n(l.offset.z).b(l.loose);
     const bool panel=l.panel>=0&&l.socketPort>=0&&l.socketPort<int(ports.size());const bool terminal=l.terminalPort>=0&&l.terminalPort<int(ports.size())&&l.prop>=0;
@@ -371,8 +379,8 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   for(const auto& s:m.shelters)line(Rec("SHELTER").i(mi).n(s.x1).n(s.y1).n(s.x2).n(s.y2).n(s.bottom).n(s.top));
   for(const auto& o:m.objectiveTexts){
    if(!objectives.insert(o.id).second){note("objective "+stateReference(o.id)+" is named again by an earlier map; the first text is kept");continue;}
-   const bool printable=!o.text.empty()&&o.text.size()<=80&&std::all_of(o.text.begin(),o.text.end(),[](unsigned char c){return c>=32&&c<=126;});
-   if(!printable)note("objective "+stateReference(o.id)+": its text is not 1-80 printable ASCII characters and will not load");
+   const bool printable=!o.text.empty()&&o.text.size()<=120&&std::all_of(o.text.begin(),o.text.end(),[](unsigned char c){return c>=32&&c<=126;});
+   if(!printable)note("objective "+stateReference(o.id)+": its text is not 1-120 printable ASCII characters and will not load");
    line(Rec("OBJECTIVE_TEXT").i(mi).sth(o.id).t(o.text));}
   for(const auto& e:m.scriptEvents){
    parent=std::to_string(&e-m.scriptEvents.data());

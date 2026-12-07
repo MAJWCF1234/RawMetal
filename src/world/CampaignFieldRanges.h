@@ -117,7 +117,7 @@ inline constexpr TextRule textRules[] = {
     {"SCRIPT_EVENT", 9, 96, 1, "SCRIPT_EVENT|0|e|2|2|6|6|-10|10||1|0"},
     {"LIGHT", 11, 96, 1, "LIGHT|0|5|5|3"},
     {"OBJECTIVE_TEXT", 2, 96, 1, "OBJECTIVE_TEXT|0|obj|Text"},
-    {"OBJECTIVE_TEXT", 3, 80, 2, "OBJECTIVE_TEXT|0|obj|Text"},
+    {"OBJECTIVE_TEXT", 3, 120, 2, "OBJECTIVE_TEXT|0|obj|Text"},
     {"ZONE", 6, 64, 3, "ZONE|0|1|1|5|5|Name"},
     {"ZONE", 9, 64, 3, "ZONE|0|1|1|5|5|Name|-10|10|T"},
     {"DOOR", 19, 24, 0, "DOOR|0|4|6|8|0|0|0|1|0|-1"},
