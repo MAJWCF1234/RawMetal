@@ -457,7 +457,7 @@ Interface the clean lab architecture is physically swallowed by rock.
 | 106 | DeepResearch | 1,28 | GEOPHYSICS | -15 | -10 | N 10-14 @-15; S 10-14 @-15 |
 | 107 | DeepResearch | 1,29 | ENERGY CORE RESEARCH | -25 | 5 | N 10-14 @-15; S 10-14 @-15 door [core_shutdown] |
 | 108 | DeepResearch | 1,30 | DEEP ACCESS CONTROL | -15 | -9 | N 10-14 @-15 door; S 9-15 @-15 |
-| 109 | DeepResearch | 1,31 | EXTRACTION INTERFACE | -15 | -5 | N 9-15 @-15; S 8-16 @-15 |
+| 109 | DeepResearch | 1,31 | EXTRACTION INTERFACE | -15 | -5 | N 9-15 @-15; S 8-16 @-15 door [chapter3_open] |
 
 ### Minehead (chunks 110-112, manifest 77-79)
 
@@ -466,7 +466,7 @@ Descent: a cage lift down the main shaft (24 m drop) to the upper mine.
 
 | Chunk | File | Grid | Name | Floor | Ceiling | Edges |
 | --- | --- | --- | --- | --- | --- | --- |
-| 110 | Minehead | 1,32 | MINE ACCESS | -15 | 2 | N 8-16 @-15; W 9-15 @-15; S 9-15 @-4 |
+| 110 | Minehead | 1,32 | MINE ACCESS | -15 | 2 | N 8-16 @-15 door; W 9-15 @-15; S 9-15 @-4 |
 | 111 | Minehead | 0,32 | EQUIPMENT DEPOT | -15 | -2 | E 9-15 @-15 |
 | 112 | Minehead | 1,33 | PERSONNEL DESCENT | -28 | 2 | N 9-15 @-4; S 9-15 @-28 |
 

@@ -9,10 +9,11 @@ connects, and what it is for. Run it to regenerate:
 It writes:
   - the CampaignChunks / CampaignMapNames entries for chunks 34+ between the
     PLAN markers in src/world/WorldDefinition.h;
-  - src/world/CampaignChapters.cpp, which registers every chapter file;
-  - a placeholder builder file per district (src/world/CampaignChapter<Key>.cpp)
-    ONLY when that file does not exist yet. Authored files are never touched;
   - the district/chunk tables at the end of docs/Design/descent-campaign-20261025.md.
+
+The maps themselves are not generated: each chunk's map is an authored file,
+src/assets/campaigns/maps/NNN NAME.rmc, edited in the Campaign Builder. A chunk
+in the plan with no map file is reported.
 
 Grid: chunk (gx, gy) has its origin at world (169 + 24*gx, 696 + 24*gy), south
 of CARGO / DEEP JUNCTION (map 31). x runs east, y runs south.
@@ -33,7 +34,7 @@ import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OX, OY = 169, 696
 FIRST = 34
-TRAILING_CHUNKS = 3
+TRAILING_CHUNKS = 25  # after the plan: the prologue (179) and Engineering (180-203)
 
 # Music cues. The new chapter cues fall back to existing loops until their
 # tracks are wired into AudioEngine (see NEW_CUES).
@@ -50,7 +51,7 @@ def district(key, title, chapter, manifest, music, brief):
     FILE[0] = None
     DISTRICTS.append(dict(key=key, title=title, chapter=chapter, manifest=manifest, music=music, brief=brief, chunks=[]))
 def part(key):
-    """Chunks from here on go to src/world/CampaignChapter<key>.cpp (one author per file)."""
+    """Chunks from here on are one author's part of the district (the doc tables' File column)."""
     FILE[0] = key
 def chunk(idx, gx, gy, name, base, ceil, group, edges, brief, ambient=.26, music=None, manifest=''):
     DISTRICTS[-1]['chunks'].append(dict(idx=idx, gx=gx, gy=gy, name=name, base=float(base), ceil=float(ceil),
@@ -751,60 +752,11 @@ def write_definitions():
     block('NAMES', [' ' + ','.join(names[i:i + 6]) + ',' for i in range(0, len(names), 6)])
     open(p, 'w', newline='').write(s)
 
-def builder_name(c):
-    return 'make' + ''.join(w.capitalize() for w in re.sub(r'[^A-Za-z0-9 ]', ' ', c['name']).split())
-
-def edge_cpp(e):
-    st = 'stateId("%s")' % e['state'] if e['state'] else '0'
-    return "{'%s',%s,%s,%s,%s,%s}" % (e['side'], f(e['a']), f(e['b']), f(e['z']), 'true' if e['kind'] == 'door' else 'false', st)
-
-def files():
-    order, by = [], {}
-    for d in DISTRICTS:
-        for c in d['chunks']:
-            if c['file'] not in by: order.append(c['file']); by[c['file']] = dict(district=d, chunks=[])
-            by[c['file']]['chunks'].append(c)
-    return [(k, by[k]['district'], by[k]['chunks']) for k in order]
-
-def write_chapter_stubs():
-    for key, d, chunks in files():
-        p = os.path.join(ROOT, 'src', 'world', 'CampaignChapter%s.cpp' % key)
-        if os.path.exists(p): continue
-        out = ['// %s (chapter %d, manifest %s): chunks %s. Placeholder builders generated' % (d['title'], d['chapter'], d['manifest'], ', '.join(str(c['idx']) for c in chunks)),
-               '// by tools/campaign/plan.py: replace each with the authored chunk. See', '// docs/Design/descent-campaign-20261025.md for the brief.',
-               '#include "CampaignChapters.h"', '#include "CampaignKit.h"', 'namespace retro {', 'namespace {', 'using namespace kit;']
-        for c in chunks:
-            out.append('// %s (manifest %s)' % (c['name'], c['manifest']))
-            out.append('std::shared_ptr<const Map> %s(){return placeholderChunk(%d,{%s});}' % (builder_name(c), c['idx'], ','.join(edge_cpp(e) for e in c['edges'])))
-        out.append('}')
-        out.append('void buildChapter%s(CampaignMapTable& maps){' % key)
-        for c in chunks:
-            out.append(' maps[%d]=%s();' % (c['idx'], builder_name(c)))
-        out.append('}')
-        out.append('}')
-        open(p, 'w', newline='\n').write('\n'.join(out) + '\n')
-
-def write_cmake():
-    p = os.path.join(ROOT, 'src', 'CMakeLists.txt')
-    s = open(p, newline='').read(); nl = '\r\n' if '\r\n' in s else '\n'
-    lines = s.split(nl)
-    lines = [l for l in lines if not re.match(r'\s*world/CampaignChapter\w*\.cpp$', l) or l.strip() == 'world/CampaignChapters.cpp']
-    i = lines.index('    world/CampaignChapters.cpp')
-    lines[i + 1:i + 1] = ['    world/CampaignChapter%s.cpp' % k for k, d, c in files()]
-    open(p, 'w', newline='').write(nl.join(lines))
-
-def write_registry():
-    h = os.path.join(ROOT, 'src', 'world', 'CampaignChapters.h')
-    out = ['#pragma once', '// Chapter files for campaign chunks 34 onward (tools/campaign/plan.py).', '#include "World.h"', '#include <array>', '#include <memory>',
-           'namespace retro {', 'using CampaignMapTable=std::array<std::shared_ptr<const AuthoredMapData>,CampaignChunkCount>;']
-    for k, _d, _c in files(): out.append('void buildChapter%s(CampaignMapTable& maps);' % k)
-    out += ['// Every chapter, in plan order.', 'void buildCampaignChapters(CampaignMapTable& maps);', '}']
-    open(h, 'w', newline='\n').write('\n'.join(out) + '\n')
-    c = os.path.join(ROOT, 'src', 'world', 'CampaignChapters.cpp')
-    out = ['#include "CampaignChapters.h"', 'namespace retro {', 'void buildCampaignChapters(CampaignMapTable& maps){']
-    for k, _d, _c in files(): out.append(' buildChapter%s(maps);' % k)
-    out += ['}', '}']
-    open(c, 'w', newline='\n').write('\n'.join(out) + '\n')
+def missing_maps():
+    """Plan chunks with no authored map file."""
+    folder = os.path.join(ROOT, 'src', 'assets', 'campaigns', 'maps')
+    have = {int(n[:3]) for n in os.listdir(folder) if n[:3].isdigit() and n.endswith('.rmc')}
+    return [c['idx'] for d in DISTRICTS for c in d['chunks'] if c['idx'] not in have]
 
 def write_doc():
     p = os.path.join(ROOT, 'docs', 'Design', 'descent-campaign-20261025.md')
@@ -828,5 +780,7 @@ if __name__ == '__main__':
     if errs: sys.exit(1)
     print('plan ok: %d chunks (%d-%d), %d districts' % (len(CHUNKS), FIRST, FIRST + len(CHUNKS) - 1, len(DISTRICTS)))
     if '--check' in sys.argv: sys.exit(0)
-    write_definitions(); write_registry(); write_chapter_stubs(); write_cmake(); write_doc()
+    write_definitions(); write_doc()
     print('written')
+    for idx in missing_maps():
+        print('PLAN: chunk %d has no map file in src/assets/campaigns/maps (make one in the Campaign Builder, add it to src/assets.rc as resource %d)' % (idx, 7000 + idx))

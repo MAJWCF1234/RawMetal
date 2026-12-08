@@ -513,6 +513,11 @@ light shafts too (0.016 doubles them against today's interior). In C++ it is
 
 ## Campaign maps as .rmc (export, overrides, round trip)
 
+**The campaign's maps are these files.** `src/assets/campaigns/maps/NNN NAME.rmc` (one a chunk, resource 7000+NNN
+in `src/assets.rc`; the prologue is `RawMetal-Security-Office-Prologue.txt`) is the only source of a campaign level.
+`campaignMap()` (`src/world/CampaignMaps.cpp`) reads each when it is first wanted. Edit them in the Campaign Builder or
+by hand and rebuild. A new chunk needs its file and its `assets.rc` line (`tools/campaign/plan.py` reports a missing one).
+
 `src/world/CampaignExport.cpp` writes any campaign level (its `AuthoredMapData`) as
 custom-campaign text that `loadCustomCampaignText` reads back record for record.
 
@@ -541,7 +546,7 @@ custom-campaign text that `loadCustomCampaignText` reads back record for record.
   file: behaviour C++ keeps outside the map's records (the chunk 3 lift and
   reactor, the chunk 14 breach, door-order pairing for residency group -1...).
 - Overrides: `campaign-overrides/NN.rmc` (or `NN name.rmc`) replaces level NN's
-  C++ map. CMake embeds every file there as resource 6000+NN; the workspace exe
+  built-in map. CMake embeds every file there as resource 6000+NN; the workspace exe
   reads the folder directly, so a level saved into the game plays at once. The
   override keeps the level's world origin; its script events belong to the level.
   A released copy also reads a `campaign-overrides` folder beside its exe (levels a
@@ -550,8 +555,8 @@ custom-campaign text that `loadCustomCampaignText` reads back record for record.
   non-public build (tests, `--campaign-map-test`, `--map-audit=N`).
 - Sending edits back: the builder's "Export my changes" (Ctrl+Shift+E) writes
   `<user>-campaign-edits-<date>.zip` (manifest, each changed level, the level it
-  started from); `python tools/campaign/merge_edits.py <zip>` installs each into
-  `campaign-overrides/`, and when the level here changed since that base it keeps
+  started from); `python tools/campaign/merge_edits.py <zip>` writes each over
+  its map file, and when the level here changed since that base it keeps
   this side's version in `campaign-overrides/review/` and reports "both changed".
 - Proofs: `--export-roundtrip-test` (export, reload, rebuild the World, compare
   for a set of levels, a district and the custom campaigns) and

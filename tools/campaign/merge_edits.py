@@ -1,4 +1,4 @@
-"""Merge campaign level edits sent back from the Campaign Builder into campaign-overrides/.
+"""Merge campaign level edits sent back from the Campaign Builder into the campaign's map files.
 
     python tools/campaign/merge_edits.py "Someone-campaign-edits-2026-11-08.zip" [--dry-run]
 
@@ -7,16 +7,18 @@ per level its chunk, the game version and record hash it started from, and its o
 each edited level as "NNN NAME.rmc", and the level it started from as "base/NNN NAME.rmc"
 when the sender's game still had it.
 
-For each level the tool exports the level as this repository's game plays it now
-(RawMetal.exe --export-rmc, which reads campaign-overrides/) and compares record hashes:
+For each level the tool takes the level as this repository has it now (a
+campaign-overrides/ file if there is one, else its map file,
+src/assets/campaigns/maps/NNN NAME.rmc) and compares record hashes:
   clean            yours is still what the edit started from: theirs is installed;
   already merged   yours already is their edit: nothing changes;
-  both changed     yours moved on since: theirs is installed as the override, yours is kept
+  both changed     yours moved on since: theirs is installed, yours is kept
                    in campaign-overrides/review/ beside their base, and the report says review.
-Nothing of yours is overwritten without a copy. Each level gets a short record diff
-(added, removed, moved) against the base. The report is printed and written to
-.build/merge-edits-<date>.txt. CMake embeds campaign-overrides/*.rmc at the next build;
-review/ is not embedded.
+Theirs is written over the map file, and any override of that level is removed, so a
+level stays one file. (A level with no map file, the prologue, is installed as an
+override.) Nothing of yours is overwritten without a copy or git's. Each level gets a
+short record diff (added, removed, moved) against the base. The report is printed and
+written to .build/merge-edits-<date>.txt. Build.cmd puts the maps into the game.
 """
 import argparse
 import collections
@@ -120,6 +122,18 @@ def canonical(game, text, folder, name):
     return open(out, encoding='utf-8', newline='').read()
 
 
+def map_file(repo, chunk):
+    """The level's authored map file, or None."""
+    folder = os.path.join(repo, 'src', 'assets', 'campaigns', 'maps')
+    found = [f for f in (os.listdir(folder) if os.path.isdir(folder) else []) if chunk_of(f) == chunk]
+    return os.path.join(folder, found[0]) if found else None
+
+
+def read(path):
+    with open(path, encoding='utf-8', newline='') as f:
+        return f.read()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('edits', help='the zip "Export my changes" wrote')
@@ -153,12 +167,18 @@ def main():
                 if data_hash(theirs) != edit_hash:
                     say('  %03d: SKIPPED - the file does not match its manifest hash' % chunk)
                     continue
-                current = export_current(game, chunk, work)
+                existing = [f for f in (os.listdir(overrides) if os.path.isdir(overrides) else []) if chunk_of(f) == chunk]
+                source = map_file(repo, chunk)
+                if existing:
+                    current = canonical(game, read(os.path.join(overrides, existing[0])), work, 'yours-%d' % chunk)
+                elif source:
+                    current = read(source)
+                else:
+                    current = export_current(game, chunk, work)
                 mine_hash = data_hash(current)
                 # Compare what the files hold, not how an editor laid them out.
                 theirs_canonical = canonical(game, theirs, work, 'theirs-%d' % chunk)
                 edit_hash = data_hash(theirs_canonical)
-                existing = [f for f in (os.listdir(overrides) if os.path.isdir(overrides) else []) if chunk_of(f) == chunk]
                 if mine_hash == edit_hash:
                     say('  %03d %s: already merged' % (chunk, edit_file[4:-4]))
                     continue
@@ -170,10 +190,9 @@ def main():
                     say('      yours:  ' + diff(base, current))
                 if args.dry_run:
                     continue
-                os.makedirs(overrides, exist_ok=True)
                 if state != 'clean':
                     os.makedirs(review, exist_ok=True)
-                    # Yours as it plays now, and the file it came from when it is an override.
+                    # Yours as it plays now, and the override it came from when it is one.
                     with open(os.path.join(review, '%03d-yours-%s.rmc' % (chunk, today)), 'w', encoding='utf-8', newline='') as f:
                         f.write(current)
                     for name in existing:
@@ -182,13 +201,17 @@ def main():
                         with open(os.path.join(review, '%03d-base-%s.rmc' % (chunk, version)), 'w', encoding='utf-8', newline='') as f:
                             f.write(base)
                     say('      kept yours in campaign-overrides/review/')
-                for name in existing:  # one file per level: CMake gives each level one resource
-                    if name != '%d.rmc' % chunk:
-                        os.remove(os.path.join(overrides, name))
-                with open(os.path.join(overrides, '%d.rmc' % chunk), 'w', encoding='utf-8', newline='') as f:
-                    f.write(theirs)
-                say('      installed as campaign-overrides/%d.rmc' % chunk)
-        say('%d level(s), %d to review. Rebuild (Build.cmd) to embed them; the workspace game plays them already.' % (len(levels), conflicts))
+                for name in existing:  # an override would play over the map file
+                    os.remove(os.path.join(overrides, name))
+                if source:
+                    target = source
+                else:
+                    os.makedirs(overrides, exist_ok=True)
+                    target = os.path.join(overrides, '%d.rmc' % chunk)
+                with open(target, 'w', encoding='utf-8', newline='') as f:
+                    f.write(theirs_canonical if source else theirs)
+                say('      installed as ' + os.path.relpath(target, repo).replace(os.sep, '/'))
+        say('%d level(s), %d to review. Rebuild (Build.cmd) to put them into the game.' % (len(levels), conflicts))
     os.makedirs(os.path.join(repo, '.build'), exist_ok=True)
     with open(os.path.join(repo, '.build', 'merge-edits-%s.txt' % today), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
