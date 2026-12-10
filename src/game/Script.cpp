@@ -76,7 +76,7 @@ void Game::spawnCreature(const CreatureSpawn& spawn,float awareness,bool announc
  if(spawn.traits){const auto& t=*spawn.traits;e.traits=spawn.traits;if(t.faction>=0)e.faction=AiFaction(t.faction);
   if(t.order>=0){e.ordered=true;e.order=std::uint8_t(t.order);e.anchor=e.pos;e.anchorZ=e.z;
    const Vec2 ahead{std::clamp(e.pos.x+4*std::cos(e.heading),1.f,float(World::Width)-1),std::clamp(e.pos.y+4*std::sin(e.heading),1.f,float(World::Height)-1)};
-   e.patrolTo=ahead;e.patrolToZ=e.z;if(t.order==int(SummonOrder::Hunt)||t.order==int(SummonOrder::Follow))e.wakeState=0;}}
+   e.patrolTo=ahead;e.patrolToZ=e.z;if((t.order==int(SummonOrder::Hunt)||t.order==int(SummonOrder::Follow))&&!spawn.wakeState)e.wakeState=0;}} // an authored wake state holds
  e.voiceTimer=announce?.25f:.8f+float(m_enemies.size())*.9f;e.idleTimer=e.voiceTimer;m_enemies.push_back(e);
  if(announce){if(e.kind==Enemy::Kind::Brute)sound(Sound::Land,.8f,.7f);else enemySound(m_enemies.back(),0,.55f,.9f);}
 }
@@ -134,6 +134,9 @@ void Game::executeScriptAction(const ScriptAction& action){
     else text+=action.text[i++];
    }
    {ScriptAction shown=action;shown.text=text;m_scriptFx.push_back({-1,std::move(shown)});}
+   // A line recorded for the body the caption names ("D4: ...") is spoken from where it stands.
+   if(!action.voice.empty()){Point3 at{m_player.pos.x,m_player.pos.y,m_player.z+1.6f};const auto colon=text.find(':');
+    if(colon!=std::string::npos)speakerHead(std::string_view(text).substr(0,colon),at);speakLine(action.voice,at);}
    m_pickupNotice=std::move(text);m_pickupNoticeTime=action.amount;break;
   }
  }
@@ -209,7 +212,7 @@ void Game::updateScripts(float dt){
  if(!m_foreignFrame)m_scriptFx.clear();   // (another map's frame adds to what the host's own frame queued)
  if(m_netScriptsOff)return;   // a multiplayer guest: scripted sequences run on the host alone
  if(!m_foreignFrame)updateReceivingBreach();
- if(!m_foreignFrame)updateAiAgents(dt);updateSkinbot(dt);
+ if(!m_foreignFrame){updateAiAgents(dt);updateSkinbotRoam(dt);}updateSkinbot(dt);
  for(const auto&event:m_scriptEvents){
   if(!event.id)continue;
   // A co-op host with players on several maps: a map's events run in that map's frame (ForeignChunks.cpp).

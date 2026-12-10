@@ -147,6 +147,26 @@ int Game::nearbyClutter(int grabHand)const{
    if(d<distance&&visible(c)){best=i;distance=d;}}}
  return best;
 }
+// You let go of something. If it's a piece of a body standing nearby, it goes back on.
+// The last piece listed only fits once the rest are on (D4's personality drive) or the
+// whole thing would wake up with no head. Ask me how I know.
+bool Game::snapPart(Clutter& prop){
+ if(!prop.traits||prop.traits->part.empty()||prop.broken)return false;
+ for(const auto& e:m_enemies){
+  if(!e.alive||!e.traits||e.traits->parts.empty()||std::fabs(e.z-prop.z)>2.6f)continue;
+  // Close enough to reach: the part itself, or the player holding it up to the body.
+  if(length(prop.pos-e.pos)>1.5f&&length(m_player.pos-e.pos)>2.1f)continue;
+  const auto& parts=e.traits->parts;
+  for(size_t i=0;i<parts.size();++i){
+   if(parts[i].name!=prop.traits->part||state(parts[i].state))continue;
+   if(i+1==parts.size())for(size_t k=0;k<i;++k)if(!state(parts[k].state)){sound(Sound::Pickup,.4f,.5f);return false;} // the last goes in last
+   setState(parts[i].state,1);prop.broken=true;prop.velocity={};prop.vz=0;prop.sleeping=true;
+   soundAt(Sound::OneMetalBang,{e.pos.x,e.pos.y,e.z+1.2f},.55f,1.5f);
+   return true;
+  }
+ }
+ return false;
+}
 bool Game::interactClutter(int grabHand){
  m_carryClutter=-1;
  if(holdingClutter()){
@@ -169,7 +189,7 @@ bool Game::interactClutter(int grabHand){
   float factor=1;if(c.model>=0){factor=std::clamp(std::sqrt(2.5f/c.mass()),.35f,1.f);c.velocity=c.velocity*factor;c.vz*=factor;}
   const float releaseSpeed=thrown>=0?thrown*factor:length(c.velocity)+std::fabs(c.vz);
   c.projectile=releaseSpeed>1.2f;c.soundOwner=c.projectile?-1:c.soundOwner;c.pitchSpeed=0;c.rollSpeed=0;c.spin=c.projectile?(c.velocity.x+c.velocity.y)*.4f:0;
-  c.sleeping=false;c.restTime=0;m_heldClutter=-1;m_carryHandVelocity={};m_carryHandVz=0;return true;
+  c.sleeping=false;c.restTime=0;m_heldClutter=-1;m_carryHandVelocity={};m_carryHandVz=0;snapPart(c);return true;
  }
  if(interactSkinbotBlade(grabHand))return true;
  m_heldClutter=nearbyClutter(grabHand);if(holdingClutter()&&m_clutter[m_heldClutter].mass()>25){m_heldClutter=-1;return false;}if(holdingClutter()){auto&c=m_clutter[m_heldClutter];if(m_vrInputActive){float nearest=999;for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(distance<nearest){nearest=distance;m_vrCarryHand=hand;}}}c.projectile=false;if(c.model>=0)knockClutter(m_level,m_heldClutter,{c.pos.x,c.pos.y,c.z},{});c.sleeping=false;c.restTime=0;m_carryHandVelocity={};m_carryHandVz=0;sound(Sound::Pickup,.25f,.8f);return true;}return false;

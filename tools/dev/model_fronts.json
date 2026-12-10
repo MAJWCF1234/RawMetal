@@ -336,5 +336,73 @@
  "wooden_chair": {
   "kind": "seat",
   "front": "-z"
+ },
+ "bld_switch_box": {
+  "kind": "wall",
+  "front": "+z"
+ },
+ "fur_armchair": {
+  "kind": "seat",
+  "front": "+z"
+ },
+ "fur_desk_worn": {
+  "kind": "desk",
+  "front": "+z"
+ },
+ "home_fridge": {
+  "kind": "wall",
+  "front": "-x"
+ },
+ "lab_data_terminal": {
+  "kind": "screen",
+  "front": "+z"
+ },
+ "lab_monitoring_screen": {
+  "kind": "screen",
+  "front": "+z"
+ },
+ "psx_locker_door_l": {
+  "kind": "free",
+  "front": "+z"
+ },
+ "scrap_chair": {
+  "kind": "seat",
+  "front": "+z"
+ },
+ "scrap_couch": {
+  "kind": "seat",
+  "front": "-x"
+ },
+ "scrap_server_cabinet": {
+  "kind": "free",
+  "front": "+z"
+ },
+ "store_hanging_shelf": {
+  "kind": "wall",
+  "front": "+z"
+ },
+ "store_shelf_metal": {
+  "kind": "free",
+  "front": "+z"
+ },
+ "store_shelf_tall": {
+  "kind": "wall",
+  "front": "+z"
+ },
+ "pwr_air_handler": {
+  "kind": "free",
+  "front": "+x"
+ },
+ "mach_generator": {
+  "kind": "free",
+  "front": "+z"
+ },
+ "mach_control_panel": {
+  "kind": "screen",
+  "front": "+z"
+ },
+ "pwr_duct_fan_unit": {
+  "kind": "free",
+  "front": "+z"
  }
 }

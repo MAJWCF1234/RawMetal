@@ -80,6 +80,9 @@ struct WeaponDef {
  const char* label="SHOTGUN";
  HitscanDef hitscan{};
  GunCycleDef cycle{};
+ // How the backpack carries it: a small arm (two small slots) or a large one (two large slots), its weight in kilograms
+ // and a line about it. Anything past the slots rides in the grid. Nothing else about the screen knows this weapon.
+ bool smallArm=false;float kilograms=2.f;const char* blurb="";
 };
 
 inline constexpr MeleeDef kUnarmedMelee{};
@@ -90,20 +93,20 @@ inline constexpr MeleeDef kUnarmedMelee{};
 // hits than the handgun that fall away fast with range (9 body hits for a
 // Cleanup soldier, half a second of fire), its spread blooming as it is held.
 inline constexpr WeaponDef kWeapons[]={
- {WeaponId::Shotgun,"SHOTGUN",{},{}},
+ {WeaponId::Shotgun,"SHOTGUN",{},{},false,3.4f,"Pump action, twelve gauge. Loud enough to bring everything on the floor."},
  {WeaponId::Handgun,"HANDGUN",
   {24.f,.2f,.009f,20.f,16.f,12.f,6.f,14.f,20.f,0.f,1.1f,2.8f},
   {.2f,1.5f,.06f,0.f,0.f,0.f,.42f,.05f,12,12,Sound::PistolShot,Sound::Pump,Sound::PistolDry,
-   true,1.9f,.14f,.58f,.84f,Sound::PistolMagOut,Sound::PistolMagIn,Sound::PistolRack,"9MM"}},
+   true,1.9f,.14f,.58f,.84f,Sound::PistolMagOut,Sound::PistolMagIn,Sound::PistolRack,"9MM"},true,.9f,"Nine millimetre sidearm."},
  {WeaponId::MachinePistol,"MAC-11",
   {20.f,.12f,.006f,10.f,7.f,4.f,4.f,10.f,9.f,0.f,.8f,1.6f},
   {1/18.f,1.35f,.10f,0.f,0.f,.05f,.42f,.05f,32,32,Sound::MacShot,Sound::Pump,Sound::MacDry,
    false,1.9f,.30f,.765f,.824f,Sound::MacMagOut,Sound::MacMagIn,Sound::MacRack,".380",
-   true,1.05f,.0045f,.6f,.006f,.007f,.075f,.16f,.45f}},
+   true,1.05f,.0045f,.6f,.006f,.007f,.075f,.16f,.45f},true,1.6f,"Machine pistol, .380. Empties itself fast."},
  {WeaponId::Sniper,"SNIPER RIFLE",
   {100.f,.01f,.0003f,95.f,95.f,85.f,30.f,80.f,95.f,0.f,3.f,9.f,3.f},
   {1.7f,3.1f,.5f,.55f,.5f,1.1f,.6f,.05f,5,10,Sound::Shot,Sound::Pump,Sound::Empty,
-   true,3.6f,.12f,.45f,.82f,Sound::Pump,Sound::PistolMagIn,Sound::Pump,".308"}},
+   true,3.6f,.12f,.45f,.82f,Sound::Pump,Sound::PistolMagIn,Sound::Pump,".308"},false,6.2f,"Bolt action with a scope. For what you would rather not meet."},
 };
 // A head hit with the sniper rifle: damage times this, and the hit is marked.
 inline constexpr float kSniperHeadMultiplier=3.f;

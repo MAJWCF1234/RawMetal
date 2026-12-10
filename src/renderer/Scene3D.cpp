@@ -2479,7 +2479,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  auto ceilingLamp=[&](const WorldLight&light,float mount,float power){
   // A lamp face is the brightest thing in its room: past the bloom threshold, in the lamp's colour.
   m_emissionScale=light.intensity*power*6.f;const Point3 tone=light.tone();fittingTone=&tone;
-  if(light.fitting>=0){facility(light.fitting,light.position.x,light.position.y,mount-light.fittingHeight,light.fittingWidth,light.fittingDepth,light.fittingHeight,light.yaw);fittingTone=nullptr;return;}
+  if(light.fitting>=0){facility(light.fitting,light.position.x,light.position.y,mount-light.fittingHeight,light.fittingWidth,light.fittingDepth,light.fittingHeight,light.yaw);fittingTone=nullptr;
+   // In a tall room the fitting hangs by a rod. These used to just float there. If it's sitting on a bench, leave it be.
+   const float roof=w.clearanceAbove(light.position.x,light.position.y,light.z);
+   if(roof>mount+.025f&&roof<mount+12.f&&light.z-w.supportBelow(light.position.x,light.position.y,light.z)>.7f){
+    const float x=light.position.x,y=light.position.y;box({x-.012f,y-.012f,mount},{x+.012f,y+.012f,roof},iron,.9f);}
+   return;}
   facility(4,light.position.x,light.position.y,light.z+.04f,.8f,.8f,.09f,0);fittingTone=nullptr;
   if((w.campaign()&&(w.level()>=7||w.authored()))||w.custom()){
    // The next slab or roof above this lamp is its actual mounting surface.
@@ -2542,7 +2547,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    tip.x+=right.x*key[0]+forward.x*key[1];tip.y+=right.y*key[0]+forward.y*key[1];tip.z=puppet.base+key[2];posed.feet[size_t(leg)]={tip,tip,tip,1};}
   const bool was=movingGeometry;movingGeometry=true;posedWalker=&posed;
   facility(skinbot::Model,posed.x,posed.y,posed.z,2.36f,3.10f,2.4f,posed.yaw);posedWalker=nullptr;movingGeometry=was;}
- if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&!game.animStandsIn(level,-1))for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
+ if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&!game.animStandsIn(level,-1)&&!game.skinbotAway())for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
  if(!staticFixtures)for(const auto&fixture:w.fixtures())if(fixture.visible&&!w.fixtureHasParts(int(&fixture-w.fixtures().data()))&&!soft::isSoft(fixture.model)){facilityLook=fixture.traits.get();facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;}
  // Padded fixtures have their own cache, drawn and lit as the static fixtures are: rebuilt only when a pad
  // on them moves (SoftPad::version) or wakes or sleeps, so undeformed they look exactly as they always did.
@@ -3012,8 +3017,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    sleeve(lead.anchor+out*.006f,lead.anchor+out*.0075f,.0128f,.0122f,m_paleSteel,shade*1.15f,false,true);straight(lead.anchor+out*.0055f,out);}
   if(lead.plugged()&&n>=3){const auto&e=rope.points[n-1];const auto plug=leadPlug(lead,rope,seated?e.z:w.supportBelow(e.x,e.y,e.z+.02f));angled(plug.tip,plug.up,plug.side);}
   objectLighting=false;
-  if(!lead.socketed())cube(lead.anchor,lead.radius*2.2f,iron,.9f);
-  if(!lead.plugged()){if(!rope.torn&&lead.prop>=0)cube(rope.points[n-1],lead.radius*1.8f,iron,.9f);else cube(rope.points[n-1],lead.radius*1.15f,m_paleSteel,1.1f);}
+  if(!lead.socketed()&&!lead.bareEnds)cube(lead.anchor,lead.radius*2.2f,iron,.9f);
+  if(!lead.plugged()&&!lead.bareEnds){if(!rope.torn&&lead.prop>=0)cube(rope.points[n-1],lead.radius*1.8f,iron,.9f);else cube(rope.points[n-1],lead.radius*1.15f,m_paleSteel,1.1f);}
   movingGeometry=false;objectNormalLighting=nullptr;
  }
  // A test set's pilot: a jewel lens over the lamp its leads share, glowing with the lamp's power
@@ -3530,6 +3535,32 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    float a=std::clamp((edge-r)*3.2f,0.f,1.f)*(.55f+.45f*std::clamp(1.f-r*1.1f,0.f,1.f))*(.75f+noise*.25f);
    t.pixels[size_t(y*n+x)]=(unsigned(a*200.f)<<24)|0x00060505u;
   }return t;}();
+ // What an artist laid by hand (DECAL): the sheets and the drawing a shot creature's marks use, drawn every frame
+ // so a shot never wears one off. A custom colour or a thinner alpha is a tinted copy, made once.
+ if(const auto*data=w.mapData();data&&level==w.level())for(const auto&d:data->decals){
+  struct Moving{bool&flag;bool was;~Moving(){flag=was;}} moving{movingGeometry,movingGeometry};movingGeometry=true;
+  auto lay=[&](Point3 qa,Point3 qb,Point3 qc,Point3 qd,const Texture&t,Point3 facing){objectLighting=true;objectNormalLighting=nullptr;
+   objectLight=illumination((qa+qc)*.5f+facing*.02f,facing);tri({qa,0,1},{qb,1,1},{qc,1,0},t,1.f);tri({qa,0,1},{qc,1,0},{qd,0,0},t,1.f);objectLighting=false;};
+  unsigned seed=unsigned(std::fabs(d.x)*331.f)*2654435761u^unsigned(std::fabs(d.y)*613.f)*2246822519u^unsigned(std::fabs(d.z)*977.f);seed^=seed>>15;seed*=2654435761u;
+  const Texture*sheet=&bloodDecal(Fluid(d.fluid),BloodJob(d.job),seed>>8);
+  if(d.tinted||d.alpha<1.f){
+   static std::map<std::pair<const Texture*,unsigned>,Texture> tinted;
+   auto q8=[](float v){return unsigned(std::clamp(v,0.f,1.f)*255.f+.5f);};
+   const unsigned key=q8(d.r)|q8(d.g)<<8|q8(d.b)<<16|q8(d.alpha)<<24;auto found=tinted.find({sheet,key});
+   if(found==tinted.end()){Texture copy=*sheet;
+    for(auto&p:copy.pixels){const unsigned a=unsigned(float(p>>24)*d.alpha+.5f);p=(a<<24)|(unsigned(float((p>>16)&255)*d.r)<<16)|(unsigned(float((p>>8)&255)*d.g)<<8)|unsigned(float(p&255)*d.b);}
+   copy.transparent=true;prepareDecal(copy,true);found=tinted.emplace(std::make_pair(sheet,key),std::move(copy)).first;}
+   sheet=&found->second;}
+  const Door*leaf=d.door>=0&&size_t(d.door)<w.doors().size()?&w.doors()[size_t(d.door)]:nullptr;
+  Point3 at{d.x,d.y,d.z};Vec2 face{std::cos(d.yaw),std::sin(d.yaw)};
+  if(leaf){at=leaf->carry(at,0.f,leaf->open);face=leaf->carryDirection(face,0.f,leaf->open);}
+  const bool drip=BloodJob(d.job)==BloodJob::Drip;const float wide=drip?d.size*.25f:d.size;
+  if(d.plane==0){const float cs=std::cos(d.yaw),sn=std::sin(d.yaw);const Point3 c{at.x,at.y,w.supportBelow(at.x,at.y,at.z+.3f)+.03f};
+   const Point3 u{cs*wide,sn*wide,0},v{-sn*d.size,cs*d.size,0};
+   lay(c-u-v,c+u-v,c+u+v,c-u+v,*sheet,Point3{0,0,1});}
+  else{const Point3 along{-face.y,face.x,0},up{0,0,1},p{at.x+face.x*.012f,at.y+face.y*.012f,at.z};const Point3 u=along*wide,v=up*d.size;
+   lay(p-u-v,p+u-v,p+u+v,p-u+v,*sheet,Point3{face.x,face.y,0});}
+ }
  for(const auto&raw:game.bulletImpacts())if(raw.level==level){
   // A mark pinned to a door rides its leaf (Game::pinToDoor), carried by the leaf's one transform (Door::carry):
   // up with a lifting slab, round the hinge with a swinging leaf, its facing turned with it. Its turn and its
@@ -4279,6 +4310,15 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part)if(mesh.materialNames[part].ends_with("_glow")){if(lit)parts[part]=&(this->*visual.glow);else partLight[part]=.35f;}}
   if(e.kind==Enemy::Kind::Transformed)for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part){const auto&name=mesh.materialNames[part];
    parts[part]=name.find("pies")!=std::string::npos?&m_transformedBoots:name.find("mano")!=std::string::npos?&m_transformedGloves:&m_transformedTexture;}
+  // The map's own paint (CREATURE texture= and tint=), and the pieces it is missing or has had put back (parts=).
+  std::array<bool,8> pieceOff{};
+  if(e.traits){const auto&look=*e.traits;
+   for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part){const auto&name=mesh.materialNames[part];if(name.ends_with("_glow"))continue;
+    if(look.texture>=0&&look.texture<int(m_facilityMeshes.size()))parts[part]=&facilityTexture(look.texture,0);
+    if(look.tinted){EntityTraits paint;paint.tint=look.tint;paint.tinted=true;parts[part]=&lookFace(*parts[part],paint);}
+    const auto at=name.find("_piece_");if(at==std::string::npos)continue;
+    for(const auto&piece:look.parts)if(name.compare(at+7,std::string::npos,piece.name)==0){
+     if(!game.state(piece.state))pieceOff[part]=true;else if(piece.tinted){EntityTraits paint;paint.tint=piece.tint;paint.tinted=true;parts[part]=&lookFace(*parts[part],paint);}}}}
   // Mesh X is actor right; exteriorLight X points at yaw=(pi/2-heading). A body is lit as the low heap it is.
   const float heap=e.alive?0.f:deferredCarcass?.8f:std::clamp(slot->carcass.radius(),.3f,1.2f);
   auto enemyLights=e.alive?exteriorLight(receiver,std::max(.2f,stance.range.x*stance.scale),std::max(.2f,stance.range.z*stance.scale),std::max(.2f,stance.range.y*stance.scale),kPi*.5f-e.heading,true)
@@ -4301,6 +4341,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // Thin wasp wings transmit light from the far side of the membrane.
    if(wasp&&face.part==1&&keyLight&&len>.00001f){auto toLamp=keyLight->emitter()-receiver;float inv=1.f/std::sqrt(std::max(.00001f,toLamp.x*toLamp.x+toLamp.y*toLamp.y+toLamp.z*toLamp.z));light+=.3f*std::max(0.f,-(n.x*toLamp.x+n.y*toLamp.y+n.z*toLamp.z)*inv/len);}
    const size_t part=size_t(std::clamp(face.part,0,int(parts.size())-1));
+   if(pieceOff[part])continue;
    const Texture&sheet=wasp&&face.part==1?m_wingTexture:*parts[part];
    if(gpuCreature<0)tri(face.v[0],face.v[1],face.v[2],sheet,light*partLight[part]);
    else if(std::max({face.v[0].p.z,face.v[1].p.z,face.v[2].p.z})>=dormantFloor){

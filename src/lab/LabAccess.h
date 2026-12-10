@@ -95,6 +95,25 @@ struct LabAccess {
  static void console(Game& g,const std::string& line){g.executeConsole(line);}
  static const std::vector<std::string>& consoleLog(const Game& g){return g.m_consoleLog;}
  static const auto& summons(const Game& g){return g.m_summons;}
+ // The travelling skin stealer: make the noise it hunts by, and where its body is (-1: only in the walls).
+ static void playerNoise(Game& g){g.m_playerNoise={g.m_player.pos,g.m_player.z,g.m_elapsed};}
+ static int skinbotBodies(const Game& g){return int(g.m_skinbots.size());}
+ // Hold a loose part beside the given spot and let it go: true when it went on to a body (CreaturePart).
+ static bool offerPart(Game& g,const std::string& name,Vec2 at,float z){
+  auto traits=std::make_shared<EntityTraits>();traits->part=name;Clutter c;c.kind=7;c.model=631;c.dims={.2f,.3f,.2f};c.pos=at;c.z=z;c.traits=traits;
+  g.m_clutter.push_back(c);g.m_heldClutter=int(g.m_clutter.size())-1;g.interactClutter();return g.m_clutter.back().broken;}
+ // The backpack, filled and opened, and driven with the keys the player has.
+ static void stockBackpack(Game& g){
+  g.giveQuestItem(Game::HandgunItem,1);g.giveQuestItem(Game::MachinePistolItem,1);g.giveQuestItem(Game::SniperItem,1);g.giveQuestItem(Game::Flashlight,1);
+  for(const char* name:{"keycard","fuse","document","strange_sample"})g.giveQuestItem(stateId(name),1);
+  g.m_medkits=3;g.m_player.health=61;g.m_player.pool(WeaponId::Shotgun).total=24;g.m_player.pool(WeaponId::Handgun).total=36;
+  g.m_player.pool(WeaponId::MachinePistol).total=60;g.m_player.pool(WeaponId::Sniper).total=10;}
+ static void openBackpack(Game& g){g.m_inventoryOpen=true;g.m_inv={};}
+ static int backpackCursor(const Game& g){return g.m_inv.selected;}
+ static int backpackDrag(const Game& g){return g.m_inv.drag;}
+ // Loose parts lying about that belong to a body (CLUTTER part=), not carried off.
+ static int looseParts(const Game& g){int n=0;for(const auto& c:g.m_clutter)if(c.traits&&!c.traits->part.empty()&&!c.broken)++n;return n;}
+ static int backpackPointer(const Game& g){return g.m_inv.lastX*1000+g.m_inv.lastY;}
  static void setGod(Game& g,bool on){g.m_god=on;if(on)g.m_player.health=std::max(g.m_player.health,100.f);}
  // A shotgun round from the player's eye at a point, as the player's own shot lands (trace, then resolve).
  static ShotKind fireAt(Game& g,Point3 at,ShotHit* traced=nullptr){const Player& p=g.m_player;const Point3 o{p.pos.x,p.pos.y,p.z+p.stanceEye()};Point3 d{at.x-o.x,at.y-o.y,at.z-o.z};

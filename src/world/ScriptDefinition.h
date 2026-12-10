@@ -17,6 +17,12 @@ constexpr StateId stateId(std::string_view value){StateId hash=2166136261u;for(c
 enum class ObjectiveStatus { Hidden, Active, Complete, Failed };
 struct StateValue {StateId id=0;int value=0;};
 struct ObjectiveText {StateId id=0;std::string text;};
+// What a quest item is called and said to be in the backpack (ITEM_TEXT), and what it weighs in kilograms.
+struct ItemText {StateId id=0;std::string name,text;float weight=.1f;};
+// A spatter laid by hand (DECAL): job is the sheet (BloodJob: pool, splat, burst, streak, drip, drops), fluid is
+// Fluid (blood, goo, ichor, oil). plane 0 lies on the floor and yaw spins it; plane 1 stands on a wall that faces
+// yaw. door >= 0 rides that door's leaf. tinted: rgb multiplies the fluid's own colour; alpha thins it.
+struct AuthoredDecal {int job=0,fluid=0,plane=0,door=-1;float x=0,y=0,z=0,size=.3f,yaw=0,alpha=1,r=1,g=1,b=1;bool tinted=false;};
 // A saved, trigger-started timeline shared by main and custom campaigns.
 struct TimedSequence {
  StateId timerState=0,finishState=0;
@@ -170,6 +176,7 @@ struct ScriptAction {
  static constexpr int LastType=int(Type::Seal);
  Type type=Type::SetState;StateId id=0;int value=0,index=0;CreatureKind enemyKind=CreatureKind::Huntsman;Vec2 position{};float z=-999,amount=0;Sound sound=Sound::Exit;
  std::string text; // ShowMessage: {name} is replaced by that state's value when it fires.
+ std::string voice; // ShowMessage voice=line: the recorded take of that line, from the body the caption names.
  // SpawnEnemy: amount is its awareness; id, when set, makes it a recurring hunter under that name
  // (CreatureSpawn::hunter) and value-1, when above 0, the actor on the map it comes out for.
 };

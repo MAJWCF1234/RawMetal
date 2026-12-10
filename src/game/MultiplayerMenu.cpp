@@ -79,10 +79,13 @@ std::vector<int> Game::hostableMaps(net::Mode mode)const{
  for(size_t i=0;i<m_customCampaigns.size();++i){const auto& c=m_customCampaigns[i];if(!c||c->maps.empty())continue;
   if(mode==net::Mode::Coop?c->multiplayer.coop:c->multiplayer.deathmatch)out.push_back(int(i));}
  // Deathmatch starts on the game's own arena.
+ // Co-op offers the game's own campaign first (-2, no custom file behind it).
+ if(mode==net::Mode::Coop)out.insert(out.begin(),MainCampaignChoice);
  if(mode==net::Mode::Deathmatch)std::stable_partition(out.begin(),out.end(),[&](int i){return m_customCampaigns[size_t(i)]->sourceFile==DeathmatchMapFile;});
  return out;
 }
 std::string Game::customCampaignName(int index)const{
+ if(index==MainCampaignChoice)return "MAIN CAMPAIGN";
  if(index<0||index>=int(m_customCampaigns.size())||!m_customCampaigns[size_t(index)])return {};
  return m_customCampaigns[size_t(index)]->name;
 }
@@ -314,8 +317,10 @@ void Game::updateMultiplayerMenu(const InputState& input){
    m_quickMode=int(mode);m_quickSearching=true;m_netSession->quickMatch(mode);break;}
   case ActRefresh:browseRefresh();break;
   case ActLobby:if(item.lobby>=0&&item.lobby<int(m_netSession->results().size()))m_netSession->join(m_netSession->results()[size_t(item.lobby)].id);break;
-  case ActHostGo:{const auto& campaign=m_customCampaigns[size_t(m_hostDraft.map)];net::HostOptions options;options.mode=m_hostDraft.mode;options.name=m_hostDraft.name;
-   options.map=campaign->sourceFile.empty()?campaign->name:campaign->sourceFile;options.mapHash=mapHashOf(m_customMapDirectory,*campaign);
+  case ActHostGo:{net::HostOptions options;options.mode=m_hostDraft.mode;options.name=m_hostDraft.name;
+   if(m_hostDraft.map==MainCampaignChoice){options.map=net::MainCampaignMap;options.mapHash=net::MainCampaignHash;}
+   else{const auto& campaign=m_customCampaigns[size_t(m_hostDraft.map)];
+    options.map=campaign->sourceFile.empty()?campaign->name:campaign->sourceFile;options.mapHash=mapHashOf(m_customMapDirectory,*campaign);}
    options.maxPlayers=std::clamp(m_hostDraft.maxPlayers,2,16);options.privateGame=m_hostDraft.privateGame;m_netSession->host(options);break;}
   case ActCopy:if(m_netSession&&m_netSession->state()==net::SessionState::InLobby){copyTextToClipboard(m_netSession->lobby().joinCode);m_joinCopied=2.5f;}break;
   case ActLeave:if(m_netSession)m_netSession->leave();openTitlePage(TitlePage::Multiplayer);break;
@@ -405,7 +410,7 @@ bool Game::testMultiplayerMenu(std::ostream& report){
  tickUpdate(host,{},1.f/60);tickUpdate(guest,{},1.f/60);
  check(host.sessionUsable()&&host.sessionWord()=="SIGNED IN","signed in on the hub after a tick");
  host.m_titleSelection=2;key(host,&InputState::menuAccept);check(host.titlePage()==TitlePage::Host,"HOST A GAME opens the host page");
- check(host.hostableMaps(net::Mode::Deathmatch).size()==1&&host.hostableMaps(net::Mode::Coop).size()==2,"maps offered by what each campaign's MULTIPLAYER record allows");
+ check(host.hostableMaps(net::Mode::Deathmatch).size()==1&&host.hostableMaps(net::Mode::Coop).size()==3,"maps offered by what each campaign's MULTIPLAYER record allows");
  // Rows: MODE, MAP, PLAYERS, PRIVATE, NAME, HOST GAME, BACK. Players stepped to 6 by the left key.
  host.m_titleSelection=2;for(int i=0;i<2;++i)key(host,&InputState::menuLeft);check(host.hostDraft().maxPlayers==6,"PLAYERS steps with left and right (8 to 6)");
  host.m_titleSelection=4;{InputState typed{};typed.textInput="\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\bThe Pit";tickUpdate(host,typed,1.f/60);tickUpdate(host,{},1.f/60);}

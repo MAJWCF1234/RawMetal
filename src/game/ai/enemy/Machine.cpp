@@ -45,6 +45,7 @@ bool Game::machineCurrent(const Enemy& e,Point3& contact)const{
 }
 void Game::wakeMachine(Enemy& e,Vec2 toward,float towardZ,bool knows){
  if(!e.alive||!e.wakeState)return;
+ if(e.companion()&&!state(e.wakeState))return; // unrepaired, he wakes for nothing: not a neighbour waking, noise or a hit
  e.wakeState=0;e.stalkMode=Enemy::StalkMode::Recover;e.stalkTimer=StartUp;e.awareness=std::max(e.awareness,6.f);e.state=Enemy::State::Investigate;
  e.lastKnown=toward;e.lastKnownZ=towardZ;if(knows)e.recognition=1;e.repathTimer=0;
  // The lamp catching, the motors taking up.
@@ -102,7 +103,7 @@ bool Game::machineUpdate(Enemy& e,const std::vector<AiStimulus>& stimuli,float d
  // Live current: it seizes, sparks and arcs, and a second of it shorts it out.
  Point3 contact;
  if(machineCurrent(e,contact)){
-  if(e.sleeping())e.wakeState=0;
+  if(e.sleeping()&&!e.companion())e.wakeState=0;
   e.shock+=dt;e.painFlash=1;e.windup=0;e.strike=0;e.moving=false;e.stalkMode=Enemy::StalkMode::Watch;e.stalkTimer=0;
   e.hp=std::min(e.hp,e.maxHp*std::max(.01f,1.f-e.shock/ShortSeconds));
   if(e.sparkClock<=0||e.sparkClock>.09f){e.sparkClock=.09f;const Point3 body{e.pos.x,e.pos.y,mid};
@@ -122,6 +123,8 @@ bool Game::machineUpdate(Enemy& e,const std::vector<AiStimulus>& stimuli,float d
   e.moving=false;
   {const Player& near=*nearestPlayer(e.pos,e.z).body;
    if(state(e.wakeState)){wakeMachine(e,near.pos,near.z,false);return true;}             // its room's power came on
+   // A companion not yet repaired wakes for nothing else: no noise, torch or stray round.
+   if(e.companion()){e.hp=e.maxHp;return true;}
    if(e.hp<e.maxHp){wakeMachine(e,near.pos,near.z,true);return true;}}                   // hurt
   // A torch in its face, close: any player's.
   for(const auto& p:players()){const Player& b=*p.body;const Vec2 toPlayer=e.pos-b.pos;const float far=length(toPlayer);

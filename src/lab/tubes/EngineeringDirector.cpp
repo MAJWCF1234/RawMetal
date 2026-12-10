@@ -47,7 +47,7 @@ const bool registered = add({
     if(frame==58) {auto& player=LabAccess::player(game);player.pos={12.f,16.5f};player.angle=kPi*.5f;}
     if(frame==110) {
       auto& player=LabAccess::player(game);
-      player.pos={17.8f,20.1f};player.z=game.world().definition().spawnHeight;
+      player.pos={17.8f,17.4f};player.z=game.world().definition().spawnHeight;
       player.angle=kPi*.5f;player.pitch=0;
       LabAccess::engineeringTorch(game);
     }

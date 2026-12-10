@@ -130,6 +130,19 @@ bool Match::selfTest(std::ostream& report){
  auto killWith=[&](Game& shooter,Game& victim,int shots){arm(shooter);
   for(int i=0;i<shots&&!victim.dead();++i){aim(shooter,{victim.m_player.pos.x,victim.m_player.pos.y,victim.m_player.z+1.f});shooter.shoot();frames(8);}};
 
+ // ===== Co-op on the main campaign =====
+ {
+  LoopbackHub hub;auto sh=hub.connect("Hana"),sg=hub.connect("Gus");
+  auto host=makeHost(),guest=makeGuest(guestMaps,false);
+  host->setNetSession(sh.get());guest->setNetSession(sg.get());playing={host.get(),guest.get()};frames(1);
+  HostOptions o;o.mode=Mode::Coop;o.map=MainCampaignMap;o.mapHash=MainCampaignHash;o.maxPlayers=4;sh->host(o);frames(2);
+  check(host->m_match&&host->m_match->started()&&host->m_worldId==WorldId::Campaign&&host->m_level==PrologueChunk,"co-op can host the main campaign, from the prologue");
+  sg->joinCode(sh->lobby().joinCode);
+  until(600,[&]{return guest->m_match&&guest->m_match->started();});frames(90);
+  check(guest->m_match&&guest->m_match->started()&&guest->m_worldId==WorldId::Campaign&&guest->m_level==host->m_level&&guest->m_netScriptsOff,"a guest joins the campaign with nothing to download, on the host's map");
+  check(!guest->dead()&&gap(here(*guest),here(*host))<12.f,"and stands near the host");
+ }
+
  // ===== Deathmatch =====
  {
   LoopbackHub hub;auto sh=hub.connect("Hana"),sg=hub.connect("Gus"),st=hub.connect("Tam");

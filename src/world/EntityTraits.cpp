@@ -116,7 +116,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Finishes, read by the STAIR and LAYER parsers (CustomCampaign.cpp finishField).
   "tread","riser","stringer","deck","edge","railing","trim","trimwidth",
   // Material turns (degrees), read by the STRUCT, PRIM, STAIR, LAYER and SURFACE parsers (CustomCampaign.cpp turnField).
-  "cable","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn",
+  "cable","ends","part","parts","talk","orders","wrecked","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn",
   // Footings (Footing.h), read by the STRUCT parser.
   "footing","snap","raise","base","cap","capwidth","steps","terrace",
   "drape",
@@ -167,6 +167,19 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="hp")t.hp=number(f,1,100000);
   else if(k=="weapon"){if(!parseWeaponWord(decodeValue(f.value),t.weapon))bad(f,"use rifle, handgun or none");if(creature)bad(f,"creatures carry no weapon");}
   else if(k=="role"){GuardSquadRole r{};if(!parseRoleWord(decodeValue(f.value),r))bad(f,"use default, assault, engineer, sharpshooter, heavy, medic or rusher");t.role=int(r);}
+  else if(k=="talk"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"a talk is a dialogue node name");t.talk=stateId(v);}
+  else if(k=="wrecked"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"wrecked names a state");t.wrecked=stateId(v);}
+  else if(k=="orders"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"orders names a state");t.orders=stateId(v);}
+  else if(k=="part"){t.part=decodeValue(f.value);if(t.part.empty()||t.part.size()>24)bad(f,"a part name is 1 to 24 characters");}
+  else if(k=="parts"){std::string all=decodeValue(f.value);size_t from=0;
+   while(from<=all.size()){size_t to=all.find(',',from);if(to==std::string::npos)to=all.size();const std::string one=all.substr(from,to-from);from=to+1;
+    const size_t a=one.find(':'),b=a==std::string::npos?a:one.find(':',a+1);
+    if(a==std::string::npos||!a||a+1>=one.size()||b==a+1)bad(f,"parts are name:state or name:state:RRGGBB, comma separated");
+    CreaturePart p;p.name=one.substr(0,a);p.state=stateId(one.substr(a+1,b==std::string::npos?b:b-a-1));
+    if(b!=std::string::npos){const std::string hex=one.substr(b+1);unsigned v=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),v,16);
+     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())bad(f,"a part's colour is RRGGBB");
+     p.tint={float(v>>16&255)/255.f,float(v>>8&255)/255.f,float(v&255)/255.f};p.tinted=true;}
+    t.parts.push_back(p);if(t.parts.size()>8)bad(f,"at most eight parts");}}
   else if(k=="display"){t.display=decodeValue(f.value);if(t.display.empty()||t.display.size()>40)bad(f,"a display name is 1 to 40 characters");}
  }
  return t;

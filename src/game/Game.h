@@ -190,6 +190,8 @@ struct Enemy {
     // An authored creature given an order (CREATURE ai=): it keeps it as a summon does.
     bool ordered=false;
     // What a fresh spawn of the same record knows that a save does not keep (traits, side, order).
+    // A companion (CREATURE faction=ally|ai=follow): once awake it comes with the player from map to map.
+    bool companion()const{return ordered&&faction==AiFaction::Facility&&(order==5||(traits&&traits->orders));} // order 5: SummonOrder::Follow
     void adoptTraits(const Enemy& spawn){traits=spawn.traits;faction=spawn.faction;ordered=spawn.ordered;order=spawn.order;anchor=spawn.anchor;anchorZ=spawn.anchorZ;patrolTo=spawn.patrolTo;patrolToZ=spawn.patrolToZ;}
     Vec2 anchor{},patrolTo{};float anchorZ=0,patrolToZ=0,orderClock=0,fleeClock=0;
     // Not saved: which player it hunts (Game::players() id; Game::creatureTarget), since when, and the player
@@ -597,6 +599,7 @@ public:
     struct HostDraft{net::Mode mode=net::Mode::Deathmatch;int map=0,maxPlayers=8;bool privateGame=false;std::string name;};
     const HostDraft& hostDraft()const{return m_hostDraft;}
     // The loaded custom campaigns whose MULTIPLAYER record allows the mode, by index in customCampaigns order.
+    static constexpr int MainCampaignChoice=-2;   // the host page's MAP row: the campaign, not a custom file
     std::vector<int> hostableMaps(net::Mode mode)const;
     std::string customCampaignName(int index)const;
     const MultiplayerSettings* campaignMultiplayer(int index)const{return index>=0&&index<int(m_customCampaigns.size())&&m_customCampaigns[size_t(index)]?&m_customCampaigns[size_t(index)]->multiplayer:nullptr;}
@@ -1489,7 +1492,7 @@ public:
     bool inventoryOpen()const{return m_inventoryOpen;}
     // A conversation with choices is open (DialogueNode): the world runs on,
     // the player stands and picks a reply with 1-4, the arrows or the mouse.
-    bool talking()const{return m_talk.actor>=0;}
+    bool talking()const{return m_talk.actor>=0||m_talk.creature>=0;}
     // The campaign's ash storm (StormCycle): its phase (0 calm, 1 warning, 2 storm),
     // how far it has closed in (0-1), the ash falling (0-1) and whether the player is under a roof.
     const StormCycle* stormCycle()const;
@@ -1500,7 +1503,11 @@ public:
     void updateStorm(float dt);
     // The conversation panel's layout in HUD pixels (DisplayWidth x DisplayHeight), shared with the mouse.
     static constexpr int DialoguePanelY=244,DialogueFirstReplyY=294,DialogueReplyRowHeight=14;
-    struct DialogueView {std::string speaker,line;std::vector<std::string> replies;int selected=0;float age=0;};
+    // floating: the speaker is a body in the world (a companion), drawn as a menu beside it; at is its head.
+    struct DialogueView {std::string speaker,line;std::vector<std::string> replies;int selected=0;float age=0;bool floating=false;Point3 at{};};
+    static constexpr int FloatMenuY=104,FloatRowHeight=18;
+    // The head of the awake body that goes by this name here (a CREATURE display=), for a line floating over it.
+    bool speakerHead(std::string_view name,Point3& head)const;
     std::optional<DialogueView> dialogueView()const;
     // The faction this actor fights as now: its declared one, or what its squad's stance makes it.
     AiFaction npcFaction(const ActorTrack& track)const;
@@ -1566,6 +1573,15 @@ public:
     int medkits()const{return m_medkits;}
     int selectedItem()const{return m_selectedItem;}
     int itemCell(int item)const{return m_itemCells[item];}
+    // The backpack (Inventory.cpp): one list of everything carried, its places, and the layout the clicks and the picture share.
+    struct InvItem {int key=0;StateId quest=0;std::string name,text;int w=1,h=1,count=1,cell=-1;float weight=0;bool weapon=false,held=false,smallArm=false;int slot=-1;};
+    struct InvRect {int x=0,y=0,w=0,h=0;};
+    struct Inv {static constexpr int LargeSlots=2,Slots=4,Cols=7,Rows=8,Cell=32,GridX=214,GridY=40,SlotX=16,SlotY=40,SlotW=184,SlotH=56,InfoX=452,InfoW=172,UseY=266,ButtonH=24,CloseX=540,CloseY=8,CloseW=84,CloseH=22;};
+    std::vector<InvItem> inventoryItems()const;
+    static InvRect inventoryRect(const InvItem& item);
+    static InvRect inventorySlotRect(int slot);
+    int inventoryCursor()const{return m_inv.selected;}
+    void useItem(const InvItem& item);
     static bool testInventory();
     bool quitRequested()const{return m_quitRequested;}
     int menuSelection()const{return m_menuSelection;}
@@ -1746,14 +1762,31 @@ private:
         int gripHand=-1;
         bool gripping=false;
         bool pointed=false,remote=false;
+        bool roaming=false;    // the travelling one (skinbot.roam), in this room for now
+        float idle=0;          // how long it has had nothing to hunt here
         bool summoned=false;   // made by the console (or a script), not placed on the map: there is no fixture to draw it by
     };
     std::map<int,SkinbotState> m_skinbots;
+    // One skin stealer for a whole chapter (FIXTURE field skinbot.roam=state): off screen it is a map number and the
+    // sounds it makes, kept in script states so a save has it; it comes to where it heard the player, through doorways.
+    struct SkinbotRoamer {bool scanned=false;int home=-1,fixture=-1;StateId on=0;std::vector<int> rooms;float travel=12,grace=90,cue=6,noiseSeen=-1;};
+    SkinbotRoamer m_roam;
+    void updateSkinbotRoam(float dt);
+    bool skinbotMayEnter(int level)const;
+    int skinbotStep(int from,int to,int* distance=nullptr);
+    bool skinbotArrive(int from);
+    bool skinbotRoaming()const{return m_roam.home>=0&&m_roam.on&&state(m_roam.on)&&!m_match;}
+public:
+    // A placed skin stealer that is not standing where it was put: the travelling one, or another while it travels.
+    bool skinbotAway()const{return skinbotRoaming();}
+private:
     void updateSkinbot(float dt);
     void updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds);
     bool holdingSkinbotBlade()const;
     int nearbySkinbotBlade(int hand,Point3* at=nullptr,float* depth=nullptr)const;
     bool interactSkinbotBlade(int hand=-1);
+    // A carried part let go beside the body that is missing it goes on (CreaturePart): true when it did.
+    bool snapPart(Clutter& prop);
     void updateSkinbotGrip(const InputState& input,float dt);
     void hitSkinbot(int level,SkinbotState& bot,float impact,Vec2 direction);
     void soundSkinbot(int level,SoundEvent event);
@@ -2170,11 +2203,15 @@ private:
     void updateStances(float dt);
     int nearbyTalker()const;
     bool openDialogue();
+    int nearbyTalkingCreature()const;
+    void updateCreatureTalk(const InputState& input);
+    // A recorded line (NpcVoiceClips by its line name) from a spot in this map.
+    void speakLine(std::string_view line,Point3 at);
     void updateDialogue(const InputState& input,float dt);
     void closeDialogue();
     std::vector<int> dialogueReplies()const;
     const DialogueNode* dialogueNode()const;
-    struct TalkState {int actor=-1;StateId node=0;int selected=0;float age=0;bool primed=false;InputState previous{};} m_talk;
+    struct TalkState {int actor=-1,creature=-1;StateId node=0;int selected=0;float age=0;bool primed=false;InputState previous{};} m_talk;
     void requestAiDoor(World& world,int level,Vec2 position,float feet,Vec2 goal);
     bool aiDoorLocked(const World& world,int level,const Door& door)const;
     int hostilesRemaining(int level)const;
@@ -2407,6 +2444,7 @@ private:
     bool m_weaponEquipped=true,m_inventoryClick=false,m_inventoryUse=false;
     WeaponId m_equippedWeapon=WeaponId::Shotgun;
     int m_medkits=0,m_selectedItem=-1;
+    struct InvState {int selected=0,drag=-1,grabX=0,grabY=0,clickAge=100,lastX=-1,lastY=-1;InputState previous{};} m_inv;
     // Storage cells: 0 shotgun 4x2, 1 shells 1x2, 2 first aid 2x2, 3 9 mm 1x2 (version 19), 4 .380 1x2 (inventory section 2).
     std::array<int,5> m_itemCells{12,0,2,1,4};
     void sound(Sound sound,float gain=1,float pitch=1);

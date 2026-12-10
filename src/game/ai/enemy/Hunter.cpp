@@ -149,6 +149,8 @@ void Game::hunterArrive(Enemy& e,float dt){
  for(float r:{0.f,.35f,.7f,1.05f,1.4f}){for(int i=0;i<8&&!placed;++i){const float a=float(i)*kPi/4;const Vec2 p=e.waypoint+Vec2{std::cos(a),std::sin(a)}*r;const float g=groundHeight(p,e.homeZ+.3f,e.radius());
    if(std::fabs(g-e.homeZ)<.5f&&hullFits(p,g,e.hull(),e.radius(),false,false)){at=p;z=g;placed=true;}}if(placed)break;}
  e.pos=at;e.z=z;e.verticalVelocity=0;e.home=at;e.homeZ=z;{const Player& near=*nearestPlayer(e.pos,e.z).body;e.lastKnown=near.pos;e.lastKnownZ=near.z;}e.awareness=std::max(e.awareness,8.f);e.state=Enemy::State::Investigate;e.repathTimer=0;e.searchTime=0;e.moving=false;
+ // A companion walks in behind you; it is not hunting anything.
+ if(e.companion()){e.awareness=0;e.state=Enemy::State::Idle;}
  enemySound(e,0,.9f,.92f);
 }
 void Game::hearPlayerNoise(const std::vector<AiStimulus>& stimuli){

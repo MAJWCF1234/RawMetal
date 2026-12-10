@@ -238,7 +238,7 @@ struct PipeRun {Vec2 start,end;float z,radius,endZ=-999;int material=0;};
 // its facing frame (x right, y forward, z up from its feet) — the same axes the
 // enemy mesh uses. `loose` is always true for a chain.
 struct Lead {Point3 anchor{},end{},offset{};int prop=-1;bool loose=false;float length=1,radius=.006f;int material=7;bool live=false;StateId state=0;
- Point3 socket{},terminal{};int panel=-1,socketPort=-1,terminalPort=-1,lamp=-1;int creature=-1;bool chain=false;
+ Point3 socket{},terminal{};int panel=-1,socketPort=-1,terminalPort=-1,lamp=-1;int creature=-1;bool chain=false,bareEnds=false; // bareEnds (ends=bare): no clamp block is drawn where it is tied off
  bool socketed()const{return socket.x!=0||socket.y!=0||socket.z!=0;}bool plugged()const{return terminal.x!=0||terminal.y!=0||terminal.z!=0;}
  static constexpr float TearMargin=.3f,PlugHead=.018f;};
 // A joint between props, or a prop and the room (JOINT record; Vectra's Joint, docs/Systems/physics.md):
@@ -669,6 +669,9 @@ struct AuthoredMapData {
     std::vector<AnimSpawn> animSpawns;
     std::vector<CreatureMove> creatureMoves;
     std::vector<ObjectiveText> objectiveTexts;
+    std::vector<ItemText> itemTexts;
+    // Blood, goo, ichor and oil an artist laid in the map (DECAL records), drawn from the same sheets as a creature's.
+    std::vector<AuthoredDecal> decals;
     std::vector<AuthoredNavHint> navHints;
     std::vector<AuthoredZone> zones;
     std::vector<PushCrate> pushCrates;

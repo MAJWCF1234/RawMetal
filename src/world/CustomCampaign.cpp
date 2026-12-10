@@ -357,6 +357,25 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(label.empty()||label.size()>120||!std::all_of(label.begin(),label.end(),[](unsigned char c){return c>=32&&c<=126;})||std::all_of(label.begin(),label.end(),[](char c){return c==' ';}))throw std::runtime_error("invalid objective text; use 1 to 120 printable ASCII characters");
    for(const auto&other:maps)if(other)for(const auto&text:other->objectiveTexts)if(text.id==id)throw std::runtime_error("duplicate objective name");
    if(map->objectiveTexts.size()>=128)throw std::runtime_error("too many objective texts");map->objectiveTexts.push_back({id,std::move(label)});
+  }else if(tag=="DECAL"){
+   // DECAL|map|job|fluid|plane|x|y|z|size|yaw[|alpha|door|r|g|b]: blood, goo, ichor or oil laid by hand, from the sheets a shot
+   // creature's marks come from. job 0-5 pool splat burst streak drip drops; fluid 0-3 blood goo ichor oil; plane 0 floor 1 wall.
+   if(f.size()<10||f.size()>15)throw std::runtime_error("malformed DECAL record");auto map=mapAt(maps,f);AuthoredDecal d;
+   auto has=[&](size_t i){return f.size()>i&&!f[i].empty();};
+   d.job=integer(f,2,"decal job");d.fluid=integer(f,3,"decal fluid");d.plane=integer(f,4,"decal plane");
+   d.x=number(f,5,"decal x");d.y=number(f,6,"decal y");d.z=number(f,7,"decal z");d.size=number(f,8,"decal size");d.yaw=number(f,9,"decal yaw");
+   if(has(10))d.alpha=number(f,10,"decal alpha");if(has(11))d.door=integer(f,11,"decal door");
+   if(has(12)||has(13)||has(14)){if(!(has(12)&&has(13)&&has(14)))throw std::runtime_error("a DECAL colour needs red, green and blue");d.r=number(f,12,"decal red");d.g=number(f,13,"decal green");d.b=number(f,14,"decal blue");d.tinted=true;}
+   if(d.job<0||d.job>5||d.fluid<0||d.fluid>3||d.plane<0||d.plane>1||!(d.size>=.02f&&d.size<=3.f)||!(d.alpha>=0&&d.alpha<=1)||d.door<-1||d.door>255||!(d.yaw>=-7&&d.yaw<=7)
+     ||!(d.r>=0&&d.r<=1&&d.g>=0&&d.g<=1&&d.b>=0&&d.b<=1))throw std::runtime_error("invalid DECAL; job 0-5, fluid 0-3, plane 0-1, size .02-3, alpha 0-1, yaw within 7, door -1-255, colour 0-1");
+   if(map->decals.size()>=256)throw std::runtime_error("too many decals");map->decals.push_back(d);
+  }else if(tag=="ITEM_TEXT"){
+   // ITEM_TEXT|map|item|name|text|kilograms: how a quest item reads in the backpack.
+   if(f.size()!=6)throw std::runtime_error("malformed ITEM_TEXT record");auto map=mapAt(maps,f);auto id=scriptName(f,2,"item name");auto name=decode(f[3]),text=decode(f[4]);const float kg=number(f,5,"item weight");
+   auto plain=[](const std::string&s){return std::all_of(s.begin(),s.end(),[](unsigned char c){return c>=32&&c<=126;});};
+   if(name.empty()||name.size()>28||text.size()>140||!plain(name)||!plain(text)||!(kg>=0&&kg<=100))throw std::runtime_error("invalid ITEM_TEXT; a name of 1 to 28 and text of up to 140 plain characters, and 0 to 100 kilograms");
+   for(const auto&other:maps)if(other)for(const auto&t:other->itemTexts)if(t.id==id)throw std::runtime_error("duplicate item name");
+   if(map->itemTexts.size()>=64)throw std::runtime_error("too many item texts");map->itemTexts.push_back({id,std::move(name),std::move(text),kg});
   }else if(tag=="SCRIPT_EVENT"){
    if(f.size()!=12)throw std::runtime_error("malformed SCRIPT_EVENT record");auto map=mapAt(maps,f);ScriptEvent event;event.id=scriptName(f,2,"script event name");event.level=integer(f,1,"map index");
    for(const auto&other:maps)if(other)for(const auto&previous:other->scriptEvents)if(previous.id==event.id)throw std::runtime_error("duplicate script event name");
@@ -413,6 +432,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     // MESSAGE|text|seconds: a caption; {state_name} shows that state's value.
     if(f.size()!=6)throw std::runtime_error("malformed MESSAGE SCRIPT_ACTION record");action.type=ScriptAction::Type::ShowMessage;action.text=decode(f[4]);action.amount=number(f,5,"message seconds");
     if(action.text.empty()||action.text.size()>96||action.amount<.5f||action.amount>15)throw std::runtime_error("invalid MESSAGE; use 1-96 characters for 0.5-15 seconds");
+    if(const auto* voice=findNamedField(namedFields,"voice"))action.voice=voice->value;
    }else if(kind=="CHECKPOINT"||kind=="COMPLETE"||kind=="ENTER_CAMPAIGN"){
     if(f.size()!=4)throw std::runtime_error("malformed terminal SCRIPT_ACTION record");action.type=kind=="CHECKPOINT"?ScriptAction::Type::Checkpoint:kind=="COMPLETE"?ScriptAction::Type::CompleteCampaign:ScriptAction::Type::EnterMainCampaign;
    }else if(kind=="LIGHTS"){
@@ -940,6 +960,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    const std::string socket=f.size()>19?f[19]:"",terminal=f.size()>20?f[20]:"";
    if(panel!=!socket.empty()||(!terminal.empty()&&v.prop<0))throw std::runtime_error("a LEAD panel needs its socket, and a terminal its prop");
    if(panel||!terminal.empty()){if(panel&&v.loose)v.terminal={0,0,1};seats.push_back({map,map->leads.size(),panel?integer(f,18,"lead panel"):-1,socket,terminal});}
+   if(const auto* ends=findNamedField(namedFields,"ends")){
+    if(ends->value!="bare"&&ends->value!="clamp")throw std::runtime_error("ends="+ends->value+" is not bare or clamp");v.bareEnds=ends->value=="bare";}
    map->leads.push_back(v);
   }else if(tag=="ANIM"){
    // ANIM|map|name|rig|seconds|loop: an animation clip. rig skinbot, creature:K, person:V, model:N or none.

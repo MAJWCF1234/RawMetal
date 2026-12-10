@@ -16,6 +16,10 @@
 namespace retro::net {
 
 enum class Mode:std::uint8_t{Deathmatch=1,Coop=2};
+// A lobby whose map is this plays the game's own campaign (co-op only). Every copy of a version has it, so
+// nothing is sent; the lobby already only lists games of the same version.
+inline constexpr const char* MainCampaignMap="*campaign";
+inline constexpr const char* MainCampaignHash="builtin-campaign";
 inline const char* modeName(Mode m){return m==Mode::Coop?"CO-OP":"DEATHMATCH";}
 
 // A member of a session: the backend's own user id (EOS: the ProductUserId as text). Stable for the session.

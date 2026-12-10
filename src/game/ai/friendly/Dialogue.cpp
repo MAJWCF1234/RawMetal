@@ -47,7 +47,7 @@ void Game::setSquadStance(size_t actor,SquadStance stance){
  for(size_t i=0;i<m_friendlyActors.size();++i)if(m_friendlyActors[i].track().ai.stance==track.ai.stance)
   for(const char*field:{"stance_aim_ms","stance_warned","stance_strike_ms"})setState(friendlyKey(i,field),0);
  if(old!=SquadStance::Hostile&&stance==SquadStance::Hostile)npcVoice(actor,NpcVoiceCue::Betrayed);
- if(talking()&&m_friendlyActors[size_t(m_talk.actor)].track().ai.stance==track.ai.stance&&stance==SquadStance::Hostile)closeDialogue();
+ if(m_talk.actor>=0&&m_friendlyActors[size_t(m_talk.actor)].track().ai.stance==track.ai.stance&&stance==SquadStance::Hostile)closeDialogue();
 }
 int Game::squadMood(size_t actor)const{
  if(actor>=m_friendlyActors.size())return 1;const auto&track=m_friendlyActors[actor].track();
@@ -111,7 +111,13 @@ int Game::nearbyTalker()const{
  return best;
 }
 const DialogueNode* Game::dialogueNode()const{
- if(!talking())return nullptr;const auto&npc=m_friendlyActors[size_t(m_talk.actor)];
+ if(!talking())return nullptr;
+ if(m_talk.creature>=0){   // its lines live on the map it was placed on, wherever it has followed to
+  if(size_t(m_talk.creature)>=m_enemies.size())return nullptr;const auto&e=m_enemies[size_t(m_talk.creature)];
+  const int home=e.originLevel>=0?e.originLevel:m_level;const World&w=home==m_level?m_world:m_chunks[size_t(home)].world;
+  if(const auto*map=w.mapData())for(const auto&node:map->dialogue)if(node.id==m_talk.node)return &node;
+  return nullptr;}
+ const auto&npc=m_friendlyActors[size_t(m_talk.actor)];
  for(const auto&node:npc.definition->dialogue)if(node.id==m_talk.node)return &node;
  return nullptr;
 }
@@ -120,7 +126,7 @@ std::vector<int> Game::dialogueReplies()const{
  for(size_t i=0;i<node->replies.size();++i){const auto&reply=node->replies[i];
   if(reply.require&&state(reply.require)<reply.requireValue)continue;
   if(reply.hide&&state(reply.hide))continue;
-  if(shown.size()<4)shown.push_back(int(i));}
+  if(shown.size()<size_t(m_talk.creature>=0?8:4))shown.push_back(int(i));}
  return shown;
 }
 std::optional<Game::DialogueView> Game::dialogueView()const{
@@ -129,6 +135,7 @@ std::optional<Game::DialogueView> Game::dialogueView()const{
  for(int i:dialogueReplies())view.replies.push_back(node->replies[size_t(i)].text);
  // A line with nothing to answer is closed with E: show that as the reply.
  if(view.replies.empty())view.replies.push_back("[Leave]");
+ if(m_talk.creature>=0){const auto&e=m_enemies[size_t(m_talk.creature)];view.floating=true;view.at={e.pos.x,e.pos.y,e.bodyTop()};}
  return view;
 }
 // The voiced take for a line: the catalog clip its record names, or, when it names none, the clip
@@ -139,8 +146,35 @@ static int dialogueVoiceClip(const DialogueNode& node){
  for(size_t clip=0;clip<byName.size();++clip)if(byName[clip]&&byName[clip]==node.id)return int(clip);
  return -1;
 }
+// Play a recorded line from a spot in this map. Silently does nothing if the line isn't baked.
+void Game::speakLine(std::string_view line,Point3 at){
+ for(size_t clip=0;clip<NpcVoiceClips.size();++clip)if(line==NpcVoiceClips[clip].line){
+  std::erase_if(m_sounds,[&](const auto&event){return event.speech>=0&&event.speaker==100000;});
+  m_sounds.push_back({Sound::WorkerDying,{at.x,at.y},.95f,1,true,22,at.z,int(clip),100000,3});return;}
+}
+// The ally in front of you that you can talk to, or -1.
+int Game::nearbyTalkingCreature()const{
+ int best=-1;float nearest=TalkRange+.4f;const Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)};
+ for(size_t i=0;i<m_enemies.size();++i){const auto&e=m_enemies[i];
+  if(!e.alive||e.sleeping()||!e.traits||!e.traits->talk||e.faction!=AiFaction::Facility||std::fabs(e.z-m_player.z)>1.6f)continue;
+  const Vec2 to=e.pos-m_player.pos;const float far=length(to);
+  if(far<nearest&&far>.01f&&dot(forward,to*(1.f/far))>.75f){nearest=far;best=int(i);}}
+ return best;
+}
+// Where is this body's head? Used to float a caption over it. HACK: matches on the display
+// name, because captions are only text. Two things named alike will fight over it.
+bool Game::speakerHead(std::string_view name,Point3& head)const{
+ for(const auto&e:m_enemies)if(e.alive&&!e.sleeping()&&e.traits&&e.traits->display==name){head={e.pos.x,e.pos.y,e.bodyTop()};return true;}
+ return false;
+}
 bool Game::openDialogue(){
- int actor=nearbyTalker();if(actor<0)return false;
+ int actor=nearbyTalker();
+ if(actor<0){const int c=nearbyTalkingCreature();if(c<0)return false;
+  m_talk={};m_talk.creature=c;m_talk.node=m_enemies[size_t(c)].traits->talk;m_talk.previous.use=true;
+  const DialogueNode*node=dialogueNode();if(!node){m_talk={};return false;}
+  m_suppressFire=true;sound(Sound::Exit,.35f);
+  const auto&e=m_enemies[size_t(c)];for(size_t clip=0;clip<NpcVoiceClips.size();++clip)if(NpcVoiceClips[clip].line[0]&&stateId(NpcVoiceClips[clip].line)==node->id){speakLine(NpcVoiceClips[clip].line,{e.pos.x,e.pos.y,e.bodyTop()});break;}
+  return true;}
  m_talk={};m_talk.actor=actor;m_talk.node=m_friendlyActors[size_t(actor)].track().talk;m_talk.previous.use=true;
  if(!dialogueNode()){m_talk={};return false;}
  setState(friendlyKey(size_t(actor),"talking"),1);m_suppressFire=true;sound(Sound::Exit,.35f);
@@ -151,12 +185,42 @@ bool Game::openDialogue(){
   m_sounds.push_back({Sound::WorkerDying,npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level),.95f,1,true,22,npc.pose.z+npc.track().scale*.85f,clip,size_t(actor)+1,3});}
  return true;
 }
+// One frame of talking to a creature. It stops and looks at you, the menu is read from keys,
+// pad or mouse, and the reply you pick sets its states. FIXME: VR pointer rows are not tested.
+void Game::updateCreatureTalk(const InputState& input){
+ if(size_t(m_talk.creature)>=m_enemies.size()||!m_enemies[size_t(m_talk.creature)].alive){closeDialogue();return;}
+ auto&e=m_enemies[size_t(m_talk.creature)];
+ if(length(e.pos-m_player.pos)>TalkRange+1.4f||e.sleeping()||!dialogueNode()){closeDialogue();return;}
+ // It stands and faces whoever is speaking to it.
+ e.moving=false;const Vec2 to=m_player.pos-e.pos;if(lengthSq(to)>.01f)e.heading=std::atan2(to.y,to.x);
+ auto pressed=[&](bool now,bool before){return now&&!before;};
+ const auto shown=dialogueReplies();const int count=std::max(1,int(shown.size()));
+ m_talk.selected=std::clamp(m_talk.selected,0,count-1);
+ if(pressed(input.menuUp,m_talk.previous.menuUp))m_talk.selected=(m_talk.selected+count-1)%count;
+ if(pressed(input.menuDown,m_talk.previous.menuDown))m_talk.selected=(m_talk.selected+1)%count;
+ int picked=-1;
+ if(input.choice>=1&&input.choice<=count&&input.choice!=m_talk.previous.choice)picked=input.choice-1;
+ if(pressed(input.menuAccept,m_talk.previous.menuAccept)||pressed(input.use,m_talk.previous.use))picked=m_talk.selected;
+ if(input.pointerY>=0){const int row=(input.pointerY-FloatMenuY)/FloatRowHeight;if(input.pointerY>=FloatMenuY&&row>=0&&row<count){m_talk.selected=row;if(pressed(input.fire,m_talk.previous.fire))picked=row;}}
+ const bool leave=pressed(input.escape,m_talk.previous.escape);
+ m_talk.previous=input;
+ if(m_talk.age<.35f)return;
+ if(leave||(picked>=0&&shown.empty())){closeDialogue();return;}
+ if(picked<0)return;
+ const auto reply=dialogueNode()->replies[size_t(shown[size_t(picked)])];
+ for(auto [id,value]:reply.sets)setState(id,value);
+ if(!reply.next){closeDialogue();return;}
+ m_talk.node=reply.next;m_talk.selected=0;m_talk.age=0;
+ if(const auto*node=dialogueNode())for(size_t clip=0;clip<NpcVoiceClips.size();++clip)if(NpcVoiceClips[clip].line[0]&&stateId(NpcVoiceClips[clip].line)==node->id){speakLine(NpcVoiceClips[clip].line,{e.pos.x,e.pos.y,e.bodyTop()});break;}
+ sound(Sound::Exit,.25f,1.2f);
+}
 void Game::closeDialogue(){
  if(m_talk.actor>=0)setState(friendlyKey(size_t(m_talk.actor),"talking"),0);
  m_talk={};m_suppressFire=true;m_previousUse=true;
 }
 void Game::updateDialogue(const InputState& input,float dt){
  if(!talking())return;m_talk.age+=dt;
+ if(m_talk.creature>=0){updateCreatureTalk(input);return;}
  const auto&npc=m_friendlyActors[size_t(m_talk.actor)];const auto&track=npc.track();
  Vec2 at=npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level);
  // Walked off, shot, or turned on: the conversation is over.

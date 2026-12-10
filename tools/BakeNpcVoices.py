@@ -37,6 +37,8 @@ SETTINGS = {'stability': .5, 'similarity_boost': .75}
 RADIO = {1, 3, 4, 6, 8, 11}
 # 13 is a public-address horn or a film soundtrack heard through the facility's own speakers.
 PA = {13}
+# 14 is a machine's own voice: D4.
+ROBOT = {14}
 # Clips ship as MP3, 22050 Hz mono, LAME VBR q6 (about 40 kbps): Half-Life 2's
 # speech bandwidth (~10 kHz) at under half the size of the IMA ADPCM they
 # replaced. The engine decodes them with miniaudio like the music.
@@ -71,6 +73,38 @@ def pa_channel(samples, rate=22050):
     samples = samples + .6 * sosfilt(butter(2, [1800, 3200], btype='bandpass', fs=rate, output='sos'), samples)
     peak = max(np.max(np.abs(samples)), 1e-6)
     return np.tanh(samples / peak * 1.4) / np.tanh(1.4)
+
+
+def robot_voice(samples, rate=22050):
+    """A service unit's speaker: a metal comb, a slow ring under the words, a narrowed band and a coarse step."""
+    t = np.arange(len(samples)) / rate
+    ringed = samples * (0.72 + 0.28 * np.sin(2 * np.pi * 62 * t))
+    out = ringed.copy()
+    for delay, gain in ((int(rate * .0053), .45), (int(rate * .0121), .28)):
+        out[delay:] += gain * ringed[:-delay]
+    out = sosfilt(butter(3, [170, 5200], btype='bandpass', fs=rate, output='sos'), out)
+    peak = max(np.max(np.abs(out)), 1e-6)
+    return np.round(np.tanh(out / peak * 1.5) / np.tanh(1.5) * 700) / 700
+
+
+def curse_voice(samples, rate=22050):
+    """What shows through a machine's voice (catalog "curse": seconds): a lower self under it, an old wireless set's
+    band driven hard, crackle in the gaps and a slow waver. Same length as it was given."""
+    grain, hop = int(rate * .055), int(rate * .055) // 4
+    window = np.hanning(grain)
+    shadow = np.zeros(len(samples) + grain)
+    for start in range(0, len(samples), hop):
+        read = start + np.arange(grain) * .79
+        shadow[start:start + grain] += np.interp(read, np.arange(len(samples)), samples, right=0) * window
+    shadow = shadow[:len(samples)] / 2.0
+    out = sosfilt(butter(3, [330, 3300], btype='bandpass', fs=rate, output='sos'), samples + .7 * shadow)
+    peak = max(np.max(np.abs(out)), 1e-6)
+    out = np.tanh(out / peak * 3.0) / np.tanh(3.0)
+    noise = np.random.default_rng(404)
+    crackle = (noise.random(len(out)) > .9988) * noise.uniform(-.5, .5, len(out))
+    hiss = sosfilt(butter(2, [900, 5000], btype='bandpass', fs=rate, output='sos'), noise.normal(0, .018, len(out)))
+    out = out * (1 - .16 * (.5 + .5 * np.sin(2 * np.pi * 5.3 * np.arange(len(out)) / rate))) + crackle * .5 + hiss
+    return out * np.sqrt(np.mean(samples * samples) / max(np.mean(out * out), 1e-12))
 
 
 def master_voice(samples, rate=22050):
@@ -146,7 +180,7 @@ def main():
             identity['seed'] = entry['seed']
         digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         master = args.masters / (digest + '.mp3')
-        if not master.exists() and index < len(shipped) and shipped_proof[index]['id'] == entry['id']                 and shipped_proof[index].get('generation_identity') == digest:
+        if entry.get('curse') is None and not master.exists() and index < len(shipped) and shipped_proof[index]['id'] == entry['id']                 and shipped_proof[index].get('generation_identity') == digest:
             # Carried over without its master: an older ADPCM clip is re-encoded once.
             data, proof = shipped[index], dict(shipped_proof[index])
             if data[:4] == b'RIFF':
@@ -179,11 +213,17 @@ def main():
             raise RuntimeError('Silent or implausible duration: ' + entry['id'])
         # Preserve delivery and timing; only trim extended encoder lead/tail silence.
         active = np.flatnonzero(np.abs(samples) > .008)
-        samples = samples[max(0, active[0]-1102):min(len(samples), active[-1]+2205)]
+        lead = max(0, active[0]-1102)
+        samples = samples[lead:min(len(samples), active[-1]+2205)]
         if entry['role'] in RADIO:
             samples = radio_channel(samples)
         elif entry['role'] in PA:
             samples = pa_channel(samples)
+        elif entry['role'] in ROBOT:
+            samples = robot_voice(samples)
+        if entry.get('curse') is not None:   # from that second of the take on, eased in over a tenth
+            k = np.clip((np.arange(len(samples)) - (entry['curse'] * 22050 - lead)) / 2205, 0, 1)
+            samples = samples * (1 - k) + curse_voice(samples) * k
         samples = master_voice(samples)
         rms = np.sqrt(np.mean(samples*samples))
         samples *= min(.15 / max(rms, 1e-6), .88 / max(np.max(np.abs(samples)), 1e-6))
