@@ -98,7 +98,7 @@ void Game::showTitleScreen(){
     m_menuSelection=0;m_menuMessage.clear();m_dragSlider=-1;m_suppressFire=true;refreshSaveSlots();
 }
 
-void Game::restart(){m_bodyGrab={};m_bodyGrabReport={};m_limpNpcs.clear();m_bodyPosesIn.clear();m_bodyPosesOut.clear();m_skinbots.clear();m_previousSubdue=false;++m_sessionRevision;m_ambientNext.clear();m_ambientLatch.clear();m_acoustics={};m_hitStopRemaining=0;m_bulletImpacts.clear();m_barrelExplosions.clear();m_breakEvents.clear();m_glassBreaks.clear();m_hazmat={};m_hazmatPushCooldown=0;m_hungSuits.clear();m_suitPushCooldown=0;m_cloths.clear();m_clothPoses.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;m_inventoryOpen=false;m_equippedWeapon=WeaponId::Shotgun;m_weaponEquipped=true;m_switchTarget=WeaponId::Fists;m_switchRaise=false;m_medkits=0;m_selectedItem=-1;m_itemCells={12,0,2,1,4};m_lastSidearm=WeaponId::Handgun;m_states.clear();m_saveStore={};m_objectives.clear();m_questItems.clear();m_firedEvents.clear();m_scriptEvents.clear();m_friendlyActors.clear();m_summons.clear();m_summonKeys.clear();m_factionOverrides.clear();m_guardShots.clear();m_hazardSoundTimer=0;m_previousFlashlight=false;int start=m_level;for(int level=0;level<chunkCount();++level){loadLevel(level,false,false);storeChunk();if(loadProgressCounter)++*loadProgressCounter;}loadLevel(std::min(start,chunkCount()-1),false);seedScripts();updateStreaming(0);rebuildFriendlyActors();
+void Game::restart(){m_bodyGrab={};m_bodyGrabReport={};m_limpNpcs.clear();m_bodyPosesIn.clear();m_bodyPosesOut.clear();m_skinbots.clear();m_roam={};m_previousSubdue=false;++m_sessionRevision;m_ambientNext.clear();m_ambientLatch.clear();m_acoustics={};m_hitStopRemaining=0;m_bulletImpacts.clear();m_barrelExplosions.clear();m_breakEvents.clear();m_glassBreaks.clear();m_hazmat={};m_hazmatPushCooldown=0;m_hungSuits.clear();m_suitPushCooldown=0;m_cloths.clear();m_clothPoses.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;m_inventoryOpen=false;m_equippedWeapon=WeaponId::Shotgun;m_weaponEquipped=true;m_switchTarget=WeaponId::Fists;m_switchRaise=false;m_medkits=0;m_selectedItem=-1;m_itemCells={12,0,2,1,4};m_lastSidearm=WeaponId::Handgun;m_states.clear();m_saveStore={};m_objectives.clear();m_questItems.clear();m_firedEvents.clear();m_scriptEvents.clear();m_friendlyActors.clear();m_summons.clear();m_summonKeys.clear();m_factionOverrides.clear();m_guardShots.clear();m_hazardSoundTimer=0;m_previousFlashlight=false;int start=m_level;for(int level=0;level<chunkCount();++level){loadLevel(level,false,false);storeChunk();if(loadProgressCounter)++*loadProgressCounter;}loadLevel(std::min(start,chunkCount()-1),false);seedScripts();updateStreaming(0);rebuildFriendlyActors();
  // Fresh worlds and restored saves share one zero-time pose initialization.
  // This stamps canonical machinery/NPC state without executing script events
  // or advancing AI work, sounds, healing or finite resource clocks.
@@ -200,14 +200,16 @@ void Game::crossChunkBoundary(){
  // (Game::hunterArrive), taking as long as the distance it had to cover.
  const bool open=m_worldId==WorldId::Ashfall;
  auto hunting=[&](const Enemy&e){return (e.hunter||e.state==Enemy::State::Chase)&&e.alive&&e.awareness>0&&e.arrive<=0&&e.feeding<=0&&!e.wakeState&&e.stalkMode!=Enemy::StalkMode::Retreat&&length(e.pos-m_player.pos)<12.f;};
- if(open||std::any_of(m_enemies.begin(),m_enemies.end(),hunting)){
+ // A companion that is up (not dormant, not held) comes too, from further back.
+ auto comes=[&](const Enemy&e){return e.companion()&&e.order==std::uint8_t(SummonOrder::Follow)&&e.alive&&!e.frozen&&e.arrive<=0&&!(e.wakeState&&!state(e.wakeState))&&length(e.pos-m_player.pos)<20.f;};
+ if(open||std::any_of(m_enemies.begin(),m_enemies.end(),hunting)||std::any_of(m_enemies.begin(),m_enemies.end(),comes)){
   moved.assign(m_enemies.size(),{});std::vector<Enemy> staying;
   const Vec2 crossing=m_player.pos+shift;
   for(size_t i=0;i<m_enemies.size();++i){auto enemy=m_enemies[i];
    auto local=enemy.pos+shift;
    float outsideX=local.x<0?-local.x:local.x>=World::Width?local.x-World::Width:0;
    float outsideY=local.y<0?-local.y:local.y>=World::Height?local.y-World::Height:0;
-   const bool hunter=!open&&hunting(enemy);
+   const bool hunter=comes(enemy)||(!open&&hunting(enemy));
    if(hunter||(open&&enemy.alive&&enemy.awareness>0&&std::max(outsideX,outsideY)<1.6f)){
     if(enemy.originLevel<0&&!enemy.scriptSpawned){enemy.originLevel=previous;enemy.originHome=enemy.home;}
     if(hunter){Vec2 in=crossing.y<1?Vec2{0,1}:crossing.y>World::Height-1?Vec2{0,-1}:crossing.x<1?Vec2{1,0}:crossing.x>World::Width-1?Vec2{-1,0}:normalized(crossing-local);
@@ -703,7 +705,11 @@ void Game::updateFrame(const InputState& input, float dt) {
         }else m_lookYawRate=m_lookPitchRate=0;
         }else{m_velocity={};m_suppressFire=true;m_lookYawRate=m_lookPitchRate=0;}
         // Talking, the view settles on the speaker's face.
-        if(talking()){const auto&npc=m_friendlyActors[size_t(m_talk.actor)];auto at=npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level)-m_player.pos;
+        if(m_talk.creature>=0&&size_t(m_talk.creature)<m_enemies.size()){const auto&e=m_enemies[size_t(m_talk.creature)];const Vec2 at=e.pos-m_player.pos;
+         // The speaker sits left of centre, so the menu has the right.
+         const float want=std::atan2(at.y,at.x)+.22f,k=std::min(1.f,dt*6.f),pitch=std::atan2(e.z+1.35f-m_player.z-m_player.eye,std::max(.3f,length(at)))*140.f;
+         m_player.angle=wrapAngle(m_player.angle+std::remainder(want-m_player.angle,2*kPi)*k);m_player.pitch+=(std::clamp(pitch,-60.f,60.f)-m_player.pitch)*k;}
+        else if(talking()){const auto&npc=m_friendlyActors[size_t(m_talk.actor)];auto at=npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level)-m_player.pos;
          float want=std::atan2(at.y,at.x),pitch=std::atan2(npc.pose.z+npc.track().scale*.9f-m_player.z-m_player.eye,std::max(.3f,length(at)))*140.f;float k=std::min(1.f,dt*6.f);
          m_player.angle=wrapAngle(m_player.angle+std::remainder(want-m_player.angle,2*kPi)*k);m_player.pitch+=(std::clamp(pitch,-60.f,60.f)-m_player.pitch)*k;}
 
