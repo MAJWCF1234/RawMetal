@@ -362,7 +362,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  auto node=[&](StateId id){return std::any_of(map->dialogue.begin(),map->dialogue.end(),[&](const DialogueNode&n){return n.id==id;});};
  for(const auto& track:map->actorTracks)if(track.talk&&!node(track.talk))throw std::runtime_error("Actor opens a dialogue node this map does not have");
  for(const auto& n:map->dialogue){// Up to six replies may be written; states gate them, and at most four show at once.
-  if(n.line.empty()||n.replies.size()>6)throw std::runtime_error("Dialogue node needs a line and at most six replies");
+  if(n.line.empty()||n.replies.size()>16)throw std::runtime_error("Dialogue node needs a line and at most sixteen replies");
   for(const auto& reply:n.replies)if(reply.text.empty()||(reply.next&&!node(reply.next)))throw std::runtime_error("Dialogue reply has no text or leads to a missing node");}
  for(const auto& cue:map->sequenceCues)if(!timerExists(cue.timerState)||cue.timeMs<0||int(cue.sound)<0||int(cue.sound)>=int(Sound::Count)||cue.gain<0||cue.pitch<=0||!std::isfinite(cue.gain)||!std::isfinite(cue.pitch)||std::isinf(cue.z))throw std::runtime_error("Invalid actor sequence cue");
  for(const auto& layer:map->layers){
@@ -1254,6 +1254,8 @@ bool World::doorBlocks(float x,float y,float feet,float height,bool sight)const{
 // up, the lamp seems not to be there. Custom maps hang their lamps as the campaign's authored maps do:
 // before, every one of them drew its fitting 13 cm over its light wherever the ceiling was (a kit's tube
 // 7 cm under the slab, a clinic lamp 13, a twin tube 18, the glow up inside the fitting).
+// WTF: the first line below picks between two ways of hanging a lamp by LEVEL NUMBER.
+// Check which one you're getting before you blame your map.
 float World::lampMount(const WorldLight& light)const{
  if(!((campaign()&&(level()>=7||authored()))||custom())||insideCargoLift(light.position.x,light.position.y))return light.z+.13f;
  const float above=clearanceAbove(light.position.x,light.position.y,light.z);
