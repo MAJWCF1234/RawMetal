@@ -55,7 +55,9 @@ void main(){
   if(prev.z<0.05)weight=0.0;
   else{
    vec2 prevNdc=vec2(prev.x*p.camera.y/prev.z,-prev.y*p.camera.y*p.camera.x/prev.z);
-   prevUV=prevNdc*0.5+0.5;
+   // Move by how far the POINT moved. Using prevNdc as-is drags the jitter along and the whole
+   // picture swims, even with the camera nailed down.
+   prevUV=uv+(prevNdc-ndc)*0.5;
    if(any(lessThan(prevUV,vec2(0.0)))||any(greaterThan(prevUV,vec2(1.0))))weight=0.0;
    // Disocclusion: the history pixel must have been about as far away.
    float prevDepth=texture(historyImage,prevUV).a;

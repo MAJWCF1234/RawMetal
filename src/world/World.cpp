@@ -328,6 +328,9 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  for(size_t i=0;i<map->leads.size();++i){const auto&v=map->leads[i];auto finite=[](Point3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);};
   if(!(finite(v.anchor)&&finite(v.end)&&finite(v.offset)&&v.anchor.x>=0&&v.anchor.x<=Width&&v.anchor.y>=0&&v.anchor.y<=Height&&v.length>=.1f&&v.length<=12&&v.radius>=.002f&&v.radius<=.05f&&v.material>=0&&v.material<=8&&v.prop>=-1&&v.prop<int(map->clutterSpawns.size())&&(v.prop<0||(!v.loose&&map->clutterSpawns[size_t(v.prop)].kind==ClutterModelKind))))reject("lead",i,"invalid anchor, length, radius, material or prop");
   const int ports=int(leadPorts().size());if(!(finite(v.socket)&&finite(v.terminal)&&v.panel>=-1&&v.panel<int(map->fixtures.size())&&v.lamp>=-1&&v.lamp<int(map->lights.size())&&v.socketPort>=-1&&v.socketPort<ports&&v.terminalPort>=-1&&v.terminalPort<ports))reject("lead",i,"invalid panel, socket, terminal or lamp");}
+ // Three breakers once sat 15 metres under their own room and nothing said a word. Now something does.
+ for(size_t i=0;i<map->terminals.size();++i){const auto&t=map->terminals[i];const float floor=map->layers.front().elevation,roof=map->definition.ceiling;
+  if(!(t.z>=-.5f&&(roof<=floor||floor+t.z<=roof+.5f)))reject("terminal",i,"'"+t.title+"' height="+std::to_string(t.z)+": measured from the floor (0 stands on it), so this one is "+(t.z<0?"under the floor":"above the ceiling"));}
  if(!invalid.str().empty())throw std::runtime_error(invalid.str());
  const auto& lift=map->cargoLift;
  if(lift.x1!=lift.x2||lift.y1!=lift.y2||lift.lower!=lift.upper){

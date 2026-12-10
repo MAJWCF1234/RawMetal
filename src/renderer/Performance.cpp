@@ -57,7 +57,7 @@ bool SoftwareRenderer::testGameplayRendering(){
     auto luminance=[&](Point3 at){auto c=d.cameraPoint(at,d.m_view);const float f=Projection{float(W)/H}.focal(float(W));int cx=int(W*.5f+c.x*f/c.z),cy=int(H*.5f-c.y*f/c.z);double sum=0;int n=0;
      for(int y=cy-3;y<=cy+3;++y)for(int x=cx-3;x<=cx+3;++x)if(c.z>.1f&&x>=0&&y>=0&&x<W&&y<H){auto px=d.m_pixels[size_t(y*W+x)];sum+=((px>>16)&255)*.2126+((px>>8)&255)*.7152+(px&255)*.0722;++n;}return float(n?sum/n:-1);};
     const Point3 probe{7+std::cos(angle)*.5f-std::sin(angle)*side,8+std::sin(angle)*.5f+std::cos(angle)*side,1.5f};
-    for(auto&cache:d.m_chunkLighting)cache.clear();for(auto&cache:d.m_chunkNormalLighting)cache.clear();if(vulkan)d.m_gpu->clearStaticCaches();
+    for(auto&cache:d.m_chunkLighting)cache.clear();for(auto&cache:d.m_chunkNormalLighting)cache.clear();for(auto&cache:d.m_chunkSight)cache.clear();if(vulkan)d.m_gpu->clearStaticCaches();
     d.m_shadowBudgetLimit=0;d.render(scene);float starved=luminance(probe);d.m_shadowBudgetLimit=20000;d.render(scene);fed[i]=luminance(probe);
     if(i==0)wall=luminance({6.5f,8.101f,1.5f});
     const bool same=starved>=0&&std::fabs(starved-fed[i])<=std::max(2.f,fed[i]*.08f);doorPassed&=same;

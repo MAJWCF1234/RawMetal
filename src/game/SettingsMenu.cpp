@@ -26,7 +26,7 @@ namespace {
 enum Row:int{RMaster=1,RMusic,REffects,RVoiceVolume,RRenderScale,RDepth,RLens,RFrameTime,RSensitivity,RInvert,RPull,RCharacter,
  RTextChat,RChatFilter,RVoiceMode,RTalkKey,ROpenMic,RMic,RSpeakers,RMicVolume,RProximity,RMuted,RMicTest,
  RVrTurn,RVrVignette,RVrSeated,RVrHeight,RVrBodyHeight,RVrArms,RVrLefty,RVrScale,RVrRate,RViewDistance,
- RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RMutedName=200};
+ RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RFrameCap,RMutedName=200};
 constexpr int TabCount=int(SettingsTab::Count);   // the page column's rows; BACK is row TabCount
 struct TalkKey{int code;const char* name;};
 constexpr TalkKey TalkKeys[]={{0x56,"V"},{0x42,"B"},{0x58,"X"},{0x48,"H"},{0x14,"CAPS LOCK"},{0xA4,"LEFT ALT"},{0x05,"MOUSE 4"},{0x06,"MOUSE 5"}};
@@ -64,7 +64,7 @@ std::vector<int> Game::settingsRows()const{
  if(m_settingsMuted){std::vector<int> r{RMutedBack};const auto names=mutedListNames(*this);for(size_t i=0;i<names.size()&&i<12;++i)r.push_back(RMutedName+int(i));return r;}
  switch(m_settingsTab){
   case SettingsTab::Audio:return {RMaster,RMusic,REffects,RVoiceVolume,RReset};
-  case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RFrameTime,RViewDistance,RPostEffects,RLowVideo,RReset};
+  case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RFrameTime,RViewDistance,RPostEffects,RFrameCap,RLowVideo,RReset};
   case SettingsTab::Controls:return {RSensitivity,RInvert,RReset};
   case SettingsTab::Controller:return {RPadLook,RPadCurve,RPadDead,RPadSteady,RPadFilter,RPadAssist,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadRumble,RReset};
   case SettingsTab::Gameplay:return {RPull,RCharacter,RReset};
@@ -104,6 +104,7 @@ std::vector<MenuItem> Game::settingsItems()const{
    case RDepth:m.label="DEPTH OF FIELD";m.value=percent(s.depthOfField);m.help="How much the lens blurs what you are not looking at. 100% is the intended look.";break;
    case RLens:m.label="LENS EFFECTS";m.value=percent(s.lensEffects);m.help="Grain, glow and the edge of the lens. 100% is the intended look.";break;
    case RViewDistance:{static constexpr const char* names[]={"NEAR","NORMAL","FAR","VERY FAR"};m.kind=MenuItem::Choice;m.label="VIEW DISTANCE";m.value=names[std::clamp(s.viewDistance,0,3)];m.help="How far outdoor maps are drawn. Farther looks grander and costs frames; NORMAL is the intended look.";break;}
+   case RFrameCap:{static constexpr const char* names[]={"MATCH SCREEN","30","60","120","UNLIMITED"};m.kind=MenuItem::Choice;m.label="FRAME CAP";m.value=names[std::clamp(s.frameCap,0,4)];m.help="Stop drawing frames your screen never shows. Unlimited runs the graphics card flat out.";}break;
    case RPostEffects:m.label="GPU POST EFFECTS";m.value=onOff(s.postEffects);m.help="Toggle the GPU effects pass for bloom, haze and ambient occlusion.";break;
    case RLowVideo:m.kind=MenuItem::Action;m.label="APPLY LOW SETTINGS";m.help="Use 25% resolution, near view distance and turn off lens and post effects.";break;
    case RFrameTime:m.label="FRAME TIME READOUT";m.value=onOff(m_showFps);m.help="Shows how long each frame takes to draw, at the bottom left.";break;
@@ -184,7 +185,7 @@ void Game::settingsReset(SettingsTab tab){
  const Settings d;auto& s=m_settings;
  switch(tab){
   case SettingsTab::Audio:s.master=d.master;s.music=d.music;s.effects=d.effects;s.voiceVolume=d.voiceVolume;m_audioMuted=false;m_musicEnabled=true;break;
-  case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.viewDistance=d.viewDistance;s.postEffects=d.postEffects;m_renderScale=1;m_showFps=false;break;
+  case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.viewDistance=d.viewDistance;s.postEffects=d.postEffects;s.frameCap=d.frameCap;m_renderScale=1;m_showFps=false;break;
   case SettingsTab::Controls:s.sensitivity=d.sensitivity;s.invertMouse=d.invertMouse;break;
   case SettingsTab::Controller:s.pad=d.pad;break;
   case SettingsTab::Gameplay:s.pullHighlight=d.pullHighlight;s.character=d.character;break;
@@ -230,6 +231,7 @@ void Game::settingsChange(int id,int direction,bool activate){
    if(activate){setRenderScale(.25f);s.viewDistance=0;s.depthOfField=0;s.lensEffects=0;s.postEffects=false;}
    break;
   case RViewDistance:s.viewDistance=cycle(s.viewDistance,4);break;
+  case RFrameCap:s.frameCap=cycle(s.frameCap,5);break;
   case RFrameTime:m_showFps=!m_showFps;break;
   case RInvert:s.invertMouse=!s.invertMouse;break;
   case RPadLook:s.pad.look=cycle(std::clamp(s.pad.look,0,6),7);break;

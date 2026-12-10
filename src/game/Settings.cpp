@@ -137,6 +137,7 @@ void Game::loadSettings(const std::wstring& path){
     renderScale=render;showFps=fps!=0;
     // The view distance came after (a number; the named lines that follow start with a letter).
     file>>std::ws;if(file.peek()>='0'&&file.peek()<='9'){int view=1;if(file>>view)settings.viewDistance=std::clamp(view,0,3);}
+    file>>std::ws;if(file.peek()>='0'&&file.peek()<='9'){int cap=0;if(file>>cap)settings.frameCap=std::clamp(cap,0,4);}
     for(std::string line;std::getline(file,line);){
      if(!line.empty()&&line.back()=='\r')line.pop_back();
      const auto space=line.find(' ');if(space==std::string::npos)continue;
@@ -157,7 +158,7 @@ void Game::saveSettings(const std::wstring& path)const{
  std::ofstream file(filePath);file<<s.master<<' '<<s.music<<' '<<s.effects<<' '<<s.sensitivity<<' '<<int(s.invertMouse)<<' '<<s.depthOfField<<' '<<s.lensEffects<<' '<<s.pullHighlight
   <<' '<<s.vrTurnSpeed<<' '<<s.vrVignette<<' '<<int(s.vrSeated)<<' '<<int(s.vrLeftHanded)<<' '<<int(s.vrFrameRate)<<' '<<s.vrRenderScale<<' '<<s.character
   <<' '<<int(s.textChat)<<' '<<int(s.chatFilter)<<' '<<s.voiceMode<<' '<<s.pushToTalkKey<<' '<<s.openMicThreshold<<' '<<s.micVolume<<' '<<s.voiceVolume<<' '<<int(s.proximityVoice)
-  <<' '<<m_renderScale<<' '<<int(m_showFps)<<' '<<s.viewDistance<<'\n';
+  <<' '<<m_renderScale<<' '<<int(m_showFps)<<' '<<s.viewDistance<<' '<<s.frameCap<<'\n';
  auto oneLine=[](std::string v){for(auto& c:v)if(c=='\r'||c=='\n')c=' ';return v;};
  file<<"postfx "<<int(s.postEffects)<<'\n';
  file<<"pad "<<s.pad.look<<' '<<s.pad.dead<<' '<<s.pad.steady<<' '<<s.pad.filter<<' '<<int(s.pad.toggleAim)<<' '<<int(s.pad.toggleSprint)<<' '<<int(s.pad.toggleCrouch)<<' '<<int(s.pad.bumpers)<<' '<<int(s.pad.swapSticks)<<' '<<s.pad.curve<<' '<<s.pad.assist<<' '<<s.pad.rumble<<'\n';
