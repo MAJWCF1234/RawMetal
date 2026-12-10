@@ -485,6 +485,7 @@ struct GpuRenderer::Impl {
  std::array<FullscreenStage,BloomLevels> bloomDown;std::array<FullscreenStage,BloomLevels-1> bloomUp;
  std::array<VkExtent2D,BloomLevels> bloomExtents{};
  bool postAvailable=false,postEnabled=true,postDebugOcclusion=false;bool postRan=false;
+ std::vector<std::uint32_t>* grab=nullptr;
  // Temporal AA: the stage renders into alternating history images; the one
  // written this frame is the final image. Layouts are tracked because present
  // moves the final image to shader-read for the composite.
@@ -1160,7 +1161,7 @@ struct GpuRenderer::Impl {
   // Mailbox renders uncapped without tearing; immediate tore visibly while
   // turning. FIFO (vsync) is the fallback.
   for(auto x:modes)if(x==VK_PRESENT_MODE_MAILBOX_KHR){mode=x;break;}
-  VkSwapchainCreateInfoKHR sc{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};sc.surface=surface;sc.minImageCount=imageCount;sc.imageFormat=swapFormat;sc.imageColorSpace=chosen.colorSpace;sc.imageExtent=extent;sc.imageArrayLayers=1;sc.imageUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;sc.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE;sc.preTransform=caps.currentTransform;sc.compositeAlpha=(caps.supportedCompositeAlpha&VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)?VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR:VkCompositeAlphaFlagBitsKHR(1u<<std::countr_zero(caps.supportedCompositeAlpha));sc.presentMode=mode;sc.clipped=VK_TRUE;check(vkCreateSwapchainKHR(device,&sc,nullptr,&swapchain),"Create Win32 swapchain");
+  VkSwapchainCreateInfoKHR sc{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};sc.surface=surface;sc.minImageCount=imageCount;sc.imageFormat=swapFormat;sc.imageColorSpace=chosen.colorSpace;sc.imageExtent=extent;sc.imageArrayLayers=1;sc.imageUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|(caps.supportedUsageFlags&VK_IMAGE_USAGE_TRANSFER_SRC_BIT);sc.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE;sc.preTransform=caps.currentTransform;sc.compositeAlpha=(caps.supportedCompositeAlpha&VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)?VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR:VkCompositeAlphaFlagBitsKHR(1u<<std::countr_zero(caps.supportedCompositeAlpha));sc.presentMode=mode;sc.clipped=VK_TRUE;check(vkCreateSwapchainKHR(device,&sc,nullptr,&swapchain),"Create Win32 swapchain");
   check(vkGetSwapchainImagesKHR(device,swapchain,&n,nullptr),"Get swapchain images");swapImages.resize(n);check(vkGetSwapchainImagesKHR(device,swapchain,&n,swapImages.data()),"Get swapchain images");
   for(auto image:swapImages){VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};v.image=image;v.viewType=VK_IMAGE_VIEW_TYPE_2D;v.format=swapFormat;v.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};VkImageView view;check(vkCreateImageView(device,&v,nullptr,&view),"Create swapchain view");swapViews.push_back(view);}
   }
@@ -1571,6 +1572,7 @@ void GpuRenderer::setEditorFloors(const std::vector<EditorFloorView>& floors,Vec
 void GpuRenderer::setCrispTexels(bool crisp){m->vrProjection[17]=crisp?1.f:0.f;}
 void GpuRenderer::setReferenceDisplay(bool enabled){g_referenceDisplay=enabled;}
 void GpuRenderer::setTiltShift(bool enabled){m->tiltShift=enabled;}
+void GpuRenderer::grabPresented(std::vector<std::uint32_t>* into){m->grab=into;}
 void GpuRenderer::setLens(float depthOfField,float lensEffects){m->lensDepthOfField=std::clamp(depthOfField,0.f,2.f);m->lensEffects=std::clamp(lensEffects,0.f,2.f);}
 void GpuRenderer::setTemporalAA(bool enabled){m->taaEnabled=enabled;if(!enabled)m->taaHistoryValid=false;}
 void GpuRenderer::setFogLights(const std::array<float,16>& lights,const std::array<float,4>&powers,const std::array<Point3,4>& tones){std::copy(lights.begin(),lights.end(),m->viewState.begin()+12);std::copy(powers.begin(),powers.end(),m->vrProjection.begin()+20);for(size_t i=0;i<4;++i){m->vrProjection[28+i*4]=tones[i].x;m->vrProjection[29+i*4]=tones[i].y;m->vrProjection[30+i*4]=tones[i].z;}}
@@ -2012,7 +2014,9 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
   if(batch.actor){vkCmdDraw(cmd,3,batch.count,0,batch.start);st[6]+=batch.count;}else{vkCmdDraw(cmd,batch.count,1,batch.start,0);st[5]+=batch.count/3;}
  }
  flushTransparent();vkCmdEndRenderPass(cmd);st[8]=Impl::shadowDrawCount-shadowDraws0;st[9]=(Impl::shadowIndexCount-shadowIndices0)/3;m->stamp(cmd,2);
- m->postRan=false;
+ // Both of them, every frame. Forget taaRan and turning effects off shows you the last smoothed frame
+ // for the rest of your life while the game carries on underneath, which is a hell of a way to die.
+ m->postRan=false;m->taaRan=false;if(!m->postEnabled)m->taaHistoryValid=false;
  if(m->postAvailable&&m->postEnabled&&m->composeStage.framebuffer){
   // Scene RGB is linear radiance and alpha is planar camera depth.
   m->barrier(m->target,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,1,cmd);
@@ -2138,7 +2142,9 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
  // Update this frame slot's composite descriptor set.
  // The lens reads the eased focus from the exposure stage when post ran.
  const bool lensReady=m->postRan&&m->exposureImages[size_t(m->exposureWrite)].view;
- VkDescriptorImageInfo images[3]={{m->sceneSampler,m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,m->overlay.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,lensReady?m->exposureImages[size_t(m->exposureWrite)].view:m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+ // Rendering below full size? Blow it up with hard square pixels. Smearing them is not retro, it's a dirty window.
+ const VkSampler enlarge=!m->vrMode&&uint32_t(m->width)<m->swapExtent.width?m->pointSampler:m->sceneSampler;
+ VkDescriptorImageInfo images[3]={{enlarge,m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,m->overlay.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,lensReady?m->exposureImages[size_t(m->exposureWrite)].view:m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
  VkWriteDescriptorSet writes[3]{};for(uint32_t i=0;i<3;++i){writes[i].sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;writes[i].dstSet=m->compositeSets[m->frameIndex];writes[i].dstBinding=i;writes[i].descriptorCount=1;writes[i].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;writes[i].pImageInfo=&images[i];}
  vkUpdateDescriptorSets(m->device,3,writes,0,nullptr);
  // Acquire swapchain image — use this slot's semaphore.
@@ -2176,11 +2182,24 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
   }
  }
  if(m->vrMode){m->barrier(m->overlay,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_SHADER_READ_BIT,VK_ACCESS_TRANSFER_READ_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);m->barrier(m->vrOutputs[m->vrEye],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);m->submitCommandsAsync(mirrorAcquired?m->acquiredSems[m->frameIndex]:VK_NULL_HANDLE,mirrorAcquired?m->readySemaphores[mirrorIndex]:VK_NULL_HANDLE);/* No CPU wait: SteamVR's Vulkan submit only needs the eye's commands queued ahead of it on this queue; begin() waits on the slot's fence before reusing it. */if(m->vrEye==1)VrRuntime::active()->submitPanel(m->instance,m->physical,m->device,m->queue,m->family,m->overlay.handle,overlayWidth,overlayHeight);VrRuntime::active()->submit(m->vrEye,m->instance,m->physical,m->device,m->queue,m->family,m->vrOutputs[m->vrEye].handle,m->swapExtent.width,m->swapExtent.height,float(m->sceneWidth())/float(std::max(1,m->width)));if(mirrorAcquired){VkPresentInfoKHR spectator{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};spectator.waitSemaphoreCount=1;spectator.pWaitSemaphores=&m->readySemaphores[mirrorIndex];spectator.swapchainCount=1;spectator.pSwapchains=&m->swapchain;spectator.pImageIndices=&mirrorIndex;auto result=vkQueuePresentKHR(m->queue,&spectator);if(result==VK_SUCCESS||result==VK_SUBOPTIMAL_KHR)++m->mirrorPresented;else if(result!=VK_ERROR_OUT_OF_DATE_KHR)check(result,"Present spectator");if(result==VK_SUBOPTIMAL_KHR||result==VK_ERROR_OUT_OF_DATE_KHR)m->initMirror();}return;}
+ Buffer grabbed;
+ if(m->grab&&!m->vrMode){
+  m->makeBuffer(grabbed,VkDeviceSize(m->swapExtent.width)*m->swapExtent.height*4,VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+  auto turn=[&](VkImageLayout from,VkImageLayout to){VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};b.oldLayout=from;b.newLayout=to;b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+   b.image=m->swapImages[imageIndex];b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};b.srcAccessMask=VK_ACCESS_MEMORY_WRITE_BIT;b.dstAccessMask=VK_ACCESS_MEMORY_READ_BIT;
+   vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,nullptr,0,nullptr,1,&b);};
+  turn(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+  VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={m->swapExtent.width,m->swapExtent.height,1};
+  vkCmdCopyImageToBuffer(cmd,m->swapImages[imageIndex],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,grabbed.handle,1,&copy);
+  turn(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+ }
  // Submit: wait on image-acquired semaphore, signal ready semaphore, NO CPU wait.
  m->stamp(cmd,8);m->submitCommandsAsync(m->acquiredSems[m->frameIndex],m->readySemaphores[imageIndex]);
  // Present immediately.
  VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};present.waitSemaphoreCount=1;present.pWaitSemaphores=&m->readySemaphores[imageIndex];present.swapchainCount=1;present.pSwapchains=&m->swapchain;present.pImageIndices=&imageIndex;
  VkResult result=vkQueuePresentKHR(m->queue,&present);
+ if(grabbed.handle){vkQueueWaitIdle(m->queue);const auto* from=static_cast<const std::uint32_t*>(grabbed.mapped);
+  m->grab->assign(from,from+size_t(m->swapExtent.width)*m->swapExtent.height);m->grab=nullptr;m->destroy(grabbed);}
  if(result==VK_ERROR_OUT_OF_DATE_KHR||result==VK_SUBOPTIMAL_KHR||acquire==VK_SUBOPTIMAL_KHR){
   // Need to drain before recreating swapchain.
   check(vkWaitForFences(m->device,1,&m->fences[m->frameIndex],VK_TRUE,5000000000ull),"Wait for present fence");
