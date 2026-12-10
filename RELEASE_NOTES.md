@@ -4,6 +4,13 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.7 - What you carry (2026-12-10)
+
+- Claire has a backpack now, and it has a shape. Press I: two places for the long guns, two for the small ones, and a grid for everything else. Drag things where you want them. Double click to use one.
+- Two can go down together. Hosting co-op, the first choice of map is MAIN CAMPAIGN: the same dark from the start, with someone beside you in it.
+- Lamps in tall rooms hang from something. Some had been staying up there on their own, and nobody wanted to ask how.
+- For map makers: DECAL puts blood, oil, goo and the rest on a floor or a wall, in any colour. The Campaign Builder carries it.
+
 ## v1.9.6 - Campaign maps (2026-12-07)
 
 - The campaign's rooms are map files now, the same records a custom map uses, and the Campaign Builder edits them like any other map. What a file cannot carry, such as a lift or a breach, stays with that room.
