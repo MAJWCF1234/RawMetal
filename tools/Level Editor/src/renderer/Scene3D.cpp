@@ -869,7 +869,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // Architecture and fixture lighting are baked from immovable occluders.
  // Door leaves render separately at their exact pose; invalidating a whole
  // chunk at each animation step caused repeated shadow bakes and uploads.
- if(m_lightingCache.size()>250000){m_lightingCache.clear();m_chunkNormalLighting[w.level()].clear();}
+ if(m_lightingCache.size()>250000){m_lightingCache.clear();m_chunkNormalLighting[w.level()].clear();m_chunkSight[w.level()].clear();}
  bool movingGeometry=false;
  int shadowBudget=m_shadowBudgetLimit;
  // Rebuilding a VBO for a different World instance must retain valid probe
@@ -883,7 +883,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   for(float value:{light.position.x,light.position.y,light.z,light.yaw,light.intensity,light.range,light.kelvin,light.tint,light.gel.x,light.gel.y,light.gel.z})hashLightSource(std::bit_cast<std::uint32_t>(value));
  }
  if(m_chunkLightSourceKeys[w.level()]!=fixedLightSourceKey){
-  m_chunkLightSourceKeys[w.level()]=fixedLightSourceKey;m_lightingCache.clear();m_chunkNormalLighting[w.level()].clear();m_chunkLightCells[w.level()].clear();m_chunkLightCounts[w.level()]=0;
+  m_chunkLightSourceKeys[w.level()]=fixedLightSourceKey;m_lightingCache.clear();m_chunkNormalLighting[w.level()].clear();m_chunkSight[w.level()].clear();m_chunkLightCells[w.level()].clear();m_chunkLightCounts[w.level()]=0;
  }
  // Light probes (LightProbes.h): this map's baked fill and crystal glow once its bake has landed
  // (the map in play waits for its first; one streaming in uses the flat room bounce until then).
@@ -1126,6 +1126,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   }
   return std::clamp(brightness+carried+(m_staticGeometryBuild?0.f:flashlightContribution(point,normal)+muzzleContribution(point,normal)),.075f*(1.f-dark),4.f);
  };
+ auto remembered=[&](std::uint64_t key,auto ask){auto&seen=m_chunkSight[w.level()];
+  if(const auto found=seen.find(key);found!=seen.end())return found->second;
+  if(seen.size()>400000)seen.clear();   // somebody has been doing a LOT of sightseeing
+  const bool answer=ask();seen.emplace(key,answer);return answer;};
  auto normalLightingAt=[&](Point3 center){
   if(m_pixelLighting&&m_staticGeometryBuild)return NormalLighting{};
   auto bits=[](float value){return uint64_t(std::clamp(int(std::round(value*64))+2048,0,4095));};
@@ -1143,7 +1147,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     if(weight<=lights.weights[1])continue;
     auto start=center+delta*(.04f/std::sqrt(d2));
     if(!uncached&&shadowBudget<=0)continue;
-    auto target=lightFrames[source].target;if(!uncached)--shadowBudget;if(fixture.shadows&&!w.lightRayClear({start.x,start.y},start.z,{target.x,target.y},target.z))weight*=.04f;
+    auto target=lightFrames[source].target;if(!uncached)--shadowBudget;
+    // A flickering lamp changes how bright it is, not what's in its way. Things that move share an answer
+    // with anything within a hand's width of them. If you can see the difference, you're not playing the game.
+    auto clear=[&]{return w.lightRayClear({start.x,start.y},start.z,{target.x,target.y},target.z);};
+    const auto spot=movingGeometry?1ull<<62|(bits(std::round(center.x*4)/4)|(bits(std::round(center.y*4)/4)<<12)|(bits(std::round(center.z*4)/4)<<24)):key;
+    if(fixture.shadows&&!remembered(spot|std::uint64_t(source&0x3fff)<<36,clear))weight*=.04f;
     if(weight<=lights.weights[1])continue;
     int slot=weight>lights.weights[0]?0:1;if(slot==0){lights.weights[1]=lights.weights[0];lights.directions[1]=lights.directions[0];}
     lights.weights[slot]=weight;lights.directions[slot]=delta*(1/std::sqrt(d2));
@@ -1157,7 +1166,11 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  };
  auto surfaceNormal=[&](Point3 point,Point3 normal){
   float length=std::sqrt(normal.x*normal.x+normal.y*normal.y+normal.z*normal.z);if(length<.00001f)return Point3{};normal=normal*(1.f/length);
-  if(!w.fits(point.x+normal.x*.09f,point.y+normal.y*.09f,point.z+normal.z*.09f,.01f,false,true)&&w.fits(point.x-normal.x*.09f,point.y-normal.y*.09f,point.z-normal.z*.09f,.01f,false,true))normal=normal*-1.f;
+  // Which way is outside? Same deal: ask once per spot unless the thing is on the move.
+  auto backwards=[&]{return !w.fits(point.x+normal.x*.09f,point.y+normal.y*.09f,point.z+normal.z*.09f,.01f,false,true)&&w.fits(point.x-normal.x*.09f,point.y-normal.y*.09f,point.z-normal.z*.09f,.01f,false,true);};
+  auto bits=[](float v,float scale,int bias,int top){return std::uint64_t(std::clamp(int(std::round(v*scale))+bias,0,top));};
+  const std::uint64_t spot=1ull<<63|bits(point.x,64,2048,4095)|bits(point.y,64,2048,4095)<<12|bits(point.z,64,2048,4095)<<24|bits(normal.x,15,15,30)<<36|bits(normal.y,15,15,30)<<41|bits(normal.z,15,15,30)<<46;
+  if(movingGeometry?backwards():remembered(spot,backwards))normal=normal*-1.f;
   return cameraPoint(point+normal,game)-cameraPoint(point,game);
  };
  bool objectLighting=false;float objectLight=1,objectAir=SoftwareRenderer::NoBounceAir;const NormalLighting*objectNormalLighting=nullptr;
@@ -2956,22 +2969,26 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // its plugs (a test lead's) or a post where it plugs in and the clip on its
  // prop. A torn live end's sparks and arcs, in time with its lead_arc clip, are
  // drawn with all the electricity (ElectricFx, below the hazards).
- for(size_t index=0;index<w.leadRopes().size()&&index<w.leads().size();++index){const auto&lead=w.leads()[index];const auto&rope=w.leadRopes()[index];const size_t n=std::min<size_t>(rope.points.size(),24);if(n<2)continue;
+ auto drawLead=[&](size_t index,bool still){const auto&lead=w.leads()[index];const auto&rope=w.leadRopes()[index];const size_t n=std::min<size_t>(rope.points.size(),24);if(n<2)return;
   Point3 lo=rope.points[0],hi=lo;for(size_t k=0;k<n;++k){const auto&p=rope.points[k];lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};}
   const float age=game.elapsed()-rope.tornAt;float sinceBurst=0;const float arc=lead.live&&rope.torn?leadArc(age,&sinceBurst):0.f;
-  const auto span=hi-lo;if(!sphereVisible((lo+hi)*.5f,std::sqrt(span.x*span.x+span.y*span.y+span.z*span.z)*.5f+(arc>0?.6f:.05f))||(arc<=0&&hidden(lo-Point3{.05f,.05f,.05f},hi+Point3{.05f,.05f,.05f})))continue;
+  const auto span=hi-lo;if(!still&&(!sphereVisible((lo+hi)*.5f,std::sqrt(span.x*span.x+span.y*span.y+span.z*span.z)*.5f+(arc>0?.6f:.05f))||(arc<=0&&hidden(lo-Point3{.05f,.05f,.05f},hi+Point3{.05f,.05f,.05f}))))return;
   static const Texture insulation[2]={Texture{1,1,{0xff202124u}},Texture{1,1,{0xffa1221au}}};
   const bool links=lead.chain&&lead.material<7;   // a hanging chain; 7 and up is a torn cable
   const Texture&finish=links?m_paleSteel:lead.material>=7?insulation[lead.material-7]:lead.material==6?iron:lead.material==5?m_paleSteel:lead.material==4?m_redSteel:lead.material==3?m_yellowSteel:lead.material==2?m_panelSteel:lead.material==1?m_metal:m_pipeTexture;
-  movingGeometry=true;objectLighting=true;objectLight=1;objectNormalLighting=nullptr;
+  movingGeometry=!still;objectLighting=true;objectLight=1;objectNormalLighting=nullptr;
   // The tube follows the cable's curve through its points (leadCurve), three pieces a segment,
   // so a bend (out of a clip's boot, over a prop's edge, in a sag) is round rather than a
   // corner; the curve bows to the outside of a bend, away from what the cable is bent over.
   // Light is taken at the points and blended along. The segment a plug or a socket's boot
   // holds is drawn straight, so the curve never bows out through the plug's side.
-  constexpr size_t pieces=3;const size_t m=(n-1)*pieces+1;
-  std::array<float,24> pointLit{};std::array<float,24*pieces> lit{};std::array<Point3,24*pieces> curve{},across{},up{};
-  for(size_t k=0;k<n;++k)pointLit[k]=illumination(rope.points[k],{0,0,1});
+  // Every cable stays. The far ones just stop pretending anyone can count their sides: across a room
+  // this thing is thinner than a pixel. Chains keep their links, you'd notice.
+  const auto&you=game.player();const Point3 mid=(lo+hi)*.5f;
+  const float off=std::hypot(mid.x-you.pos.x,mid.y-you.pos.y,mid.z-(you.z+you.eye))-std::sqrt(span.x*span.x+span.y*span.y+span.z*span.z)*.5f;
+  const size_t pieces=still||links||off<7.f?3:off<16.f?2:1;const size_t m=(n-1)*pieces+1;
+  std::array<float,24> pointLit{};std::array<float,24*3> lit{};std::array<Point3,24*3> curve{},across{},up{};
+  for(size_t k=0;k<n;++k)pointLit[k]=illumination(rope.points[k],{0,0,1});if(still)objectAir=illuminationAir;
   // A seated plug's cable ends in its head, PlugHead up its post; a torn one's at the cable's end.
   const bool seated=!lead.chain&&lead.plugged()&&!rope.torn&&(rope.plugUp.x!=0||rope.plugUp.y!=0||rope.plugUp.z!=0);const Point3 tail=seated?rope.points[n-1]+rope.plugUp*Lead::PlugHead:rope.points[n-1];
   for(size_t k=0;k+1<n;++k)for(size_t s=0;s<pieces;++s){const float t=float(s)/float(pieces);curve[k*pieces+s]=k==0&&lead.socketed()?rope.points[0]+(rope.points[1]-rope.points[0])*t:k+2==n&&lead.plugged()?rope.points[k]+(tail-rope.points[k])*t:leadCurve(rope.points,k,t);lit[k*pieces+s]=pointLit[k]+(pointLit[k+1]-pointLit[k])*t;}
@@ -2982,13 +2999,13 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // Each ring is carried from the last along the cable, so the tube never twists.
    const auto t=unit(curve[std::min(k+1,m-1)]-curve[k>0?k-1:0]);auto u=k?across[k-1]-t*(across[k-1].x*t.x+across[k-1].y*t.y+across[k-1].z*t.z):crossed(t,std::fabs(t.z)>.9f?Point3{0,1,0}:Point3{0,0,1});
    u=unit(u);if(u.x==0&&u.y==0&&u.z==0)u=unit(crossed(t,std::fabs(t.z)>.9f?Point3{0,1,0}:Point3{0,0,1}));across[k]=u;up[k]=crossed(t,u);}
-  constexpr int sides=6;
+  const int sides=still||links||off<7.f?6:off<16.f?4:3;
   auto ring=[&](size_t k,int side,float radius){const float a=float(side%sides)*kTwoPi/sides;const auto o=across[k]*std::cos(a)+up[k]*std::sin(a);return MeshVertex{curve[k]+o*radius,float(side)/sides*.05f,float(k)*(.06f/float(pieces)),lit[k]*(.68f+.32f*(.5f+.5f*o.z))};};
   for(size_t k=0;k+1<m;++k){const float radius=links&&(k%pieces==0)?lead.radius*1.55f:lead.radius;for(int side=0;side<sides;++side){auto a=ring(k,side,radius),b=ring(k,side+1,radius),c=ring(k+1,side+1,radius),d=ring(k+1,side,radius);tri(a,b,c,finish,1.f);tri(a,c,d,finish,1.f);}}
   objectLighting=false;
   auto cube=[&](Point3 c,float half,const Texture&t,float light){box(c-Point3{half,half,half},c+Point3{half,half,half},t,light);};
-  if(lead.chain&&!links){movingGeometry=false;objectNormalLighting=nullptr;continue;}
-  if(lead.chain){cube(rope.points[0],lead.radius*1.8f,m_paleSteel,1.05f);cube(rope.points[n-1],lead.radius*1.35f,m_paleSteel,1.05f);movingGeometry=false;objectNormalLighting=nullptr;continue;}
+  if(lead.chain&&!links){movingGeometry=false;objectNormalLighting=nullptr;return;}
+  if(lead.chain){cube(rope.points[0],lead.radius*1.8f,m_paleSteel,1.05f);cube(rope.points[n-1],lead.radius*1.35f,m_paleSteel,1.05f);movingGeometry=false;objectNormalLighting=nullptr;return;}
   // A test lead's plugs, in the tube's own lighting: from its tip a pin (hidden in the socket or
   // the post it is seated in, bare once torn), a steel ferrule, the moulded body in the lead's
   // colour and a tapering boot the cable leaves in line with (the rope holds the point beyond
@@ -3020,7 +3037,19 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(!lead.socketed()&&!lead.bareEnds)cube(lead.anchor,lead.radius*2.2f,iron,.9f);
   if(!lead.plugged()&&!lead.bareEnds){if(!rope.torn&&lead.prop>=0)cube(rope.points[n-1],lead.radius*1.8f,iron,.9f);else cube(rope.points[n-1],lead.radius*1.15f,m_paleSteel,1.1f);}
   movingGeometry=false;objectNormalLighting=nullptr;
- }
+ };
+ // A cable that has stopped swinging is the same cable next frame, so stop rebuilding it sixty times a second.
+ // Ones that are swinging, torn, live or clipped to something still get the full treatment every frame.
+ std::vector<size_t> hanging;auto hangKey=geometryKey;auto mixKey=[&](std::uint64_t value){hangKey^=value;hangKey*=1099511628211ull;};
+ for(size_t index=0;index<w.leadRopes().size()&&index<w.leads().size();++index){const auto&lead=w.leads()[index];const auto&rope=w.leadRopes()[index];
+  if(!(m_gpuFrame&&rope.sleeping&&!rope.torn&&!lead.live&&lead.prop<0&&!lead.socketed())){drawLead(index,false);continue;}
+  hanging.push_back(index);mixKey(index);mixKey(std::uint64_t(lead.material)*2+lead.chain);
+  for(const auto&p:rope.points)for(float v:{p.x,p.y,p.z})mixKey(std::bit_cast<std::uint32_t>(v));}
+ if(m_gpuFrame){const int slot=41*Game::MaxChunks+level;
+  if(hanging.empty())m_gpu->dropStaticCache(slot);
+  else if(m_gpu->beginStaticCache(slot,hangKey)){const int before=shadowBudget;m_staticGeometryBuild=true;shadowBudget=400000;
+   for(size_t index:hanging)drawLead(index,true);
+   m_gpu->endStaticCache();m_staticGeometryBuild=false;shadowBudget=before;objectAir=SoftwareRenderer::NoBounceAir;}}
  // A test set's pilot: a jewel lens over the lamp its leads share, glowing with the lamp's power
  // (lampPower: lit while the circuit holds, stuttering out with the arc).
  for(size_t index=0;index<w.leads().size();++index){const int pilot=w.leads()[index].lamp;if(pilot<0||pilot>=int(w.lights().size()))continue;

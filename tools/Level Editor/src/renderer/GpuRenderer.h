@@ -29,6 +29,9 @@ public:
  void setTiltShift(bool enabled);
  // Player lens settings: depth-of-field and lens-effect strength (1 = default look).
  void setLens(float depthOfField,float lensEffects);
+ // Tests: copy exactly what the next present puts in the window (BGRA, surface size). Screenshots that skip
+ // the window path never saw the settings bugs, which is why nobody's tests did either.
+ void grabPresented(std::vector<std::uint32_t>* into);
  // Tests: headless readback uses the original analytic display curve.
  static void setReferenceDisplay(bool enabled);
  void setAtmosphere(const std::array<float,4>& atmosphere);

@@ -320,7 +320,9 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
  const bool offscreen=args.find(L"--perf-offscreen")!=nullptr;
  std::unique_ptr<retro::Win32Window> window;std::unique_ptr<retro::SoftwareRenderer> renderer;
  if(render){
-  if(!offscreen){window=std::make_unique<retro::Win32Window>(retro::DisplayWidth,retro::DisplayHeight,L"Depthworks perf profile");if(!window->valid())return 1;ShowWindow(static_cast<HWND>(window->handle()),SW_HIDE);}
+  if(!offscreen){window=std::make_unique<retro::Win32Window>(retro::DisplayWidth,retro::DisplayHeight,L"Depthworks perf profile");if(!window->valid())return 1;ShowWindow(static_cast<HWND>(window->handle()),SW_HIDE);
+   // The default window is tiny, which flatters the graphics card. Time it at the size people actually play.
+   if(auto size=args.find(L"--perf-window=")){int w=0,h=0;if(std::swscanf(size+14,L"%dx%d",&w,&h)==2)SetWindowPos(static_cast<HWND>(window->handle()),nullptr,0,0,w,h,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);}}
   renderer=std::make_unique<retro::SoftwareRenderer>(retro::DisplayWidth,retro::DisplayHeight);
   if(!software&&!renderer->enableHardware(window?window->handle():nullptr))report<<"Vulkan unavailable ("<<renderer->hardwareName()<<"); software rasteriser\n";}
  retro::AudioEngine audio(false);
@@ -851,6 +853,29 @@ static bool contentIntegrityTest(){
  for(auto load:{retro::loadEmbeddedPrologueCampaign,retro::loadEmbeddedExclusionZoneCampaign})try{auto campaign=load();inspect(campaign->name,int(campaign->maps.size()),[&](int level){return retro::World(level,campaign->maps[size_t(level)]);});}catch(const std::exception& e){++problems;report<<"Built-in campaign load error: "<<e.what()<<'\n';}
  report<<(problems?"FAIL ":"PASS ")<<problems<<" integrity problems\n";return problems==0;
 }
+// VIDEO settings, checked on what actually reaches a (hidden) window.
+static int videoSettingsTest(){
+ std::ofstream report("video-settings-test.txt");
+ retro::Win32Window window(retro::DisplayWidth,retro::DisplayHeight,L"Depthworks video test");if(!window.valid())return 1;
+ ShowWindow(static_cast<HWND>(window.handle()),SW_HIDE);
+ retro::SoftwareRenderer renderer(retro::DisplayWidth,retro::DisplayHeight);
+ if(!renderer.enableHardware(window.handle())){report<<"SKIP no Vulkan\n";return 0;}
+ auto east=retro::Game::mapInspection({12,12},0,0,0,true),south=retro::Game::mapInspection({12,12},retro::kPi*.5f,0,0,true);
+ auto shown=[&](const retro::Game& g,int frames){std::vector<std::uint32_t> pixels;for(int i=0;i<frames;++i){window.pump();if(i==frames-1)renderer.grabPresented(&pixels);renderer.render(g);}return pixels;};
+ // Share of pixels that visibly differ between two grabs.
+ auto changed=[](const std::vector<std::uint32_t>&a,const std::vector<std::uint32_t>&b){if(a.empty()||a.size()!=b.size())return -1.0;size_t n=0;
+  for(size_t i=0;i<a.size();++i){int most=0;for(int s=0;s<24;s+=8)most=std::max(most,std::abs(int((a[i]>>s)&255)-int((b[i]>>s)&255)));n+=most>12;}return 100.0*double(n)/double(a.size());};
+ bool ok=true;auto check=[&](bool good,const char* what,double value){ok&=good;report<<(good?"PASS ":"FAIL ")<<what<<": "<<value<<"% of pixels\n";};
+ for(float scale:{1.f,.5f,.25f})for(bool post:{true,false}){
+  for(auto* g:{&east,&south}){g->setRenderScale(scale);g->testPostEffects(post);}
+  report<<"scale "<<int(scale*100)<<" post "<<(post?"on":"off")<<'\n';
+  shown(east,60);const auto first=shown(east,1),second=shown(east,1);
+  check(changed(first,second)>=0&&changed(first,second)<(scale<1?.1:1.0),"  standing still holds still",changed(first,second));
+  const auto turned=shown(south,12);
+  check(changed(second,turned)>10,"  turning changes the picture",changed(second,turned));
+ }
+ report<<(ok?"PASS":"FAIL")<<'\n';return ok?0:21;
+}
 static bool loadValidationTest(){
  std::ofstream report("load-validation-test.txt");bool ok=true;
  auto base=[](){auto m=std::make_shared<retro::AuthoredMapData>();m->name="Validation fixture";retro::AuthoredLayerData layer{};layer.name="floor";for(auto& row:layer.rows)row=std::string(24,'.');m->layers.push_back(layer);return m;};
@@ -866,6 +891,7 @@ static bool loadValidationTest(){
  rejected("sequence interval",[](auto& m){retro::TimedSequence t;t.soundIntervalMs=-1;m.timedSequences.push_back(t);});
  rejected("event id",[](auto& m){retro::ScriptEvent e;e.x2=e.y2=24;m.scriptEvents.push_back(e);});
  rejected("event region",[](auto& m){retro::ScriptEvent e;e.id=1;e.requireState=2;m.scriptEvents.push_back(e);});
+ rejected("terminal under the floor",[](auto& m){retro::AuthoredTerminalData t;t.z=-15;m.terminals.push_back(t);});
  try{auto m=base();retro::Door d;d.left=0;d.right=24;m->doors.push_back(d);retro::TimedSequence t;t.timerState=1;t.finishState=2;t.finishAtMs=1;m->timedSequences.push_back(t);retro::SequenceCue c;c.timerState=1;c.timeMs=t.durationMs;m->sequenceCues.push_back(c);retro::World w(7,m);report<<"PASS boundary values\n";}catch(const std::exception& e){ok=false;report<<"FAIL boundary values "<<e.what()<<'\n';}
  // Exercise the custom parser as well as direct C++ authored records.
  std::string custom="--- CUSTOM_CAMPAIGN_DATA_START ---\nCAMPAIGN|Validation|0\nMAP|0|Validation|0|0|2|2|0|0|8|0.3|industrial_night|0|0|0|0|0\nLAYER|0|0|floor|0|0\n";
@@ -2006,6 +2032,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(commandArguments().find(L"--command-arguments-test"))return commandArgumentsTest()?0:21;
     if(commandArguments().find(L"--content-integrity-test"))return contentIntegrityTest()?0:21;
     if(commandArguments().find(L"--load-validation-test"))return loadValidationTest()?0:21;
+    if(commandArguments().find(L"--video-settings-test"))return videoSettingsTest();
     if(commandArguments().find(L"--each-test")){
         // The smoke chain's game tests, every one run independently: a failure
         // early in the chain must not hide the result of everything after it.
@@ -2502,6 +2529,10 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
     }
     using clock=std::chrono::steady_clock; auto last=clock::now(); float titleTimer=0;
     int menuTestFrames=0;
+    // Without this the game renders as fast as the card can go, which in a quiet corridor means a space heater
+    // drawing frames nobody will ever see. Windows' normal Sleep naps up to 15 ms too long, hence the fancy timer.
+    HANDLE nap=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
+    auto due=clock::now();int screenHz=60;float hzTimer=1.f;
     while(window.pump()){
         auto now=clock::now(); float dt=std::chrono::duration<float>(now-last).count(); last=now;
         bool wasPaused=game.paused();bool menuOpen=game.titleScreen()||wasPaused||game.inventoryOpen()||game.talking()||game.consoleOpen();window.setTalkKey(game.settings().pushToTalkKey);window.setPadOptions(game.settings().pad);auto input=window.input(menuOpen||vrMode,!vrMode&&game.inventoryOpen()?dt:0.f);if(vrRuntime&&!vrRuntime->update(game,input,dt))break;if(vrRuntime&&!vrRuntime->trackingValid())continue;if(vrRuntime&&game.match())game.setNetAvatar(vrRuntime->avatar(game));game.update(input,dt);window.setRumble(vrMode?retro::Vec2{}:game.padRumble());window.setMenu(game.titleScreen()||game.paused()||game.inventoryOpen()||game.talking()||game.consoleOpen());
@@ -2510,8 +2541,20 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
         if(handoff&&game.editorRequested()){handoff->edit=true;handoff->fresh=game.editorStartsFresh();handoff->project=game.editorProject();break;}
         if(game.quitRequested())break;
         audio.update(game,vrMode||window.focused()); if(vrRuntime){renderer.renderVrEye(game,0);renderer.renderVrEye(game,1);}else {renderer.prepareMapDiagnostics(game);renderer.render(game);} if(!renderer.hardwarePresentsWindow())window.present(renderer.pixels(),renderer.width(),renderer.height());
+        // Which screen are we on, and how fast is it? Asked once a second, in case the window gets dragged.
+        hzTimer+=dt;if(hzTimer>=1.f){hzTimer=0;MONITORINFOEXW screen{};screen.cbSize=sizeof screen;DEVMODEW mode{};mode.dmSize=sizeof mode;
+            if(GetMonitorInfoW(MonitorFromWindow(window.handle(),MONITOR_DEFAULTTONEAREST),&screen)&&EnumDisplaySettingsW(screen.szDevice,ENUM_CURRENT_SETTINGS,&mode)&&mode.dmDisplayFrequency>1)screenHz=int(mode.dmDisplayFrequency);}
+        // The headset keeps its own time; leave VR alone or someone gets sick.
+        if(!vrRuntime){const int choice=std::clamp(game.settings().frameCap,0,4);const int caps[]={screenHz,30,60,120,0};int fps=caps[choice];
+            if(!window.focused())fps=fps?std::min(fps,30):30;
+            if(fps){due+=std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0/fps));
+                if(const auto left=due-clock::now();left>clock::duration::zero()){LARGE_INTEGER wait{};wait.QuadPart=-std::chrono::duration_cast<std::chrono::nanoseconds>(left).count()/100;
+                    if(nap&&SetWaitableTimer(nap,&wait,0,nullptr,nullptr,FALSE))WaitForSingleObject(nap,100);else Sleep(DWORD(std::chrono::duration_cast<std::chrono::milliseconds>(left).count()));}
+                else due=clock::now();}   // running late: don't try to catch up by sprinting
+            else due=clock::now();}
         titleTimer+=dt; if(titleTimer>.25f){titleTimer=0; wchar_t t[128];if(game.titleScreen())std::swprintf(t,128,L"Depthworks");else std::swprintf(t,128,L"Depthworks | HP %.0f | %ls %d | Monsters %d",game.player().health,game.activeFirearm()==retro::WeaponId::Handgun?L"9mm":L"Shells",game.firearmPool().total,game.enemiesRemaining());window.setCaption(t);}
     }
+    if(nap)CloseHandle(nap);
     if(!settingsPath.empty())game.saveSettings(settingsPath);
     return 0;
 }
