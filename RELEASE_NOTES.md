@@ -4,6 +4,14 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.8 - Hold still (2026-12-10)
+
+- Turning GPU Post Effects off no longer freezes the picture. The game was carrying on underneath the whole time, which is somehow worse.
+- Render Scale below full holds still. The picture is blockier and quicker, and it has stopped swimming.
+- Settings > Video adds Frame Cap: Match Screen, 30, 60, 120 or Unlimited. It matches your screen unless told otherwise, and rests at 30 when you are looking at something else. Your fans have asked for this.
+- Rooms full of lamps and cable run faster, with every lamp and every cable still in them. Hanging leads that have come to rest throw shadows now.
+- For map makers: a terminal under the floor or through the ceiling is refused when the map loads, and told why.
+
 ## v1.9.7 - What you carry (2026-12-10)
 
 - Claire has a backpack now, and it has a shape. Press I: two places for the long guns, two for the small ones, and a grid for everything else. Drag things where you want them. Double click to use one.

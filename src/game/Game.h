@@ -404,6 +404,8 @@ struct Settings {PadOptions pad;float master=1,music=.75f,effects=1,sensitivity=
  int vrHeightCm=0,vrArmLength=0;   // VR body fit overrides: YOUR HEIGHT (cm, 0 AUTO), ARM LENGTH (0 AUTO, 1 SHORT, 2 AVERAGE, 3 LONG)
  int pullHighlight=1;   // pullHighlight: the Physgloves target's outline, 1 subtle, 0 none
  bool postEffects=true;
+ // VIDEO > FRAME CAP: 0 match the screen, 1 thirty, 2 sixty, 3 one-twenty, 4 let it scream.
+ int frameCap=0;
  int viewDistance=1;    // viewDistance: VIDEO > VIEW DISTANCE, 0 near (x0.7), 1 normal, 2 far (x2), 3 very far (x3.5)
  std::string playerName; // playerName: MULTIPLAYER > NAME, what others see; empty uses the Windows user name
  int character=0;       // character: the player's body, 0 Claire, 1 the Limitator, 2 Leon (SoftwareRenderer::playerBody)
@@ -1586,6 +1588,7 @@ public:
     bool quitRequested()const{return m_quitRequested;}
     int menuSelection()const{return m_menuSelection;}
     const Settings& settings()const{return m_settings;}
+    void testPostEffects(bool on){m_settings.postEffects=on;}
     void loadSettings(const std::wstring& path);
     void saveSettings(const std::wstring& path)const;
     const std::vector<SoundEvent>& sounds()const{return m_sounds;}

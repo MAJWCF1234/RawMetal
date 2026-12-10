@@ -52,6 +52,7 @@ public:
     SoftwareRenderer(int width, int height);
     ~SoftwareRenderer();
     bool enableHardware(void* window=nullptr);
+    void grabPresented(std::vector<std::uint32_t>* into);   // tests: see GpuRenderer
     bool hardwareActive()const{return bool(m_gpu);}
     const std::vector<int>& renderedChunks()const{return m_renderedChunks;}
     std::vector<int> m_renderedChunks;
@@ -813,6 +814,8 @@ private:
     int m_shadowBudgetLimit=2200;
     std::array<std::unordered_map<std::uint64_t,float>,Game::MaxChunks> m_chunkLighting;
     std::array<std::unordered_map<std::uint64_t,NormalLighting>,Game::MaxChunks> m_chunkNormalLighting;
+    // What can see what. The walls don't move, so we only need to ask once. We used to ask 35,000 times a frame.
+    std::array<std::unordered_map<std::uint64_t,bool>,Game::MaxChunks> m_chunkSight;
     std::array<std::vector<std::vector<size_t>>,Game::MaxChunks> m_chunkLightCells;
     std::array<size_t,Game::MaxChunks> m_chunkLightCounts{};
     std::array<std::uint64_t,Game::MaxChunks> m_chunkLightSourceKeys{};

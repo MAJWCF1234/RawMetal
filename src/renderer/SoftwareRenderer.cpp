@@ -266,6 +266,7 @@ bool SoftwareRenderer::postProcessing(){return g_postProcessing;}
 void SoftwareRenderer::setPixelLighting(bool enabled){g_pixelLighting=enabled;}
 bool SoftwareRenderer::pixelLighting(){return g_pixelLighting;}
 void SoftwareRenderer::setTemporalAA(bool enabled){g_temporalAA=enabled;}
+void SoftwareRenderer::grabPresented(std::vector<std::uint32_t>* into){if(m_gpu)m_gpu->grabPresented(into);}
 void SoftwareRenderer::setTiltShift(bool enabled){g_tiltShift=enabled;}
 void SoftwareRenderer::setThirdPerson(bool enabled){g_thirdPerson=enabled;}
 bool SoftwareRenderer::thirdPerson(){return g_thirdPerson;}
@@ -1647,7 +1648,7 @@ void SoftwareRenderer::render(const Game& game){
  m_cleanupEdgeStretch=1;
  bool directPresentation=hardwarePresentsWindow();
  if(m_lightingGame!=game.renderSerial()||m_lightingWorld!=game.worldId()||m_lightingSession!=game.renderEpoch()){
-  m_chunkLighting={};m_chunkNormalLighting={};m_chunkLightCells={};m_chunkLightCounts={};m_chunkLightSourceKeys={};
+  m_chunkLighting={};m_chunkNormalLighting={};m_chunkSight={};m_chunkLightCells={};m_chunkLightCounts={};m_chunkLightSourceKeys={};
   if(m_gpu)m_gpu->clearStaticCaches();
   m_plants.clear();
   m_corpses.clear();m_corpseWarmCursor=0;m_grabView={};m_followed.clear();
@@ -1658,7 +1659,7 @@ void SoftwareRenderer::render(const Game& game){
  // light is stale and its geometry key (Scene3D) no longer matches, so that map
  // rebuilds; every other map keeps its buffers and its bakes.
  else for(int level=0;level<game.chunkCount()&&level<Game::MaxChunks;++level)if(m_chunkStaticSeen[size_t(level)]!=game.staticRevision(level)){
-  m_chunkStaticSeen[size_t(level)]=game.staticRevision(level);m_chunkLighting[size_t(level)].clear();m_chunkNormalLighting[size_t(level)].clear();
+  m_chunkStaticSeen[size_t(level)]=game.staticRevision(level);m_chunkLighting[size_t(level)].clear();m_chunkNormalLighting[size_t(level)].clear();m_chunkSight[size_t(level)].clear();
   m_chunkLightCells[size_t(level)].clear();m_chunkLightCounts[size_t(level)]=0;m_chunkLightSourceKeys[size_t(level)]=0;
  }
  int logicalWidth=m_width,logicalHeight=m_height;
@@ -1780,7 +1781,7 @@ void SoftwareRenderer::render(const Game& game){
    const auto&chunk=game.chunkWorld(level);
    pixelLighting=!chunk.darkZones().empty()||std::any_of(chunk.lights().begin(),chunk.lights().end(),[](const WorldLight&light){return light.switchable();});
   }
-  if(pixelLighting!=m_pixelLighting){m_pixelLighting=pixelLighting;m_chunkLighting={};m_chunkNormalLighting={};m_gpu->clearStaticCaches();}
+  if(pixelLighting!=m_pixelLighting){m_pixelLighting=pixelLighting;m_chunkLighting={};m_chunkNormalLighting={};m_chunkSight={};m_gpu->clearStaticCaches();}
   // Switchable lamps keep their full intensity in the list (a stable key and
   // shadow maps) and their power goes in per frame beside it.
   {std::vector<std::array<float,16>> lamps;std::vector<float> powers;
@@ -1813,7 +1814,7 @@ void SoftwareRenderer::render(const Game& game){
    m_gpu->setSun(sunData);}
   {const auto tone=world.skyAmbientTone();if(m_gpu)m_gpu->setSkyAmbient(tone.x,tone.y,tone.z,world.outdoors(),world.skyExposure());}
   m_gpu->setLens(game.settings().depthOfField,game.settings().lensEffects);
-  m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
+  m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA&&game.renderScale()>=1.f);/* shrunk and jittered is just seasick */m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
   // The air the eye is in: its zone's, its map's or the environment's, eased between them.
   std::array<float,4> atmosphere=game.haze();
   m_gpu->setSkyStyle(world.zoneSky()?1:0);m_gpu->setStorm(game.stormIntensity());
