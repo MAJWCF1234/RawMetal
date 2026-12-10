@@ -3535,8 +3535,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    float a=std::clamp((edge-r)*3.2f,0.f,1.f)*(.55f+.45f*std::clamp(1.f-r*1.1f,0.f,1.f))*(.75f+noise*.25f);
    t.pixels[size_t(y*n+x)]=(unsigned(a*200.f)<<24)|0x00060505u;
   }return t;}();
- // What an artist laid by hand (DECAL): the sheets and the drawing a shot creature's marks use, drawn every frame
- // so a shot never wears one off. A custom colour or a thinner alpha is a tinted copy, made once.
+ // Blood the artist spilled on purpose (DECAL). Same pictures as the blood you make yourself, but this
+ // lot never gets mopped up by newer mess. Pick your own colour and we paint one copy and keep it.
  if(const auto*data=w.mapData();data&&level==w.level())for(const auto&d:data->decals){
   struct Moving{bool&flag;bool was;~Moving(){flag=was;}} moving{movingGeometry,movingGeometry};movingGeometry=true;
   auto lay=[&](Point3 qa,Point3 qb,Point3 qc,Point3 qd,const Texture&t,Point3 facing){objectLighting=true;objectNormalLighting=nullptr;

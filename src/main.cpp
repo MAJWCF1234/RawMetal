@@ -961,6 +961,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(auto path=commandArguments().find(L"--campaign-export-test="))return retro::testCampaignEditingExport(path+23);
     if(auto path=commandArguments().find(L"--layer-export-test="))return retro::testLayerEditingExport(path+20);
     if(auto path=commandArguments().find(L"--corridor-export-test="))return retro::testCorridorEditingExport(path+23);
+    // Careful: this runs before your override maps are loaded. It checks the maps baked into the exe
+    // and ignores your edit without a word. To check what you just changed, use --map-audit.
     if(auto path=commandArguments().valueOf(L"--map-health=");!path.empty())
         return retro::Game::runMapHealth(path.c_str(),commandArguments().valueOf(L"--map-health-campaign="));
     if(commandArguments().find(L"--map-health-count"))

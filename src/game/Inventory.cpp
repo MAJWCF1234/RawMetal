@@ -1,8 +1,8 @@
 // The backpack (Stalker's shape): two large and two small weapon slots on the left, a grid of everything else with each
 // thing at its own size in the middle, and what the chosen one is on the right. Weapons come from the engine's weapon
 // table (Combat.h kWeapons: size class, weight, a line about it), so a new weapon is one row there and nothing here.
-// Mouse (click, drag, double click), keys and pad all drive the same screen; Game::Inv holds the places, so the picture
-// and the clicks cannot drift apart.
+// The boxes you see and the boxes you click come from the same numbers (Game::Inv).
+// Keep it that way. Two copies would disagree by Tuesday.
 #include "Game.h"
 #include <algorithm>
 #include <cmath>
