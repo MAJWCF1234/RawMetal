@@ -1537,7 +1537,7 @@ void SoftwareRenderer::drawInventory(const Game& game){
    }
   }
  };
- // Pictures: a weapon or its rounds by its WeaponId; a weapon with no model yet shows its name instead.
+ // No picture for this gun yet? Write its name in the box and get on with your life.
  auto picture=[&](const Game::InvItem&it,int x,int y,int w,int h){
   if(it.weapon){switch(WeaponId(it.key-1000)){
    case WeaponId::Shotgun:icon(m_weaponMesh,m_weaponTexture,x,y,w,h,true);break;

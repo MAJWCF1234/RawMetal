@@ -34,6 +34,8 @@ const bool registered = add({
   .step = [](Scene& scene,float) {
     auto& game=scene.g();
     const int frame=scene.frame;
+    // This has got to be illegal: we "press" the breakers by reaching around the player and poking
+    // the game directly. It passed happily while no human being could press them.
     if(frame==49||frame==50||frame==53) {
       const int number=frame==49?1:frame==50?2:3;
       const auto flag=stateId("eng_breaker_"+std::to_string(number));

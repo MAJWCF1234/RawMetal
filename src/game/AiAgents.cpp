@@ -213,7 +213,7 @@ bool Game::skinbotMayEnter(int level)const{return m_roam.rooms.empty()||std::fin
 int Game::skinbotStep(int from,int to,int* distance){
  if(distance)*distance=from==to?0:-1;
  if(from==to)return from;
- std::map<int,int> back{{to,to}};std::vector<int> queue{to};   // searched from the far end: back[x] is x's next map
+ std::map<int,int> back{{to,to}};std::vector<int> queue{to};   // back[x] answers: I'm standing in x, which way now?
  for(size_t head=0;head<queue.size()&&head<64;++head){const int at=queue[head];const Vec2 origin=chunkOffset(at);
   for(int side=0;side<4;++side)for(int cell=1;cell<24;cell+=2){const float t=cell+.5f;
    const Vec2 edge=side==0?Vec2{t,-.2f}:side==1?Vec2{t,World::Height+.2f}:side==2?Vec2{-.2f,t}:Vec2{World::Width+.2f,t};

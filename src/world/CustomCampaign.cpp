@@ -19,6 +19,7 @@
 namespace retro {
 namespace {
 constexpr std::string_view DataStart="--- CUSTOM_CAMPAIGN_DATA_START ---";
+// Whatever you write below this line gets thrown away. No error, no warning. Ask me how I know.
 constexpr std::string_view DataEnd="--- CUSTOM_CAMPAIGN_DATA_END ---";
 
 std::string readText(const std::filesystem::path& path){
@@ -674,6 +675,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(zone.x1>=zone.x2||zone.y1>=zone.y2||zone.bottom>=zone.top||(zone.name.empty()&&zone.title.empty()&&zone.haze[3]<0)||zone.name.size()>64||zone.title.size()>64)throw std::runtime_error("invalid ZONE bounds, name or title");
    map->zones.push_back(std::move(zone));
   }else if(tag=="TERMINAL"){
+   // A terminal's z is height ABOVE THE FLOOR. Pickups and signs want the real height. Mix them up
+   // and your breaker sits 15 metres under the room, which is exactly where three of ours were.
    if(f.size()<9)throw std::runtime_error("malformed TERMINAL record");auto map=mapAt(maps,f);AuthoredTerminalData t;
    t.position={number(f,2,"terminal x"),number(f,3,"terminal y")};t.z=number(f,4,"terminal z");t.control=boolean(f,5,"terminal control");
    t.title=decode(f[6]);t.line1=decode(f[7]);t.line2=decode(f[8]);

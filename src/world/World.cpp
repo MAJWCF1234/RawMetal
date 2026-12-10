@@ -1254,6 +1254,8 @@ bool World::doorBlocks(float x,float y,float feet,float height,bool sight)const{
 // up, the lamp seems not to be there. Custom maps hang their lamps as the campaign's authored maps do:
 // before, every one of them drew its fitting 13 cm over its light wherever the ceiling was (a kit's tube
 // 7 cm under the slab, a clinic lamp 13, a twin tube 18, the glow up inside the fitting).
+// WTF: the first line below picks between two ways of hanging a lamp by LEVEL NUMBER.
+// Check which one you're getting before you blame your map.
 float World::lampMount(const WorldLight& light)const{
  if(!((campaign()&&(level()>=7||authored()))||custom())||insideCargoLift(light.position.x,light.position.y))return light.z+.13f;
  const float above=clearanceAbove(light.position.x,light.position.y,light.z);
