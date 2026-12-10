@@ -246,6 +246,20 @@ void Game::updateSummons(float dt){
    if(factionsHostile(side,npcFaction(t)))take(n.pose.position,n.pose.z);}
   for(const auto&o:m_enemies)if(o.alive&&!o.sleeping()&&factionsHostile(side,o.faction))take(o.pos,o.z);
   return found;};
+ // A wrecked body (CREATURE wrecked=state): its parts come off and lie where it stood, and it hangs dead again until built.
+ for(auto&e:m_enemies){if(!e.alive||!e.traits||!e.traits->wrecked||!state(e.traits->wrecked)||e.traits->parts.empty())continue;
+  int scattered=0;
+  for(const auto&part:e.traits->parts){setState(part.state,0);
+   for(auto&c:m_clutter)if(c.broken&&c.traits&&c.traits->part==part.name){c.broken=false;c.sleeping=false;c.restTime=0;c.projectile=false;
+    const float a=float(scattered)*2.1f+.4f;c.pos=e.pos+Vec2{std::cos(a),std::sin(a)}*(.55f+.12f*float(scattered));c.z=e.z+.6f;c.velocity={std::cos(a)*1.4f,std::sin(a)*1.4f};c.vz=1.6f;++scattered;break;}}
+  setState(e.traits->wrecked,0);e.wakeState=e.traits->parts.back().state;e.hp=e.maxHp;e.state=Enemy::State::Idle;e.moving=false;
+  soundAt(Sound::OneMetalFall,{e.pos.x,e.pos.y,e.z+1.f},1.f,.9f);m_pickupNotice=(e.traits->display.empty()?std::string("IT"):e.traits->display)+" IS DOWN. HIS PARTS ARE ON THE FLOOR.";m_pickupNoticeTime=5;}
+ // Spoken orders (CREATURE orders=state): 1 follow, 2 stay where it stands, 3 fight what comes near.
+ for(auto&e:m_enemies){if(!e.alive||e.sleeping()||!e.traits||!e.traits->orders)continue;const int v=state(e.traits->orders);
+  const SummonOrder want=v==2?SummonOrder::Guard:v==3?SummonOrder::Hunt:SummonOrder::Follow;
+  if(v<1||v>3||e.order==std::uint8_t(want))continue;
+  e.ordered=true;e.order=std::uint8_t(want);e.anchor=e.home=e.pos;e.anchorZ=e.homeZ=e.z;e.orderClock=0;
+  m_pickupNotice=(e.traits->display.empty()?std::string("IT"):e.traits->display)+(v==2?" IS STAYING.":v==3?" IS WATCHING YOUR BACK.":" IS FOLLOWING YOU.");m_pickupNoticeTime=3;}
  for(auto&e:m_enemies){if((!e.summon&&!e.ordered)||!e.alive||e.frozen||e.arrive>0)continue;e.orderClock-=dt;
   const auto order=SummonOrder(e.order);const bool unaware=e.awareness<=0;
   if(order==SummonOrder::Patrol&&unaware&&lengthSq(e.pos-e.home)<.36f){const bool out=lengthSq(e.home-e.anchor)<.01f;e.home=out?e.patrolTo:e.anchor;e.homeZ=out?e.patrolToZ:e.anchorZ;}

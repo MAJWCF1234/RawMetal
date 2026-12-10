@@ -13,7 +13,7 @@ namespace {
 struct FloorsResult {
   bool doorOpenBefore=false,sealed=false,doorShut=false,keycard=false,keyDoorBefore=false,keyDoorAfter=false;
   int breakersEarly=0;bool refusedWithoutPart=false,part=false,breaker3=false,substationOn=false,shutterBefore=false,shutterAfter=false;
-  bool blastBefore=false,generatorRefusedEarly=false,power=false,blastAfter=false,hallShutter=false;
+  bool crusherCalls=false,refusedWithoutD4=false,d4Doomed=false,blastBefore=false,generatorRefusedEarly=false,power=false,blastAfter=false,hallShutter=false;
   int ductProne=0,ductProneOf=0,ductStanding=0;
 };
 thread_local FloorsResult result;
@@ -67,11 +67,12 @@ const bool registered=add({
       result.breakersEarly+=bool(use(g,"eng_substation_1")&2);result.breakersEarly+=bool(use(g,"eng_substation_2")&2);
       use(g,"eng_substation_3");result.refusedWithoutPart=state(g,"eng_substation_3")==0;run(g,4);result.shutterBefore=locked(g,"SHUTTER");}
     if(f==6){go(g,189,{12,18},Ground,North);run(g,4);result.blastBefore=locked(g,"BLAST DOOR");use(g,"eng_generator");result.generatorRefusedEarly=state(g,"eng_generator")==0;}
-    if(f==7){go(g,199,{14,9},Low,West);result.part=(use(g,"eng_breaker_part")&2)&&state(g,"eng_breaker_part")==1;}
+    if(f==7){go(g,199,{14,9},Low,West);result.part=(use(g,"eng_breaker_part")&2)&&state(g,"eng_breaker_part")==1;run(g,4);result.crusherCalls=state(g,"skinroam_heard")==200;}
     if(f==8){go(g,187,{4,9},Up,West);result.breaker3=bool(use(g,"eng_substation_3")&2);run(g,10);
       result.substationOn=state(g,"eng_substation_on")==1;result.shutterAfter=!locked(g,"SHUTTER");}
-    if(f==9){go(g,189,{12,18},Ground,North);use(g,"eng_generator");run(g,10);result.power=state(g,"eng_power_restored")==1;result.blastAfter=!locked(g,"BLAST DOOR");}
-    if(f==10){go(g,192,{20,14.5f},Ground,East);run(g,40);result.hallShutter=openness(g,"SHUTTER")>.55f;}
+    if(f==9){go(g,189,{12,18},Ground,North);run(g,4);use(g,"eng_generator");run(g,4);result.refusedWithoutD4=state(g,"eng_power_restored")==0;
+      g.setState(stateId("eng_d4_drive"),1);run(g,4);use(g,"eng_generator");run(g,10);result.power=state(g,"eng_power_restored")==1;result.blastAfter=!locked(g,"BLAST DOOR");}
+    if(f==10){go(g,189,{12,18},Ground,North);run(g,1000);result.d4Doomed=state(g,"eng_d4_wreck")==1;go(g,192,{20,14.5f},Ground,East);run(g,40);result.hallShutter=openness(g,"SHUTTER")>.55f;}
     if(f==11){
       crawl(g,194,{6,16.5f},{.3f,16.5f},Ground);crawl(g,195,{23.7f,16.5f},{17.5f,16.5f},Ground);crawl(g,195,{17.5f,16.5f},{17.5f,.3f},Ground);
       crawl(g,189,{17.5f,23.7f},{17.5f,18.2f},Ground);crawl(g,186,{16.5f,12.2f},{16.5f,23.7f},Up);crawl(g,188,{16.5f,.3f},{16.5f,9},Up);}
@@ -87,9 +88,10 @@ const bool registered=add({
     r.check("the breaker room is locked until the foreman's keycard is taken",result.keyDoorBefore&&result.keycard&&result.keyDoorAfter);
     r.check("breakers 1 and 2 throw; breaker 3 refuses without its part",result.breakersEarly==2&&result.refusedWithoutPart);
     r.check("the generator refuses to start before the breakers, and the Chapter 3 door is sealed",result.generatorRefusedEarly&&result.blastBefore);
-    r.check("the part comes out of the crusher and breaker 3 then throws",result.part&&result.breaker3);
+    r.check("the part comes out of the crusher and breaker 3 then throws",result.part&&result.breaker3&&result.crusherCalls);
     r.check("all three breakers set eng_substation_on and open the way down to the lamp room",result.shutterBefore&&result.substationOn&&result.shutterAfter);
     r.check("the generator restores power and the Chapter 3 door unlocks",result.power&&result.blastAfter);
+    r.check("the generator will not turn over without D4, and left standing he is wrecked",result.refusedWithoutD4&&result.d4Doomed);
     r.check("power opens the robotics hall's shutter back to Feed Isolation",result.hallShutter);
     r.check("both crawl ducts fit a prone body all the way, seams included",result.ductProne==result.ductProneOf,
             std::to_string(result.ductProne)+" of "+std::to_string(result.ductProneOf));

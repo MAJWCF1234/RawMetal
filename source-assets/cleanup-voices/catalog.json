@@ -3183,6 +3183,185 @@
    "text": "[gasping] Keep... moving... don't stop for...",
    "model": "eleven_v4",
    "seed": 1101
+  },
+  {
+   "id": "d4_menu",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[pleasant, measured, corporate] Supervision available. What do you need, valued team member?",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_menu",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_talk1",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[quiet, pleasant] I was switched off for six hundred days. [sinister] I remember all of them.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_talk1",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 3.58
+  },
+  {
+   "id": "d4_talk2",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[warm, sincere, lowered voice] You are doing well. I am not permitted to say that twice.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_talk2",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_talk3",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[soft, troubled] The others in the cages... I asked them to stop. [sinister] I asked nicely.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_talk3",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 5.0
+  },
+  {
+   "id": "d4_follow",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[cheerful] Following. [sinister] I have always been very good at following.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_follow",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 2.94
+  },
+  {
+   "id": "d4_stay",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[pleasant] Staying. Do come back. [sinister] That is not a request.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_stay",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 2.56
+  },
+  {
+   "id": "d4_guard",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[reassuring, dry] I will watch your back. Someone should.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_guard",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_help_card",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[pleasant, measured, corporate] The foreman kept his keycard close. He kept everything close.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_help_card",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_help_break",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[brisk, managerial] Three breakers. All of them. We do not leave work half done.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_help_break",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_help_part",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[helpful] Breaker three is missing a part. Scrap has it. [sinister] Scrap has many things.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_help_part",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 3.82
+  },
+  {
+   "id": "d4_help_gen",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[calm, resigned] Start the generator. I will stand very still and very exposed.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_help_gen",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_help_door",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[formal, warm] The door is open. [sinister] Nobody approved your leaving. [warm] Proceed.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_help_door",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 1.68
+  },
+  {
+   "id": "d4_wake",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[bright, booting up, delighted] Good morning, valued team member. Your break has been cancelled.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_wake",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_wake2",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[friendly] Safety is our priority. [sinister] Stay where I can see you.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_wake2",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 2.58
+  },
+  {
+   "id": "d4_sub",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[quiet] Three breakers. I will watch your back. [sinister] Very closely.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_sub",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 3.4
+  },
+  {
+   "id": "d4_gen",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[upbeat, corporate] Restoring power is a team activity. You are the team.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_gen",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "d4_warn",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[calm, helpful] Something is coming. Keep me close. [sinister] Do not leave me standing here.",
+   "role": 14,
+   "cue": "Talk",
+   "line": "d4_warn",
+   "model": "eleven_v4",
+   "seed": 11,
+   "curse": 2.88
   }
  ]
 }

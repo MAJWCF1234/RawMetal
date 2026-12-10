@@ -1232,7 +1232,15 @@ void SoftwareRenderer::drawHud(const Game& game){
    if(!ahead||rightmost<m_width*.3f||left>m_width*.7f||low<bottom-height-6||top>bottom+6)continue;
    bottom=top-8-height>60?int(top)-8:std::min(m_height-8,int(low)+10+height);}
   return bottom;};
- if(game.pickupNoticeTime()>0&&!shut)promptPanel(offVents(m_height-65,23),game.pickupNotice().c_str(),paper);
+ if(game.pickupNoticeTime()>0&&!shut){
+  // A line that names a body standing here ("D4: ...") floats over its head; anything else sits where captions sit.
+  const std::string& said=game.pickupNotice();const auto colon=said.find(':');Point3 head;bool floated=false;
+  if(colon!=std::string::npos&&colon<=16&&game.speakerHead(std::string_view(said).substr(0,colon),head)){
+   const Point3 p=cameraPoint(head+Point3{0,0,.32f},game);
+   if(p.z>.6f){const float focal=Projection{float(m_width)/m_height}.focal(float(m_width));const int sx=int(m_width*.5f+p.x*focal/p.z),sy=int(m_height*.5f-p.y*focal/p.z);
+    const auto lines=wrapUiText(said,38,3);const int w=250,h=8+13*int(lines.size()),x=std::clamp(sx-w/2,6,m_width-w-6),y=std::clamp(sy-h,6,m_height-h-80);
+    fill(x,y,w,h,rgb(6,8,7),.7f);int row=y+5;for(const auto&line:lines){label(x+8,row,line.c_str(),paper);row+=13;}floated=true;}}
+  if(!floated)promptPanel(offVents(m_height-65,23),said.c_str(),paper);}
  if(auto caption=game.actorCaption();!caption.empty()&&game.logTime()<=0)promptPanel(m_height-112,std::string(caption).c_str(),paper);
  else if(auto pickup=shut?nullptr:game.nearbyPickup()){
   const char* message=pickup->kind==Pickup::Kind::Ammo?"12 GA / 16 SHELLS":pickup->kind==Pickup::Kind::HandgunAmmo?"9MM / 12 ROUNDS":pickup->kind==Pickup::Kind::MacAmmo?".380 / 32 ROUNDS":pickup->kind==Pickup::Kind::MachinePistol?"MAC-11 / .380 x 32":pickup->kind==Pickup::Kind::Handgun?"HANDGUN / 9MM":pickup->kind==Pickup::Kind::Shotgun?"SHOTGUN / 12 GA":pickup->kind==Pickup::Kind::Sniper?"SNIPER RIFLE / .308":pickup->kind==Pickup::Kind::SniperAmmo?".308 / 10 ROUNDS":p.health>=100?"FIRST AID / HEALTH FULL":"FIRST AID / 35 HEALTH";
@@ -1481,6 +1489,19 @@ void SoftwareRenderer::drawSettings(const Game& game){
 void SoftwareRenderer::drawDialogue(const Game& game){
  auto view=game.dialogueView();if(!view)return;
  const auto paper=rgb(236,228,214),amber=rgb(214,32,26),muted=rgb(146,138,128),bright=rgb(255,206,120);
+ if(view->floating){   // a menu beside the body, its line above it
+  const float ux=m_width/float(DisplayWidth),uy=m_height/float(DisplayHeight);auto U=[&](float v){return int(v*ux);};auto V=[&](float v){return int(v*uy);};
+  const int mx=U(DisplayWidth*.60f),mw=U(190);
+  for(size_t i=0;i<view->replies.size();++i){const int ry=V(float(Game::FloatMenuY+int(i)*Game::FloatRowHeight));const bool on=int(i)==view->selected;
+   fill(mx,ry,mw,V(Game::FloatRowHeight-2),on?rgb(40,22,18):rgb(6,8,7),on?.9f:.68f);
+   if(on)label(mx-U(12),ry+V(4),">",amber);
+   const std::string text=std::to_string(i+1)+". "+wrapUiText(view->replies[i],size_t((mw-U(12))/6),1).front();label(mx+U(6),ry+V(4),text.c_str(),on?bright:paper);}
+  const std::string said=view->line.substr(0,std::min(view->line.size(),size_t(view->age*60.f)+1));
+  const auto lines=wrapUiText(said,46,3);const int cw=U(300),cx=U(DisplayWidth*.5f)-cw/2-U(40),cy=V(62); // under the room title
+  fill(cx,cy,cw,V(18.f+13.f*float(lines.size())),rgb(6,8,7),.72f);fill(cx,cy,cw,2,amber,1);label(cx+U(8),cy+V(6),view->speaker.c_str(),amber);
+  int row=cy+V(19);for(const auto&line:lines){label(cx+U(8),row,line.c_str(),paper);row+=V(13);}
+  return;
+ }
  // Laid out in DisplayWidth x DisplayHeight units and scaled to this HUD, so the mouse rows match.
  const float sx=m_width/float(DisplayWidth),sy=m_height/float(DisplayHeight);auto X=[&](int v){return int(v*sx);};auto Y=[&](int v){return int(v*sy);};
  const int x=X(40),y=Y(Game::DialoguePanelY),w=m_width-2*X(40),h=m_height-y-Y(4);
@@ -1496,14 +1517,12 @@ void SoftwareRenderer::drawDialogue(const Game& game){
 }
 void SoftwareRenderer::drawInventory(const Game& game){
  if(!hardwarePresentsWindow())for(auto&pixel:m_pixels)pixel=shade(pixel,.22f);
- const auto paper=rgb(236,228,214),amber=rgb(214,32,26),muted=rgb(146,138,128);
- int x=48,y=28,w=m_width-96,h=m_height-56;fill(0,0,m_width,m_height,rgb(0,0,0),.4f);uiPanel(x,y,w,h);fill(x,y,w,2,rgb(214,32,26),1);
- label(x+16,y+12,"FIELD INVENTORY",paper,2);label(x+w-112,y+15,"I / CLOSE",muted);
- auto section=[&](int sx,int sy,int sw,int sh,const char* title){uiPanel(sx,sy,sw,sh);label(sx+8,sy+8,title,amber);};
- section(x+14,y+36,260,72,"PRIMARY WEAPON");section(x+14,y+116,260,72,"SECONDARY / MELEE");section(x+14,y+196,260,72,"EQUIPMENT / KEY ITEMS");
- section(x+286,y+36,w-300,h-50,"STORAGE");
+ const auto paper=rgb(226,220,205),amber=rgb(214,150,60),red=rgb(214,32,26),muted=rgb(138,132,118),slate=rgb(16,18,16),steel=rgb(40,44,40);
+ using I=Game::Inv;
+ fill(0,0,m_width,m_height,rgb(0,0,0),.55f);
  // Orthographic thumbnails use the same textured meshes as the world items.
  auto icon=[&](Mesh&mesh,const Texture&texture,int ix,int iy,int iw,int ih,bool gun){
+  if(iw<4||ih<4||mesh.triangles.empty())return;
   auto center=(mesh.minimum+mesh.maximum)*.5f;
   auto project=[&](Point3 p){p=p-center;return gun?Point3{-p.z,p.y,p.x}:Point3{p.x*.94f+p.z*.34f,p.y,p.z*.94f-p.x*.34f};};
   float rx=.001f,ry=.001f;for(auto&t:mesh.triangles)for(auto&v:t.v){auto p=project(v.p);rx=std::max(rx,std::fabs(p.x));ry=std::max(ry,std::fabs(p.y));}
@@ -1518,38 +1537,53 @@ void SoftwareRenderer::drawInventory(const Game& game){
    }
   }
  };
- const bool shotgunOut=game.equippedWeapon()==WeaponId::Shotgun,pistolOut=game.equippedWeapon()==WeaponId::Handgun;
- const bool rifleOut=game.equippedWeapon()==WeaponId::Sniper;
- // The primary weapon's panel holds whichever long gun is drawn: the rifle (with its rounds) or the shotgun.
- if(rifleOut){icon(m_sniperMesh,m_sniperTexture,76,84,228,34,true);char l[48];std::snprintf(l,sizeof l,"SNIPER RIFLE / .308 x %d",game.player().pool(WeaponId::Sniper).total);label(76,123,l,paper);}
- else{if(shotgunOut)icon(m_weaponMesh,m_weaponTexture,76,84,228,34,true);
- label(76,123,game.padPrompt(shotgunOut?"SHOTGUN / CLICK TO SELECT":"EMPTY / CLICK TO EQUIP SHOTGUN").c_str(),paper);}
- // Secondary: the sidearms once owned (each drawn from its own mesh; with both, the
- // handgun on the left half and the MAC-11 on the right), else the fists.
- const bool macOut=game.equippedWeapon()==WeaponId::MachinePistol;
- if(game.hasHandgun()&&game.hasMachinePistol()){icon(m_handgunMesh,m_handgunTexture,76,152,100,30,true);icon(m_macMesh,m_macTexture,206,150,90,34,true);
-  label(76,173,pistolOut?"HANDGUN / HOLSTER":"HANDGUN / DRAW",paper);label(206,173,macOut?"MAC-11 / HOLSTER":"MAC-11 / DRAW",paper);}
- else if(game.hasMachinePistol()){icon(m_macMesh,m_macTexture,76,150,110,34,true);label(76,173,game.padPrompt(macOut?"MAC-11 / CLICK TO HOLSTER":"MAC-11 / CLICK TO DRAW").c_str(),paper);}
- else if(game.hasHandgun()){icon(m_handgunMesh,m_handgunTexture,76,152,110,30,true);label(76,173,game.padPrompt(pistolOut?"HANDGUN / CLICK TO HOLSTER":"HANDGUN / CLICK TO DRAW").c_str(),paper);}
- else label(76,173,game.padPrompt("FISTS / CLICK TO HOLSTER").c_str(),paper);
- label(76,192,game.padPrompt("RIGHT CLICK IN WORLD TO GUARD").c_str(),muted);
- if(game.hasSniper()&&!rifleOut){char l[48];std::snprintf(l,sizeof l,"SNIPER RIFLE / .308 x %d / KEY 5",game.player().pool(WeaponId::Sniper).total);label(76,243,l,paper);}   // carried, not drawn: one line in the equipment panel
- label(76,258,"ARMOR: EMPTY",muted);
- int keyY=273,shown=0,keys=0;for(const auto&item:game.questItems()){if(item.id==Game::HandgunItem||item.id==Game::MachinePistolItem||item.id==Game::SniperItem)continue;++keys;if(shown>=2)continue;std::string name=std::string(Game::questItemName(item.id))+(item.count>1?" X"+std::to_string(item.count):"");label(76,keyY+shown*11,name.c_str(),paper);++shown;}
- if(keys>shown){std::string more="+ "+std::to_string(keys-shown)+" MORE KEY ITEMS";label(76,keyY+shown*11,more.c_str(),muted);}
- for(int row=0;row<5;++row)for(int col=0;col<6;++col){fill(350+col*34,94+row*29,31,26,rgb(236,228,214),.05f);frame(350+col*34,94+row*29,31,26,rgb(236,228,214),.10f);}
- // Items 0 shotgun, 1 shells, 2 first aid, 3 9 mm (a stack waits for the pistol), 4 .380 (for the MAC-11).
- const int shells=game.player().pool(WeaponId::Shotgun).total,nine=game.player().pool(WeaponId::Handgun).total,acp=game.player().pool(WeaponId::MachinePistol).total;
- int occupied=0;for(int item=0;item<5;++item){if((item==0&&shotgunOut)||(item==1&&shells==0)||(item==2&&game.medkits()==0)||(item==3&&nine==0)||(item==4&&acp==0))continue;
-  int cell=game.itemCell(item),ix=350+cell%6*34,iy=94+cell/6*29,iw=item==0?133:item==2?65:31;occupied+=item==0?8:item==2?4:2;
-  fill(ix,iy,iw,55,rgb(30,26,24),.85f);if(game.selectedItem()==item){rect(ix,iy,iw,1,amber);rect(ix,iy,1,55,amber);rect(ix+iw-1,iy,1,55,amber);rect(ix,iy+54,iw,1,amber);}
-  icon(item==0?m_weaponMesh:item==1?m_shellsMesh:item==3?m_nineMesh:item==4?m_macAmmoMesh:m_medkitMesh,item==0?m_weaponTexture:item==1?m_shellsTexture:item==3?m_nineTexture:item==4?m_macAmmoTexture:m_medkitTexture,ix+3,iy+3,iw-6,39,item==0);
-  char count[20];std::snprintf(count,sizeof(count),"%d",item==0?1:item==1?shells:item==3?nine:item==4?acp:game.medkits());label(ix+5,iy+45,count,paper);
- }
- char status[40];std::snprintf(status,sizeof(status),"%d / 30 CELLS  HP %d",occupied,int(game.player().health));label(350,250,status,muted);
- const char* names[]={"SHOTGUN / 4 X 2","12 GA SHELLS / 1 X 2","FIRST AID / 2 X 2","9MM ROUNDS / 1 X 2",".380 ROUNDS / 1 X 2"};label(350,267,game.selectedItem()<0?game.padPrompt("CLICK AN ITEM TO SELECT").c_str():names[game.selectedItem()],paper);
- fill(350,280,224,28,rgb(214,32,26),.18f);label(358,291,game.selectedItem()==0?(game.padPrompts()?"A: EQUIP OR STOW":"E / ENTER: EQUIP OR STOW"):game.selectedItem()==2?(game.padPrompts()?"A: HEAL 35 HP":"E / ENTER: HEAL 35 HP"):game.selectedItem()==3?"9MM IS USED BY THE HANDGUN":game.selectedItem()==4?".380 IS USED BY THE MAC-11":"AMMO IS USED BY THE SHOTGUN",amber);
- label(64,301,"SELECT ITEM THEN EMPTY CELL TO MOVE",muted);label(64,316,game.padPrompt("I / ESC CLOSE   CLICK PRIMARY TO EQUIP").c_str(),amber);
+ // Pictures: a weapon or its rounds by its WeaponId; a weapon with no model yet shows its name instead.
+ auto picture=[&](const Game::InvItem&it,int x,int y,int w,int h){
+  if(it.weapon){switch(WeaponId(it.key-1000)){
+   case WeaponId::Shotgun:icon(m_weaponMesh,m_weaponTexture,x,y,w,h,true);break;
+   case WeaponId::Sniper:icon(m_sniperMesh,m_sniperTexture,x,y,w,h,true);break;
+   case WeaponId::Handgun:icon(m_handgunMesh,m_handgunTexture,x,y,w,h,true);break;
+   case WeaponId::MachinePistol:icon(m_macMesh,m_macTexture,x,y,w,h,true);break;
+   default:break;}return;}
+  if(it.key>=2000){switch(WeaponId(it.key-2000)){
+   case WeaponId::Shotgun:icon(m_shellsMesh,m_shellsTexture,x,y,w,h,false);break;
+   case WeaponId::MachinePistol:icon(m_macAmmoMesh,m_macAmmoTexture,x,y,w,h,false);break;
+   default:icon(m_nineMesh,m_nineTexture,x,y,w,h,false);break;}return;}
+  if(it.key==2)icon(m_medkitMesh,m_medkitTexture,x,y,w,h,true);
+ };
+ auto box=[&](int x,int y,int w,int h,std::uint32_t body,float alpha,std::uint32_t edge){fill(x,y,w,h,body,alpha);rect(x,y,w,1,edge);rect(x,y+h-1,w,1,edge);rect(x,y,1,h,edge);rect(x+w-1,y,1,h,edge);};
+ const auto items=game.inventoryItems();const int chosen=std::clamp(game.inventoryCursor(),0,std::max(0,int(items.size())-1));
+ label(I::SlotX,14,"BACKPACK",paper,2);
+ box(I::CloseX,I::CloseY,I::CloseW,I::CloseH,slate,.9f,steel);label(I::CloseX+10,I::CloseY+8,game.padPrompt("I  CLOSE").c_str(),muted);
+ // Slots, empty or not.
+ for(int s=0;s<I::Slots;++s){const auto r=Game::inventorySlotRect(s);box(r.x,r.y,r.w,r.h,slate,.9f,steel);label(r.x+5,r.y+4,s<I::LargeSlots?"LARGE":"SMALL",muted);}
+ // The grid.
+ for(int y=0;y<I::Rows;++y)for(int x=0;x<I::Cols;++x)box(I::GridX+x*I::Cell,I::GridY+y*I::Cell,I::Cell-2,I::Cell-2,slate,.85f,steel);
+ float weight=0;
+ for(int i=0;i<int(items.size());++i){const auto&it=items[size_t(i)];weight+=it.weight;const auto r=Game::inventoryRect(it);if(!r.w)continue;
+  box(r.x,r.y,r.w,r.h,it.held?rgb(60,46,26):rgb(44,48,42),.97f,i==chosen?amber:rgb(86,92,80));
+  if(i==chosen){rect(r.x+1,r.y+1,r.w-2,1,amber);rect(r.x+1,r.y+r.h-2,r.w-2,1,amber);}
+  picture(it,r.x+2,r.y+(it.weapon?12:2),r.w-4,r.h-(it.weapon?14:4));
+  if(!it.weapon&&it.key==100)label(r.x+3,r.y+r.h/2-4,it.name.substr(0,size_t((r.w-4)/6)).c_str(),paper);   // a thing with no picture says what it is
+  if(it.weapon){label(r.x+5,r.y+4,it.name.substr(0,size_t((r.w-8)/6)).c_str(),paper);if(it.held)label(r.x+r.w-30,r.y+r.h-11,"OUT",amber);}
+  else if(it.count>1||it.key>=2000){const std::string n=std::to_string(it.count);label(r.x+r.w-3-6*int(n.size()),r.y+r.h-10,n.c_str(),paper);}}
+ // What the chosen one is.
+ box(I::InfoX,I::SlotY,I::InfoW,I::UseY-I::SlotY-8,slate,.9f,steel);
+ if(!items.empty()){const auto&it=items[size_t(chosen)];
+  int row=I::SlotY+8;for(const auto&line:wrapUiText(it.name,size_t((I::InfoW-14)/6),2)){label(I::InfoX+7,row,line.c_str(),amber);row+=12;}
+  picture(it,I::InfoX+7,row+2,I::InfoW-14,74);row+=82;
+  for(const auto&line:wrapUiText(it.text,size_t((I::InfoW-14)/6),7)){label(I::InfoX+7,row,line.c_str(),paper);row+=11;}
+  char info[48];std::snprintf(info,sizeof info,it.count>1?"%d  /  %.1f KG":"%.0s%.1f KG",it.count,it.weight);
+  if(it.count<=1)std::snprintf(info,sizeof info,"%.1f KG",it.weight);
+  label(I::InfoX+7,I::UseY-20,info,muted);
+  const bool usable=it.weapon||it.key==2;
+  box(I::InfoX,I::UseY,I::InfoW,I::ButtonH,usable?rgb(60,30,20):slate,.95f,usable?red:steel);
+  label(I::InfoX+8,I::UseY+9,game.padPrompt(it.weapon?(it.held?"E  PUT AWAY":"E  DRAW"):it.key==2?"E  USE  (+35)":"NOTHING TO DO WITH IT").c_str(),usable?paper:muted);}
+ // Health and load.
+ const int hp=std::clamp(int(game.player().health),0,100);
+ label(I::SlotX,236,"HEALTH",muted);fill(I::SlotX,247,I::SlotW,8,steel,1);fill(I::SlotX,247,I::SlotW*hp/100,8,hp<35?red:rgb(150,160,110),1);
+ char load[32];std::snprintf(load,sizeof load,"CARRIED  %.1f KG",weight);label(I::SlotX,264,load,muted);
+ label(I::GridX,I::GridY+I::Rows*I::Cell+6,game.padPrompt("DRAG TO ARRANGE / DOUBLE CLICK TO USE").c_str(),muted);
 }
 void SoftwareRenderer::drawConsole(const Game& game){
  rect(0,0,m_width,152,rgb(10,14,16));rect(0,150,m_width,2,rgb(202,150,67));

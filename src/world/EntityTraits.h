@@ -56,6 +56,11 @@ bool parseRoleWord(std::string_view word,GuardSquadRole& out);
 // (idle -> civilian, follow -> escort, patrol/guard/hunt/wander -> guard).
 bool parseActorAiWord(std::string_view word,ActorAiMode& out);
 
+// One piece a body can be missing (CREATURE parts=name:state[:RRGGBB],...): it is off until the state is set, by
+// carrying the loose prop that names it (CLUTTER part=name) to the body and letting go. The last one listed only
+// seats once the others are on. A piece the mesh has (material miner_piece_<name>) is not drawn while it is off,
+// and takes the colour once on.
+struct CreaturePart {std::string name;StateId state=0;Point3 tint{1,1,1};bool tinted=false;};
 // The typed overrides of one record. -1 (or NaN, for floats) is "not given".
 struct EntityTraits {
  std::string tag,name;int map=-1;
@@ -69,14 +74,21 @@ struct EntityTraits {
  int impact=-1; // Sound: what it sounds like when it strikes something
  // Bodies (CREATURE, ACTOR): the summon traits.
  int faction=-1,order=-1,aiMode=-1,weapon=-1,role=-1;float hp=0;std::string display;
+ std::vector<CreaturePart> parts;std::string part; // CREATURE parts=; CLUTTER part=
+ // CREATURE talk=node: the player can talk to it (the map's DIALOGUE). orders=state: that state's value commands it,
+ // 1 follow, 2 stay where it is, 3 fight what comes near.
+ StateId talk=0,orders=0;
+ // CREATURE wrecked=state: while that state is set the body is wrecked, its fitted parts come off and lie where it stood
+ // (it must be built again), and the state is cleared.
+ StateId wrecked=0;
  // Custom properties (p.<key>=value), without the "p.".
  std::vector<std::pair<std::string,std::string>> properties;
  // A named prop's `frozen` property: scripts write it (SCRIPT_ACTION STATE @name.frozen 0) to let it go.
  StateId frozenState=0;
  bool looks()const{return tinted||emissive>0||texture>=0;}
  bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0;}
- bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty();}
- bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty();}
+ bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||talk||orders||wrecked;}
+ bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty();}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;
 // The known keys of `fields` for a record of `tag`. Throws std::runtime_error

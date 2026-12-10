@@ -97,6 +97,12 @@ void Match::begin(){
 // The host: the lobby's map from the loaded custom campaigns, its deathmatch map (or start map in co-op).
 void Match::hostBegin(){
  const auto& lobby=m_session->lobby();
+ if(lobby.map==MainCampaignMap){
+  if(m_mode!=Mode::Coop){end("The campaign is played in co-op");return;}
+  m_fragLimit=0;m_timeLimit=0;m_friendlyFire=false;m_mapFile=MainCampaignMap;m_mapHash=MainCampaignHash;m_mapBytes.clear();m_mapLevel=PrologueChunk;
+  m_selfSlot=0;auto& me=m_slots[0];me=Slot{};me.used=me.ready=me.spawned=me.host=true;me.peer=m_self;me.name=m_session->displayName();me.character=m_game.m_settings.character;
+  startWorld(nullptr,m_mapLevel);me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;m_rosterDirty=true;return;
+ }
  auto campaign=findCampaign(lobby.map,{});
  if(!campaign&&lobby.map.empty()&&m_mode==Mode::Deathmatch)campaign=findCampaign(DeathmatchMapFile,{});
  if(!campaign&&lobby.map.empty())for(const auto& c:m_game.m_customCampaigns)if(c&&!c->maps.empty()&&(m_mode==Mode::Coop?c->multiplayer.coop:c->multiplayer.deathmatch)){campaign=c;break;}
@@ -144,12 +150,13 @@ void Match::becomeHost(){
 // The world a match plays in: the campaign's map, its scripts and creatures as the role and mode want them.
 void Match::startWorld(std::shared_ptr<const CustomCampaign> campaign,int level){
  Game& g=m_game;
- g.m_customCampaign=campaign;g.m_customCampaignKey=campaign->key;g.m_worldId=WorldId::Custom;
- g.m_level=std::clamp(level,0,int(campaign->maps.size())-1);
+ // No custom campaign: the game's own.
+ g.m_customCampaign=campaign;g.m_customCampaignKey=campaign?campaign->key:0;g.m_worldId=campaign?WorldId::Custom:WorldId::Campaign;
+ g.m_level=std::clamp(level,0,g.chunkCount()-1);
  g.m_titleScreen=g.m_menuFromTitle=g.m_customMapsOpen=g.m_paused=g.m_inventoryOpen=g.m_consoleOpen=false;
  g.restart();g.m_suppressFire=true;
  g.m_netScriptsOff=!m_host;g.m_netCreaturesRemote=!m_host&&m_mode==Mode::Coop;g.m_netPropsRemote=!m_host;g.m_netPropsHost=m_host;
- m_campaign=campaign;m_mapName=campaign->name;
+ m_campaign=campaign;m_mapName=campaign?campaign->name:std::string("Main campaign");
  if(m_mode==Mode::Deathmatch)clearCreatures();
  m_spawns.clear();buildSpawns();
  m_pickupSeen.clear();m_doorSeen.clear();m_doorTouched.clear();m_doorLevel=-1;m_creatureTargets.clear();m_creatureLevel=-1;clearCoop();clearProps();
@@ -217,6 +224,9 @@ void Match::handleControl(const Packet& p){
   m_helloTimer=-1;m_selfSlot=slot;m_mode=mode==Mode::Coop?Mode::Coop:Mode::Deathmatch;m_fragLimit=frags;m_timeLimit=limit;m_friendlyFire=ff;m_maxPlayers=maxPlayers;m_round=round;
   if(!m_haveOffset){m_hostOffset=float(hostMs)/1000.f-m_clock;m_haveOffset=true;}
   if(m_phase==Phase::Playing&&sameMapName(file,m_mapFile)){wire::Writer w;w.u8(Ready).u8(1);send(m_hostId,Control,w,true);return;}   // a new host: play on
+  if(file==MainCampaignMap){
+   if(m_mode!=Mode::Coop){end("The host offered a map this game cannot use");return;}
+   m_mapFile=file;m_mapHash=hash;m_mapLevel=level;startWorld(nullptr,level);wire::Writer w;w.u8(Ready).u8(0);send(m_hostId,Control,w,true);return;}
   const auto name=std::filesystem::path(file).filename();
   if(name.empty()||name.string()!=file||!isCustomCampaignFile(name)){end("The host offered a map this game cannot use");return;}
   m_mapFile=file;m_mapHash=hash;m_mapLevel=level;

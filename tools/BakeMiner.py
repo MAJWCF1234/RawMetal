@@ -65,6 +65,47 @@ body.data.calc_loop_triangles()
 dm = body.modifiers.new('thin', 'DECIMATE'); dm.ratio = TRIS / len(body.data.loop_triangles); dm.use_collapse_triangulate = True
 bpy.ops.object.modifier_apply(modifier='thin')
 
+# ---- the pieces that can be off a unit (CREATURE parts=): the triangles each limb's bones carry get their own material,
+# on the same sheet, so the engine can leave one out or paint it, and the same cut makes the loose part
+PIECES = {'head': ('Head', 'NeckUpper'), 'arm': ('Upperarm_L',), 'leg': ('Thigh_R',)}
+
+
+def chain(name):
+    """The bone and everything hanging from it."""
+    out = [name]
+    for child in arm.data.bones[name].children_recursive:
+        out.append(child.name)
+    return out
+
+
+piece_of = {}
+for piece, roots in PIECES.items():
+    for root in roots:
+        for bone in chain(root):
+            piece_of[bone] = piece
+group_names = {g.index: g.name for g in body.vertex_groups}
+
+
+def piece_vertex(v):
+    weight = {}
+    for g in v.groups:
+        key = piece_of.get(group_names[g.group])
+        weight[key] = weight.get(key, 0.) + g.weight
+    return max(weight, key=weight.get) if weight else None
+
+
+owners = [piece_vertex(v) for v in body.data.vertices]
+index = {}
+for piece in PIECES:
+    index[piece] = len(body.data.materials)
+    body.data.materials.append(bpy.data.materials.new('miner_piece_' + piece))
+for p in body.data.polygons:
+    votes = [owners[v] for v in p.vertices]
+    for piece in PIECES:
+        if votes.count(piece) * 2 > len(votes):
+            p.material_index = index[piece]
+print('MINER pieces', {piece: sum(1 for p in body.data.polygons if p.material_index == i) for piece, i in index.items()})
+
 # ---- the lamp: a small disc on the front of the face, rigid to the head
 gi = body.vertex_groups['Head'].index
 hv = [v.co.copy() for v in body.data.vertices if any(g.group == gi and g.weight > .5 for g in v.groups)]

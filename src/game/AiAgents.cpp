@@ -204,6 +204,115 @@ void Game::updateAiAgents(float dt){
    const StateId key=laterKey(event.id,a);const int left=state(key);if(left>1)setState(key,left-1);else if(left==1){setState(key,0);setState(action.id,action.value);if(m_scriptTrace)m_scriptTrace(event.id,int(a));}}
  }
 }
+// ---------------------------------------------------------------- the travelling skin stealer
+// Can the skin stealer go in here? Empty list means anywhere.
+bool Game::skinbotMayEnter(int level)const{return m_roam.rooms.empty()||std::find(m_roam.rooms.begin(),m_roam.rooms.end(),level)!=m_roam.rooms.end();}
+// Which map does it go through next to get from A to B? Searched from the far end so every map
+// knows the way home. Don't ask me why it's not A*, there are only 24 maps.
+// Gives -1 if the doors don't connect (they should, but mappers).
+int Game::skinbotStep(int from,int to,int* distance){
+ if(distance)*distance=from==to?0:-1;
+ if(from==to)return from;
+ std::map<int,int> back{{to,to}};std::vector<int> queue{to};   // searched from the far end: back[x] is x's next map
+ for(size_t head=0;head<queue.size()&&head<64;++head){const int at=queue[head];const Vec2 origin=chunkOffset(at);
+  for(int side=0;side<4;++side)for(int cell=1;cell<24;cell+=2){const float t=cell+.5f;
+   const Vec2 edge=side==0?Vec2{t,-.2f}:side==1?Vec2{t,World::Height+.2f}:side==2?Vec2{-.2f,t}:Vec2{World::Width+.2f,t};
+   const int next=friendlyChunkAt(origin+edge,at);
+   if(next<0||next==at||back.count(next)||!(next==from||skinbotMayEnter(next))||!friendlyBoundaryOpen(at,next,origin+edge))continue;
+   back[next]=at;queue.push_back(next);
+   if(next==from){if(distance){int n=0;for(int x=from;x!=to;x=back[x])++n;*distance=n;}return at;}
+  }
+ }
+ return -1;
+}
+// Drop it into the player's map somewhere they can't see it. If nothing is hidden we give up
+// and it tries again next frame. It must never pop in where you can watch it happen.
+bool Game::skinbotArrive(int from){
+ const Vec2 toward=from>=0&&from!=m_level?chunkOffset(from)-chunkOffset(m_level):Vec2{};
+ const float eye=m_player.z+m_player.eye;Vec2 at{};float z=0,best=-1e9f;
+ for(int gy=2;gy<23;++gy)for(int gx=2;gx<23;++gx){const Vec2 p{gx+.5f,gy+.5f};
+  const float floor=m_world.supportBelow(p.x,p.y,m_player.z+.6f);
+  if(std::fabs(floor-m_player.z)>1.2f||length(p-m_player.pos)<7.f)continue;
+  bool fits=true;for(Vec2 o:{Vec2{0,0},Vec2{.8f,0},Vec2{-.8f,0},Vec2{0,.8f},Vec2{0,-.8f}})
+   fits&=m_world.fits(p.x+o.x,p.y+o.y,floor+.04f,2.3f,false)&&!m_world.doorBlocks(p.x+o.x,p.y+o.y,floor+.04f,2.3f);
+  if(!fits||m_world.rayClear(m_player.pos,eye,p,floor+1.4f))continue;
+  const float score=(lengthSq(toward)>0?dot(p-Vec2{12,12},normalized(toward)):0.f)-length(p-m_player.pos)*.1f;
+  if(score>best){best=score;at=p;z=floor;}
+ }
+ if(best<-1e8f)return false;
+ SkinbotState bot;bot.summoned=bot.roaming=true;bot.home=at;bot.huntSwitch=m_roam.on;
+ // The placed one's own tuning travels with it.
+ const World& home=friendlyWorld(m_roam.home);
+ if(const auto* map=home.mapData()){const auto fields=map->recordFields.find(recordFieldKey("FIXTURE","",m_roam.fixture));
+  if(fields!=map->recordFields.end()){
+   auto tuned=[&](const char* key,float& value){if(const auto* field=findNamedField(fields->second,key)){float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);if(r.ec==std::errc{}&&r.ptr==t.data()+t.size()&&v>0)value=v;}};
+   tuned("skinbot.sight",bot.tune.sight);tuned("skinbot.reach",bot.tune.reach);tuned("skinbot.stare",bot.tune.stare);tuned("skinbot.jump",bot.tune.jump);
+   tuned("skinbot.windup",bot.tune.windup);tuned("skinbot.lunge",bot.tune.lunge);tuned("skinbot.hold",bot.tune.hold);tuned("skinbot.damage",bot.tune.damage);tuned("skinbot.speed",bot.tune.speed);}}
+ const Vec2 face=m_player.pos-at;
+ const skinbot::Ground ground=[&](float x,float y,float f){return m_world.supportBelow(x,y,f);};
+ bot.walker.place(at.x,at.y,std::atan2(face.x,face.y),ground,z+.3f);
+ if(m_playerNoise.time>=0){bot.clue=m_playerNoise.pos;bot.mode=SkinbotState::Mode::Investigate;bot.walker.pointAt(bot.clue.x,bot.clue.y);}
+ m_skinbots.insert_or_assign(m_level,std::move(bot));
+ soundAt(Sound::OneMetalDrag,{at.x,at.y,z+1.2f},.9f,.8f);
+ return true;
+}
+// One skin stealer for the whole chapter. While you can't see it, it's just a map number and a
+// clock in script states (so saves work). It chases the last loud thing you did, one map at a
+// time. If it finds nothing it goes home and leaves you alone for a bit. You're welcome.
+void Game::updateSkinbotRoam(float dt){
+ if(!m_roam.scanned){m_roam.scanned=true;
+  for(int level=0;level<chunkCount()&&m_roam.home<0;++level){const World& w=friendlyWorld(level);const auto* map=w.mapData();if(!map)continue;
+   for(size_t i=0;i<w.fixtures().size();++i){if(w.fixtures()[i].model!=skinbot::Model)continue;
+    const auto fields=map->recordFields.find(recordFieldKey("FIXTURE","",int(i)));if(fields==map->recordFields.end())continue;
+    const auto* roam=findNamedField(fields->second,"skinbot.roam");if(!roam||roam->value.empty())continue;
+    m_roam.home=level;m_roam.fixture=int(i);m_roam.on=stateId(roam->value);
+    auto number=[&](const char* key,float& value){if(const auto* f=findNamedField(fields->second,key)){float v=0;const auto& t=f->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);if(r.ec==std::errc{}&&r.ptr==t.data()+t.size()&&v>=0)value=v;}};
+    number("skinbot.travel",m_roam.travel);number("skinbot.grace",m_roam.grace);
+    if(const auto* rooms=findNamedField(fields->second,"skinbot.rooms")){int n=-1;for(char c:rooms->value+","){if(c>='0'&&c<='9')n=std::max(n,0)*10+(c-'0');else if(n>=0){m_roam.rooms.push_back(n);n=-1;}}}
+    break;}
+  }
+ }
+ if(!skinbotRoaming())return;
+ const StateId roomKey=stateId("skinroam_room"),timerKey=stateId("skinroam_ms"),graceKey=stateId("skinroam_grace"),heardKey=stateId("skinroam_heard");
+ if(!state(roomKey))setState(roomKey,m_roam.home+1);
+ int room=state(roomKey)-1;
+ // What it heard last: it goes there, not to wherever the player is.
+ if(m_playerNoise.time>=0&&m_playerNoise.time!=m_roam.noiseSeen){m_roam.noiseSeen=m_playerNoise.time;if(skinbotMayEnter(m_level))setState(heardKey,m_level+1);}
+ // It stays with one map: a body left behind in another goes with it.
+ for(auto it=m_skinbots.begin();it!=m_skinbots.end();){if(it->first!=m_level&&(it->second.roaming||it->second.summoned))it=m_skinbots.erase(it);else ++it;}
+ auto here=m_skinbots.find(m_level);
+ if(here!=m_skinbots.end()){   // it is in the player's map
+  auto& bot=here->second;
+  if(!bot.roaming){bot.roaming=bot.summoned=true;bot.huntSwitch=m_roam.on;}
+  setState(roomKey,m_level+1);
+  bot.idle=bot.mode==SkinbotState::Mode::Patrol?bot.idle+dt:0.f;
+  // Nothing found for a while and not watched: it leaves, and gives the player room.
+  if(bot.idle>40.f&&!m_world.rayClear(m_player.pos,m_player.z+m_player.eye,{bot.walker.x,bot.walker.y},bot.walker.z+1.4f)){
+   m_skinbots.erase(here);int next=m_roam.home;if(next==m_level)next=state(heardKey)-1;
+   const int step=next>=0&&next!=m_level?skinbotStep(m_level,next):-1;if(step>=0)setState(roomKey,step+1);else setState(roomKey,m_roam.home+1);
+   setState(heardKey,0);setState(graceKey,int(m_roam.grace*1000));}
+  return;
+ }
+ if(state(graceKey)>0){setState(graceKey,std::max(0,state(graceKey)-std::max(1,int(dt*1000))));return;}
+ if(room==m_level){   // the player walked in on it (or it came in while no spot was hidden)
+  if(skinbotMayEnter(m_level))skinbotArrive(-1);
+  return;
+ }
+ const int target=state(heardKey)-1;
+ setState(timerKey,state(timerKey)+std::max(1,int(dt*1000)));
+ if(target>=0&&room!=target&&state(timerKey)>=int(m_roam.travel*1000)){
+  const int next=skinbotStep(room,target);
+  if(next>=0){const int from=room;if(next!=m_level){room=next;setState(roomKey,room+1);setState(timerKey,0);}
+   else if(skinbotArrive(from)){setState(roomKey,m_level+1);setState(timerKey,0);}}
+ }
+ // Heard before it is seen: a drag at the doorway it will use, knocking when it is further off.
+ m_roam.cue-=dt;
+ if(m_roam.cue<=0){m_roam.cue=11.f;int away=-1;const int toward=skinbotStep(m_level,room,&away);
+  if(toward>=0&&away>0&&away<=4){const Vec2 offset=chunkOffset(toward)-chunkOffset(m_level);
+   const Vec2 edge{std::clamp(12.f+offset.x,0.f,24.f),std::clamp(12.f+offset.y,0.f,24.f)};
+   soundAt(away==1?Sound::OneMetalDrag:Sound::OneMetalBang,{edge.x,edge.y,m_player.z+1.5f},away==1?.85f:.45f,away==1?.8f:.7f);}
+ }
+}
 const skinbot::Walker* Game::skinbotWalker()const{
  const auto it=m_skinbots.find(m_level);
  return it==m_skinbots.end()?nullptr:&it->second.walker;
@@ -245,6 +354,7 @@ void Game::updateSkinbot(float dt){
  const Fixture* spawn=nullptr;
  auto found=m_skinbots.find(m_level);
  if(found==m_skinbots.end()||found->second.remote){
+  if(skinbotRoaming())return;   // one mind, one body: while it travels, no other stands waiting
   for(const auto& fixture:m_world.fixtures())if(fixture.model==skinbot::Model&&fixture.visible){spawn=&fixture;break;}
   if(!spawn)return;
   found=m_skinbots.insert_or_assign(m_level,SkinbotState{}).first;

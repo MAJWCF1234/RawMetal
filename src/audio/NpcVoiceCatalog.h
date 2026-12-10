@@ -3,7 +3,7 @@
 namespace retro {
 enum class NpcVoiceCue {Patrol,Investigate,Alert,Hurt,Down,Retreat,AllyDown,Support,Deploy,Repair,Treat,Follow,Wait,Danger,Witness,CheckLockers,Found,GiveUp,Warn,Betrayed,Greet,Plead,Talk,LastGasp};
 struct NpcVoiceClip {int role; NpcVoiceCue cue; float seconds; int stance=0; int mood=0; const char* line="";};
-inline constexpr std::array<NpcVoiceClip,380> NpcVoiceClips={{
+inline constexpr std::array<NpcVoiceClip,397> NpcVoiceClips={{
  {1,NpcVoiceCue::Patrol,2.8530f,0,0,""},
  {1,NpcVoiceCue::Patrol,3.2122f,0,0,""},
  {1,NpcVoiceCue::Investigate,1.6479f,0,0,""},
@@ -384,5 +384,22 @@ inline constexpr std::array<NpcVoiceClip,380> NpcVoiceClips={{
  {3,NpcVoiceCue::LastGasp,2.6833f,0,0,""},
  {4,NpcVoiceCue::LastGasp,2.6922f,0,0,""},
  {6,NpcVoiceCue::LastGasp,4.2661f,0,0,""},
+ {14,NpcVoiceCue::Talk,3.9987f,0,0,"d4_menu"},
+ {14,NpcVoiceCue::Talk,5.3090f,0,0,"d4_talk1"},
+ {14,NpcVoiceCue::Talk,4.2653f,0,0,"d4_talk2"},
+ {14,NpcVoiceCue::Talk,5.5776f,0,0,"d4_talk3"},
+ {14,NpcVoiceCue::Talk,4.6529f,0,0,"d4_follow"},
+ {14,NpcVoiceCue::Talk,4.6494f,0,0,"d4_stay"},
+ {14,NpcVoiceCue::Talk,2.8751f,0,0,"d4_guard"},
+ {14,NpcVoiceCue::Talk,4.5196f,0,0,"d4_help_card"},
+ {14,NpcVoiceCue::Talk,3.9803f,0,0,"d4_help_break"},
+ {14,NpcVoiceCue::Talk,6.0653f,0,0,"d4_help_part"},
+ {14,NpcVoiceCue::Talk,5.6827f,0,0,"d4_help_gen"},
+ {14,NpcVoiceCue::Talk,4.9356f,0,0,"d4_help_door"},
+ {14,NpcVoiceCue::Talk,4.0057f,0,0,"d4_wake"},
+ {14,NpcVoiceCue::Talk,4.5028f,0,0,"d4_wake2"},
+ {14,NpcVoiceCue::Talk,4.7457f,0,0,"d4_sub"},
+ {14,NpcVoiceCue::Talk,4.0980f,0,0,"d4_gen"},
+ {14,NpcVoiceCue::Talk,4.9663f,0,0,"d4_warn"},
 }};
 }

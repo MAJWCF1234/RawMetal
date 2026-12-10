@@ -646,7 +646,10 @@ private:
         Mesh{3361},Mesh{3362},Mesh{3363},Mesh{3364},Mesh{3367},Mesh{3368},Mesh{3369},Mesh{3375},Mesh{3377},Mesh{3379},Mesh{3381},Mesh{3383},Mesh{3385},Mesh{3387},Mesh{3388},
         Mesh{3389},
         Mesh{3399},
-        Mesh{3423},Mesh{3427},Mesh{3428}};
+        Mesh{3423},Mesh{3427},Mesh{3428},
+        Mesh{7204},Mesh{7206},Mesh{7207},Mesh{7208},Mesh{7210},
+        Mesh{7212},Mesh{7214},Mesh{7215},
+        Mesh{7216},Mesh{7218},Mesh{7220}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
     std::unordered_map<std::string,Texture> m_facilityTextures;
     const Texture& facilityTexture(int mesh,int part)const;

@@ -362,7 +362,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  auto node=[&](StateId id){return std::any_of(map->dialogue.begin(),map->dialogue.end(),[&](const DialogueNode&n){return n.id==id;});};
  for(const auto& track:map->actorTracks)if(track.talk&&!node(track.talk))throw std::runtime_error("Actor opens a dialogue node this map does not have");
  for(const auto& n:map->dialogue){// Up to six replies may be written; states gate them, and at most four show at once.
-  if(n.line.empty()||n.replies.size()>6)throw std::runtime_error("Dialogue node needs a line and at most six replies");
+  if(n.line.empty()||n.replies.size()>16)throw std::runtime_error("Dialogue node needs a line and at most sixteen replies");
   for(const auto& reply:n.replies)if(reply.text.empty()||(reply.next&&!node(reply.next)))throw std::runtime_error("Dialogue reply has no text or leads to a missing node");}
  for(const auto& cue:map->sequenceCues)if(!timerExists(cue.timerState)||cue.timeMs<0||int(cue.sound)<0||int(cue.sound)>=int(Sound::Count)||cue.gain<0||cue.pitch<=0||!std::isfinite(cue.gain)||!std::isfinite(cue.pitch)||std::isinf(cue.z))throw std::runtime_error("Invalid actor sequence cue");
  for(const auto& layer:map->layers){

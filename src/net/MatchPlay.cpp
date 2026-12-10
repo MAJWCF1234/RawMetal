@@ -393,9 +393,11 @@ Match::Spawn Match::besideHost(int slot){
 // The map's SPAWN records, else open floor of the match's map, spread out: the cell nearest its start, then
 // each next the farthest from those chosen.
 void Match::buildSpawns(){
- m_spawns.clear();if(!m_campaign)return;
- const int level=m_mode==Mode::Deathmatch?m_mapLevel:std::clamp(m_campaign->startMap,0,int(m_campaign->maps.size())-1);
- for(const auto& sp:m_campaign->multiplayer.spawns){if(sp.map!=level)continue;const World* w=worldOf(sp.map);if(!w)continue;
+ m_spawns.clear();if(!m_campaign&&m_mode!=Mode::Coop)return;
+ // The main campaign has no SPAWN records: open floor of the map it starts on, as for a custom map without any.
+ const int level=m_mode==Mode::Deathmatch||!m_campaign?m_mapLevel:std::clamp(m_campaign->startMap,0,int(m_campaign->maps.size())-1);
+ static const std::vector<MultiplayerSpawn> none;
+ for(const auto& sp:m_campaign?m_campaign->multiplayer.spawns:none){if(sp.map!=level)continue;const World* w=worldOf(sp.map);if(!w)continue;
   float z=w->supportBelow(sp.x,sp.y,sp.z+1.f);if(!std::isfinite(z)||z<sp.z-2.f)z=w->floorHeight(sp.x,sp.y);
   const Vec2 o=origin(sp.map);Point3 at{sp.x+o.x,sp.y+o.y,z};freeSpot(sp.map,at);   // an authored spawn in a wall moves to the open floor beside it
   m_spawns.push_back({sp.map,at,sp.yaw*kPi/180.f});}

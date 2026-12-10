@@ -365,7 +365,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
     r.f(panel?std::to_string(l.panel):"").f(panel?verbatim(ports[size_t(l.socketPort)].name,notes,who+" lead"):"").f(terminal?verbatim(ports[size_t(l.terminalPort)].name,notes,who+" lead"):"");
     if(!panel&&(l.panel>=0||l.socketed()))note("lead "+std::to_string(li)+" has a socket the format can only name through a panel port; it is written as a plain lead");
     if(!terminal&&l.plugged()&&!(panel&&l.loose))note("lead "+std::to_string(li)+" has a terminal plug without a named post; it is written as a plain clip");
-    line(r,18);}}
+    if(l.bareEnds){Rec out("LEAD");out.s=r.trimmed(18);out.f("ends=bare");line(out);}else line(r,18);}}
   for(const auto& s:m.hungSuits)line(Rec("HUNG_SUIT").i(mi).n(s.hook.x).n(s.hook.y).n(s.hook.z).n(s.facing));
   for(const auto& c:m.pushCrates)line(Rec("CRATE").i(mi).n(c.position.x).n(c.position.y).n(c.z).n(c.size));
   for(const auto& p:m.cratePlates)line(Rec("CRATE_PLATE").i(mi).n(p.position.x).n(p.position.y).st(p.state));
@@ -382,6 +382,10 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    const bool printable=!o.text.empty()&&o.text.size()<=120&&std::all_of(o.text.begin(),o.text.end(),[](unsigned char c){return c>=32&&c<=126;});
    if(!printable)note("objective "+stateReference(o.id)+": its text is not 1-120 printable ASCII characters and will not load");
    line(Rec("OBJECTIVE_TEXT").i(mi).sth(o.id).t(o.text));}
+  for(const auto& d:m.decals){Rec r("DECAL");r.i(mi).i(d.job).i(d.fluid).i(d.plane).n(d.x).n(d.y).n(d.z).n(d.size).n(d.yaw);
+   if(d.alpha!=1||d.door>=0||d.tinted){r.f(d.alpha!=1?num(d.alpha):"").f(d.door>=0?std::to_string(d.door):"");if(d.tinted)r.f(num(d.r)).f(num(d.g)).f(num(d.b));}
+   line(r);}
+  for(const auto& t:m.itemTexts)line(Rec("ITEM_TEXT").i(mi).sth(t.id).t(t.name).t(t.text).n(t.weight));
   for(const auto& e:m.scriptEvents){
    parent=std::to_string(&e-m.scriptEvents.data());
    if(!events.insert(e.id).second){note("script event "+stateReference(e.id)+" is declared again by an earlier map; this copy is left out");continue;}
@@ -406,7 +410,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
     else if(a.type==T::AddState&&a.id&&a.value&&range&&only(true,true,false,false))r.f("ADD").sth(a.id).i(a.value);
     else if(a.type==T::SetObjective&&a.id&&a.value>=0&&a.value<=3&&only(true,true,false,false))r.f("OBJECTIVE").sth(a.id).i(a.value);
     else if((a.type==T::GiveItem||a.type==T::TakeItem)&&a.id&&a.value>=1&&a.value<=99&&only(true,true,false,false))r.f(a.type==T::GiveItem?"ITEM":"TAKE").sth(a.id).i(a.value);
-    else if(a.type==T::ShowMessage&&!a.text.empty()&&a.text.size()<=96&&a.amount>=.5f&&a.amount<=15&&only(false,false,true,true))r.t("MESSAGE").t(a.text).n(a.amount);
+    else if(a.type==T::ShowMessage&&!a.text.empty()&&a.text.size()<=96&&a.amount>=.5f&&a.amount<=15&&only(false,false,true,true)){r.t("MESSAGE").t(a.text).n(a.amount);if(!a.voice.empty())r.f("voice="+a.voice);}
     else if((a.type==T::Checkpoint||a.type==T::CompleteCampaign||a.type==T::EnterMainCampaign)&&only(false,false,false,false))r.f(a.type==T::Checkpoint?"CHECKPOINT":a.type==T::CompleteCampaign?"COMPLETE":"ENTER_CAMPAIGN");
     else if(a.type==T::Shake&&a.amount>0&&a.amount<=3&&only(false,false,false,true))r.f("SHAKE").n(a.amount);
     else if(a.type==T::Lights&&a.id&&a.value>=0&&a.value<=3&&a.amount>=0&&a.amount<=600&&only(true,true,false,true))r.f("LIGHTS").sth(a.id).f(a.value==0?"normal":a.value==1?"flicker":a.value==2?"dark":"red").n(a.amount);
@@ -624,6 +628,10 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
    d.eq(v+".type",r.type,s.type);d.eq(v+".id",r.id,s.id);d.eq(v+".value",r.value,s.value);d.eq(v+".index",r.index,s.index);d.eq(v+".creature",r.enemyKind,s.enemyKind);d.eq(v+".position",r.position,s.position);d.eq(v+".z",r.z,s.z);d.eq(v+".amount",r.amount,s.amount);d.eq(v+".sound",r.sound,s.sound);d.eq(v+".text",r.text,s.text);}}
  d.count("objectiveTexts",a.objectiveTexts.size(),b.objectiveTexts.size());
  for(size_t i=0;i<std::min(a.objectiveTexts.size(),b.objectiveTexts.size());++i){d.eq(at("objective",i)+".id",a.objectiveTexts[i].id,b.objectiveTexts[i].id);d.eq(at("objective",i)+".text",a.objectiveTexts[i].text,b.objectiveTexts[i].text);}
+ d.count("decals",a.decals.size(),b.decals.size());
+ for(size_t i=0;i<std::min(a.decals.size(),b.decals.size());++i){const auto&p=a.decals[i],&q=b.decals[i];const auto id=at("decal",i);d.eq(id+".job",p.job,q.job);d.eq(id+".fluid",p.fluid,q.fluid);d.eq(id+".plane",p.plane,q.plane);d.eq(id+".x",p.x,q.x);d.eq(id+".y",p.y,q.y);d.eq(id+".z",p.z,q.z);d.eq(id+".size",p.size,q.size);d.eq(id+".yaw",p.yaw,q.yaw);d.eq(id+".alpha",p.alpha,q.alpha);d.eq(id+".door",p.door,q.door);d.eq(id+".tinted",p.tinted,q.tinted);}
+ d.count("itemTexts",a.itemTexts.size(),b.itemTexts.size());
+ for(size_t i=0;i<std::min(a.itemTexts.size(),b.itemTexts.size());++i){d.eq(at("item",i)+".id",a.itemTexts[i].id,b.itemTexts[i].id);d.eq(at("item",i)+".name",a.itemTexts[i].name,b.itemTexts[i].name);d.eq(at("item",i)+".text",a.itemTexts[i].text,b.itemTexts[i].text);}
  d.count("navHints",a.navHints.size(),b.navHints.size());
  for(size_t i=0;i<std::min(a.navHints.size(),b.navHints.size());++i){d.eq(at("navHint",i)+".position",a.navHints[i].position,b.navHints[i].position);d.eq(at("navHint",i)+".z",a.navHints[i].z,b.navHints[i].z);d.eq(at("navHint",i)+".hint",a.navHints[i].hint,b.navHints[i].hint);}
  d.count("zones",a.zones.size(),b.zones.size());

@@ -612,7 +612,11 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
    // Dynamic waves retain both living and dead members instead of vanishing
    // when content updates reconcile the authored population; so do creatures
    // that crossed into this chunk from another.
-   for(const auto&enemy:oldEnemies)if(enemy.scriptSpawned||enemy.originLevel>=0)saved.enemies.push_back(enemy);
+   for(auto enemy:oldEnemies)if(enemy.scriptSpawned||enemy.originLevel>=0){
+    // One that crossed in keeps the overrides its own map gave it (a companion stays an ally).
+    if(enemy.originLevel>=0&&enemy.originLevel<authored.chunkCount())for(const auto&spawn:authored.m_chunks[enemy.originLevel].enemies)
+     if(spawn.kind==enemy.kind&&samePosition(enemy.originHome,spawn.home)){enemy.adoptTraits(spawn);break;}
+    saved.enemies.push_back(enemy);}
 
    auto oldPickups=std::move(saved.pickups);std::vector<bool> pickupUsed(oldPickups.size(),false);saved.pickups.clear();saved.pickups.reserve(fresh.pickups.size());
    for(const auto&spawn:fresh.pickups){
