@@ -887,7 +887,29 @@ static int taaQualityTest(){
  auto shown=[&](retro::Game& g,float scale,int frames){g.setRenderScale(scale);g.testPostEffects(true);std::vector<std::uint32_t> pixels;for(int i=0;i<frames;++i){window.pump();if(i==frames-1)renderer.grabPresented(&pixels);renderer.render(g);}return pixels;};
  auto error=[](const std::vector<std::uint32_t>&a,const std::vector<std::uint32_t>&b){double sum=0;for(size_t i=0;i<a.size()&&i<b.size();++i)for(int s=0;s<24;s+=8)sum+=std::abs(int((a[i]>>s)&255)-int((b[i]>>s)&255));return a.empty()?-1.0:sum/double(a.size()*3);};
  auto moved=[](const std::vector<std::uint32_t>&a,const std::vector<std::uint32_t>&b){size_t n=0;for(size_t i=0;i<a.size()&&i<b.size();++i){int most=0;for(int s=0;s<24;s+=8)most=std::max(most,std::abs(int((a[i]>>s)&255)-int((b[i]>>s)&255)));n+=most>8;}return a.empty()?-1.0:100.0*double(n)/double(a.size());};
- auto save=[&](const char* name,const std::vector<std::uint32_t>&pixels){std::ofstream out(name,std::ios::binary);out<<"P6\n";const size_t w=1280,h=pixels.size()/w;out<<w<<' '<<h<<"\n255\n";for(auto c:pixels){const char rgb[3]={char((c>>16)&255),char((c>>8)&255),char(c&255)};out.write(rgb,3);}};
+ auto save=[&](const char* name,const std::vector<std::uint32_t>&pixels){std::ofstream out(name,std::ios::binary);out<<"P6\n";RECT bounds{};GetClientRect(static_cast<HWND>(window.handle()),&bounds);
+  const size_t w=std::max(1,int(bounds.right)),h=pixels.size()/w;out<<w<<' '<<h<<"\n255\n";for(auto c:pixels){const char rgb[3]={char((c>>16)&255),char((c>>8)&255),char(c&255)};out.write(rgb,3);}};
+ if(commandArguments().find(L"--taa-motion-test")){
+  // A moving character alone, then the foreground model too. Capture the actual
+  // history and a settled render of the same final pose at the same scale.
+  for(bool foreground:{false,true})for(float scale:{.5f,.25f}){
+   auto g=retro::Game::stalkerInspection(1,0);
+   auto initial=shown(g,scale,32);
+   if(initial.empty())return 21;
+   std::vector<std::uint32_t> moving;
+   for(int frame=1;frame<=14;++frame){
+    retro::InputState input{};input.fire=foreground&&frame==2;
+    g.update(input,1.f/60);g.posePreviewCreature(1,float(frame)/22.f);
+    moving=shown(g,scale,1);
+   }
+   const auto settled=shown(g,scale,32);
+   if(settled.size()!=initial.size()||moving.size()!=initial.size())return 21;
+   const auto stem=std::string(foreground?"motion-":"actor-")+std::to_string(int(scale*100));
+   save((stem+"-start.ppm").c_str(),initial);save((stem+"-moving.ppm").c_str(),moving);save((stem+"-settled.ppm").c_str(),settled);
+   report<<stem<<" changed % "<<moved(initial,settled)<<" moving vs settled mean absolute RGB error "<<error(moving,settled)<<" pixels over 8 % "<<moved(moving,settled)<<'\n';
+  }
+  return 0;
+ }
  const float start=.35f,end=start+.18f;
  auto still=view(start);
  const auto truth=shown(still,1.f,100);
@@ -2142,7 +2164,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(commandArguments().find(L"--content-integrity-test"))return contentIntegrityTest()?0:21;
     if(commandArguments().find(L"--load-validation-test"))return loadValidationTest()?0:21;
     if(commandArguments().find(L"--video-settings-test"))return videoSettingsTest();
-    if(commandArguments().find(L"--taa-quality-test"))return taaQualityTest();
+    if(commandArguments().find(L"--taa-quality-test")||commandArguments().find(L"--taa-motion-test"))return taaQualityTest();
     if(commandArguments().find(L"--each-test")){
         // The smoke chain's game tests, every one run independently: a failure
         // early in the chain must not hide the result of everything after it.

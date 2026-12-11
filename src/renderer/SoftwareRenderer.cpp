@@ -240,7 +240,11 @@ void SoftwareRenderer::prepareAhead(const Game& game){
    std::lock_guard hold(m_warmLock);m_gpuPending.insert(m_gpuPending.end(),textures.begin(),textures.end());}));
   return;
  }
- AheadBuild build{m_aheadWorld.get(),m_vrRendering?2.:4.};
+ // A crossing can arrive before a large adjacent room has finished baking.
+ // Use the normal four millisecond lead time close to the next two rooms.
+ const auto delta=game.chunkOffset(target)+Vec2{12,12}-eye;
+ const bool close=lengthSq(delta)<52.f*52.f;
+ AheadBuild build{m_aheadWorld.get(),m_vrRendering?2.:(close?4.5:1.5)};
  m_ahead=&build;try{drawScene(game,false,target);}catch(...){m_ahead=nullptr;throw;}m_ahead=nullptr;
  if(build.done){m_aheadDone[target]={stamp,build.key};m_aheadWorld.reset();m_aheadLevel=-1;}
 }
@@ -1694,6 +1698,8 @@ void SoftwareRenderer::render(const Game& game){
  if(m_lightingGame!=game.renderSerial()||m_lightingWorld!=game.worldId()||m_lightingSession!=game.renderEpoch()){
   m_chunkLighting={};m_chunkNormalLighting={};m_chunkSight={};m_chunkLightCells={};m_chunkLightCounts={};m_chunkLightSourceKeys={};
   if(m_gpu)m_gpu->clearStaticCaches();
+  m_aheadWorld.reset();m_aheadLevel=-1;m_aheadDone.clear();m_stages.clear();
+  m_cullIndexes.clear();
   m_plants.clear();
   m_corpses.clear();m_corpseWarmCursor=0;m_grabView={};m_followed.clear();
   m_lightingGame=game.renderSerial();m_lightingWorld=game.worldId();m_lightingSession=game.renderEpoch();m_buildWarm=12;

@@ -146,6 +146,10 @@ def main():
 
     times_path = Path(TIMES)
     times = json.loads(times_path.read_text(encoding='utf-8')) if times_path.exists() else {}
+    # Both gates include real-time limits. Run them after all CPU/GPU lanes
+    # and extras have exited, in their own processes with the usual limits.
+    timed = [name for name in names if name in ('starter-corpse-hitch', 'light-probes')]
+    names = [name for name in names if name not in timed]
     deal, load = [[] for _ in range(args.lanes)], [0.0] * args.lanes
     for test in sorted(names, key=lambda test: -times.get(test, 120)):
         k = load.index(min(load))
@@ -196,7 +200,19 @@ def main():
                 failures[lane.name, flag] = f'extras: FAIL {flag}: {error}'
 
     retry = []
-    for lane, tests, proc in procs:
+    def completed_lanes():
+        yield from procs
+        for name in timed:
+            lane = out / ('timing-' + name)
+            try:
+                runner = lane_exe(exe, lane, 'each-test.txt')
+                proc = subprocess.Popen([runner, '--each-test=' + name], cwd=lane, **quiet)
+            except OSError as error:
+                failures[lane.name, name] = f'{lane.name}: FAIL {name}: could not start: {error}'
+                continue
+            yield lane, [name], proc
+
+    for lane, tests, proc in completed_lanes():
         report = lane / 'each-test.txt'
         failed, retry_tests = read_lane(report, tests, proc.wait(), times)
         for test, reason in failed.items():

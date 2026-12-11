@@ -157,6 +157,15 @@ void main(){
   adjustedSurface=vec4(p.z,lighting.w,surface.z,0.0);
  }else if(surface.w>0.5&&surface.w<1.5){
   vec3 vertexPos=position.xyz;
+#ifndef RAWMETAL_ACTOR_INSTANCES
+  // Vulkan 1.0 includes firstInstance in gl_InstanceIndex. Non-instanced
+  // draws, shadow maps and reflection captures keep the original vertices.
+  if(gl_InstanceIndex!=0){
+   int axis=gl_InstanceIndex>>29;
+   int stride=((gl_InstanceIndex>>8)&2097151)-1048576;
+   vertexPos[axis]+=float(stride)*float(gl_InstanceIndex&255)/4096.0;
+  }
+#endif
   if(worldNormal.w<=-1000.0){
    // Impostor: one quad per instance, turned to face the eye; the atlas view
    // follows the eye direction in the model's own frame (yaw undone).

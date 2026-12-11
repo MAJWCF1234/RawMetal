@@ -4,6 +4,15 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.10 - Room to move (2026-12-11)
+
+- A bank of cage doors was keeping the renderer busy long after you left the room. The bars now hold their lighting at rest and move as before.
+- The engine prepares more of the next room as you approach. Pipes, lamp fittings and the solid geometry can take several frames to build. A change in distance keeps the last complete mesh on screen while the next one is prepared.
+- The Collection and other crowded rooms can skip groups of objects behind solid walls and floors. Repeated matching pieces can share a draw.
+- Distant flat ground uses fewer triangles. The ground you walk on keeps its shape.
+- The renderer gives back the working memory it used to build a room once the graphics card has its copy.
+- Map makers get the same renderer in the Campaign Builder.
+
 ## v1.9.9 - Opening hours (2026-12-10)
 
 - The Starter Map is a museum now. You arrive through the park. There are art halls, a glasshouse with glass in it, a science hall where the exhibits do things, a night wing where some of them look back, and a curator who has had fewer visitors than he would like.
