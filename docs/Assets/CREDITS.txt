@@ -29,3 +29,9 @@ Debug (prototype) materials
 Structure materials 54-80, the Builder's grid colours and trigger/no-entry/skull
 symbols, are "Prototyping Textures 32px" by Emerald Eel, released under CC0
 (public domain). Credit is not required; it is given gladly.
+
+Street and car sounds
+---------------------
+Birdsong, street ambience, passing cars, the car door and the far sirens are
+edited from Horror SFX Complete by YourPalRob (purchased). The engine loop and
+the horn are from "PSX Style Cars" by GGBot.
