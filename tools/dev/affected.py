@@ -59,6 +59,7 @@ RULES = [
      [EXTRA_GORE, EXTRA_CARCASS, EXTRA_RENDER], False, False),
     (r'^src/renderer/',
      ['projection', 'creature-animation', 'cleanup-tank-aim', 'human-ragdoll', 'third-person',
+      'streaming', 'starter-corpse-hitch',
       'light-probes', 'particles', 'weapon-motion', 'hazmat'],
      [EXTRA_RENDER], False, False),
     (r'^src/world/Campaign',

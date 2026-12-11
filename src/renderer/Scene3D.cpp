@@ -5,6 +5,7 @@
 #include "BoxSurfaces.h"
 #include "ExteriorLighting.h"
 #include "ShapeCulling.h"
+#include "DistantGround.h"
 #include <chrono>
 #include "SoftMesh.h"
 #include "../game/physics/PropBodies.h"
@@ -952,6 +953,31 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
      s.top-s.bottom>=1.5f&&std::max(s.x2-s.x1,s.y2-s.y1)>=1.5f&&
      s.x2>s.x1&&s.y2>s.y1)occluders.push_back(s);
  Point3 eye{player.pos.x,player.pos.y,player.z+player.eye};
+ // Use only real wall faces of the camera room. Each run ends at a gap or a
+ // doorway. Never use collision hulls or an assumed full-height tile.
+ if(m_gpuFrame&&m_visibilityCulling&&!m_ahead&&level==game.level()&&!w.outdoors()&&!w.hasTerrain()&&
+    w.authored()&&eye.x>=0&&eye.x<24&&eye.y>=0&&eye.y<24&&w.tile(int(eye.x),int(eye.y))!='#'){
+  const auto offset=game.chunkOffset(level);
+  for(int face=0;face<4;++face){
+   const bool alongY=face<2;const int side=(face&1)?23:0;
+   const float plane=side?23.f:1.f;
+   const float axis=alongY?eye.x:eye.y;
+   if(side?axis>plane-.3f:axis<plane+.3f)continue;
+   auto wall=[&](int j){return w.tile(alongY?side:j,alongY?j:side)=='#'&&
+    w.tile(alongY?(side?22:1):j,alongY?j:(side?22:1))!='#';};
+   for(int i=0;i<24;){
+    if(!wall(i)){++i;continue;}
+    const int from=i;float bottom=-1e9f,top=1e9f;
+    while(i<24&&wall(i)){
+     bottom=std::max(bottom,w.floorHeight(alongY?plane:i+.5f,alongY?i+.5f:plane));
+     top=std::min(top,w.wallHeight(alongY?side:i,alongY?i:side));++i;
+    }
+    if(i-from<2||top-bottom<1.f)continue;
+    m_gpu->addOpaqueWall({offset.x+(alongY?plane:from),offset.y+(alongY?from:plane),bottom,
+                          offset.x+(alongY?plane:i),offset.y+(alongY?i:plane),top});
+   }
+  }
+ }
  std::sort(occluders.begin(),occluders.end(),[&](const Structure&a,const Structure&b){
   auto distance=[&](const Structure&s){float x=std::clamp(eye.x,s.x1,s.x2)-eye.x,y=std::clamp(eye.y,s.y1,s.y2)-eye.y,z=std::clamp(eye.z,s.bottom,s.top)-eye.z;return x*x+y*y+z*z;};
   return distance(a)<distance(b);
@@ -1606,14 +1632,123 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  auto spendBake=[&]{const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-mainBakeStart).count();m_buildSpentMs+=ms;m_bakeWorst[m_farChunk?1:0]=std::max(m_bakeWorst[m_farChunk?1:0],ms);};
  int cacheSlot=m_farChunk?FarChunkCaches*Game::MaxChunks+w.level():w.level(); // a far chunk's whole bake is one cache of its own
  std::uint64_t geometryKey=0;
+ // The normal draw and the preview share the same keys, tessellation and
+ // cursor. Preview captures never submit a draw into the current room.
+ auto resumeService=[&](int slot,std::uint64_t key)->size_t{
+  auto found=m_stages.find(slot);if(found==m_stages.end())return 0;
+  const auto stage=found->second;m_stages.erase(found);
+  return stage.first==key?size_t(stage.second):0;
+ };
+ auto pauseService=[&](int slot,std::uint64_t key,size_t next){
+  if(!m_ahead||std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-mainBakeStart).count()<m_ahead->sliceMs)return false;
+  m_gpu->pauseStaticCache();m_stages[slot]={key,int(next)};m_staticGeometryBuild=false;return true;
+ };
+ // The light source sits 4 cm beneath the luminous underside.
+ auto ceilingLamp=[&](const WorldLight&light,float mount,float power){
+  // A lamp face is the brightest thing in its room: past the bloom threshold, in the lamp's colour.
+  m_emissionScale=light.intensity*power*6.f;const Point3 tone=light.tone();fittingTone=&tone;
+  if(light.fitting>=0){facility(light.fitting,light.position.x,light.position.y,mount-light.fittingHeight,light.fittingWidth,light.fittingDepth,light.fittingHeight,light.yaw);fittingTone=nullptr;
+   // In a tall room the fitting hangs by a rod. These used to just float there. If it's sitting on a bench, leave it be.
+   const float roof=w.clearanceAbove(light.position.x,light.position.y,light.z);
+   if(roof>mount+.025f&&roof<mount+12.f&&light.z-w.supportBelow(light.position.x,light.position.y,light.z)>.7f){
+    const float x=light.position.x,y=light.position.y;box({x-.012f,y-.012f,mount},{x+.012f,y+.012f,roof},iron,.9f);}
+   return;}
+  facility(4,light.position.x,light.position.y,light.z+.04f,.8f,.8f,.09f,0);fittingTone=nullptr;
+  if((w.campaign()&&(w.level()>=7||w.authored()))||w.custom()){
+   // The next slab or roof above this lamp is its actual mounting surface.
+   // Low bay lamps in tall rooms need visible suspension, rather than floating.
+   float top=light.z+.13f;
+   if(mount>top+.025f)for(float dx:{-.26f,.26f}){
+    float x=light.position.x+dx,y=light.position.y;
+    box({x-.018f,y-.018f,top},{x+.018f,y+.018f,mount},iron,.9f);
+    box({x-.065f,y-.065f,mount-.035f},{x+.065f,y+.065f,mount},m_panelMetal,.9f);
+   }
+  }
+ };
+ // Fixed lamps and suspension rods use the same world-space shader lighting
+ // as cached architecture. The moving reactor lift lamp remains per-frame.
+ // Retain the reference path for software rendering and cache comparisons.
+ // Where a lamp hangs from: World::lampMount, the rule the map audit checks by.
+ auto lampMount=[&](const WorldLight&light){return w.lampMount(light);};
+ const bool cacheCeilingLamps=m_gpuFrame&&m_cacheFixedServices;
+ auto fixedMounts=[&](){
+ if(cacheCeilingLamps){
+  struct CeilingMount {const WorldLight*light;float mount;};std::vector<CeilingMount> mounts;mounts.reserve(w.lights().size());
+  std::uint64_t key=geometryKey;auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};
+  for(const auto&light:w.lights())if(light.mount==WorldLightMount::Ceiling&&!(w.hasLift()&&&light==&w.lights().back())&&!lampSwitchable[size_t(&light-w.lights().data())]){
+   float mount=lampMount(light);
+   mounts.push_back({&light,mount});
+   for(float value:{light.position.x,light.position.y,light.z,light.intensity,mount,float(light.fitting),light.yaw,light.kelvin,light.tint,light.gel.x,light.gel.y,light.gel.z})hash(std::bit_cast<std::uint32_t>(value));
+  }
+  if(mounts.empty())m_gpu->dropStaticCache(2*Game::MaxChunks+w.level()); // none now: the last ones' cache goes (the shadow and reflection passes walk every cache)
+  const int slot=2*Game::MaxChunks+w.level();
+  if(m_ahead&&!mounts.empty()&&m_gpu->staticCacheCurrent(slot,key))return true;
+  if(!mounts.empty()&&!m_gpu->cachePending(slot,key))m_stages.erase(slot);
+  if(!mounts.empty()&&m_gpu->beginStaticCache(slot,key)){
+   int previousBudget=shadowBudget;m_staticGeometryBuild=true;shadowBudget=400000;
+   const float emission=m_emissionScale;
+   size_t i=resumeService(slot,key);
+   for(;i<mounts.size();++i){
+    const auto& entry=mounts[i];ceilingLamp(*entry.light,entry.mount,1.f);
+    if(i+1<mounts.size()&&pauseService(slot,key,i+1)){
+     m_emissionScale=emission;shadowBudget=previousBudget;return false;
+    }
+   }
+   if(m_ahead)m_emissionScale=emission;
+   m_gpu->endStaticCache(!m_ahead);m_staticGeometryBuild=false;shadowBudget=previousBudget;
+  }
+ }
+ return true;
+ };
+ auto fixedPipes=[&](){
+ // Pipes and their mounting brackets do not animate. Keep the complete
+ // geometry in a separate world-space VBO instead of retessellating cylinders,
+ // probing physical normals and resampling light as the camera turns.
+ const int pipeShadowBudget=shadowBudget;
+ const bool cachePipes=m_gpuFrame&&m_cacheFixedServices&&!w.pipes().empty();
+ const int slot=Game::MaxChunks+w.level();
+ if(m_ahead&&(!cachePipes||m_gpu->staticCacheCurrent(slot,geometryKey)))return true;
+ if(m_gpuFrame&&!cachePipes)m_gpu->dropStaticCache(Game::MaxChunks+w.level());
+ if(cachePipes&&!m_gpu->cachePending(slot,geometryKey))m_stages.erase(slot);
+ const bool buildPipes=!cachePipes||m_gpu->beginStaticCache(Game::MaxChunks+w.level(),geometryKey);
+ if(cachePipes&&buildPipes){m_staticGeometryBuild=true;shadowBudget=400000;}
+ const size_t startPipe=cachePipes&&buildPipes?resumeService(slot,geometryKey):0;
+ if(buildPipes)for(size_t i=startPipe;i<w.pipes().size();++i){
+  const auto& pipe=w.pipes()[i];
+  if(m_ahead&&i>startPipe&&pauseService(slot,geometryKey,i)){shadowBudget=pipeShadowBudget;return false;}
+  float endZ=pipe.endZ>-999?pipe.endZ:pipe.z;
+  cylinder({pipe.start.x,pipe.start.y,pipe.z},{pipe.end.x,pipe.end.y,endZ},pipe.radius,pipe.material==6?iron:pipe.material==5?m_paleSteel:pipe.material==4?m_redSteel:pipe.material==3?m_yellowSteel:pipe.material==2?m_panelSteel:pipe.material==1?m_metal:m_pipeTexture);
+  if(pipe.endZ>-999)continue; // Vertical drops terminate inside solid equipment.
+  float distance=length(pipe.end-pipe.start);int supports=std::max(1,int(std::ceil(distance/3.f)));
+  for(int i=0;i<=supports;++i){
+   Vec2 p=pipe.start+(pipe.end-pipe.start)*(float(i)/supports);
+   float roof=w.ceilingHeight(p.x,p.y);
+   box({p.x-.025f,p.y-.025f,pipe.z+pipe.radius},{p.x+.025f,p.y+.025f,roof},iron,.9f);
+   box({p.x-pipe.radius-.04f,p.y-.045f,pipe.z-pipe.radius-.04f},{p.x+pipe.radius+.04f,p.y+.045f,pipe.z-pipe.radius},iron,.9f);
+  }
+ }
+ if(cachePipes&&buildPipes){m_gpu->endStaticCache(!m_ahead);m_staticGeometryBuild=false;shadowBudget=pipeShadowBudget;}
+ return true;
+ };
  // The bake as numbered units in the order it draws them. A map built ahead stops once its slice is spent and
  // takes up at that unit on a later frame; a map in sight bakes every unit left at once.
  int resumeUnit=0,stopUnit=-1,bakedUnits=0;
+ // While changing detail keep the last complete mesh visible until its replacement
+ // has finished sorting. Never defer a first sight, live edit or the player's map.
+ const int farSlot=FarChunkCaches*Game::MaxChunks+w.level();
+ const int previousLod=m_farChunk?w.level():farSlot;
+ const bool swapping=m_gpuFrame&&!m_ahead&&level!=game.level()&&m_buildBudgetMs>0&&m_buildWarm==0&&
+                     m_buildSpentMs>=0&&m_gpu->hasStaticMesh(previousLod);
+ auto standIn=[&]{
+  m_gpu->drawCached(previousLod);
+  if(m_farChunk)for(int c=0;c<9;++c)m_gpu->drawCached(FixtureCellCaches*Game::MaxChunks+w.level()*9+c);
+ };
+ const double slice=m_ahead?m_ahead->sliceMs:swapping?std::min(2.,m_buildBudgetMs-m_buildSpentMs):0.;
  auto bakeUnit=[&](int unit){
   if(unit<resumeUnit||stopUnit>=0)return false;
-  if(m_ahead&&bakedUnits&&std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-mainBakeStart).count()>=m_ahead->sliceMs){stopUnit=unit;return false;}
+  if((m_ahead||swapping)&&bakedUnits&&std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-mainBakeStart).count()>=slice){stopUnit=unit;return false;}
   ++bakedUnits;return true;};
- constexpr int TileUnits=10,DrapeUnit=1000,StructureUnits=2000,FixtureUnits=1000000,TailUnits=2000000;
+ constexpr int HorizonUnit=100000,TileUnits=100010,DrapeUnit=101000,StructureUnits=102000,FixtureUnits=1000000,TailUnits=2000000;
  if(m_gpuFrame){
   std::uint64_t key=1469598103934665603ull;
   auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};
@@ -1650,13 +1785,21 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(!m_pixelLighting&&probes)hash(m_chunkProbes[size_t(level)].key);
   // A chunk's bake (its main cache, or its far LOD) waits for a frame with budget left, unless it is the player's own
   // map; meanwhile the other LOD's caches stand in, so it never blinks out. The other LOD goes once this one stands.
-  const int farSlot=FarChunkCaches*Game::MaxChunks+w.level();
-  if(m_ahead){m_ahead->key=key;if(m_gpu->cacheFinishing(cacheSlot,key)){m_ahead->done=m_gpu->pollStaticCache(cacheSlot);return;}if(m_gpu->staticCacheCurrent(cacheSlot,key)){m_ahead->done=true;return;}}
+  if(swapping&&m_gpu->cacheFinishing(cacheSlot,key)){
+   if(!m_gpu->pollStaticCache(cacheSlot)){standIn();return;}
+  }
+  if(swapping&&slice<=0&&!m_gpu->staticCacheCurrent(cacheSlot,key)){standIn();return;}
+  if(m_ahead){
+   m_ahead->key=key;
+   if(m_gpu->cacheFinishing(cacheSlot,key)){m_gpu->pollStaticCache(cacheSlot);return;}
+   if(m_gpu->staticCacheCurrent(cacheSlot,key)){
+    geometryKey=key;m_ahead->done=fixedMounts()&&fixedPipes();return;
+   }
+  }
  if(!m_ahead&&!m_gpu->staticCacheCurrent(cacheSlot,key)&&!m_gpu->cachePending(cacheSlot,key)&&!m_gpu->cacheFinishing(cacheSlot,key)&&level!=game.level()&&m_buildBudgetMs>0&&m_buildSpentMs>=m_buildBudgetMs){
    if(m_farChunk){m_gpu->drawCached(w.level());for(int c=0;c<9;++c)m_gpu->drawCached(FixtureCellCaches*Game::MaxChunks+w.level()*9+c);}
    else m_gpu->drawCached(farSlot);
    return;}
-  if(m_farChunk){m_gpu->dropStaticCache(w.level());for(int c=0;c<9;++c)m_gpu->dropStaticCache(FixtureCellCaches*Game::MaxChunks+w.level()*9+c);}
   mainBakeStart=std::chrono::steady_clock::now();
   if(auto stage=m_stages.find(cacheSlot);stage!=m_stages.end()){if(stage->second.first==key&&m_gpu->cachePending(cacheSlot,key))resumeUnit=stage->second.second;m_stages.erase(stage);}
   buildStaticGeometry=m_gpu->beginStaticCache(cacheSlot,key);
@@ -1690,7 +1833,17 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.height<1.4f&&fixture.model>=FirstLibraryModel&&impostorFor(fixture.model))
    for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){int cx=int(fixture.position.x)+dx,cy=int(fixture.position.y)+dy;
     if(cx>=0&&cy>=0&&cx<World::Width&&cy<World::Height){auto&c=plantCover[size_t(cy*World::Width+cx)];c=std::uint8_t(std::min(255,c+(dx||dy?1:2)));}}}
- if(w.hasTerrain()&&bakeUnit(0))for(const auto&face:w.terrain()){
+ std::vector<TerrainTriangle> distant;
+ if(w.hasTerrain()&&m_farChunk){
+  const auto origin=w.definition().origin;
+  distant=detail::distantGround(w.terrain(),[&](int x,int y){
+   return std::pair{w.groundKind(x+origin.x,y+origin.y),plantCover.empty()?0:int(plantCover[y*World::Width+x])};
+  });
+ }
+ const auto& terrainFaces=distant.empty()?w.terrain():distant;
+ if(w.hasTerrain())for(size_t faceIndex=0;faceIndex<terrainFaces.size();++faceIndex){
+  if(faceIndex%64==0&&!bakeUnit(int(faceIndex/64))) {faceIndex+=63;continue;}
+  const auto& face=terrainFaces[faceIndex];
   MeshVertex a{{face.a.x,face.a.y,face.a.z},0,0};
   MeshVertex b{{face.b.x,face.b.y,face.b.z},0,0};
   MeshVertex c{{face.c.x,face.c.y,face.c.z},0,0};
@@ -1738,7 +1891,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // the strip beyond its open sides (corners belong to corner maps): painted
  // ground rising into hills, wooded with impostor-only trees. Everything is
  // derived from world position, so neighbouring strips meet without seams.
- if(w.hasTerrain()&&w.zoneSky()&&m_gpuFrame&&s_impostors&&bakeUnit(1))if(const auto* shape=w.terrainShape();shape&&shape->horizonDepth>0){
+ if(w.hasTerrain()&&w.zoneSky()&&m_gpuFrame&&s_impostors&&bakeUnit(HorizonUnit))if(const auto* shape=w.terrainShape();shape&&shape->horizonDepth>0){
   const auto origin=w.definition().origin;const float cell=6.f,depth=std::ceil(shape->horizonDepth/cell)*cell;
   float minX=1e9f,minY=1e9f,maxX=-1e9f,maxY=-1e9f;
   for(int level=0;level<game.chunkCount();++level){auto o=game.chunkOffset(level);minX=std::min(minX,o.x);minY=std::min(minY,o.y);maxX=std::max(maxX,o.x+World::Width);maxY=std::max(maxY,o.y+World::Height);}
@@ -1798,7 +1951,26 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   auto& cached=m_cullIndexes[&w];
   if(!cached.second||key!=cached.first){
    const auto started=std::chrono::steady_clock::now();
-   const auto index=cull::buildIndex(surfaceBoxes,w.structures(),World::Width*World::Height,[&](size_t i){return !w.isBreakableStructure(int(i));});
+   // Only the copied shapes go to the worker. A single job covers the current
+   // preview, so looking around never starts a thread per neighbouring map.
+   std::shared_ptr<cull::CullIndex> index;
+   if(m_indexJob.valid()&&(m_indexJob.wait_for(std::chrono::seconds(0))==std::future_status::ready||
+       (key==m_indexKey&&!m_ahead&&!swapping))){
+    auto ready=m_indexJob.get();if(m_indexKey==key)index=std::move(ready);
+   }
+   if(!index&&(m_ahead||swapping)){
+    if(!m_indexJob.valid()){
+     std::vector<char> keep(w.structures().size());
+     for(size_t i=0;i<keep.size();++i)keep[i]=!w.isBreakableStructure(int(i));
+     m_indexKey=key;
+     m_indexJob=std::async(std::launch::async,[boxes=surfaceBoxes,list=w.structures(),keep=std::move(keep)]{
+      return cull::buildIndex(boxes,list,World::Width*World::Height,[&](size_t i){return keep[i];});
+     });
+    }
+    m_gpu->pauseStaticCache();m_stages[cacheSlot]={geometryKey,stopUnit>=0?stopUnit:TileUnits};
+    m_staticGeometryBuild=false;spendBake();if(swapping)standIn();return;
+   }
+   if(!index)index=cull::buildIndex(surfaceBoxes,w.structures(),World::Width*World::Height,[&](size_t i){return !w.isBreakableStructure(int(i));});
    cached={key,index};
    m_cullStats[&w].indexMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();m_cullStats[&w].pieces=int(index->pieces.size());}
   cullIndex=cached.second.get();
@@ -2064,6 +2236,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  };
  for(auto&s:w.structures()){
   if(!bakeUnit(StructureUnits+int(&s-w.structures().data())))continue;
+  if(m_gpuFrame)m_gpu->nextModule();
   surfaceOwner=World::Width*World::Height+int(&s-w.structures().data());
   // Its material's turn (STRUCT/PRIM turn=, a tread's or deck's); a storey's own floor or wall
   // finish turns with the map's surface set too.
@@ -2163,6 +2336,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   quad(corner(-1,-1,z1),corner(1,-1,z1),corner(1,1,z1),corner(-1,1,z1),skin,1.f);objectLighting=false;
  };
   auto bakeFixture=[&](const Fixture& fixture){
+  if(m_gpuFrame)m_gpu->nextModule();
   float base=w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base;
   if(m_farChunk){farFixture(fixture,base);return;}
   // Painterly Horizon LOD (experimental, open-zone only): repeated foliage
@@ -2193,18 +2367,47 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // cache): a cell is quick to bake (no hitch when a chunk comes into range), is drawn only while in view, and a
  // frame bakes the cells far from the player only up to its budget (setBuildBudget).
  const bool splitFixtures=m_gpuFrame&&m_gpu&&!m_farChunk&&staticFixtures&&w.hasTerrain()&&w.fixtures().size()>=16;
+ // A thick, opaque structural slab can also screen exhibits on another
+ // floor. Use its interior plane and exclude proxies, glass and moving parts.
+ if(m_gpuFrame&&m_visibilityCulling&&!m_ahead&&!w.hasLift()&&!m_farChunk&&
+    (!swapping||!buildStaticGeometry)&&(level==game.level()||(!w.hasTerrain()&&w.outdoors()&&lengthSq(player.pos-Vec2{12,12})<42*42))){
+  const auto o=game.chunkOffset(level);
+  for(const auto& s:w.structures()){
+   if(!s.solid||s.rail||s.drape||s.shape!=ShapeBox||s.material<10||s.material==CollisionProxyMaterial||
+      s.material==LightShaftMaterial||seeThroughMaterial(s.material)||w.isBreakableStructure(int(&s-w.structures().data())))continue;
+   const float dx=s.x2-s.x1,dy=s.y2-s.y1,dz=s.top-s.bottom;
+   if(std::min({dx,dy,dz})<.08f)continue;
+   int a=dx>=4&&dy>=4?2:dy>=4&&dz>=2?0:dx>=4&&dz>=2?1:-1;
+   if(a<0||(level!=game.level()&&a!=2))continue;
+   if(madeMaterialSlot(s.material))continue;
+   const auto* tex=finishMaterial(s.material);
+   if(!tex||tex->transparent||tex->additive||tex->liquid)continue;
+   std::array<float,6> b{o.x+s.x1,o.y+s.y1,s.bottom,o.x+s.x2,o.y+s.y2,s.top};
+   float e=a==0?o.x+eye.x:a==1?o.y+eye.y:eye.z;
+   if(e>b[a]-.3f&&e<b[a+3]+.3f)continue;
+   b[a]=b[a+3]=(b[a]+b[a+3])*.5f;m_gpu->addOpaqueWall(b);
+  }
+ }
  if(buildStaticGeometry&&staticFixtures&&!splitFixtures)for(const auto& fixture:w.fixtures())if(fixtureBakeable(fixture)&&bakeUnit(FixtureUnits+int(&fixture-w.fixtures().data())))bakeFixture(fixture);
  if(m_farChunk){ // a far chunk is its one cache: no lamps, doors, signs, props or per-frame extras
   // ...but its lamps still glow: each is a self-lit fitting in the lamp's colour, so a lit district reads across
   // a gulf in the dark (render-distance.md "Underground megastructures"); it lights nothing round it.
-  if(buildStaticGeometry){
+  if(buildStaticGeometry&&bakeUnit(TailUnits)){
    static const Texture warm=[]{Texture t{1,1,{0xffffd9a0u}};t.emission={0xffffb060u};return t;}();
    static const Texture cold=[]{Texture t{1,1,{0xffe8f0ffu}};t.emission={0xffd8e6ffu};return t;}();
    const float previous=m_emissionScale;
    for(const auto& light:w.lights()){if(light.intensity<=0)continue;const auto e=light.emitter();const float s=std::clamp((light.range-8.f)*.02f,.05f,.45f); // a room lamp far off is a spark, not a crate
     m_emissionScale=std::max(2.f,light.intensity*3.f)*(.3f+.7f*s/.45f);box({e.x-s,e.y-s,e.z-s},{e.x+s,e.y+s,e.z+s},light.kelvin<4000?warm:cold,1.6f);}
    m_emissionScale=previous;}
-  if(m_gpuFrame&&buildStaticGeometry){m_gpu->endStaticCache();spendBake();}
+  if(m_gpuFrame&&buildStaticGeometry){
+   if(stopUnit>=0){m_gpu->pauseStaticCache();m_stages[cacheSlot]={geometryKey,stopUnit};}
+   else if(swapping)m_gpu->endStaticCacheLater();else m_gpu->endStaticCache();
+   spendBake();
+  }
+  if(m_gpuFrame){
+   if(swapping&&buildStaticGeometry)standIn();
+   else {m_gpu->dropStaticCache(w.level());for(int c=0;c<9;++c)m_gpu->dropStaticCache(FixtureCellCaches*Game::MaxChunks+w.level()*9+c);}
+  }
   m_staticGeometryBuild=false;shadowBudget=m_shadowBudgetLimit;return;}
  if(buildStaticGeometry&&bakeUnit(TailUnits))for(size_t i=0;i<w.lights().size();++i)if(w.lights()[i].mount==WorldLightMount::Wall)wallLamp(w.lights()[i],lampSwitchable[i]?1:3,1.f);
  // A swinging door's posts and head never move, so they bake with the wall they
@@ -2251,9 +2454,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   prop(*meshes[p.kind],*textures[p.kind],p.position.x,p.position.y,p.height,p.yaw,p.footprint,w.floorHeight(p.position.x,p.position.y)+p.base);
  }
  if(m_gpuFrame&&buildStaticGeometry){
-  if(stopUnit>=0){m_gpu->pauseStaticCache();m_stages[cacheSlot]={geometryKey,stopUnit};}else if(m_ahead)m_gpu->endStaticCacheLater();else m_gpu->endStaticCache();
+  if(stopUnit>=0){m_gpu->pauseStaticCache();m_stages[cacheSlot]={geometryKey,stopUnit};}else if(m_ahead||swapping)m_gpu->endStaticCacheLater();else m_gpu->endStaticCache();
   spendBake();}
  m_staticGeometryBuild=false;
+ if(swapping&&buildStaticGeometry){standIn();shadowBudget=m_shadowBudgetLimit;return;}
  if(m_ahead){shadowBudget=m_shadowBudgetLimit;return;}
 
  if(splitFixtures){
@@ -2395,6 +2599,15 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // is opaque, so only the face on the eye's side is lit and drawn.
    const Point3 lo{std::min(hinge.x,edge.x)-.05f,std::min(hinge.y,edge.y)-.05f,base},hi{std::max(hinge.x,edge.x)+.05f,std::max(hinge.y,edge.y)+.05f,base+2.35f};
    if(door.leaf==1){
+    // The bars in a bank of cages used to sample every lamp at every
+    // corner, even on the other side of the room. Keep only end poses.
+    // Moving leaves use the ordinary dynamic path and invalidate the pose.
+    const int slot=(80+int(&door-w.doors().data()))*Game::MaxChunks+level;
+    const bool resting=m_gpuFrame&&m_pixelLighting&&!door.breakable()&&(door.open==0||door.open==1);
+    if(!resting&&m_gpuFrame)m_gpu->dropStaticCache(slot);
+    if(resting&&!m_gpu->beginStaticCache(slot,geometryKey^(door.open==0?17ull:19ull))){movingGeometry=false;continue;}
+    const auto before=shadowBudget;
+    if(resting){m_staticGeometryBuild=true;movingGeometry=false;shadowBudget=400000;}
     // A grille gate (Door::seeThrough): a flat-bar frame, rails at the foot, the
     // lock and the head, and round bars every 12 cm, each strip faced on both sides.
     auto strip=[&](float a0,float a1,float z0,float z1,float t){
@@ -2406,6 +2619,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     strip(0,.06f,0,2.35f,.035f);strip(width-.06f,width,0,2.35f,.035f);
     const int bars=std::max(2,int((width-.12f)/.12f));
     for(int b=1;b<bars;++b){const float a=.06f+(width-.12f)*float(b)/bars;strip(a-.012f,a+.012f,.07f,2.28f,.012f);}
+    if(resting){m_gpu->endStaticCache();m_staticGeometryBuild=false;shadowBudget=before;}
    }
    else if(sphereVisible((lo+hi)*.5f,width*.5f+1.2f)&&!hidden(lo,hi)){
     const float eyeSide=(eye.x-hinge.x)*normal.x+(eye.y-hinge.y)*normal.y;const int columns=std::clamp(int(std::ceil(width/.3f)),3,6);constexpr int rows=2;
@@ -2471,11 +2685,19 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // A steel grille gate: a flat-bar frame with rails at the foot, the lock and
    // the head, and round bars every 12 cm. It rises like a bulkhead; sight and
    // sound pass between the bars (World::doorBlocks with sight).
+   const int slot=(80+int(&door-w.doors().data()))*Game::MaxChunks+level;
+   const bool resting=m_gpuFrame&&m_pixelLighting&&(door.open==0||door.open==1);
+   if(!resting&&m_gpuFrame)m_gpu->dropStaticCache(slot);
+   if(!resting||m_gpu->beginStaticCache(slot,geometryKey^(door.open==0?23ull:29ull))){
+   const auto before=shadowBudget;
+   if(resting){m_staticGeometryBuild=true;shadowBudget=400000;}
    const float l=door.left,r=door.right,top=bottom+2.48f;
    for(float rail:{bottom,bottom+1.02f,top-.07f})doorBox(door,l,r,door.y-.035f,door.y+.035f,rail,rail+.07f,iron,1.f);
    for(float post:{l,r-.06f})doorBox(door,post,post+.06f,door.y-.04f,door.y+.04f,bottom,top,iron,1.f);
    const int bars=std::max(2,int((r-l-.12f)/.12f));
    for(int b=1;b<bars;++b){const float bx=l+.06f+(r-l-.12f)*float(b)/bars;doorBox(door,bx-.012f,bx+.012f,door.y-.012f,door.y+.012f,bottom+.07f,top-.07f,iron,.95f);}
+   if(resting){m_gpu->endStaticCache();m_staticGeometryBuild=false;shadowBudget=before;}
+   }
   }else{
    doorBox(door,door.left,door.right,door.y-.11f,door.y+.11f,bottom,bottom+2.48f,door.leaf==2?doorLeaf:m_bulkhead,1.f);
    // A painted panel is a clinic or office door: no hazard band across it.
@@ -2507,50 +2729,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  }
  if(!m_gpuFrame||!staticFixtures)for(const auto&p:w.props()){Mesh* meshes[]={&m_pumpMesh,&m_compressorMesh,&m_pipeMesh,&m_gateMesh};Texture* textures[]={&m_pumpTexture,&m_compressorTexture,&m_pipeTexture,&m_gateTexture};prop(*meshes[p.kind],*textures[p.kind],p.position.x,p.position.y,p.height,p.yaw,p.footprint,w.floorHeight(p.position.x,p.position.y)+p.base);}
  // Original square fixture proportions, with its top 2 cm below its support.
- // The light source sits 4 cm beneath the luminous underside.
- auto ceilingLamp=[&](const WorldLight&light,float mount,float power){
-  // A lamp face is the brightest thing in its room: past the bloom threshold, in the lamp's colour.
-  m_emissionScale=light.intensity*power*6.f;const Point3 tone=light.tone();fittingTone=&tone;
-  if(light.fitting>=0){facility(light.fitting,light.position.x,light.position.y,mount-light.fittingHeight,light.fittingWidth,light.fittingDepth,light.fittingHeight,light.yaw);fittingTone=nullptr;
-   // In a tall room the fitting hangs by a rod. These used to just float there. If it's sitting on a bench, leave it be.
-   const float roof=w.clearanceAbove(light.position.x,light.position.y,light.z);
-   if(roof>mount+.025f&&roof<mount+12.f&&light.z-w.supportBelow(light.position.x,light.position.y,light.z)>.7f){
-    const float x=light.position.x,y=light.position.y;box({x-.012f,y-.012f,mount},{x+.012f,y+.012f,roof},iron,.9f);}
-   return;}
-  facility(4,light.position.x,light.position.y,light.z+.04f,.8f,.8f,.09f,0);fittingTone=nullptr;
-  if((w.campaign()&&(w.level()>=7||w.authored()))||w.custom()){
-   // The next slab or roof above this lamp is its actual mounting surface.
-   // Low bay lamps in tall rooms need visible suspension, rather than floating.
-   float top=light.z+.13f;
-   if(mount>top+.025f)for(float dx:{-.26f,.26f}){
-    float x=light.position.x+dx,y=light.position.y;
-    box({x-.018f,y-.018f,top},{x+.018f,y+.018f,mount},iron,.9f);
-    box({x-.065f,y-.065f,mount-.035f},{x+.065f,y+.065f,mount},m_panelMetal,.9f);
-   }
-  }
- };
- // Fixed lamps and suspension rods use the same world-space shader lighting
- // as cached architecture. The moving reactor lift lamp remains per-frame.
- // Retain the reference path for software rendering and cache comparisons.
- // Where a lamp hangs from: World::lampMount, the rule the map audit checks by.
- auto lampMount=[&](const WorldLight&light){return w.lampMount(light);};
  movingGeometry=false;
- const bool cacheCeilingLamps=m_gpuFrame&&m_cacheFixedServices;
- if(cacheCeilingLamps){
-  struct CeilingMount {const WorldLight*light;float mount;};std::vector<CeilingMount> mounts;mounts.reserve(w.lights().size());
-  std::uint64_t key=geometryKey;auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};
-  for(const auto&light:w.lights())if(light.mount==WorldLightMount::Ceiling&&!(w.hasLift()&&&light==&w.lights().back())&&!lampSwitchable[size_t(&light-w.lights().data())]){
-   float mount=lampMount(light);
-   mounts.push_back({&light,mount});
-   for(float value:{light.position.x,light.position.y,light.z,light.intensity,mount,float(light.fitting),light.yaw,light.kelvin,light.tint,light.gel.x,light.gel.y,light.gel.z})hash(std::bit_cast<std::uint32_t>(value));
-  }
-  if(mounts.empty())m_gpu->dropStaticCache(2*Game::MaxChunks+w.level()); // none now: the last ones' cache goes (the shadow and reflection passes walk every cache)
-  if(!mounts.empty()&&m_gpu->beginStaticCache(2*Game::MaxChunks+w.level(),key)){
-   int previousBudget=shadowBudget;m_staticGeometryBuild=true;shadowBudget=400000;
-   for(const auto&entry:mounts)ceilingLamp(*entry.light,entry.mount,1.f);
-   m_gpu->endStaticCache();m_staticGeometryBuild=false;shadowBudget=previousBudget;
-  }
- }
+ fixedMounts();
  for(const auto&light:w.lights()){
   if(light.mount!=WorldLightMount::Ceiling)continue;
   movingGeometry=w.hasLift()&&&light==&w.lights().back();
@@ -3143,27 +3323,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    movingGeometry=false;}}
 
  // Services belong to the map; custom worlds never inherit campaign pipework.
- // Pipes and their mounting brackets do not animate. Keep the complete
- // geometry in a separate world-space VBO instead of retessellating cylinders,
- // probing physical normals and resampling light as the camera turns.
- const int pipeShadowBudget=shadowBudget;
- const bool cachePipes=m_gpuFrame&&m_cacheFixedServices&&!w.pipes().empty();
- if(m_gpuFrame&&!cachePipes)m_gpu->dropStaticCache(Game::MaxChunks+w.level());
- const bool buildPipes=!cachePipes||m_gpu->beginStaticCache(Game::MaxChunks+w.level(),geometryKey);
- if(cachePipes&&buildPipes){m_staticGeometryBuild=true;shadowBudget=400000;}
- if(buildPipes)for(const auto& pipe:w.pipes()){
-  float endZ=pipe.endZ>-999?pipe.endZ:pipe.z;
-  cylinder({pipe.start.x,pipe.start.y,pipe.z},{pipe.end.x,pipe.end.y,endZ},pipe.radius,pipe.material==6?iron:pipe.material==5?m_paleSteel:pipe.material==4?m_redSteel:pipe.material==3?m_yellowSteel:pipe.material==2?m_panelSteel:pipe.material==1?m_metal:m_pipeTexture);
-  if(pipe.endZ>-999)continue; // Vertical drops terminate inside solid equipment.
-  float distance=length(pipe.end-pipe.start);int supports=std::max(1,int(std::ceil(distance/3.f)));
-  for(int i=0;i<=supports;++i){
-   Vec2 p=pipe.start+(pipe.end-pipe.start)*(float(i)/supports);
-   float roof=w.ceilingHeight(p.x,p.y);
-   box({p.x-.025f,p.y-.025f,pipe.z+pipe.radius},{p.x+.025f,p.y+.025f,roof},iron,.9f);
-   box({p.x-pipe.radius-.04f,p.y-.045f,pipe.z-pipe.radius-.04f},{p.x+pipe.radius+.04f,p.y+.045f,pipe.z-pipe.radius},iron,.9f);
-  }
- }
- if(cachePipes&&buildPipes){m_gpu->endStaticCache();m_staticGeometryBuild=false;shadowBudget=pipeShadowBudget;}
+ fixedPipes();
   for(const auto& press:w.compactors()){
    float z=game.compactorHeight(press);
    box({press.x1,press.y1,z},{press.x2,press.y2,z+.32f},m_metal,.9f);

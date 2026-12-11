@@ -70,6 +70,10 @@ public:
  // Surfaces fade into the haze between start and end metres of depth (post.frag); end 0: no fade.
  void setViewFade(float start,float end,bool voidTone=false);   // voidTone: pixels with no surface take the haze colour
  // Would beginStaticCache(slot,key) rebuild (no cache there, or another key)? Reads nothing, changes nothing.
+ // Boundaries of authored modules, before material sorting.
+ void nextModule();
+ void addOpaqueWall(std::array<float,6> bounds);
+ bool hasStaticMesh(int slot)const;
  bool staticCacheCurrent(int slot,std::uint64_t key)const;
  // Draw an existing cache as it is (a stand-in while its replacement waits for a frame's bake budget); false if none.
  bool drawCached(int slot);
