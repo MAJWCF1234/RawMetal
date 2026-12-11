@@ -501,11 +501,11 @@
   std::vector<HWND> padPanelControls() const {
     struct Collect { const Editor *e; std::vector<HWND> out; };
     Collect c{this, {}};
-    EnumChildWindows(window, [](HWND h, LPARAM l) -> BOOL {
+    const auto gather = [](HWND h, LPARAM l) -> BOOL {
       auto &c = *reinterpret_cast<Collect *>(l);
       if (h == c.e->plan || h == c.e->viewport || IsChild(c.e->viewport, h) || !IsWindowEnabled(h)) return TRUE;
       // Shown in the Builder (its own window may be hidden, as in a test): it and every parent below the window.
-      for (HWND p = h; p && p != c.e->window; p = GetParent(p))
+      for (HWND p = h; p && p != c.e->window && p != skin::floats[0] && p != skin::floats[1]; p = GetParent(p))
         if (!(GetWindowLongW(p, GWL_STYLE) & WS_VISIBLE)) return TRUE;
       wchar_t name[64]{};
       GetClassNameW(h, name, 64);
@@ -516,7 +516,11 @@
         if (r.right - r.left > 4 && r.bottom - r.top > 4) c.out.push_back(h);
       }
       return TRUE;
-    }, reinterpret_cast<LPARAM>(&c));
+    };
+    // A floating panel is still part of the Builder: the D-pad walks into it like any other.
+    for (HWND room : {window, skin::floats[0], skin::floats[1]})
+      if (room && (room == window || IsWindowVisible(room)))
+        EnumChildWindows(room, gather, reinterpret_cast<LPARAM>(&c));
     std::stable_sort(c.out.begin(), c.out.end(), [](HWND a, HWND b) {
       RECT ra{}, rb{};
       GetWindowRect(a, &ra);

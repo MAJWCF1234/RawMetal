@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MadeMaterial.h"
 #include <array>
 #include <memory>
 #include <string>
@@ -439,7 +440,12 @@ inline constexpr int CollisionProxyMaterial=30;
 // death-volume symbols, for blocking out a room before its art (tools/library/debug_materials.py). They draw as finishes.
 inline constexpr int FirstDebugMaterial=54,DebugMaterials=27;
 inline bool debugMaterial(int m){return m>=FirstDebugMaterial&&m<FirstDebugMaterial+DebugMaterials;}
-inline bool finishMaterialAllowed(int m){return (m>=0&&m<=51&&m!=1&&m!=4&&m!=6&&m!=9&&m!=17&&m!=CollisionProxyMaterial)||debugMaterial(m);}
+// MATERIAL records: a built-in finish someone has repainted. Slots 200-247 are theirs to use wherever a structure
+// material number goes.
+inline constexpr int FirstMadeMaterial=200,MadeMaterials=48;
+inline bool madeMaterialSlot(int m){return m>=FirstMadeMaterial&&m<FirstMadeMaterial+MadeMaterials;}
+inline bool plainFinishAllowed(int m){return (m>=0&&m<=51&&m!=1&&m!=4&&m!=6&&m!=9&&m!=17&&m!=CollisionProxyMaterial)||debugMaterial(m);}
+inline bool finishMaterialAllowed(int m){return plainFinishAllowed(m)||madeMaterialSlot(m);}
 // Chain-link mesh (STRUCT material 52): it stops a body, but light, sight, sound and rounds pass
 // through it, as they pass glass.
 inline constexpr int ChainLinkMaterial=52;
@@ -645,6 +651,7 @@ struct AuthoredMapData {
     std::vector<Hazard> hazards;
     std::vector<Compactor> compactors;
     std::vector<Structure> structures;
+    std::vector<MadeMaterial> madeMaterials;
     // STRUCT footing= (Footing.h): the structure it dresses, how, and its planned pieces
     // (the ground under them measured once the campaign's land is known).
     struct FootingData {size_t structure=0;FootingSpec spec;int base=-1,cap=-1;float capWidth=.1f;bool steps=true;std::vector<FootingPart> parts;bool land=false;};
@@ -771,6 +778,7 @@ public:
     // campaign slots) carry their own content, so legacy special cases skip them.
     bool campaignChunk(int index)const{return campaign()&&m_level==index&&!m_mapData;}
     bool authored()const{return m_mapData!=nullptr;}
+    const std::vector<MadeMaterial>& madeMaterials()const{static const std::vector<MadeMaterial> none;return m_mapData?m_mapData->madeMaterials:none;}
     // Which definition this World's geometry was built from, for memos keyed on
     // its collision (ai::collisionSnapshot): the authored map it was loaded from
     // (the same across a chunk re-made on streaming, even where terrain settles

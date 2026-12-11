@@ -1,6 +1,6 @@
 # Every PRIM kind in miniature, in the Builder's palette order, behind the full-size arch (Showcase
 # Shapes, south-west). Tube: culling.
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map-name Starter Map / Showcase Shapes
 camera 6.2 13.95 3.2 90 -100
 scenery-only

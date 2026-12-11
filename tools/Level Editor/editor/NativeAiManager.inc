@@ -69,7 +69,7 @@
       rect.left += 4;
       SelectObject(dc, editor.aiFont);
       SetBkMode(dc, TRANSPARENT);
-      SetTextColor(dc, RGB(173, 166, 151));
+      SetTextColor(dc, ui::InkFaint);
       DrawTextW(dc, L"Find...", 7, &rect, DT_SINGLELINE | DT_VCENTER);
       ReleaseDC(h, dc);
     }
@@ -1068,25 +1068,18 @@
       if (item.CtlType != ODT_BUTTON) return FALSE;
       const bool pressed = (item.itemState & ODS_SELECTED) != 0;
       auto rect = item.rcItem;
-      SetDCBrushColor(item.hDC, pressed ? RGB(49,47,45) : RGB(68,66,62));
-      FillRect(item.hDC, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-      DrawEdge(item.hDC, &rect, pressed ? EDGE_SUNKEN : EDGE_RAISED, BF_RECT);
-      if (item.itemState & ODS_FOCUS) {
-        InflateRect(&rect, -3, -3);
-        SetDCBrushColor(item.hDC, RGB(255, 218, 106));
-        FrameRect(item.hDC, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-      }
-      if (pressed) OffsetRect(&rect, 1, 1);
+      FillRect(item.hDC, &rect, skin::brushFor(ui::Paper));
+      ui::roundBox(item.hDC, rect, pressed ? ui::Sage : ui::Sand, (item.itemState & ODS_FOCUS) ? ui::Glow : ui::SandEdge, 10);
       SelectObject(item.hDC, editor->aiFont);
       SetBkMode(item.hDC, TRANSPARENT);
-      SetTextColor(item.hDC, RGB(244,232,209));
+      SetTextColor(item.hDC, pressed ? ui::SageInk : ui::Ink);
       auto label = aiText(item.hwndItem);
       DrawTextW(item.hDC, label.c_str(), int(label.size()), &rect, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
       return TRUE;
     }
     if (message == WM_DRAWITEM && w == AiSteps) {
       auto &item = *reinterpret_cast<DRAWITEMSTRUCT *>(l);
-      FillRect(item.hDC, &item.rcItem, editor->aiDarkBrush);
+      FillRect(item.hDC, &item.rcItem, skin::brushFor(ui::Field));
       if (item.itemID == UINT(-1)) return TRUE;
       const auto line = size_t(item.itemData);
       if (line >= editor->doc.lines.size()) return TRUE;
@@ -1096,14 +1089,11 @@
       if (fields[0] == "SCRIPT_REQUIRE") color = RGB(110, 163, 212);
       if (fields.size() > 3 && fields[0] == "SCRIPT_ACTION" && fields[3] == "LATER") color = RGB(164, 169, 174);
       if (editor->aiFlashUntil.contains(int(item.itemID))) color = RGB(255, 237, 150);
-      auto brush = CreateSolidBrush(color);
       RECT body = item.rcItem;
-      InflateRect(&body, -7, -3);
-      FillRect(item.hDC, &body, brush);
-      RECT tab{body.left + 16, body.bottom, body.left + 39, body.bottom + 3};
-      FillRect(item.hDC, &tab, brush);
-      DrawEdge(item.hDC, &body, EDGE_RAISED, BF_RECT);
-      DeleteObject(brush);
+      InflateRect(&body, -7, -2);
+      ui::roundBox(item.hDC, body, color, color, 12);
+      RECT tab{body.left + 16, body.bottom - 2, body.left + 39, body.bottom + 2};
+      FillRect(item.hDC, &tab, skin::brushFor(color));
       if (int(item.itemID) == editor->aiSnapRow || (item.itemState & ODS_SELECTED)) {
         SetDCBrushColor(item.hDC, RGB(255, 222, 118));
         FrameRect(item.hDC, &body, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
@@ -1127,7 +1117,8 @@
       const auto rects = editor->aiChipRects(item.hDC, item.rcItem, label, chips);
       for (size_t index = 0; index < chips.size(); ++index) {
         RECT chip = rects[index];
-        DrawEdge(item.hDC, &chip, EDGE_SUNKEN, BF_RECT);
+        ui::roundBox(item.hDC, chip, skin::shade(color, 34), skin::shade(color, -50), 8);
+        SetBkMode(item.hDC, TRANSPARENT);
         DrawTextW(item.hDC, chips[index].text.c_str(), int(chips[index].text.size()),
                   &chip, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
       }
@@ -1142,9 +1133,10 @@
     }
     if (message == WM_CTLCOLORSTATIC || message == WM_CTLCOLORLISTBOX || message == WM_CTLCOLOREDIT) {
       auto dc = reinterpret_cast<HDC>(w);
-      SetTextColor(dc, RGB(239, 226, 200));
-      SetBkColor(dc, RGB(38, 36, 33));
-      return reinterpret_cast<LRESULT>(editor->aiDarkBrush);
+      const bool field = message != WM_CTLCOLORSTATIC;
+      SetTextColor(dc, field ? ui::Ink : ui::InkSoft);
+      SetBkColor(dc, field ? ui::Field : ui::Paper);
+      return reinterpret_cast<LRESULT>(skin::brushFor(field ? ui::Field : ui::Paper));
     }
     return DefWindowProcW(h, message, w, l);
   }
@@ -1163,9 +1155,7 @@
         L"AI & Entity Manager", WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1166, 680, window, nullptr, wc.hInstance, this);
       if (!aiManagerWindow) throw std::runtime_error("Could not open the AI & Entity Manager.");
-      aiFont = CreateFontW(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                          OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY,
-                          FIXED_PITCH | FF_MODERN, L"Fixedsys");
+      aiFont = skin::kitFont(15, FW_SEMIBOLD);
       auto child = [&](int id, const wchar_t *cls, const wchar_t *label, DWORD style,
                        int x, int y, int width, int height) {
         if (std::wstring_view(cls) == L"BUTTON") style |= BS_OWNERDRAW;
@@ -1232,6 +1222,8 @@
     GetWindowRect(window, &owner);
     SetWindowPos(aiManagerWindow, HWND_TOP, owner.left + 50, owner.top + 85, 0, 0,
                  SWP_NOSIZE | SWP_SHOWWINDOW);
+    skin::dressWindow(aiManagerWindow); // shown by SetWindowPos, which slips past the dressing hook
+    skin::kit(aiManagerWindow);
     SetFocus(aiControl(AiOwners));
   }
   void verifyAiManager(const fs::path &folder) {

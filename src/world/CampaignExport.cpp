@@ -239,6 +239,8 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    r.f(d.wetness>=0?num(d.wetness):"");if(d.viewDistance>0)r.n(d.viewDistance);line(r,17);}
   for(int group:m.visibleResidencyGroups)line(Rec("VISIBLE_GROUP").i(mi).i(group));
   if(m.wallSurface!=SurfaceDefault||m.floorSurface!=SurfaceDefault||m.ceilingSurface!=SurfaceDefault)line(Rec("SURFACE").i(mi).i(m.wallSurface).i(m.floorSurface).i(m.ceilingSurface));
+  for(const auto& made:m.madeMaterials){Rec r("MATERIAL");r.i(mi).i(made.slot).f(made.name).i(made.base).i(made.red).i(made.green).i(made.blue).n(made.tint).n(made.brightness).n(made.contrast).n(made.shine).n(made.metal).n(made.glow).n(made.bumps).n(made.size);
+   if(!made.plain())r.n(made.weather).n(made.dirt).n(made.wet).i(made.red2).i(made.green2).i(made.blue2).n(made.two).i(made.world).i(made.seamless).i(made.stretch);line(r);}
   if(m.layers.size()>32)note("only the first 32 of "+std::to_string(m.layers.size())+" floor layers fit the format");
   for(size_t l=0;l<m.layers.size()&&l<32;++l){const auto& layer=m.layers[l];
    if(layer.name.empty())note("layer "+std::to_string(l)+" has no name; the loader calls it \"Custom floor\"");
@@ -809,7 +811,7 @@ bool testRmcExportRoundTrip(const std::filesystem::path& reportPath){
  // Custom campaigns: the Ashfall outdoor zone (terrain, ground, horizon, storm, shelters) and the Starter-like maps.
  auto custom=[&](const std::string& label,std::shared_ptr<const CustomCampaign> campaign){std::vector<RmcMapSource> maps;for(const auto& m:campaign->maps)maps.push_back({m,-1});check(label,maps,campaign->storm,false);};
  try{custom("Ashfall Exclusion Zone (embedded custom campaign)",loadEmbeddedExclusionZoneCampaign());}catch(const std::exception& e){ok=false;report<<"FAIL Ashfall Exclusion Zone: "<<e.what()<<'\n';}
- for(const char* file:{"custom maps/Starter Map.rmc","custom maps/Editor Starter Reconstruction.rmc","custom maps/Editor Starter Reconstruction Props.rmc","custom maps/Editor Authored Exhibit Gallery.rmc"}){
+ for(const char* file:{"custom maps/Starter Map (old).rmc","custom maps/Editor Starter Reconstruction.rmc","custom maps/Editor Starter Reconstruction Props.rmc","custom maps/Editor Authored Exhibit Gallery.rmc"}){
   if(!std::filesystem::exists(file)){report<<"SKIP "<<file<<": not found beside the exe\n";continue;}
   try{custom(file,loadCustomCampaignFile(file));}catch(const std::exception& e){ok=false;++failed;report<<"FAIL "<<file<<": does not load: "<<e.what()<<'\n';}
  }

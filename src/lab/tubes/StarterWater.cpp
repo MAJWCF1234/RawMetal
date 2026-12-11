@@ -28,7 +28,7 @@ Cards waterCards(Game& game,Point3 target){Cards out;const auto&p=game.player();
  },[](Point3,Point3){return .7f;},[](Point3,Point3){return true;});return out;}
 const bool starterWater=add({.name="starter-water",.summary="all real Starter Map water volumes react to bank/vertical shots and player InputState firing",.standalone=+[]{
  std::ofstream report("starter-water-test.txt");bool passed=true;auto check=[&](bool ok,const std::string& name){report<<(ok?"PASS ":"FAIL ")<<name<<'\n';report.flush();passed&=ok;};
- const auto campaign=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map.rmc");if(!campaign){check(false,"loads actual Starter Map campaign");return false;}int pools=0;
+ const auto campaign=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");if(!campaign){check(false,"loads actual Starter Map campaign");return false;}int pools=0;
  for(size_t level=0;level<campaign->maps.size();++level)for(const auto& water:campaign->maps[level]->waterVolumes){++pools;
   const Point3 target{(water.x1+water.x2)*.5f,(water.y1+water.y2)*.5f,water.surface};
   for(bool vertical:{false,true}){Game game(campaign);LabAccess::loadLevel(game,int(level));LabAccess::setGod(game,true);

@@ -11,8 +11,8 @@
     const auto folder = root / L".build" / L"interaction";
     fs::create_directories(folder);
     NativeDocument starter;
-    starter.open(root / L"custom maps" / L"Starter Map.rmc");
-    adoptDocument(std::move(starter), root / L"custom maps" / L"Starter Map.rmc", true);
+    starter.open(root / L"custom maps" / L"Starter Map (old).rmc");
+    adoptDocument(std::move(starter), root / L"custom maps" / L"Starter Map (old).rmc", true);
     autoDressingEnabled = false;
     int atrium = -1;
     for (auto i : doc.records("MAP")) {

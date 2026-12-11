@@ -8,6 +8,13 @@ namespace retro {
 namespace {
 StateId doneState(int level,const AnimSpawn& s){return stateId("anim_done/"+std::to_string(level)+"/"+s.name);}
 }
+// A looping clip with no state, radius, life or turn-to-face to wait on is scenery: it is always playing. It runs off
+// the game's clock (delay is its head start), so every resident map shows it and crossing a seam changes nothing.
+static bool sceneryAnim(const AnimSpawn& at,const AnimClip& clip){return clip.loop&&at.state.empty()&&at.radius<=0&&at.life<=0&&!at.face;}
+// An ANIM_SPAWN's height, as a fixture's is read: from the ground where the land is shaped (its flat is not at 0,
+// so anything animated outdoors sat a hand's depth under the road), from the map's own zero indoors.
+static float animHeight(const World& world,const AnimSpawn& at){
+ return world.outdoors()&&world.hasTerrain()?world.floorHeight(at.pos.x,at.pos.y)+at.z:at.z;}
 void Game::updateAnimations(float dt){
  const auto& places=m_world.animSpawns();
  // A load or a new game winds the clock back: every run starts over (what played once is remembered in its state).
@@ -20,6 +27,10 @@ void Game::updateAnimations(float dt){
   if(found==m_animRuns.end()){m_animRuns.push_back({m_level,int(i)});found=m_animRuns.end()-1;}
   AnimRun& run=*found;
   const AnimClip* clip=findAnim(m_world.animClips(),at.clip);if(!clip)continue;
+  if(sceneryAnim(at,*clip)){ // only its sounds and states happen here, and only in the player's map
+   const float age=m_elapsed+at.delay;if(run.phase!=AnimRun::Playing){run.phase=AnimRun::Playing;run.yaw=at.yaw;run.heard=std::fmod(age,std::max(.01f,clip->seconds));}
+   run.age=age;const AnimPose now=sampleAnim(*clip,age);const Vec2 forward{std::cos(run.yaw),std::sin(run.yaw)},right{-std::sin(run.yaw),std::cos(run.yaw)};
+   stepAnimKeys(*clip,at.pos+right*now.offset[0]+forward*now.offset[1],animHeight(m_world,at),run.yaw,age,run.heard,dt);continue;}
   const bool stated=!at.state.empty(),open=!stated||state(stateId(at.state))==at.value;
   const bool near=at.radius<=0||(length(m_player.pos-at.pos)<=at.radius&&std::fabs(m_player.z-at.z)<3.f);
   if(run.phase==AnimRun::Waiting){
@@ -39,7 +50,7 @@ void Game::updateAnimations(float dt){
   const float span=std::max(.01f,clip->seconds),life=at.life>0?at.life:(clip->loop?0.f:span);
   const AnimPose now=sampleAnim(*clip,run.age);
   const Vec2 forward{std::cos(run.yaw),std::sin(run.yaw)},right{-std::sin(run.yaw),std::cos(run.yaw)};
-  stepAnimKeys(*clip,at.pos+right*now.offset[0]+forward*now.offset[1],at.z,run.yaw,run.age,run.heard,dt);
+  stepAnimKeys(*clip,at.pos+right*now.offset[0]+forward*now.offset[1],animHeight(m_world,at),run.yaw,run.age,run.heard,dt);
   if(life>0&&run.age>=life){run.phase=AnimRun::Waiting;run.age=0;run.armed=false;}
  }
 }
@@ -115,11 +126,15 @@ std::vector<AnimPuppet> Game::animPuppets(int level)const{
   AnimPuppet p;p.rig=clip.rig;p.index=clip.index;p.pose=sampleAnim(clip,t);
   const Vec2 forward{std::cos(yaw),std::sin(yaw)},right{-std::sin(yaw),std::cos(yaw)};
   p.pos=at+right*p.pose.offset[0]+forward*p.pose.offset[1];p.z=z+p.pose.offset[2];p.base=z;p.yaw=yaw+p.pose.yaw;p.scale=scale;out.push_back(p);};
+ if(level<0||level>=chunkCount()||(level!=m_level&&!chunkResident(level)))return out;
+ const World& world=level==m_level?m_world:m_chunks[level].world;
+ for(const auto& at:world.animSpawns())if(const AnimClip* clip=findAnim(world.animClips(),at.clip))
+  if(sceneryAnim(at,*clip))add(*clip,m_elapsed+at.delay,at.pos,animHeight(world,at),at.yaw,at.scale);
  if(level!=m_level)return out;
  for(const auto& run:m_animRuns){
   if(run.level!=level||run.phase!=AnimRun::Playing||size_t(run.spawn)>=m_world.animSpawns().size())continue;
   const auto& at=m_world.animSpawns()[size_t(run.spawn)];
-  if(const AnimClip* clip=findAnim(m_world.animClips(),at.clip))add(*clip,run.age,at.pos,at.z,run.yaw,at.scale);
+  if(const AnimClip* clip=findAnim(m_world.animClips(),at.clip))if(!sceneryAnim(at,*clip))add(*clip,run.age,at.pos,animHeight(m_world,at),run.yaw,at.scale);
  }
  for(const auto& run:m_animMoves){
   if(run.level!=level)continue;const AnimClip* clip=findAnim(m_world.animClips(),run.clip);if(!clip)continue;

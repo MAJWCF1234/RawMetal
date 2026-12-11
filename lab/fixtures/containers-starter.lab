@@ -1,6 +1,6 @@
 # The Starter Map exhibit "IN A BOX" (PROPS, map 5): a basket of fruit, a crate of bottles and a bin of
 # junk, authored on their inner floors. Shots "before" and "after". Tubes: containers.
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 5
 camera 19.35 16.35 0.9 90 -165
 containers starter

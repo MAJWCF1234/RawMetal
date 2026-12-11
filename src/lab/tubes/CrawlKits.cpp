@@ -28,7 +28,7 @@
 namespace retro::lab {
 namespace {
 constexpr float Duct=1.25f;   // the run's duct floor: the deck's 1.2 m and the duct's 5 cm sheet
-std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map.rmc");return c;}
+std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");return c;}
 int levelNamed(const char* name){const auto c=starter();if(!c)return -1;for(size_t i=0;i<c->maps.size();++i)if(c->maps[i]->name=="Starter Map / "+std::string(name))return int(i);return -1;}
 std::string fixed(double v,int d=2){char b[32];std::snprintf(b,sizeof b,"%.*f",d,v);return b;}
 // In the run's ducts, up on the deck's height (the drop's shaft, where she may kneel, is not in it).

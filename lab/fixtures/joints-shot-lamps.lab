@@ -1,5 +1,5 @@
 # The judged picture of joints-lamps (1600 x 900; tube joints-room, pictures only).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map-name "Showcase Physics"
 camera 8.0 13.6 -999 -90 55
 scene lamps

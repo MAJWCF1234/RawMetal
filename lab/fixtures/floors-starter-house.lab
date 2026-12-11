@@ -1,5 +1,5 @@
 # floors-starter-house (tools/dev/floors_fixtures.py): the Starter Map Hillside. Tube: floors.
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map-name Starter Map / Hillside
 camera 9.2 12.4 -999 -146 -14.7
 size 1280 720

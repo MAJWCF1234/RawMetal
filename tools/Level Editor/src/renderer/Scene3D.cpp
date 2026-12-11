@@ -1378,6 +1378,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // Pack finishes (surface sets, materials 26-35) repeat at their own scale on every map.
   const Vec2 finish=finishRepeat(texture);
   auto face=[&](Point3 A,Point3 B,Point3 C,Point3 D,float intensity){auto length3=[](Point3 p){return std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);};
+   if(texture.mapping&&finish.x>0){const auto o=w.definition().origin;const Point3 at{A.x+o.x,A.y+o.y,A.z},u=B-A,v=D-A;const float lu=std::max(1e-5f,length3(u)),lv=std::max(1e-5f,length3(v));
+    // v runs DOWN a face here (emitQuad gives the top the small number), so the world offset is taken from D and
+    // negated. Taken from A, every box of a different height got its own pattern: the very thing this switch is for.
+    // Only the fraction of a tile matters, so keep the numbers small: world coordinates are hundreds of tiles in.
+    const float uo=(at.x*u.x+at.y*u.y+at.z*u.z)/lu/finish.x,vo=-((D.x+o.x)*v.x+(D.y+o.y)*v.y+D.z*v.z)/lv/finish.y;
+    quad(A,B,C,D,texture,intensity,{lu/finish.x,lv/finish.y},{uo-std::floor(uo),vo-std::floor(vo)});return;}
    // The band maps once from the floor (texture bottom) to the band's height.
    if(texture.band>0){const float h=(b.z-a.z)/texture.band;if(std::fabs(D.z-A.z)>.001f){quad(A,B,C,D,texture,intensity,{length3(B-A)/finish.x,h},{0,1-h});return;}
     quad(A,B,C,D,texture.above?*texture.above:texture,intensity,{length3(B-A)/2.f,length3(D-A)/2.f});return;}
@@ -1630,6 +1636,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // previous map's finishes, even when its tiles and lamps are identical.
   for(int surface:{w.wallSurface(),w.floorSurface(),w.ceilingSurface()})hash(std::uint64_t(surface+1));
   for(size_t i=0;i<w.structures().size();++i)if(!w.isBreakableStructure(int(i)))hash(std::uint64_t(w.structures()[i].material));
+  // A repainted material bakes again when its paint changes.
+  for(const auto& m:w.madeMaterials()){hash(std::uint64_t(m.slot)<<32|std::uint64_t(m.base));hash(std::uint64_t(m.red2)<<24|std::uint64_t(m.green2)<<16|std::uint64_t(m.blue2)<<8|std::uint64_t(m.world|m.seamless<<1|m.stretch<<2));for(float v:{m.weather,m.dirt,m.wet,m.two})hashFloat(v);hash(std::uint64_t(m.red)<<16|std::uint64_t(m.green)<<8|std::uint64_t(m.blue));for(float v:{m.tint,m.brightness,m.contrast,m.shine,m.metal,m.glow,m.bumps,m.size})hashFloat(v);}
   // Material turns: a turned floor bakes again (no turn adds nothing, so older maps keep their keys).
   for(const auto& s:w.structures())if(s.turn!=0)hashFloat(s.turn);
   for(float turn:{w.wallTurn(),w.floorTurn(),w.ceilingTurn()})if(turn!=0)hashFloat(turn);
@@ -1897,9 +1905,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    t.emission[size_t(i)]=0xff000000u|(unsigned(255*heat)<<16)|(unsigned(120*heat*heat)<<8)|unsigned(20*heat*heat);}
   return t;}();
  // Materials 26-29, 31-51 are the pack finishes; 3, the wall finish, follows the map's wall surface.
- auto structureTexture=[&](const Structure& s)->const Texture&{
+ auto plainTexture=[&](const Structure& s)->const Texture&{
   if(const Texture* finish=s.material==3&&wallFinish?wallFinish->wall:finishMaterial(s.material))return *finish;
   return s.material==ChainLinkMaterial?m_chainLink:s.material==25?molten:s.material==24?m_officeTile:s.material==23?m_securityCarpet:s.material==22?m_dropCeiling:s.material==21?m_officeWall:s.material==20?m_paleSteel:s.material==19?m_redSteel:s.material==18?m_yellowSteel:s.material==17?m_glassTexture:s.material==16?m_blood:s.material==15?m_concrete:s.material==14?m_routePaint:s.material==13?m_hazard:s.material==12?m_framePaint:s.material==11?m_pressureMetal:s.material==10?m_crateTexture:s.material==9?cabWindow:s.material==8?iron:s.material==7?m_bulkhead:s.material==2?m_panelSteel:s.material==3||(w.hasLift()&&s.top-s.bottom>1.5f)?m_pressureWall:w.hasLift()?m_bulkhead:m_floor;};
+ auto structureTexture=[&](const Structure& s)->const Texture&{
+  if(madeMaterialSlot(s.material))for(const auto& made:w.madeMaterials())if(made.slot==s.material){Structure like=s;like.material=made.base;return madeTexture(made,plainTexture(like));}
+  return plainTexture(s);};
  // Draped floorings (STRUCT drape=1): a path or patio that follows the land, the
  // ground's own triangles cut to its rectangle and laid 4 cm over it in its material.
  if(w.hasTerrain()&&bakeUnit(DrapeUnit)){
@@ -1940,12 +1951,20 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // The solid shapes' faces are cut where they reach into other solids; a breach's broken
   // pieces keep every face.
   const bool solidShape=s.shape<ShapeLip||cull::newShape(s.shape);
-  auto rect=[&](Point3 a,Point3 b,Point3 c,Point3 d){if(solidShape)quad(a,b,c,d,texture,1.f,{length(b-a)/repeat.x,length(d-a)/repeat.y});else emitQuad(a,b,c,d,texture,1.f,{length(b-a)/repeat.x,length(d-a)/repeat.y});};
-  auto planarUV=[&](Point3 n,Point3 p)->MeshVertex{if(std::fabs(n.z)>=std::max(std::fabs(n.x),std::fabs(n.y)))return {p,p.x/repeat.x,p.y/repeat.y};
-    return std::fabs(n.x)>std::fabs(n.y)?MeshVertex{p,p.y/repeat.x,-p.z/repeat.y}:MeshVertex{p,p.x/repeat.x,-p.z/repeat.y};};
+  auto planarUV=[&](Point3 n,Point3 at)->MeshVertex{const auto o=w.definition().origin;const Point3 p=texture.mapping?Point3{at.x+o.x,at.y+o.y,at.z}:at;
+    if(texture.mapping&2){ // measured along the face itself, so a slope or a dome does not smear it
+     const float ln=std::max(1e-6f,length(n));const Point3 face{n.x/ln,n.y/ln,n.z/ln};Point3 u=std::fabs(face.z)>.98f?Point3{1,0,0}:Point3{-face.y,face.x,0};const float lu=std::max(1e-6f,length(u));u={u.x/lu,u.y/lu,u.z/lu};const Point3 v=cross3(face,u);
+     return {at,(p.x*u.x+p.y*u.y+p.z*u.z)/repeat.x,-(p.x*v.x+p.y*v.y+p.z*v.z)/repeat.y};}
+    const MeshVertex flat=[&]()->MeshVertex{if(std::fabs(n.z)>=std::max(std::fabs(n.x),std::fabs(n.y)))return {at,p.x/repeat.x,p.y/repeat.y};
+     return std::fabs(n.x)>std::fabs(n.y)?MeshVertex{at,p.y/repeat.x,-p.z/repeat.y}:MeshVertex{at,p.x/repeat.x,-p.z/repeat.y};}();
+    return flat;};
   auto planar=[&](Point3 a,Point3 b,Point3 c){const Point3 n=cross3(b-a,c-a);
-   if(solidShape)archTri(planarUV(n,a),planarUV(n,b),planarUV(n,c),texture,1.f);else tri(planarUV(n,a),planarUV(n,b),planarUV(n,c),texture,1.f);};
+   MeshVertex va=planarUV(n,a),vb=planarUV(n,b),vc=planarUV(n,c);
+   // Small numbers again: take the same whole number of tiles off all three corners.
+   if(texture.mapping){const float du=std::floor(va.u),dv=std::floor(va.v);va.u-=du;vb.u-=du;vc.u-=du;va.v-=dv;vb.v-=dv;vc.v-=dv;}
+   if(solidShape)archTri(va,vb,vc,texture,1.f);else tri(va,vb,vc,texture,1.f);};
   auto quadPlanar=[&](Point3 a,Point3 b,Point3 c,Point3 d){planar(a,b,c);planar(a,c,d);};
+  auto rect=[&](Point3 a,Point3 b,Point3 c,Point3 d){if(texture.mapping){quadPlanar(a,b,c,d);return;}if(solidShape)quad(a,b,c,d,texture,1.f,{length(b-a)/repeat.x,length(d-a)/repeat.y});else emitQuad(a,b,c,d,texture,1.f,{length(b-a)/repeat.x,length(d-a)/repeat.y});};
   auto axisBox=[&](float u0,float u1,float v0,float v1,float bottom,float top){const auto a=P(u0,v0,bottom),b=P(u1,v1,top);
    box({std::min(a.x,b.x),std::min(a.y,b.y),bottom},{std::max(a.x,b.x),std::max(a.y,b.y),top},texture,1.05f);};
   constexpr int segments=12;
@@ -2182,8 +2201,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    static const Texture warm=[]{Texture t{1,1,{0xffffd9a0u}};t.emission={0xffffb060u};return t;}();
    static const Texture cold=[]{Texture t{1,1,{0xffe8f0ffu}};t.emission={0xffd8e6ffu};return t;}();
    const float previous=m_emissionScale;
-   for(const auto& light:w.lights()){if(light.intensity<=0)continue;const auto e=light.emitter();const float s=.45f;
-    m_emissionScale=std::max(2.f,light.intensity*3.f);box({e.x-s,e.y-s,e.z-s},{e.x+s,e.y+s,e.z+s},light.kelvin<4000?warm:cold,1.6f);}
+   for(const auto& light:w.lights()){if(light.intensity<=0)continue;const auto e=light.emitter();const float s=std::clamp((light.range-8.f)*.02f,.05f,.45f); // a room lamp far off is a spark, not a crate
+    m_emissionScale=std::max(2.f,light.intensity*3.f)*(.3f+.7f*s/.45f);box({e.x-s,e.y-s,e.z-s},{e.x+s,e.y+s,e.z+s},light.kelvin<4000?warm:cold,1.6f);}
    m_emissionScale=previous;}
   if(m_gpuFrame&&buildStaticGeometry){m_gpu->endStaticCache();spendBake();}
   m_staticGeometryBuild=false;shadowBudget=m_shadowBudgetLimit;return;}

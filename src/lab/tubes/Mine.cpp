@@ -20,7 +20,7 @@
 namespace retro::lab {
 namespace {
 std::string fixed(double v,int d=2){char b[32];std::snprintf(b,sizeof b,"%.*f",d,v);return b;}
-std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map.rmc");return c;}
+std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");return c;}
 int levelNamed(const char* name){const auto c=starter();if(!c)return -1;for(size_t i=0;i<c->maps.size();++i)if(c->maps[i]->name==std::string("Starter Map / ")+name)return int(i);return -1;}
 struct Run {int leg=0;Vec2 end{};float endZ=0,dark=0;int endLevel=-1;};
 std::map<const Scene*,Run>& runs(){static std::map<const Scene*,Run> r;return r;}

@@ -1,5 +1,5 @@
 # the seesaw: a crate dropped on its east end, then the player on its west end (SHOWCASE: PHYSICS, the joints corner; tube joints-room).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map-name "Showcase Physics"
 camera 4.4 16.2 -999 -112 -6
 scene seesaw

@@ -27,7 +27,7 @@
 namespace retro::lab {
 namespace {
 std::string fixed(double v,int d=2){char b[32];std::snprintf(b,sizeof b,"%.*f",d,v);return b;}
-std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map.rmc");return c;}
+std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");return c;}
 int atriumLevel(){const auto c=starter();if(!c)return -1;for(size_t i=0;i<c->maps.size();++i)if(c->maps[i]->name.find("Showcase Atrium")!=std::string::npos)return int(i);return -1;}
 bool hangs(int model){return model==model::growth_hanging_vine||model==model::ivy_strand||model==model::growth_ivy_creeper||model==model::growth_ivy_curtain||model==model::growth_ivy_single;}
 bool growth(int model){using namespace model;return hangs(model)||model==creeper||model==ivy_wall_a||model==ivy_wall_b||model==growth_vine_sheet||model==growth_moss_wall||model==growth_moss_floor||model==grass_l||model==grass_a||model==grass_b||model==grass_c||model==tall_grass_m;}

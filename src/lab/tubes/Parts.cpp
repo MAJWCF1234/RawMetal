@@ -18,7 +18,7 @@
 namespace retro::lab {
 namespace {
 constexpr int First=model::bld_wall_a,Last=model::cave_gem_pile_red;
-std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map.rmc");return c;}
+std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");return c;}
 int levelNamed(const char* name){const auto c=starter();if(!c)return -1;for(size_t i=0;i<c->maps.size();++i)if(c->maps[i]->name=="Starter Map / "+std::string(name))return int(i);return -1;}
 void view(Scene& s,const char* label,Vec2 at,float z,float yawDeg,float pitch){Game& g=s.g();LabAccess::setCamera(g,at,z,yawDeg*kPi/180.f,pitch);s.renderer->render(g);s.shoot(label);}
 const bool tube=add({

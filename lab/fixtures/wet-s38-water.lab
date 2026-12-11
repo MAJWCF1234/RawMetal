@@ -1,5 +1,5 @@
 # Wetness: the Starter Map light room's pools, low (tubes: wetness).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 38
 camera 4.4 14.6 -0.88 90 -16
 open-doors

@@ -876,6 +876,43 @@ static int videoSettingsTest(){
  }
  report<<(ok?"PASS":"FAIL")<<'\n';return ok?0:21;
 }
+// How good is a shrunk picture? Compare what each render scale shows with the full-size picture of the same
+// view: standing still (does it shimmer, how close is it) and just after a slow turn (does it smear).
+// Writes taa-quality.txt and a few 1:1 crops. It measures; it does not pass or fail.
+static int taaQualityTest(){
+ std::ofstream report("taa-quality.txt");
+ retro::Win32Window window(1280,720,L"Depthworks resolve test");if(!window.valid())return 1;
+ ShowWindow(static_cast<HWND>(window.handle()),SW_HIDE);
+ retro::SoftwareRenderer renderer(retro::DisplayWidth,retro::DisplayHeight);
+ if(!renderer.enableHardware(window.handle())){report<<"SKIP no Vulkan\n";return 0;}
+ auto view=[&](float yaw){return retro::Game::mapInspection({12,12},yaw,0,0,true);};
+ auto shown=[&](retro::Game& g,float scale,int frames){g.setRenderScale(scale);g.testPostEffects(true);std::vector<std::uint32_t> pixels;for(int i=0;i<frames;++i){window.pump();if(i==frames-1)renderer.grabPresented(&pixels);renderer.render(g);}return pixels;};
+ auto error=[](const std::vector<std::uint32_t>&a,const std::vector<std::uint32_t>&b){double sum=0;for(size_t i=0;i<a.size()&&i<b.size();++i)for(int s=0;s<24;s+=8)sum+=std::abs(int((a[i]>>s)&255)-int((b[i]>>s)&255));return a.empty()?-1.0:sum/double(a.size()*3);};
+ auto moved=[](const std::vector<std::uint32_t>&a,const std::vector<std::uint32_t>&b){size_t n=0;for(size_t i=0;i<a.size()&&i<b.size();++i){int most=0;for(int s=0;s<24;s+=8)most=std::max(most,std::abs(int((a[i]>>s)&255)-int((b[i]>>s)&255)));n+=most>8;}return a.empty()?-1.0:100.0*double(n)/double(a.size());};
+ auto save=[&](const char* name,const std::vector<std::uint32_t>&pixels){std::ofstream out(name,std::ios::binary);out<<"P6\n";const size_t w=1280,h=pixels.size()/w;out<<w<<' '<<h<<"\n255\n";for(auto c:pixels){const char rgb[3]={char((c>>16)&255),char((c>>8)&255),char(c&255)};out.write(rgb,3);}};
+ const float start=.35f,end=start+.18f;
+ auto still=view(start);
+ const auto truth=shown(still,1.f,100);
+ save("taa-truth.ppm",truth);
+ // The same slow turn at full size, each pose given time to settle: what every moving frame ought to look like.
+ constexpr int Steps=18;
+ auto pose=[&](retro::Game& g,int i){auto camera=g.player();camera.angle=start+(end-start)*float(i)/float(Steps);g.restoreEditorCamera(camera);};
+ std::vector<std::vector<std::uint32_t>> ideal;for(int i=0;i<=Steps;++i){pose(still,i);ideal.push_back(shown(still,1.f,20));}
+ report<<"scale | still: pixels changing % | still: error | moving: error | moving: crawl (how much the error jumps frame to frame)\n";
+ for(float scale:{1.f,.75f,.5f,.35f,.25f}){
+  pose(still,0);shown(still,scale,90);
+  double shimmer=0;auto last=shown(still,scale,1);for(int i=0;i<12;++i){auto next=shown(still,scale,1);shimmer+=moved(last,next);last=std::move(next);}
+  const double off=error(last,truth);save(("taa-still-"+std::to_string(int(scale*100))+".ppm").c_str(),last);
+  double moving=0,crawl=0;std::vector<std::uint32_t> previous=last;
+  for(int i=1;i<=Steps;++i){pose(still,i);auto pixels=shown(still,scale,1);moving+=error(pixels,ideal[size_t(i)]);
+   // The picture is allowed to change as the view turns. What it adds on top of the ideal change is crawl.
+   double sum=0;for(size_t k=0;k<pixels.size();++k){const int a=int((pixels[k]>>8)&255)-int((ideal[size_t(i)][k]>>8)&255),b=int((previous[k]>>8)&255)-int((ideal[size_t(i-1)][k]>>8)&255);sum+=std::abs(a-b);}
+   crawl+=sum/double(pixels.size());previous=pixels;
+   if(i==Steps)save(("taa-turned-"+std::to_string(int(scale*100))+".ppm").c_str(),pixels);}
+  report<<int(scale*100)<<" | "<<shimmer/12<<" | "<<off<<" | "<<moving/Steps<<" | "<<crawl/Steps<<'\n';
+ }
+ return 0;
+}
 static bool loadValidationTest(){
  std::ofstream report("load-validation-test.txt");bool ok=true;
  auto base=[](){auto m=std::make_shared<retro::AuthoredMapData>();m->name="Validation fixture";retro::AuthoredLayerData layer{};layer.name="floor";for(auto& row:layer.rows)row=std::string(24,'.');m->layers.push_back(layer);return m;};
@@ -2033,6 +2070,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(commandArguments().find(L"--content-integrity-test"))return contentIntegrityTest()?0:21;
     if(commandArguments().find(L"--load-validation-test"))return loadValidationTest()?0:21;
     if(commandArguments().find(L"--video-settings-test"))return videoSettingsTest();
+    if(commandArguments().find(L"--taa-quality-test"))return taaQualityTest();
     if(commandArguments().find(L"--each-test")){
         // The smoke chain's game tests, every one run independently: a failure
         // early in the chain must not hide the result of everything after it.

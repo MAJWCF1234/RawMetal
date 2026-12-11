@@ -1,5 +1,5 @@
 # Materials: the look-s38-light view (tubes: materials).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 38
 camera 4 10.5 -999 -90 -8
 open-doors
