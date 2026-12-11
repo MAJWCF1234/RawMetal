@@ -913,6 +913,47 @@ static int taaQualityTest(){
  }
  return 0;
 }
+// Every made-material control, rendered. The software renderer, so it needs no GPU and says the same every time.
+// This exists because "World aligned" once painted a wall flat brown and every other test was perfectly happy.
+static bool madeMaterialTest(){
+ std::ofstream report("made-material-test.txt");bool ok=true;
+ // size: the pattern's size. Keep it small, so the wall needs many repeats. A wall barely one tile wide let a
+ // clamped texture pass (this check was run against the bug it was written for, and slept through it).
+ auto shot=[&](const std::string& tail,int base,const char* size="0.8"){
+  std::string t="--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|M|0\nMAP|0|M|0|0|12|4|0|0|4|0.9|industrial_night|0|0|0|0|0|-1|0|0|0\nLAYER|0|0|Floor|0|0\n";
+  for(int y=0;y<24;++y)t+="ROW|0|0|"+std::to_string(y)+"|"+std::string(24,'.')+"\n";
+  t+="MATERIAL|0|200|m|"+std::to_string(base)+"|200|170|90|0.35|1|1|0|0|0|1|"+std::string(size)+tail+"\n";
+  // Three boxes of different heights make one wall across the view.
+  t+="STRUCT|0|10|7|11.3|7.4|0|2.6|0|200\nSTRUCT|0|11.3|7|12.6|7.4|0|1.1|0|200\nSTRUCT|0|11.3|7|12.6|7.4|1.1|2.6|0|200\nSTRUCT|0|12.6|7|14|7.4|0|2.6|0|200\n";
+  t+="LIGHT|0|12|5|3.5|0|0|1.4|9|4500\n--- CUSTOM_CAMPAIGN_DATA_END ---\n";
+  auto campaign=retro::loadCustomCampaignText(t,"made-check.rmc");auto game=std::make_unique<retro::Game>(campaign);
+  auto camera=game->player();camera.pos={12,4.6f};camera.angle=retro::kPi*.5f;camera.pitch=0;game->restoreEditorCamera(camera);
+  retro::SoftwareRenderer renderer(retro::DisplayWidth,retro::DisplayHeight);renderer.render(*game);
+  // The middle of the picture is all wall.
+  const auto& all=renderer.pixels();std::vector<float> wall;const int w=renderer.width(),h=renderer.height();
+  for(int y=h*3/10;y<h*6/10;++y)for(int x=w*3/10;x<w*7/10;++x){const auto c=all[size_t(y)*w+x];wall.push_back(((c>>16)&255)*.3f+((c>>8)&255)*.59f+(c&255)*.11f);}
+  return wall;};
+ auto difference=[](const std::vector<float>& a,const std::vector<float>& b){double sum=0;for(size_t i=0;i<a.size()&&i<b.size();++i)sum+=std::fabs(a[i]-b[i]);return a.empty()?0.0:sum/double(a.size());};
+ auto detail=[](const std::vector<float>& a){double mean=0,sum=0;for(float v:a)mean+=v;mean/=double(std::max<size_t>(1,a.size()));for(float v:a)sum+=std::fabs(v-mean);return sum/double(std::max<size_t>(1,a.size()));};
+ auto check=[&](bool good,const std::string& what,double value){ok&=good;report<<(good?"PASS ":"FAIL ")<<what<<": "<<value<<'\n';};
+ try{
+  // |weather|dirt|wet|red2|green2|blue2|two|world|seamless|stretch
+  const std::pair<const char*,const char*> ageing[]={{"weathering changes the wall","|0.95|0|0|60|60|60|0|0|0|0"},{"dirt changes the wall","|0|0.9|0|60|60|60|0|0|0|0"},
+   {"wetness changes the wall","|0|0|0.95|60|60|60|0|0|0|0"},{"a second dye changes the wall","|0|0|0|30|90|120|0.95|0|0|0"}};
+  const auto plain=shot("",31);
+  for(const auto& [what,tail]:ageing){const double d=difference(plain,shot(tail,31));check(d>2.0,what,d);}
+  // Mapping and seams on the hazard stripes, a base loaded as a decal: the one that used to go flat.
+  const auto stripes=shot("",13,"0.12");check(detail(stripes)>3.0,"the plain stripes show a pattern",detail(stripes));
+  const auto brick=shot("",31,"0.12");
+  check(detail(stripes)>detail(brick)*1.5,"stripes repeat across the whole wall (a clamped decal smears flat)",detail(stripes)/std::max(.01,detail(brick)));
+  const auto aligned=shot("|0|0|0|60|60|60|0|1|0|0",13,"0.12");
+  check(detail(aligned)>detail(stripes)*.5,"world aligned keeps its pattern",detail(aligned));
+  check(difference(stripes,aligned)>2.0,"world aligned moves the pattern",difference(stripes,aligned));
+  const auto unstretched=shot("|0|0|0|60|60|60|0|0|0|1",13,"0.12");check(detail(unstretched)>detail(stripes)*.5,"no stretching keeps its pattern",detail(unstretched));
+  const auto whole=shot("",13,"0.5");const auto joined=shot("|0|0|0|60|60|60|0|0|1|0",13,"0.5");check(difference(whole,joined)>1.0&&detail(joined)>detail(whole)*.35,"repairing seams changes the tile and keeps it a tile",difference(whole,joined));
+ }catch(const std::exception& e){report<<"FAIL "<<e.what()<<'\n';ok=false;}
+ report<<(ok?"PASS":"FAIL")<<'\n';return ok;
+}
 static bool loadValidationTest(){
  std::ofstream report("load-validation-test.txt");bool ok=true;
  auto base=[](){auto m=std::make_shared<retro::AuthoredMapData>();m->name="Validation fixture";retro::AuthoredLayerData layer{};layer.name="floor";for(auto& row:layer.rows)row=std::string(24,'.');m->layers.push_back(layer);return m;};
@@ -977,8 +1018,13 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
         return retro::Game::runMapHealth(nullptr,commandArguments().valueOf(L"--map-health-campaign="));
     if(auto path=commandArguments().valueOf(L"--editor-validate=");!path.empty())return retro::validateEditorCampaign(path);
     if(auto path=commandArguments().valueOf(L"--editor-export=");!path.empty())return retro::exportEditorCampaign(path);
-    // Open from campaign: the builder asks this engine for the game's levels (--campaign-map-list,
-    // --export-rmc; world/CampaignExport.cpp). -1: neither was asked for.
+    // A custom campaign as the Custom Maps menu loads it (the folder report too), then played headless.
+    // How long a player waits after picking a custom map: parse and check every map in it, then build the first one.
+    if(auto path=commandArguments().find(L"--custom-map-load=")){const auto from=std::chrono::steady_clock::now();auto campaign=retro::loadCustomCampaignFile(path+18);const auto parsed=std::chrono::steady_clock::now();
+     auto game=std::make_unique<retro::Game>(campaign);const auto built=std::chrono::steady_clock::now();
+     std::ofstream("custom-map-load.txt")<<"load and check seconds "<<std::chrono::duration<double>(parsed-from).count()<<"\nstart game seconds "<<std::chrono::duration<double>(built-parsed).count()<<'\n';return 0;}
+    // Campaign maps as .rmc: --dev-campaign, --export-rmc, --campaign-map-list, --campaign-overrides
+    // and their proofs (world/CampaignExport.cpp). -1: none of them was asked for.
     if(const int code=retro::campaignRmcCommands(commandArguments().values);code>=0)return code;
     if(auto path=commandArguments().find(L"--editor-shots="))return retro::runEditorShots(path+15);
     // Live edits reparse one map (EditorPreview.cpp LiveCampaign): each map read alone equals the whole parse.
@@ -2139,7 +2185,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
          {"lockers",retro::Game::testLockers},
          {"locker-guards",retro::Game::testLockerGuards},
          {"locker-capture",retro::Game::testLockerCapture},
-         {"door-leaf",retro::testDoorLeaves},{"door-axis",retro::Game::testDoorAxis},{"walk-in",retro::Game::testWalkIn},{"ai-director",retro::Game::testAiDirector},{"sniper",retro::Game::testSniper},{"map-format",retro::Game::testMapFormat},{"doors",retro::Game::testDoors},
+         {"door-leaf",retro::testDoorLeaves},{"door-axis",retro::Game::testDoorAxis},{"walk-in",retro::Game::testWalkIn},{"ai-director",retro::Game::testAiDirector},{"sniper",retro::Game::testSniper},{"map-format",retro::Game::testMapFormat},{"made-material",madeMaterialTest},{"doors",retro::Game::testDoors},
          {"ambience",retro::Game::testAmbience},{"reverb",retro::AudioEngine::testReverb},
          {"alarm",retro::Game::testAlarm},
          {"alert-music",retro::AudioEngine::testAlertMusic},
