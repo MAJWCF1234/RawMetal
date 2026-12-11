@@ -4,6 +4,16 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.9 - Opening hours (2026-12-10)
+
+- The Starter Map is a museum now. You arrive through the park. There are art halls, a glasshouse with glass in it, a science hall where the exhibits do things, a night wing where some of them look back, and a curator who has had fewer visitors than he would like.
+- A city has grown round it: traffic on the avenue, a gas station, houses, works, a rail halt and a mine head. Many of the doors open onto rooms. The museum is still moving in; the older exhibits wait in Starter Map (old).
+- Buildings that were only ever solid can be walked into. The cottage had been holding its door shut for some time.
+- Render Scale below full no longer shimmers its way across the walls. Detail settles when you do.
+- For map makers: the Campaign Builder has a new face, with panels you can dock, float, resize and put away, and a few colours to choose from.
+- For map makers: a Material maker. Take a finish, dye it, wear it, soil it, wet it, and hang the result on anything.
+- For map makers: eight street and car sounds in the Sound tool. Animations that loop keep running next door, and outdoors they stand on the ground instead of in it.
+
 ## v1.9.8 - Hold still (2026-12-10)
 
 - Turning GPU Post Effects off no longer freezes the picture. The game was carrying on underneath the whole time, which is somehow worse.
