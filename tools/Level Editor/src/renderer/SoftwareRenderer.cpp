@@ -731,7 +731,51 @@ const SoftwareRenderer::Texture* SoftwareRenderer::finishMaterial(int material)c
  if(debugMaterial(material))return &m_surfaceTextures[size_t(DebugFinish+material-FirstDebugMaterial)];
  return nullptr;
 }
+// A repaint, done the way the engine's own door enamel is: copy a finish and work on its texels (MadeMaterial.h).
+const SoftwareRenderer::Texture& SoftwareRenderer::madeTexture(const MadeMaterial& made,const Texture& base){
+ std::uint64_t key=1469598103934665603ull;auto mix=[&](std::uint64_t v){key=(key^v)*1099511628211ull;};
+ mix(base.generation.value);mix(std::uint64_t(made.red)<<16|std::uint64_t(made.green)<<8|std::uint64_t(made.blue));mix(std::uint64_t(made.red2)<<16|std::uint64_t(made.green2)<<8|std::uint64_t(made.blue2));
+ mix(std::uint64_t(made.world)|std::uint64_t(made.seamless)<<1|std::uint64_t(made.stretch)<<2);
+ for(float v:{made.tint,made.brightness,made.contrast,made.shine,made.metal,made.glow,made.bumps,made.size,made.weather,made.dirt,made.wet,made.two})mix(std::bit_cast<std::uint32_t>(v));
+ for(const auto& have:m_made)if(have.key==key)return *have.texture;
+ auto out=std::make_unique<Texture>(base);Texture& t=*out;t.band=0;t.above=nullptr;t.sortSlot=0;
+ // Some bases (the hazard stripes) are loaded as decals, which stop at their edges instead of repeating. A material
+ // covers walls. Left clamped, anything mapped past the first tile took one edge texel and came out a flat brown.
+ t.clampEdges=false;
+ t.mapping=std::uint8_t((made.world?1:0)|(made.stretch?2:0));
+ const int w=std::max(1,t.width),h=std::max(1,t.height);const bool sized=t.pixels.size()==size_t(w)*h;
+ // Seam repair: near an edge, fade into a copy taken from half a tile away, which has no edge there.
+ if(made.seamless&&sized){const auto from=t.pixels;const auto surface=t.surfaceMap;
+  for(int y=0;y<h;++y)for(int x=0;x<w;++x){const float share=madeSeamShare((x+.5f)/w,(y+.5f)/h);if(share<=0)continue;
+   const size_t here=size_t(y)*w+x,there=size_t((y+h/2)%h)*w+size_t((x+w/2)%w);
+   auto blend=[&](std::uint32_t a,std::uint32_t b){std::uint32_t result=0;for(int c=0;c<4;++c){const float x0=float((a>>(c*8))&255),x1=float((b>>(c*8))&255);result|=std::uint32_t(x0+(x1-x0)*share+.5f)<<(c*8);}return result;};
+   t.pixels[here]=blend(from[here],from[there]);if(surface.size()==from.size())t.surfaceMap[here]=blend(surface[here],surface[there]);}}
+ double sum=0;for(auto p:t.pixels)sum+=((p>>16)&255)*.2126+((p>>8)&255)*.7152+(p&255)*.0722;
+ const float mean=float(std::max(1.,sum/double(std::max<size_t>(1,t.pixels.size()))));
+ const bool surfaced=t.surfaceMap.size()==t.pixels.size();
+ auto paint=[&](std::vector<std::uint32_t>& texels,int tw,int th,bool surface){
+  if(texels.size()!=size_t(tw)*th)return;
+  for(int y=0;y<th;++y)for(int x=0;x<tw;++x){const size_t i=size_t(y)*tw+x;auto& p=texels[i];
+   const float rough=surface?float(t.surfaceMap[i]&255)/255.f:.8f;
+   const auto done=madeTexel(made,float((p>>16)&255),float((p>>8)&255),float(p&255),rough,mean,(x+.5f)/tw,(y+.5f)/th);
+   p=(p&0xff000000u)|(std::uint32_t(done.r)<<16)|(std::uint32_t(done.g)<<8)|std::uint32_t(done.b);
+   if(surface){const float r=done.rough+(.07f-done.rough)*made.shine;const auto metal=std::max<std::uint32_t>((t.surfaceMap[i]>>8)&255u,std::uint32_t(made.metal*255));
+    t.surfaceMap[i]=(t.surfaceMap[i]&0xffff0000u)|(metal<<8)|std::uint32_t(std::clamp(r,0.f,1.f)*255);}}};
+ paint(t.pixels,w,h,surfaced);
+ // The distant copies are made from the finished texture. Painting each one separately left the seam repair on the
+ // full size only: walk away from a repaired wall and its seams came back.
+ if(!t.mips.empty())prepareDecal(t,false);
+ const float gloss=std::max(made.shine,made.wet*.8f);
+ if(gloss>0||made.metal>0){t.glossStrength=std::max(t.glossStrength,gloss*.55f);t.polish=std::max(t.polish,gloss*.8f);t.metalness=std::max(t.metalness,made.metal);}
+ const float bumps=made.bumps*(1.f-made.wet*.35f);
+ for(auto& level:t.normalLevels)for(auto& n:level){n.x*=bumps;n.y*=bumps;const float length=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);if(length>1e-5f){n.x/=length;n.y/=length;n.z/=length;}}
+ if(made.glow>0){t.emission.resize(t.pixels.size());for(size_t i=0;i<t.pixels.size();++i){const auto p=t.pixels[i];std::uint32_t lit=0xff000000u;for(int c=0;c<3;++c)lit|=std::uint32_t(float((p>>(c*8))&255)*made.glow)<<(c*8);t.emission[i]=lit;}}
+ Vec2 repeat=finishRepeat(base);if(repeat.x<=0)repeat={2,2};
+ m_made.push_back({key,std::move(out),repeat.x*made.size});
+ return *m_made.back().texture;
+}
 Vec2 SoftwareRenderer::finishRepeat(const Texture& texture)const{
+ for(const auto& made:m_made)if(&texture==made.texture.get())return {made.repeat,made.repeat};
  for(size_t i=0;i<m_surfaceTextures.size();++i)if(&texture==&m_surfaceTextures[i])return {surfaceFinishes[i].repeat,surfaceFinishes[i].repeat};
  return {};
 }
@@ -1814,7 +1858,7 @@ void SoftwareRenderer::render(const Game& game){
    m_gpu->setSun(sunData);}
   {const auto tone=world.skyAmbientTone();if(m_gpu)m_gpu->setSkyAmbient(tone.x,tone.y,tone.z,world.outdoors(),world.skyExposure());}
   m_gpu->setLens(game.settings().depthOfField,game.settings().lensEffects);
-  m_gpu->setEditorFloors(m_editorFloors,game.chunkOffset(game.level()));m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA&&game.renderScale()>=1.f);/* shrunk and jittered is just seasick */m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
+  m_gpu->setEditorFloors(m_editorFloors,game.chunkOffset(game.level()));m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
   // The air the eye is in: its zone's, its map's or the environment's, eased between them.
   std::array<float,4> atmosphere=game.haze();
   m_gpu->setSkyStyle(world.zoneSky()?1:0);m_gpu->setStorm(game.stormIntensity());

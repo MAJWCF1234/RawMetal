@@ -1,5 +1,5 @@
 # the sprung gate: the player walks through it (SHOWCASE: PHYSICS, the joints corner; tube joints-room).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map-name "Showcase Physics"
 camera 13.55 15.2 -999 -90 0
 scene gate

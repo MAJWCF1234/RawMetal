@@ -69,7 +69,7 @@ bool writeParticleStrips(const std::string& folder,std::ostream& report){
  auto want=[&](const char* name){return only.empty()||only.find(name)!=std::string::npos;};
  if(only=="starter-water"){
   const char* root=std::getenv("RM_LAB_ROOT");
-  auto pack=loadCustomCampaignFile(fs::path(root?root:".")/"custom maps/Starter Map.rmc");
+  auto pack=loadCustomCampaignFile(fs::path(root?root:".")/"custom maps/Starter Map (old).rmc");
   if(!pack){report<<"FAIL: Starter Map could not be loaded\n";return false;}
   struct PoolView {int level;Vec2 stand,target;float surface;const char* name;};
   for(const auto&pool:{PoolView{0,{12.3f,15.5f},{15.5f,15.5f},.42f,"welcome"},PoolView{38,{2.9f,16.35f},{2.9f,19.25f},.24f,"clear"},PoolView{38,{6.1f,16.35f},{6.1f,19.25f},.24f,"murky"}}){

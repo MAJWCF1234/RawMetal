@@ -72,6 +72,42 @@ Planks, tiles, brick courses, tread plate and grating have a direction. A turn s
 - The Builder: the Paint tool lays its paint turned (R a quarter, Shift+R back; a stroke just painted turns with it), and so do the Floor and Flooring tools; the Turn box on the right turns a picked block, shape, stair or storey (any angle under Advanced).
 - Tests: `--each-test=map-format` (parse, refuse, export and load back), the lab tube `material-turn` (a plank floor turned a quarter runs the other way, GPU and `--software`), the Builder's `--turn-test`. The Starter Map's Hillside house has its planks turned (`turn=90`).
 
+## Made materials (MATERIAL)
+A map can repaint a built-in finish and use the result wherever a structure material number goes.
+
+`MATERIAL|map|slot|name|base|red|green|blue|tint|brightness|contrast|shine|metal|glow|bumps|size`
+
+| Field | Range | Meaning |
+|---|---|---|
+| `slot` | 200-247 | The number used as a STRUCT, PRIM, STAIR or LAYER material. Slots belong to their map. |
+| `base` | a built-in finish | What is repainted. Not collision, glass, mesh, light shafts or another made material. |
+| `red green blue` | 0-255 | The dye. `tint` (0-1) is how much of it takes; the base's grain shows through. |
+| `brightness contrast` | 0-3 | 1 leaves them alone. |
+| `shine metal glow` | 0-1 | How mirror-like, how metallic, how much it lights itself. |
+| `bumps` | 0-3 | 1 is the base's own relief. |
+| `size` | 0.1-8 | Pattern size against the base's own. |
+
+An optional tail follows `size`, all ten or none:
+
+`|weather|dirt|wet|red2|green2|blue2|two|world|seamless|stretch`
+
+| Field | Range | Meaning |
+|---|---|---|
+| `weather` | 0-1 | Faded patches, streaks and pits. |
+| `dirt` | 0-1 | Grime, in the grooves first. |
+| `wet` | 0-1 | Darker and glossier, with pooled patches. |
+| `red2 green2 blue2`, `two` | 0-255, 0-1 | A second dye for the dark parts of the base: two-tone. |
+| `world` | 0/1 | The pattern lines up with the world, so neighbouring blocks continue it. |
+| `seamless` | 0/1 | Blends the tile's edges so repeats do not show a seam. |
+| `stretch` | 0/1 | Measures the pattern along slopes and curved shapes so it does not smear. |
+
+- The parser refuses a bad slot, base, colour or range, and two records in one slot. The exporter writes the records back (the tail only when used).
+- The paint arithmetic is `src/world/MadeMaterial.h`, shared with the Builder's preview.
+- The renderer builds each texture once (`SoftwareRenderer::madeTexture`) and both renderers draw it; a changed record rebakes the map's static geometry.
+- The Builder's Material maker (More > Material maker) writes them. Deleting one puts its blocks back on the base finish.
+- A build older than this refuses the map (unknown record), so share such maps only with players on the same release.
+- Tests: `--each-test=map-format`. The Starter Map's Materials Hall shows them.
+
 ## Prefabs
 - `PREFAB|name` ... `PREFAB_END` holds records in metres from the prefab's origin, with `@` in their map field. A prefab must be defined above its first `PREFAB_PLACE`.
 - `PREFAB_PLACE|map|prefab|x|y|z|yaw[|prefix]` sets the prefab down:

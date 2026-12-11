@@ -351,7 +351,7 @@
     {
       int touched = 0;
       std::vector<std::string> inspectorFailures;
-      for (const auto &name : {L"Starter Map.rmc", L"Sample Facility.rmc"}) {
+      for (const auto &name : {L"Starter Map (old).rmc", L"Sample Facility.rmc"}) {
         NativeDocument example;
         example.open(root / L"custom maps" / name);
         const auto original = example.text();
@@ -512,7 +512,7 @@
       };
       std::string starter;
       {
-        std::ifstream in(root / L"custom maps" / L"Starter Map.rmc", std::ios::binary);
+        std::ifstream in(root / L"custom maps" / L"Starter Map (old).rmc", std::ios::binary);
         starter.assign(std::istreambuf_iterator<char>(in), {});
       }
       struct Odd { std::wstring name; std::string text; };

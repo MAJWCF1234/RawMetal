@@ -1,4 +1,4 @@
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 128
 camera 21.5 17.3 -999 -90 0
 size 960 540

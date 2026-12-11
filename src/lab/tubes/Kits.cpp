@@ -26,7 +26,7 @@
 namespace retro::lab {
 namespace {
 constexpr int First=model::fur_desk_worn,Last=model::out_sawbuck;
-std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map.rmc");return c;}
+std::shared_ptr<const CustomCampaign> starter(){static auto c=loadCustomCampaignFile(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");return c;}
 int levelNamed(const char* name){const auto c=starter();if(!c)return -1;for(size_t i=0;i<c->maps.size();++i)if(c->maps[i]->name=="Starter Map / "+std::string(name))return int(i);return -1;}
 void look(Scene& s,Game& g,const char* label,Vec2 at,float z,float yawDeg,float pitch){LabAccess::setCamera(g,at,z,yawDeg*kPi/180.f,pitch);s.renderer->render(g);s.shoot(label);}
 void elsewhere(Scene& s,const char* map,const char* label,Vec2 at,float z,float yawDeg,float pitch){
@@ -52,7 +52,7 @@ const bool tube=add({
    std::to_string(kits[0])+", "+std::to_string(kits[1])+", "+std::to_string(parts[0])+", "+std::to_string(parts[1]));
   if(kits[0]<0||kits[1]<0||parts[0]<0||parts[1]<0)return;
   // The file as shipped: one block per kit, each placed once on the two yards.
-  std::ifstream in(std::filesystem::path(labRoot())/"custom maps/Starter Map.rmc");std::set<std::string> blocks;std::multiset<std::string> placed;
+  std::ifstream in(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");std::set<std::string> blocks;std::multiset<std::string> placed;
   for(std::string line;std::getline(in,line);){if(!line.empty()&&line.back()=='\r')line.pop_back();
    if(line.rfind("PREFAB|kit_",0)==0)blocks.insert(line.substr(7));
    for(int k:kits)if(line.rfind("PREFAB_PLACE|"+std::to_string(k)+"|",0)==0){auto rest=line.substr(line.find('|',13)+1);placed.insert(rest.substr(0,rest.find('|')));}}

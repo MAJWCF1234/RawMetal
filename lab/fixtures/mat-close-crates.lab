@@ -1,5 +1,5 @@
 # Materials: the prop gallery's crates close up, from above (tubes: materials).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 5
 camera 15.6 7.0 -999 90 -32
 open-doors

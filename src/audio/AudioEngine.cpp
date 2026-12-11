@@ -66,7 +66,7 @@ void shapeAlertLoop(std::vector<int16_t>& pcm){
  pcm=std::vector<int16_t>(pcm.begin()+std::ptrdiff_t((downbeat[0]-Fade)*2),pcm.begin()+std::ptrdiff_t(downbeat[3]*2));
 }
 // The bank's beds (SoundBank.h): loops a map places.
-bool bankLoop(Sound sound){return sound>=Sound::AmbVent&&sound<=Sound::AmbMetalTapping;}
+bool bankLoop(Sound sound){return (sound>=Sound::AmbVent&&sound<=Sound::AmbMetalTapping)||(sound>=Sound::CityBirds&&sound<=Sound::CarEngine);}
 bool seamlessLoop(Sound sound){return sound==Sound::SkinbotMotor||sound==Sound::Machine||sound==Sound::LiftMotor||sound==Sound::ReactorMusic||areaCue(sound)>0||sound==Sound::MusicAlert||sound==Sound::WaterReturn||(sound>=Sound::ZoneWind&&sound<=Sound::AnomalyHum)||bankLoop(sound);}
 // Open-zone sounds live in the library resources from 720, in enum order.
 constexpr int ZoneSoundResource=720;
@@ -79,6 +79,7 @@ constexpr int DetectionSoundResource=2180;
 constexpr int LeadArcResource=2347;
 constexpr int WaterSplashResource=248;
 constexpr int SkinbotSoundResource=3401;
+constexpr int CitySoundResource=3500;   // import_city_sfx.py
 constexpr int MacSoundResource=3346;   // the MAC-11 and spent-case block (Sound::MacShot on)
 // The sound bank (SoundBank.h): Horror SFX by YourPalRob, purchased; tools/audio/import_horror_sfx.py.
 constexpr int BankSoundResource=2370;
@@ -134,6 +135,7 @@ void AudioEngine::configureMask(MaskFilter& mask,int kind){
 }
 int soundResourceId(Sound sound){
  const auto i=size_t(sound);
+ if(i>=size_t(Sound::CityBirds))return CitySoundResource+int(i-size_t(Sound::CityBirds));
  if(i>=size_t(Sound::SkinbotBlade))return SkinbotSoundResource+int(i-size_t(Sound::SkinbotBlade));
  return i>=size_t(Sound::MacShot)?MacSoundResource+int(i-size_t(Sound::MacShot)):i==size_t(Sound::WaterSplash)?WaterSplashResource:i>=size_t(Sound::VoxTransformedDeath1)?VoxSoundResource+int(i-size_t(Sound::VoxTransformedDeath1)):i>=size_t(Sound::AmbVent)?BankSoundResource+int(i-size_t(Sound::AmbVent)):i==size_t(Sound::LeadArc)?LeadArcResource:i>=size_t(Sound::GlassShatter)?2255+int(i-size_t(Sound::GlassShatter)):i==size_t(Sound::MusicAlert)?AlertMusicResource:i>=size_t(Sound::DetectSting)?DetectionSoundResource+int(i-size_t(Sound::DetectSting)):i>=size_t(Sound::LockerLatch)?LockerSoundResource+int(i-size_t(Sound::LockerLatch)):i==size_t(Sound::AreaTitle)?AreaTitleResource:i>=size_t(Sound::ZoneWind)?ZoneSoundResource+int(i-size_t(Sound::ZoneWind)):i==size_t(Sound::FreightMusic)?271:i==size_t(Sound::WorkerDying)?283:i==size_t(Sound::Alarm)?396:i==size_t(Sound::AlarmDistant)?397:int(200+i);
 }

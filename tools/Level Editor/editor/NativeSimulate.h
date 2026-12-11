@@ -180,21 +180,8 @@ inline void poll(Editor &e) {
   } else if (state.on)
     e.message(Running, true);
 }
-inline void place(Editor &e) {
-  if (!state.button)
-    return;
-  RECT r{};
-  GetClientRect(e.window, &r);
-  int right = r.right - 14 - 176 - 10 - 136;
-  if (HWND from = GetDlgItem(e.window, PlayStart)) {
-    RECT q{};
-    GetWindowRect(from, &q);
-    MapWindowPoints(nullptr, e.window, reinterpret_cast<POINT *>(&q), 2);
-    if (q.right > q.left)
-      right = q.left;
-  }
-  MoveWindow(state.button, right - 10 - 136, 52, 136, 40, TRUE);
-}
+// The toolbar owns the spot now (layoutTopBar, NativeDockMethods.inc); this just asks it to put us there.
+inline void place(Editor &e) { e.placeSimulate(); }
 // The live marks, drawn over the plan (r is its client area) once it has painted.
 inline void overlay(Editor &e, HDC dc, RECT r) {
   const auto view = e.planView();
@@ -316,19 +303,6 @@ inline LRESULT CALLBACK mainHook(HWND h, UINT m, WPARAM w, LPARAM l) {
     set(e, !state.on);
     return 0;
   }
-  if (m == WM_DRAWITEM && reinterpret_cast<DRAWITEMSTRUCT *>(l)->CtlID == UINT(ButtonId)) {
-    auto *d = reinterpret_cast<DRAWITEMSTRUCT *>(l);
-    // A mode button: sand while off, sage while the map is live.
-    const auto look = state.on ? ui::Look::Chosen : ui::Look::Plain;
-    RECT body = ui::chunkyButton(d->hDC, d->rcItem, ui::Header, look, ui::hotControl == d->hwndItem,
-                                 (d->itemState & ODS_SELECTED) != 0, 12);
-    SetBkMode(d->hDC, TRANSPARENT);
-    SetTextColor(d->hDC, ui::lookInk(look));
-    SelectObject(d->hDC, e.buttonFont);
-    const wchar_t *text = state.on ? OnLabel : OffLabel;
-    DrawTextW(d->hDC, text, -1, &body, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    return TRUE;
-  }
   if (m == WM_NCDESTROY) {
     if (state.keys)
       UnhookWindowsHookEx(state.keys);
@@ -423,7 +397,7 @@ inline int runTest(Editor &e) {
   };
   try {
     // The Starter, map 0 (Welcome), built on with the builder's own tools.
-    e.doc.open(e.root / L"custom maps" / L"Starter Map.rmc");
+    e.doc.open(e.root / L"custom maps" / L"Starter Map (old).rmc");
     e.map = 0, e.layer = 0;
     int role = -1;
     for (int i = 0; i < int(std::size(Editor::people)); ++i)
@@ -476,7 +450,7 @@ inline int runTest(Editor &e) {
       RECT b{}, from{};
       GetWindowRect(state.button, &b);
       GetWindowRect(GetDlgItem(e.window, PlayStart), &from);
-      bool clear = b.right <= from.left && b.right - b.left == 136;
+      bool clear = b.right <= from.left && b.right - b.left == 62;
       std::string blocking;
       for (HWND other : e.buttons) {
         RECT o{}, overlap{};
@@ -486,13 +460,13 @@ inline int runTest(Editor &e) {
             IntersectRect(&overlap, &o, &b))
           clear = false, blocking += " under button " + std::to_string(GetDlgCtrlID(other));
       }
-      if (b.right > from.left || b.right - b.left != 136)
+      if (b.right > from.left || b.right - b.left != 62 /* a toolbar tile now */)
         blocking += " (its right " + std::to_string(b.right) + ", Play's left " + std::to_string(from.left) + ", width " + std::to_string(b.right - b.left) + ")";
       RECT client{};
       GetClientRect(e.window, &client);
       POINT top{b.left, b.top};
       ScreenToClient(e.window, &top);
-      check(clear && top.y >= 49 && top.y + 40 <= 98 && top.x > client.right / 2,
+      check(clear && top.y >= 31 && top.y + 54 <= 94 && top.x > client.right / 2,
             "Simulate button in the top bar beside Play at " + std::to_string(size.x) + blocking);
     }
 

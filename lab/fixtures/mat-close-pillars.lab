@@ -1,5 +1,5 @@
 # Materials: the steel, painted and copper pillars close up (tubes: materials).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 38
 camera 11.2 4.3 -999 -90 -12
 open-doors

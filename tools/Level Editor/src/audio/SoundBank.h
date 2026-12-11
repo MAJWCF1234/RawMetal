@@ -54,11 +54,19 @@ inline constexpr BankSound BankSounds[]={
  {Sound::PaSystemLockdown,"pa_system_lockdown",false,0.7f,18,"Voice: system lockdown"},
  {Sound::PaBackupGenerators,"pa_backup_generators",false,0.7f,18,"Voice: backup generators online"},
  {Sound::PaHostileDetected,"pa_hostile_detected",false,0.7f,20,"Voice: hostile creature detected"},
+ {Sound::CityBirds,"suburb_birds",true,0.4f,18,"Suburb birds"},
+ {Sound::CityStreet,"street_day",true,0.4f,20,"Street, daytime"},
+ {Sound::CarEngine,"car_engine",true,0.35f,9,"Car engine running"},
+ {Sound::CarPass,"car_pass",false,0.6f,22,"Car driving by"},
+ {Sound::CarPassFast,"car_pass_fast",false,0.6f,22,"Car driving by, fast"},
+ {Sound::CarHorn,"car_horn",false,0.5f,20,"Car horn"},
+ {Sound::CarDoor,"car_door",false,0.6f,12,"Car door shutting"},
+ {Sound::SirenFar,"siren_far",false,0.4f,24,"Sirens, far off"},
 };
-static_assert(sizeof(BankSounds)/sizeof(BankSounds[0])==size_t(Sound::PaHostileDetected)+1-size_t(Sound::AmbVent),"one SoundBank row per bank sound, in Sound.h's order");
+static_assert(sizeof(BankSounds)/sizeof(BankSounds[0])==(size_t(Sound::PaHostileDetected)+1-size_t(Sound::AmbVent))+(size_t(Sound::SirenFar)+1-size_t(Sound::CityBirds)),"one SoundBank row per bank sound: the plant block, then the city block");
 inline const BankSound* bankSound(Sound sound){
- const int index=int(sound)-int(Sound::AmbVent);
- return index>=0&&index<int(sizeof(BankSounds)/sizeof(BankSounds[0]))?&BankSounds[index]:nullptr;
+ for(const auto& row:BankSounds)if(row.sound==sound)return &row;
+ return nullptr;
 }
 inline const BankSound* bankSound(std::string_view name){
  for(const auto& row:BankSounds)if(name==row.name)return &row;

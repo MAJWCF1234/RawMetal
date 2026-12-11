@@ -447,9 +447,9 @@ bool SoftwareRenderer::testCorpseHitch(){
   namespace fs=std::filesystem;
   fs::path file;
   if(const char* overridePath=std::getenv("RM_STARTER_MAP"))file=overridePath;
-  else{auto dir=fs::current_path();for(int i=0;i<5;++i){auto candidate=dir/"custom maps"/"Starter Map.rmc";
+  else{auto dir=fs::current_path();for(int i=0;i<5;++i){auto candidate=dir/"custom maps"/"Starter Map (old).rmc";
     if(fs::exists(candidate)){file=candidate;break;}if(dir==dir.parent_path())break;dir=dir.parent_path();}}
-  if(file.empty()||!fs::exists(file)){check(false,"Starter Map.rmc not found; set RM_STARTER_MAP");return false;}
+  if(file.empty()||!fs::exists(file)){check(false,"Starter Map (old).rmc not found; set RM_STARTER_MAP");return false;}
   const auto source=loadCustomCampaignFile(file);
   if(!source){check(false,"Starter Map load failed");return false;}
   int particles=-1,light=-1,dead=-1;

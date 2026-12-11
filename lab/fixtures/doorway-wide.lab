@@ -1,5 +1,5 @@
 # The Starter Map wide Doorway kit (tube doorway-kits).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 127
 camera 19.5 12.6 -999 90 0
 door-x 19.5

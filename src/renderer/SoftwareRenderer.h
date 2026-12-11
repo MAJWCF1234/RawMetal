@@ -303,7 +303,9 @@ private:
         // fade into what lies behind them and their flipbook blend from m_card, not from the texels alone.
         // soft and additive together: a soft light card (a light shaft's, Scene3D.cpp): added to what lies
         // behind it, its texels' alpha times m_card's opacity times its corners' light (their fade).
-        bool soft=false; };
+        bool soft=false;
+        // A made material that wants the world's coordinates (1) or no stretching on slopes (2).
+        std::uint8_t mapping=0; };
     // How the next particle card is drawn (with a soft texture): opacity times its texels' alpha, faded
     // over `soft` metres where it nears what lies behind it, and blended `blend` of the way toward the
     // flipbook's next frame, `step` across the atlas. grazing (a soft light card): faded out as it turns
@@ -608,6 +610,10 @@ private:
     const SurfaceSet* surfaceSet(int surface)const{return surface>=0&&surface<SurfaceCount?&m_surfaceSets[size_t(surface)]:nullptr;}
     // Structure materials 26-29 and 31-39, or nullptr for every other material.
     const Texture* finishMaterial(int material)const;
+    // MATERIAL records, built once and kept for the renderer's life (the GPU holds on to them).
+    struct Made {std::uint64_t key=0;std::unique_ptr<Texture> texture;float repeat=2;};
+    std::vector<Made> m_made;
+    const Texture& madeTexture(const MadeMaterial& made,const Texture& base);
     // Metres per repeat of a pack finish; {0,0} for any other texture.
     Vec2 finishRepeat(const Texture& texture)const;
     Texture m_missingTexture,m_ironTexture,m_darkMetalTexture,m_rubberTexture,m_leatherTexture,m_idFabricTexture,m_medkitCaseTexture,m_medkitLabelTexture;

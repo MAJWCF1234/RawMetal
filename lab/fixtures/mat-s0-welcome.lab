@@ -1,5 +1,5 @@
 # Materials: the look-s0-welcome view (tubes: materials).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 0
 camera 12 2.2 -999 90 -6
 open-doors

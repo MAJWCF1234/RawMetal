@@ -495,6 +495,17 @@ struct GpuRenderer::Impl {
  int taaWrite=0;bool taaEnabled=true,taaRan=false,taaHistoryValid=false;uint32_t taaFrame=0;std::array<float,13> taaPrevCamera{};std::array<float,2> taaJitter{};
  void destroyTaaTargets(){for(int i=0;i<2;++i){if(taaFrames[size_t(i)])vkDestroyFramebuffer(device,taaFrames[size_t(i)],nullptr);taaFrames[size_t(i)]=VK_NULL_HANDLE;destroy(taaImages[size_t(i)]);taaLayouts[size_t(i)]=VK_IMAGE_LAYOUT_UNDEFINED;}taaHistoryValid=false;}
  Image& finalImage(){return taaRan?taaImages[size_t(taaWrite)]:postRan?composeStage.image:target;}
+ // The history lives at the size of the SCREEN, not of the shrunken scene. Detail gathered over many frames needs
+ // somewhere to be kept; at render size it was thrown away the moment it arrived.
+ VkExtent2D taaSize{};
+ VkExtent2D taaWanted(int w,int h)const{if(surface&&!vrMode&&swapExtent.width>uint32_t(w))return swapExtent;return {uint32_t(w),uint32_t(h)};}
+ void makeTaaTargets(int w,int h){
+  taaSize=taaWanted(w,h);
+  if(postAvailable&&taaStage.pass)for(int i=0;i<2;++i){
+   makeImage(taaImages[size_t(i)],int(taaSize.width),int(taaSize.height),1,sceneFormat,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
+   VkFramebufferCreateInfo tfb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};tfb.renderPass=taaStage.pass;tfb.attachmentCount=1;tfb.pAttachments=&taaImages[size_t(i)].view;tfb.width=taaSize.width;tfb.height=taaSize.height;tfb.layers=1;check(vkCreateFramebuffer(device,&tfb,nullptr,&taaFrames[size_t(i)]),"Create temporal AA target");
+  }
+ }
  void destroyStageTarget(FullscreenStage& stage){if(stage.framebuffer)vkDestroyFramebuffer(device,stage.framebuffer,nullptr);stage.framebuffer=VK_NULL_HANDLE;destroy(stage.image);}
  void destroyStage(FullscreenStage& stage){destroyStageTarget(stage);if(stage.pipeline)vkDestroyPipeline(device,stage.pipeline,nullptr);if(stage.layout)vkDestroyPipelineLayout(device,stage.layout,nullptr);if(stage.setLayout)vkDestroyDescriptorSetLayout(device,stage.setLayout,nullptr);if(stage.pool)vkDestroyDescriptorPool(device,stage.pool,nullptr);if(stage.pass)vkDestroyRenderPass(device,stage.pass,nullptr);}
  struct Material {Image color,normal,emission,relief;VkDescriptorSet set=VK_NULL_HANDLE;bool additive=false,transparent=false,liquid=false,soft=false;uint32_t sortKey=0,colorLevels=1;};
@@ -1451,7 +1462,7 @@ void GpuRenderer::captureVrEye(std::vector<std::uint32_t>&pixels){if(!m->vrMode)
 void GpuRenderer::captureScene(std::vector<std::uint32_t>&pixels,int&width,int&height,std::vector<float>*depth){
  if(!m->surface)throw std::runtime_error("Scene capture requires a window");
  vkDeviceWaitIdle(m->device);for(int i=0;i<Impl::FrameCount;++i)m->frameInFlight[i]=false;
- width=m->width;height=m->height;auto&image=m->finalImage();
+ width=m->taaRan?int(m->taaSize.width):m->width;height=m->taaRan?int(m->taaSize.height):m->height;auto&image=m->finalImage();
  size_t bytes=size_t(width)*height*(m->sceneFormat==VK_FORMAT_R16G16B16A16_SFLOAT?8:m->sceneFormat==VK_FORMAT_R32G32B32A32_SFLOAT?16:4);
  if(m->readback.size<bytes){m->destroy(m->readback);m->makeBuffer(m->readback,bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT);}
  m->startUploadCommands();
@@ -1522,7 +1533,12 @@ void GpuRenderer::begin(int width,int height){
  m->vertices.clear();m->actorVertices.clear();m->batches.clear();m->actorLights.clear();m->actorTriangles=0;m->capturing=false;m->captureSlot=-1;m->renderingViewmodel=false;
  m->activeProbes.clear();m->activeReflections.clear();++m->probeFrame;
  m->frameVertexCapacity=m->vertices.capacity();m->frameActorCapacity=m->actorVertices.capacity();
- if(width==m->width&&height==m->height)return;
+ if(width==m->width&&height==m->height){
+  // Same scene size on a different screen size still needs a new history.
+  const auto want=m->taaWanted(width,height);
+  if(m->framebuffer&&(want.width!=m->taaSize.width||want.height!=m->taaSize.height)){vkDeviceWaitIdle(m->device);for(int i=0;i<Impl::FrameCount;++i)m->frameInFlight[i]=false;m->destroyTaaTargets();m->makeTaaTargets(width,height);}
+  return;
+ }
  // Render target size changed — must drain GPU fully before resize.
  vkDeviceWaitIdle(m->device);for(int i=0;i<Impl::FrameCount;++i)m->frameInFlight[i]=false;
  m->destroyStageTarget(m->occlusionStage);m->destroyStageTarget(m->shadowStage);m->destroyStageTarget(m->composeStage);m->destroyTaaTargets();
@@ -1550,10 +1566,7 @@ void GpuRenderer::begin(int width,int height){
    VkFramebufferCreateInfo bfb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};bfb.renderPass=stage->pass;bfb.attachmentCount=1;bfb.pAttachments=&stage->image.view;bfb.width=size.width;bfb.height=size.height;bfb.layers=1;check(vkCreateFramebuffer(m->device,&bfb,nullptr,&stage->framebuffer),"Create bloom target");
   }
  }
- if(m->postAvailable&&m->taaStage.pass)for(int i=0;i<2;++i){
-  m->makeImage(m->taaImages[size_t(i)],width,height,1,m->sceneFormat,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
-  VkFramebufferCreateInfo tfb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};tfb.renderPass=m->taaStage.pass;tfb.attachmentCount=1;tfb.pAttachments=&m->taaImages[size_t(i)].view;tfb.width=width;tfb.height=height;tfb.layers=1;check(vkCreateFramebuffer(m->device,&tfb,nullptr,&m->taaFrames[size_t(i)]),"Create temporal AA target");
- }
+ m->makeTaaTargets(width,height);
 }
 void GpuRenderer::setView(float x,float y,float z,float yaw,float pitch,float aspect,bool flashlight,float muzzleFlash,float elapsed){
  float cy=std::cos(yaw),sy=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
@@ -1914,7 +1927,11 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
  if(taaThisFrame){
   // Halton (2,3) over eight frames, in NDC units of a pixel.
   auto halton=[](uint32_t index,uint32_t base){float f=1,r=0;while(index){f/=float(base);r+=f*float(index%base);index/=base;}return r;};
-  uint32_t k=(m->taaFrame%8)+1;m->taaJitter={(halton(k,2)-.5f)*2.f/float(m->width),(halton(k,3)-.5f)*2.f/float(m->height)};
+  // Eight positions cover a pixel at full size. A quarter-size scene has to visit sixteen times as much of each of its
+  // pixels, so the pattern gets longer as the picture shrinks (capped, or it never gets round).
+  const float shrink=float(m->width)/float(std::max(1u,m->taaSize.width));
+  const uint32_t phases=uint32_t(std::clamp(std::ceil(8.f/(shrink*shrink)),8.f,64.f));
+  uint32_t k=(m->taaFrame%phases)+1;m->taaJitter={(halton(k,2)-.5f)*2.f/float(m->width),(halton(k,3)-.5f)*2.f/float(m->height)};
  }else m->taaJitter={0.f,0.f};
  m->vrProjection[18]=m->taaJitter[0];m->vrProjection[19]=m->taaJitter[1];
  if(m->lampUploaded[m->frameIndex]!=m->lampGeneration&&!m->lampData.empty()){std::memcpy(m->lampBuffers[m->frameIndex].mapped,m->lampData.data(),std::min(m->lampData.size(),Impl::LampBufferBytes));m->lampUploaded[m->frameIndex]=m->lampGeneration;m->lampPowerUploaded[m->frameIndex]=m->lampPowerGeneration;}
@@ -2080,9 +2097,9 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
    // The history image was presented last frame (shader-read) or is fresh.
    auto& historyLayout=m->taaLayouts[size_t(read)];
    if(historyLayout!=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL){m->barrier(m->taaImages[size_t(read)],historyLayout,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,historyLayout==VK_IMAGE_LAYOUT_UNDEFINED?0:VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_SHADER_READ_BIT,historyLayout==VK_IMAGE_LAYOUT_UNDEFINED?VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT:VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,1,cmd);historyLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;}
-   float taa[32]={v[7],Projection::horizontal,900.f,m->taaHistoryValid?1.f:0.f, m->taaJitter[0],m->taaJitter[1],0,0, v[0],v[1],v[2],.9f, v[3],v[4],v[5],v[6],
-    m->taaPrevCamera[0],m->taaPrevCamera[1],m->taaPrevCamera[2],0, m->taaPrevCamera[3],m->taaPrevCamera[4],m->taaPrevCamera[5],m->taaPrevCamera[6], 1.f/float(m->width),1.f/float(m->height),0,0, 0,0,0,0};
-   runStage(m->taaStage,{m->composeStage.image.view,m->taaImages[size_t(read)].view,m->target.view},taa,m->taaFrames[size_t(write)]);
+   float taa[32]={v[7],Projection::horizontal,900.f,m->taaHistoryValid?1.f:0.f, m->taaJitter[0],m->taaJitter[1],float(m->width)/float(std::max(1u,m->taaSize.width)),0, v[0],v[1],v[2],.9f, v[3],v[4],v[5],v[6],
+    m->taaPrevCamera[0],m->taaPrevCamera[1],m->taaPrevCamera[2],0, m->taaPrevCamera[3],m->taaPrevCamera[4],m->taaPrevCamera[5],m->taaPrevCamera[6], 1.f/float(m->width),1.f/float(m->height),float(m->taaSize.width),float(m->taaSize.height), 0,0,0,0};
+   runStage(m->taaStage,{m->composeStage.image.view,m->taaImages[size_t(read)].view,m->target.view},taa,m->taaFrames[size_t(write)],m->taaSize);
    m->taaLayouts[size_t(write)]=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;m->taaWrite=write;m->taaRan=true;m->taaHistoryValid=true;++m->taaFrame;
    for(int i=0;i<7;++i)m->taaPrevCamera[size_t(i)]=v[size_t(i)];
   }
@@ -2143,7 +2160,7 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
  // The lens reads the eased focus from the exposure stage when post ran.
  const bool lensReady=m->postRan&&m->exposureImages[size_t(m->exposureWrite)].view;
  // Rendering below full size? Blow it up with hard square pixels. Smearing them is not retro, it's a dirty window.
- const VkSampler enlarge=!m->vrMode&&uint32_t(m->width)<m->swapExtent.width?m->pointSampler:m->sceneSampler;
+ const VkSampler enlarge=!m->vrMode&&!m->taaRan&&uint32_t(m->width)<m->swapExtent.width?m->pointSampler:m->sceneSampler;
  VkDescriptorImageInfo images[3]={{enlarge,m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,m->overlay.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,lensReady?m->exposureImages[size_t(m->exposureWrite)].view:m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
  VkWriteDescriptorSet writes[3]{};for(uint32_t i=0;i<3;++i){writes[i].sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;writes[i].dstSet=m->compositeSets[m->frameIndex];writes[i].dstBinding=i;writes[i].descriptorCount=1;writes[i].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;writes[i].pImageInfo=&images[i];}
  vkUpdateDescriptorSets(m->device,3,writes,0,nullptr);

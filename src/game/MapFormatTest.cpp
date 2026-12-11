@@ -99,6 +99,24 @@ bool Game::testMapFormat(){
   }
   {const auto why=refused(room("FORMAT|2\n","SCRIPT_EVENT|0|e|0|0|24|24|-10|10||1|0\nSCRIPT_REQUIRE|0|e|@ghost.key|=|1\nSCRIPT_ACTION|0|e|STATE|x|1\n"),"no record named ghost");check(why.empty(),"a script naming a record that is not there is refused ("+why+")");}
 
+  // ---- Made materials (MATERIAL): loads, is refused when wrong, and survives the trip out and back ----
+  {
+   const std::string red="MATERIAL|0|200|Red enamel|15|190|40|30|0.85|1.1|1|0.7|0|0|1|1\n";
+   auto made=loadCustomCampaignText(room("",red+"STRUCT|0|4|4|6|6|0|2|0|200\n"),"made.rmc");const auto& list=made->maps[0]->madeMaterials;
+   check(list.size()==1&&list[0].slot==200&&list[0].name=="Red enamel"&&list[0].base==15&&list[0].red==190&&std::fabs(list[0].shine-.7f)<1e-5f,"MATERIAL is read, and a block may wear it");
+   const auto once=exportRmc("Made",{{made->maps[0],-1}}).text;
+   auto back=loadCustomCampaignText(once,"made-again.rmc");
+   check(back->maps[0]->madeMaterials.size()==1&&back->maps[0]->madeMaterials[0].blue==30&&exportRmc("Made",{{back->maps[0],-1}}).text==once,"MATERIAL goes out and comes back the same");
+   const std::string aged="MATERIAL|0|201|Aged|2|10|20|30|0.5|1|1|0|0|0|1|1|0.4|0.6|0.2|90|80|70|0.5|1|1|1\n";
+   auto old=loadCustomCampaignText(room("",aged),"aged.rmc");const auto trip=exportRmc("Aged",{{old->maps[0],-1}}).text;auto twice=loadCustomCampaignText(trip,"aged-again.rmc");
+   check(twice->maps[0]->madeMaterials.size()==1&&std::fabs(twice->maps[0]->madeMaterials[0].dirt-.6f)<1e-5f&&twice->maps[0]->madeMaterials[0].blue2==70&&twice->maps[0]->madeMaterials[0].stretch==1,"weathering, two-tone and mapping settings go out and come back");
+   std::string bad;
+   const std::pair<const char*,std::string> wrong[]={{"a slot outside 200-247","MATERIAL|0|248|x|15|1|1|1|0|1|1|0|0|0|1|1\n"},{"a made material as a base","MATERIAL|0|201|x|200|1|1|1|0|1|1|0|0|0|1|1\n"},
+    {"a colour over 255","MATERIAL|0|200|x|15|256|1|1|0|1|1|0|0|0|1|1\n"},{"a setting out of range","MATERIAL|0|200|x|15|1|1|1|0|1|1|0|0|0|1|99\n"},{"two in one slot",red+red}};
+   for(const auto& [what,body]:wrong)if(refused(room("",body),"")!=std::string()&&refused(room("",body),"")=="loaded")bad+=std::string(what)+"; ";
+   check(bad.empty(),"a wrong MATERIAL is refused"+(bad.empty()?std::string():": it loaded "+bad));
+  }
+
   // ---- The full room: parse ----
   const auto text=mapFormatTestText();{std::ofstream room("map-format.rmc",std::ios::binary);room<<"META_LEVEL_NAME: Format two\n# Written by --each-test=map-format (MapFormatTest.cpp); lab/fixtures/map-format.rmc is a copy.\n"<<text;}auto campaign=loadCustomCampaignText(text,"format-two.rmc");const auto& m=*campaign->maps[0];
   check(campaign->format==2,"FORMAT|2 is read");
@@ -356,7 +374,7 @@ bool Game::testMapFormat(){
    refusal("FORMAT|2\n","SPAWN|map=0|x=4|y=4|yaw=north\n","yaw=north","a turn that is not degrees is refused");
    {std::string many;for(int i=0;i<65;++i)many+="SPAWN|map=0|x=4|y=4\n";refusal("FORMAT|2\n",many,"too many SPAWN","more than 64 spawns are refused");}
    // The Starter Map shows it off: a MULTIPLAYER record and 8 spawns in the Ground paint yard.
-   const auto starter=campaignWorkspace()/"custom maps"/"Starter Map.rmc";std::error_code ec;
+   const auto starter=campaignWorkspace()/"custom maps"/"Starter Map (old).rmc";std::error_code ec;
    if(!campaignWorkspace().empty()&&std::filesystem::exists(starter,ec)){auto s=loadCustomCampaignFile(starter);const auto& sm=s->multiplayer;
     const bool yard=sm.deathmatchMap>=0&&sm.deathmatchMap<int(s->maps.size())&&s->maps[size_t(sm.deathmatchMap)]->name=="Starter Map / Ground paint";
     int there=0;for(const auto& sp:sm.spawns)there+=sp.map==sm.deathmatchMap;

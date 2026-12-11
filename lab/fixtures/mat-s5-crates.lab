@@ -1,5 +1,5 @@
 # Materials: the look-s5-crates view (tubes: materials).
-world custom "custom maps/Starter Map.rmc"
+world custom "custom maps/Starter Map (old).rmc"
 map 5
 camera 16.2 5.2 -999 90 -12
 open-doors

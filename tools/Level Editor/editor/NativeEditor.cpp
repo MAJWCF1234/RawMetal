@@ -10,6 +10,7 @@
 #include "../src/world/Animation.h" // the Animator keys and samples what the engine plays (NativeAnimator.inc)
 #include "../src/world/PrefabTransform.h" // a placed kit's pieces where the game puts them (NativeKitMethods.inc)
 #include "../src/world/CampaignFieldRanges.h" // the loader's limits on a field, in one table (apply, authorKind, NativeAuditRegression.inc)
+#include "../src/world/MadeMaterial.h" // the paint the engine and the preview ball share
 #include "NativeCommands.h"
 #include "NativeDocument.h"
 #include "NativeObjects.h"
@@ -43,6 +44,19 @@
 #include <climits>
 #include <regex>
 #include <shellapi.h>
+#include <objidl.h>
+#include <dwmapi.h>
+#include <uxtheme.h>
+namespace Gdiplus {
+using std::max;
+using std::min;
+}
+#include <gdiplus.h>
+#include <functional>
+#pragma comment(lib, "gdiplus.lib")
+#pragma comment(lib, "msimg32.lib")
+#pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "uxtheme.lib")
 #include <thread>
 #include <windowsx.h>
 #include <mmsystem.h>
@@ -152,6 +166,7 @@ static void textAt(HDC dc, int x, int y, const wchar_t *text) {
 // The look: a 90s plan (black, crisp grid, bright colours by kind) inside a
 // warm, soft frame of cream, sand, sage and terracotta.
 namespace ui {
+inline bool flatLook = false; // flat panels for the dark themes; the cream one keeps its chunky lips
 // Frame and panels. Variables, not constants: the warm cream look below is the default, and a theme file picks the dark one
 // (useDarkTheme, from the Monochrome KDE scheme: grey panels, one blue accent, orange for Play) before any window is made.
 inline COLORREF Frame = RGB(0xF2, 0xEA, 0xDB),     // warm cream behind everything
@@ -265,7 +280,7 @@ inline RECT chunkyButton(HDC dc, RECT r, COLORREF under, Look look, bool hot, bo
   case Look::Play: fill = Terracotta, edge = TerracottaEdge, lip = TerracottaLip; break;
   case Look::Playing: fill = Brick, edge = RGB(0x8C, 0x36, 0x26), lip = RGB(0x8C, 0x36, 0x26); break;
   case Look::PlayFrom: fill = Peach, edge = PeachEdge, lip = PeachLip; break;
-  case Look::Idle: fill = RGB(0xEF, 0xE7, 0xD9), edge = RGB(0xDD, 0xD0, 0xBB), lip = fill; break;
+  case Look::Idle: fill = flatLook ? Paper : RGB(0xEF, 0xE7, 0xD9), edge = flatLook ? PaperEdge : RGB(0xDD, 0xD0, 0xBB), lip = fill; break;
   default: break;
   }
   if (hot && look != Look::Idle && !pressed)
@@ -273,7 +288,7 @@ inline RECT chunkyButton(HDC dc, RECT r, COLORREF under, Look look, bool hot, bo
                std::min(255, GetBValue(fill) + 10));
   if (pressed)
     fill = RGB(GetRValue(fill) * 9 / 10, GetGValue(fill) * 9 / 10, GetBValue(fill) * 9 / 10);
-  const int lipHeight = look == Look::Idle ? 0 : 3;
+  const int lipHeight = look == Look::Idle || flatLook ? 0 : 3;
   RECT body{r.left, r.top, r.right, r.bottom - lipHeight};
   if (pressed)
     OffsetRect(&body, 0, lipHeight - 1);
@@ -428,6 +443,7 @@ inline void drawListRow(const DRAWITEMSTRUCT *d, HFONT font) {
   SelectObject(d->hDC, old);
 }
 } // namespace ui
+#include "NativeSkin.inc"
 // Soft building sounds, synthesized by PrepareSounds.py into .build/sounds:
 // felt and wooden taps, small marimba and kalimba notes, a low soft tone for a
 // refusal. No game cue and no horror sting. Each play nudges pitch and level so
@@ -760,6 +776,8 @@ enum {
   GroupBase = 250,
   ToolBase = 300,
   MapNorth=580,MapSouth,MapWest,MapEast,MapPassage,UpperFloorTiles,
+  DockToolsTab=29000,DockMapTab,DockLayoutMenu,DockStrip0,DockStrip1,DockFloat0,DockFloat1,DockTuck0,DockTuck1,DockShut0,DockShut1,
+  DockShow0,DockShow1,DockSwapSides,DockSwapViews,DockReset,DockGuide,DockThings,DockSounds,DockWindows,DockMaterials,DockMenu0,DockTheme0=DockMenu0+5,
   InspectorTab=520,LayerTab,LayerStack,LayerPreview,LayerMenu,LayerVisible,LayerLock,
   LayerName,LayerElevationField,LayerThicknessField,LayerOpacity,LayerGroupField,LayerCommit,LayerReferences,
   LayerNew,LayerFromVisible,LayerNewGroup,LayerDuplicate,LayerMerge,LayerDelete,LayerRaise,LayerLower,
@@ -1010,6 +1028,9 @@ static void placeControl(HWND h, int x, int y, int width, int height, BOOL repai
   if (!h)
     return;
   auto &asked = placedHeights;
+  if (GetParent(h) == skin::editor || GetParent(h) == skin::floats[0] || GetParent(h) == skin::floats[1])
+    skin::widen(x, width);
+  skin::rehome(h, x);
   RECT now{};
   GetWindowRect(h, &now);
   MapWindowPoints(HWND_DESKTOP, GetParent(h), reinterpret_cast<POINT *>(&now), 2);
@@ -1017,7 +1038,10 @@ static void placeControl(HWND h, int x, int y, int width, int height, BOOL repai
   if (now.left == x && now.top == y && now.right - now.left == width &&
       (now.bottom - now.top == height || (it != asked.end() && it->second == height)))
     return;
-  MoveWindow(h, x, y, width, height, repaint);
+  if (skin::arranging)
+    SetWindowPos(h, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | SWP_NOCOPYBITS);
+  else
+    MoveWindow(h, x, y, width, height, repaint);
   asked[h] = height;
 }
 // The inspector refills its boxes on every pick; a box that already says the
@@ -5540,6 +5564,9 @@ struct Editor {
     return 0;
   }
   // Only the chosen palette page is shown, as big two-column tiles.
+#include "NativeDockMethods.inc"
+#include "NativePopouts.inc"
+#include "NativeMaterialLab.inc"
   void layoutTools() {
     if (!toolShelf)
       return;
@@ -5642,6 +5669,7 @@ struct Editor {
   void layout() {
     ++layoutCount;
     edperf::Scope perfScope("ui_layout");
+    const skin::Arranging quietly;
     edperf::Laps laps;
     RECT r{};
     GetClientRect(window, &r);
@@ -5650,124 +5678,92 @@ struct Editor {
     auto caption = [&](int x, int y, int width, const std::wstring &text) {
       captions.push_back({RECT{x, y, x + width, y + 20}, text});
     };
-    // Top band. Row one: the name, and the file buttons tucked to the right.
-    // Row two: undo, the three ways of looking, and Play, big, on the right.
-    {
-      int fx = w - 14;
-      for (int id : {FullGame, Starter, ExportChanges, BackToOriginal, IntoGame, Export, Save, FromCampaign, Open, New}) {
-        HWND b = GetDlgItem(window, id);
-        if (!b)
-          continue;
-        if (id == FullGame && !playOut) {
-          ShowWindow(b, SW_HIDE);
-          continue;
-        }
-        // Open from campaign: the game buttons show for a level opened from the campaign, and
-        // Example makes room for them.
-        if (id == Starter && campaignLevel() >= 0) {
-          ShowWindow(b, SW_HIDE);
-          continue;
-        }
-        if (id == Starter)
-          ShowWindow(b, SW_SHOW);
-        if (id == IntoGame || id == BackToOriginal || id == ExportChanges) {
-          std::error_code ec;
-          int level = campaignLevel();
-          auto file = campaignOverrideFile(level);
-          bool show = level >= 0 && (id != BackToOriginal || (!file.empty() && fs::exists(file, ec)));
-          ShowWindow(b, show ? SW_SHOW : SW_HIDE);
-          if (!show)
-            continue;
-        }
-        int bw = id == New || id == Open || id == Save ? 66 : id == FullGame ? 132 : id == FromCampaign || id == IntoGame ? 140 : id == ExportChanges ? 132 : id == BackToOriginal ? 124 : 88;
-        fx -= bw;
-        placeControl(b, fx, 9, bw, 34, TRUE);
-        fx -= 6;
-      }
-      int bx = 16;
-      for (int id : {Undo, Redo}) {
-        placeControl(GetDlgItem(window, id), bx, 52, 86, 40, TRUE);
-        bx += 92;
-      }
-      bx += 18;
-      // Under about 1500 px the bar is tight: the view buttons drop their key names, Sound
-      // is a note, Light and Play shorten, so nothing sits under Simulate (it overlapped
-      // Light and Play at 1280 wide).
-      const bool compact = w < 1500;
-      if (compactTop != compact) {
-        compactTop = compact;
-        static const std::pair<int, const wchar_t *> views[] = {{PlanOnly, L"2D paint  F2"}, {Dual, L"2D + 3D  F3"}, {ViewOnly, L"3D edit  F4"}};
-        static const std::pair<int, const wchar_t *> shortViews[] = {{PlanOnly, L"2D paint"}, {Dual, L"2D + 3D"}, {ViewOnly, L"3D edit"}};
-        for (auto [id, text] : compact ? shortViews : views)
-          if (HWND b = GetDlgItem(window, id)) {
-            wchar_t now[64]{};
-            GetWindowTextW(b, now, 64);
-            if (compact || std::wcslen(now) < 10) SetWindowTextW(b, text);
-          }
-        lookLast.clear(); // the Light and Play labels are written again, short or long
-        writeLook();
-      }
-      for (int id : {PlanOnly, Dual, ViewOnly}) {
-        placeControl(GetDlgItem(window, id), bx, 52, compact ? 96 : 122, 40, TRUE);
-        bx += compact ? 100 : 126;
-      }
-      if (HWND sound = GetDlgItem(window, SoundToggle)) {
-        SetWindowTextW(sound, compact ? (sfx::muted ? L"♪ off" : L"♪") : sfx::muted ? L"♪ Sound: off" : L"♪ Sound: on");
-        placeControl(sound, bx + 14, 52, compact ? 44 : 124, 40, TRUE);
-      }
-      // The picture's light and play over Claire's shoulder (NativeLightView.inc).
-      placeControl(GetDlgItem(window, LightViewButton), compact ? bx + 64 : bx + 144, 52, compact ? 94 : 164, 40, TRUE);
-      placeControl(GetDlgItem(window, ThirdPersonToggle), compact ? bx + 164 : bx + 314, 52, compact ? 94 : 164, 40, TRUE);
-      placeControl(GetDlgItem(window, Walk), w - 14 - 176, 49, 176, 44, TRUE);
-      // The whole history on one slider, between the name and the file buttons.
-      if (historySlider) {
-        int left = 380, right = fx - 24;
-        ShowWindow(historySlider, right - left > 120 ? SW_SHOW : SW_HIDE);
-        placeControl(historySlider, left + 64, 12, std::max(60, right - left - 64), 30, TRUE);
-        caption(left, 17, 62, L"History");
-      }
-      placeControl(GetDlgItem(window, PlayStart), w - 14 - 176 - 10 - 136, 52, 136, 40, TRUE);
+    if (compactTop) {
+      compactTop = false; // the menu row has room for the whole words now
+      lookLast.clear();
+      writeLook();
     }
+    if (HWND sound = GetDlgItem(window, SoundToggle))
+      setControlText(sound, sfx::muted ? L"\u266A Sound: off" : L"\u266A Sound: on");
+    dockFrame(w, h);
+    layoutTopBar(w, caption);
+    layoutDockTitles();
     laps.lap("layout_top");
-    // Left card: maps, floors, music, then the tool pages.
-    const int lx = 16, lw = 244, half = (lw - 8) / 2;
-    caption(lx, 108, lw, L"Maps");
-    placeControl(mapSearch, lx, 130, lw, 26, TRUE);
-    placeControl(mapList, lx, 160, lw, 72, TRUE);
-    placeControl(GetDlgItem(window, AddMap), lx, 238, half, 32, TRUE);
-    placeControl(GetDlgItem(window, AddFloor), lx + half + 8, 238, lw - half - 8, 32, TRUE);
-    placeControl(layerList, lx, 276, 150, 220, TRUE);
-    placeControl(snapList, lx + 158, 276, lw - 158, 220, TRUE);
-    placeControl(GetDlgItem(window, Furnish), lx, 310, half, 32, TRUE);
-    placeControl(GetDlgItem(window, Outdoors), lx + half + 8, 310, lw - half - 8, 32, TRUE);
-    SetWindowTextW(GetDlgItem(window,AutoDressing),autoDressingEnabled?L"Autodressing: on":L"Autodressing: off");
-    placeControl(GetDlgItem(window,AutoDressing),lx,346,lw,30,TRUE);
-    placeControl(musicList, lx, 382, 160, 300, TRUE);
-    placeControl(GetDlgItem(window, ListenMusic), lx + 168, 380, lw - 168, 30, TRUE);
-    caption(lx, 419, 62, L"Map sky");
-    placeControl(mapSkyList, lx + 64, 414, lw - 64, 320, TRUE);
-    for (size_t g = 0; g < groupTabs.size(); ++g)
-      placeControl(groupTabs[g], lx + int(g) * 49, 446, 46, 36, TRUE);
-    placeControl(toolShelf, lx, 490, lw, std::max(80, h - 490 - 54), TRUE);
+    // The tools panel, two pages: Tools (what you hold) and Map (what you are building).
+    {
+      const POINT at = sideContent(PanelTools);
+      const int lx = at.x, lw = sideContentWidth(PanelTools), half = (lw - 8) / 2, bottom = sideBottom(PanelTools, h);
+      int ly = at.y;
+      const bool shown = sideShown(PanelTools), mapPage = shown && dock.mapTab, toolPage = shown && !dock.mapTab;
+      auto put = [&](HWND c, bool on, int x, int y, int width, int height) {
+        showControl(c, on);
+        if (on)
+          placeControl(c, x, y, width, height, TRUE);
+      };
+      for (HWND b : groupTabs)
+        showControl(b, true); // they moved up to the toolbar; layoutTopBar places them
+      if (mapPage) {
+        caption(lx, ly, lw, L"Maps");
+        ly += 22;
+      }
+      put(mapSearch, mapPage, lx, ly, lw, 26);
+      const int listHeight = std::clamp(bottom - ly - 330, 72, 260);
+      if (mapPage)
+        put(mapList, true, lx, ly + 32, lw, listHeight);
+      ly += 32 + listHeight + 8;
+      put(GetDlgItem(window, AddMap), mapPage, lx, ly, half, 32);
+      put(GetDlgItem(window, AddFloor), mapPage, lx + half + 8, ly, lw - half - 8, 32);
+      ly += 40;
+      put(GetDlgItem(window, Furnish), mapPage, lx, ly, half, 32);
+      put(GetDlgItem(window, Outdoors), mapPage, lx + half + 8, ly, lw - half - 8, 32);
+      ly += 36;
+      setControlText(GetDlgItem(window, AutoDressing), autoDressingEnabled ? L"Autodressing: on" : L"Autodressing: off");
+      put(GetDlgItem(window, AutoDressing), mapPage, lx, ly, lw, 30);
+      ly += 36;
+      put(musicList, mapPage, lx, ly, lw - 84, 300);
+      put(GetDlgItem(window, ListenMusic), mapPage, lx + lw - 76, ly - 2, 76, 30);
+      ly += 36;
+      if (mapPage)
+        caption(lx, ly + 5, 62, L"Map sky");
+      put(mapSkyList, mapPage, lx + 64, ly, lw - 64, 320);
+      // The Tools page: the tiles get the room, with the maps one click away underneath.
+      // Which floor and what grid: picked all day long, so they sit over the tiles on both pages.
+      put(layerList, shown, lx, bottom - 28, lw - 94, 220);
+      put(snapList, shown, lx + lw - 86, bottom - 28, 86, 220);
+      const int shelfBottom = std::max(int(at.y) + 80, bottom - 140);
+      put(toolShelf, toolPage, lx, at.y, lw, shelfBottom - int(at.y));
+      if (toolPage) {
+        caption(lx, shelfBottom + 6, lw, L"Maps");
+        put(mapList, true, lx, shelfBottom + 28, lw, std::max(50, bottom - shelfBottom - 64));
+      } else if (!mapPage)
+        showControl(mapList, false);
+    }
     laps.lap("layout_left");
     layoutTools();
-    // The black plan and the 3D picture, each in its own warm bezel.
-    const int px = lx + lw + 20, top = 108;
-    int middle = std::max(200, w - 344 - px), pw = viewMode == 2   ? 0
-                                              : viewMode == 1 ? middle
-                                                              : (middle - 12) / 2;
-    placeControl(plan, px, top, pw, std::max(80, h - top - 104), TRUE);
-    ShowWindow(plan, pw ? SW_SHOW : SW_HIDE);
-    placeControl(viewport, px + pw + (pw ? 12 : 0), top, middle - pw - (pw ? 12 : 0),
-               std::max(80, h - top - 104), TRUE);
-    placeControl(inputGuide, px + 4, h - 102, middle - 8, 50, TRUE);
-    refreshInputGuide();
-    ShowWindow(viewport, viewMode == 1 ? SW_HIDE : SW_SHOW);
+    // The black plan and the 3D picture, each under its own title strip.
+    {
+      auto inside = [&](HWND child, const RECT &area, bool shown) {
+        showControl(child, shown);
+        if (shown)
+          placeControl(child, area.left + 4, area.top + TitleHeight + 2, area.right - area.left - 8, area.bottom - area.top - TitleHeight - 6, TRUE);
+      };
+      inside(plan, dock.view[0], viewMode != 2);
+      inside(viewport, dock.view[1], viewMode != 1);
+      const RECT &a = dock.view[viewMode == 2 ? 1 : 0], &b = dock.view[viewMode == 1 ? 0 : 1];
+      const int left = std::min(a.left, b.left), right = std::max(a.right, b.right);
+      placeControl(inputGuide, left + 4, h - 102, right - left - 8, 50, TRUE);
+      refreshInputGuide();
+    }
     laps.lap("layout_tools_plan");
     // Right column: what the tool will do, then what is selected. Nothing else.
-    int rx = w - 326, y = 108;
-    placeControl(GetDlgItem(window,InspectorTab),rx,y,94,30,TRUE);placeControl(GetDlgItem(window,LayerTab),rx+97,y,118,30,TRUE);
-    placeControl(GetDlgItem(window,MultiplayerTab),rx+218,y,94,30,TRUE);y+=38;
+    syncMadeMaterials();
+    const POINT rightAt = sideContent(PanelInspector);
+    skin::stretchFrom = rightAt.x;
+    skin::stretch = sideContentWidth(PanelInspector) / 312.f;
+    const int rx = rightAt.x, rightBottom = sideBottom(PanelInspector, h);
+    int y = rightAt.y;
+    const bool inspectorShown = sideShown(PanelInspector);
+    const size_t captionsBeforeInspector = captions.size();
     for(HWND c:multiplayerControls())if(c)ShowWindow(c,SW_HIDE); // the Multiplayer page shows them (NativeMultiplayer.inc)
     if(spawnTeamList)ShowWindow(spawnTeamList,SW_HIDE);
     for(HWND c:{layerStack,layerPreview,layerName,layerElevationInput,layerThicknessInput,layerOpacity,layerGroupList})if(c)ShowWindow(c,SW_HIDE);
@@ -5804,7 +5800,7 @@ struct Editor {
         ShowWindow(list, SW_HIDE);
     for (int id : {AutoDetail, NewObject, Apply})
       ShowWindow(GetDlgItem(window, id), SW_HIDE);
-    if(!layersDock&&!multiplayerDock){
+    if(inspectorShown&&!layersDock&&!multiplayerDock){
     ShowWindow(form,SW_SHOW);for(int id:{TurnSelected,Duplicate,Remove,Advanced,MakePrefab,PlacePrefab})ShowWindow(GetDlgItem(window,id),SW_SHOW);
     const auto &info = toolInfo[std::clamp(tool, 0, ToolCount - 1)];
     headingCaption = captions.size();
@@ -5872,7 +5868,7 @@ struct Editor {
         placeControl(partTabButtons[i], rx + int(i % 5) * 63, y + int(i / 5) * 33, 60, 30, TRUE);
       y += int((partTabButtons.size() + 4) / 5) * 33 + 4;
       row(modelSearch, L"Find", 26);
-      int gh = std::max(170, std::min(430, h - 100 - y - 230));
+      int gh = std::max(170, std::min(430, rightBottom - 54 - y - 230));
       placeControl(partsGrid.hwnd, rx, y, 312, gh, TRUE);
       y += gh + 8;
       if (browserTool != tool) {
@@ -5885,7 +5881,7 @@ struct Editor {
     }
     browserTool = browser ? tool : -1;
     if (tool == PaintTool && paintGrid.hwnd) {
-      int gh = std::max(200, std::min(500, h - 100 - y - 190));
+      int gh = std::max(200, std::min(500, rightBottom - 54 - y - 190));
       placeControl(paintGrid.hwnd, rx, y, 312, gh, TRUE);
       y += gh + 8;
       if (!paintShown)
@@ -6102,20 +6098,26 @@ struct Editor {
       placeControl(recordList, rx, y, 312, 62, TRUE);
       ShowWindow(recordList, SW_SHOW);
       y += 70;
-      placeControl(GetDlgItem(window, NewObject), rx, h - 92, 100, 34, TRUE);
-      placeControl(GetDlgItem(window, Apply), rx + 106, h - 92, 100, 34, TRUE);
+      placeControl(GetDlgItem(window, NewObject), rx, rightBottom - 46, 100, 34, TRUE);
+      placeControl(GetDlgItem(window, Apply), rx + 106, rightBottom - 46, 100, 34, TRUE);
       ShowWindow(GetDlgItem(window, NewObject), SW_SHOW);
       ShowWindow(GetDlgItem(window, Apply), SW_SHOW);
     }
-    placeControl(GetDlgItem(window, Advanced), rx + 212, h - 92, 100, 34, TRUE);
-    placeControl(form, rx, y, 312, std::max(70, h - 100 - y), TRUE);
+    placeControl(GetDlgItem(window, Advanced), rx + 212, rightBottom - 46, 100, 34, TRUE);
+    placeControl(form, rx, y, 312, std::max(70, rightBottom - 54 - y), TRUE);
     }else{
       for(HWND c:{form,partsGrid.hwnd,paintGrid.hwnd,brightSlider,reachSlider,warmSlider,timeSlider})if(c)ShowWindow(c,SW_HIDE);
       for(HWND c:partTabButtons)ShowWindow(c,SW_HIDE);for(HWND c:swatches)ShowWindow(c,SW_HIDE);
       for(int id:{TurnSelected,Duplicate,Remove,Advanced,NewObject,Apply,FlickerToggle,OutlineWalls,OutlineBlock,OutlineTerraces,MakePrefab,PlacePrefab,TakeApart})ShowWindow(GetDlgItem(window,id),SW_HIDE);
-      if(multiplayerDock)layoutMultiplayerPage(rx,y,312,h-100); // NativeMultiplayer.inc
-      else layoutLayerDock(rx,y,312,h-100);
+      if(inspectorShown&&multiplayerDock)layoutMultiplayerPage(rx,y,312,rightBottom-54); // NativeMultiplayer.inc
+      else if(inspectorShown)layoutLayerDock(rx,y,312,rightBottom-54);
     }
+    for (size_t i = captionsBeforeInspector; i < captions.size(); ++i) {
+      int x = captions[i].first.left, width = captions[i].first.right - captions[i].first.left;
+      skin::widen(x, width);
+      captions[i].first.left = x, captions[i].first.right = x + width;
+    }
+    skin::stretch = 1.f;
     bool fresh = !restoredFrom.empty();
     laps.lap("layout_right");
     // Ideas sit at the right of the status line, one click each.
@@ -6138,6 +6140,9 @@ struct Editor {
     // Moved controls must not leave old pictures behind on the cards.
     laps.lap("layout_fields");
     RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    for (int p : {0, 1})
+      if (dock.floating[p])
+        RedrawWindow(skin::floats[p], nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     laps.lap("layout_redraw");
   }
   void verifyLayout() {
@@ -6206,6 +6211,28 @@ struct Editor {
     for(auto size:{POINT{1280,720},POINT{1920,1080}}){SetWindowPos(window,nullptr,0,0,size.x,size.y,SWP_NOACTIVATE|SWP_NOZORDER);layout();RECT client{};GetClientRect(window,&client);
       for(HWND child:{layerStack,layerPreview,layerName,layerElevationInput,layerThicknessInput,layerOpacity,layerGroupList,GetDlgItem(window,LayerCommit),GetDlgItem(window,LayerReferences)}){auto r=bounds(child);if(r.left<0||r.right>client.right||r.bottom>client.bottom-80)throw std::runtime_error("Layer dock extends outside its pane");}}
     layersDock=false;layout();
+    // The dock: every move a person can make, then the same buttons still answering from their new home.
+    SetWindowPos(window,nullptr,0,0,1600,900,SWP_NOACTIVATE|SWP_NOZORDER);layout();
+    auto shown=[&](HWND c){return bool(GetWindowLongPtrW(c,GWL_STYLE)&WS_VISIBLE);};
+    auto press=[&](int id){SendMessageW(window,WM_COMMAND,MAKEWPARAM(id,BN_CLICKED),0);};
+    auto pictures=[&]{return bounds(plan).right-bounds(plan).left+bounds(viewport).right-bounds(viewport).left;};
+    const int wide0=pictures();
+    press(DockSwapSides);if(bounds(form).left>bounds(plan).left||bounds(toolShelf).left<bounds(viewport).right)throw std::runtime_error("Side panels did not swap");press(DockSwapSides);
+    press(DockSwapViews);if(bounds(viewport).right>bounds(plan).left)throw std::runtime_error("Plan and 3D did not trade places");press(DockSwapViews);
+    press(DockTuck0);press(DockTuck1);
+    if(shown(toolShelf)||shown(form)||!shown(GetDlgItem(window,DockStrip0))||pictures()<=wide0)throw std::runtime_error("Tucked panels did not give their room to the pictures");
+    press(DockStrip0);press(DockStrip1);if(!shown(toolShelf)||!shown(form))throw std::runtime_error("Tucked panels did not come back");
+    {const int before=bounds(form).right-bounds(form).left;const int edge=dock.side[1].left-4;
+     SendMessageW(window,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(edge,400));SendMessageW(window,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(edge-90,400));SendMessageW(window,WM_LBUTTONUP,0,MAKELPARAM(edge-90,400));
+     if(bounds(form).right-bounds(form).left<=before+40)throw std::runtime_error("Dragging a panel edge did not widen it");press(DockReset);}
+    press(DockShut1);if(shown(form))throw std::runtime_error("Closed inspector is still showing");press(DockShow1);if(!shown(form))throw std::runtime_error("Inspector did not reopen");
+    press(DockMapTab);if(shown(toolShelf)||!shown(mapSearch))throw std::runtime_error("Map page did not replace the tools");press(DockToolsTab);
+    press(DockFloat1);
+    if(!dock.floating[1]||GetParent(form)!=skin::floats[1]||!GetDlgItem(window,Duplicate)||GetParent(GetDlgItem(window,Duplicate))!=skin::floats[1])throw std::runtime_error("Floating inspector did not take its controls");
+    press(DockFloat1);if(GetParent(form)!=window||GetParent(GetDlgItem(window,Duplicate))!=window)throw std::runtime_error("Docked inspector did not bring its controls home");
+    press(DockFloat0);if(GetParent(toolShelf)!=skin::floats[0])throw std::runtime_error("Floating tools did not take the tool shelf");press(DockReset);
+    if(GetParent(toolShelf)!=window)throw std::runtime_error("Reset layout left a panel floating");
+    const int wasTheme=skin::current;for(int i=0;i<skin::ThemeCount;++i)press(DockTheme0+i);press(DockTheme0+wasTheme);
     HDC dc = CreateCompatibleDC(nullptr);
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -6226,7 +6253,7 @@ struct Editor {
       throw std::runtime_error("Inspector background was not painted in the paper theme");
     std::ofstream(root / L"native-editor-layout-test.txt")
         << "PASS: 720/960/1080-height layouts; adaptive layer dock; separate dual panes; plan/3D visibility; "
-           "paper-theme inspector; UTF-8 labels\n";
+           "paper-theme inspector; UTF-8 labels; dock swap/tuck/close/float/reset; every theme\n";
   }
   // The creative loop, driven through the same entries her clicks use.
   void verifyFun() {
@@ -6367,9 +6394,9 @@ struct Editor {
     // 4. Shapes are a tab of their own and paintable.
     partTab = parts::Shapes;
     refreshParts();
-    require(partsGrid.items.size() == 10, "Shapes tab has every shape");
+    require(partsGrid.items.size() == std::size(retro::prim::kinds), "Shapes tab has every shape");
     pickPart(5, false);
-    require(tool == 9 && listIndex(primList) == 5, "a shape tile picks the Shape tool and that shape");
+    require(tool == 9 && listIndex(primList) == partsGrid.items[5].value, "a shape tile picks the Shape tool and that shape");
     gesture(16.5f, 16.5f, 16.5f, 16.5f);
     auto prim = doc.records("PRIM", 0).back();
     SendMessageW(window, WM_COMMAND, ToolBase + PaintTool, 0);
@@ -6507,10 +6534,12 @@ struct Editor {
     {
       auto triggers = doc.records("SCRIPT_TRIGGER", 0);
       selectRecord(int(triggers.front()));
-      require(triggerAllPlayers && IsWindowVisible(triggerAllPlayers), "the All players checkbox shows on a SCRIPT_TRIGGER");
+      // (the test window is hidden, so IsWindowVisible is false for all of it: ask for the control's own shown state)
+      require(triggerAllPlayers && (GetWindowLongW(triggerAllPlayers, GWL_STYLE) & WS_VISIBLE), "the All players checkbox shows on a SCRIPT_TRIGGER");
       SendMessageW(triggerAllPlayers, BM_SETCHECK, BST_CHECKED, 0);
       apply(true);
-      auto named = NativeDocument::named(doc.lines[size_t(triggers.front())]);
+      // saving may write the floor layer's note above the record, so find it again rather than keep its old line
+      auto named = NativeDocument::named(doc.lines[doc.records("SCRIPT_TRIGGER", 0).front()]);
       bool wrote = std::any_of(named.begin(), named.end(), [](const auto &n) { return n.first == "players" && n.second == "all"; });
       require(wrote, "All players writes players=all on the trigger");
       auto kept = doc.text();
@@ -6724,7 +6753,7 @@ struct Editor {
         validateDocument(),
         "Native engine rejected the document authored by the editing controls");
     NativeDocument starter;
-    starter.open(root / L"custom maps" / L"Starter Map.rmc");
+    starter.open(root / L"custom maps" / L"Starter Map (old).rmc");
     size_t exercised = 0;
     for (const auto &line : starter.lines) {
       auto f = NativeDocument::fields(line);
@@ -7103,7 +7132,7 @@ struct Editor {
     joinMapPassage=false; // Starter exhibits also include deliberately closed seams.
     richDetail = smartSnap = false;
     NativeDocument original;
-    original.open(root / L"custom maps" / L"Starter Map.rmc");
+    original.open(root / L"custom maps" / L"Starter Map (old).rmc");
     const std::vector<int> picks{0, 1, 2, 3, 4, 5, 6, 28, 29, 33, 34};
     struct {
       int records = 0, gestures = 0, toolFields = 0, friendly = 0, advanced = 0, picks = 0;
@@ -7303,6 +7332,11 @@ struct Editor {
           continue;
         const auto &k = f[0];
         // World records have no map field (GROUND's second field is x1); they come with their map above.
+        // FORMAT is the file's own header, not a map's record (its "2" is not map 2): the document adds it itself.
+        if (k == "FORMAT") {
+          doc.ensureFormat2();
+          continue;
+        }
         if (k == "MAP" || k == "LAYER" || k == "ROW" || k == "ACTOR_KEY" || k == "TIMED_SEQUENCE" || k == "GROUND" ||
             k == "TERRAIN_FLAT" || k == "TERRAIN" || k == "HORIZON" || k == "CAMPAIGN")
           continue;
@@ -7360,6 +7394,24 @@ struct Editor {
             if (pick(mine[kk]))
               fix(keys[kk]);
           }
+          continue;
+        }
+        // The Animator writes these whole, as one authored record each (NativeAnimator.inc).
+        if (k == "ANIM" || k == "ANIM_KEY" || k == "ANIM_SPAWN") {
+          auto made = f;
+          made[1] = std::to_string(map);
+          addAuthored(made);
+          continue;
+        }
+        if (k == "MATERIAL") {
+          // The Material maker: New, then its twelve dials as the inspector writes them.
+          openMaterialMaker();
+          labNew(false);
+          auto made = doc.records("MATERIAL", map);
+          if (!made.empty() && pick(made.back()))
+            fix(f);
+          else
+            fail("the Material maker made nothing");
           continue;
         }
         if (t < 0) {
@@ -7635,7 +7687,7 @@ struct Editor {
     repaintTools();
   }
   // The bundled example is never overwritten; saving it asks for a new name.
-  bool isExample() const { return path.filename() == L"Starter Map.rmc"; }
+  bool isExample() const { return path.filename() == L"Starter Map.rmc" || path.filename() == L"Starter Map (old).rmc"; }
   fs::path autosavePath() const {
     if((backgroundTest&&!crashDrill)||remakeTest||menuTest||demoMode)return session/L"test-autosave.rmc";
     return root / L"custom maps" / L"Autosave" /
@@ -8521,7 +8573,7 @@ struct Editor {
       auto name = std::wstring(L"My map");
       for (auto index : doc.records("CAMPAIGN")) {
         auto f = NativeDocument::fields(doc.lines[index]);
-        if (f.size() > 1 && !f[1].empty() && f[1] != "New custom campaign" && f[1] != "STARTER MAP")
+        if (f.size() > 1 && !f[1].empty() && f[1] != "New custom campaign" && f[1] != "STARTER MAP" && f[1] != "STARTER MAP (OLD)")
           name = wide(decoded(f[1]));
       }
       for (auto &c : name)
@@ -8658,8 +8710,8 @@ struct Editor {
     out << (edperf::baseline ? "BASELINE (the paths before the speed-up)\n" : "CURRENT\n");
     MoveWindow(window, 0, 0, 1920, 1080, FALSE);
     double opened = timed([&] {
-      doc.open(root / L"custom maps" / L"Starter Map.rmc");
-      path = root / L"custom maps" / L"Starter Map.rmc";
+      doc.open(root / L"custom maps" / L"Starter Map (old).rmc");
+      path = root / L"custom maps" / L"Starter Map (old).rmc";
       map = 0, layer = 0, record = -1;
       refresh();
       layout();
@@ -9411,6 +9463,9 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
     COLORREF color = faded(ui::kindColor(f[0]),e->effectiveFloorView(e->floorLayer(e->recordFloor(index))).opacity);
     if (object.width >= 23.5f && object.depth >= 23.5f)
       color = RGB(GetRValue(color) * 3 / 10, GetGValue(color) * 3 / 10, GetBValue(color) * 3 / 10);
+    // Skirtings, rails and cornices (thin boxes you walk through) are drawn faint, or a dressed room's plan is a bar code.
+    if (f[0] == "STRUCT" && f.size() > 10 && f[10] == "0" && std::min(object.width, object.depth) < .2f)
+      color = RGB(GetRValue(color) * 28 / 100, GetGValue(color) * 28 / 100, GetBValue(color) * 28 / 100);
     bool dotted = f[0] == "ZONE" || f[0] == "SCRIPT_EVENT";
     auto p = pen(1, color, dotted ? PS_DOT : PS_SOLID);
     auto oldPen = SelectObject(dc, p),
@@ -10196,8 +10251,22 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     e = static_cast<Editor *>(
         reinterpret_cast<CREATESTRUCTW *>(l)->lpCreateParams);
     e->window = h;
+    skin::editor = h;
+    skin::floats[0] = skin::floats[1] = nullptr;
     SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(e));
   }
+  if (m == WM_NCDESTROY && h == skin::editor)
+    skin::editor = skin::floats[0] = skin::floats[1] = nullptr;
+  if (e && (m == WM_LBUTTONDOWN || m == WM_MOUSEMOVE || m == WM_LBUTTONUP) && e->mapList && e->dockMouse(m, l))
+    return 0;
+  if (e && m == WM_CAPTURECHANGED && reinterpret_cast<HWND>(l) != h)
+    e->cancelDockDrag();
+  if (e && m == WM_SETCURSOR && reinterpret_cast<HWND>(w) == h && e->overSplitter()) {
+    SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
+    return TRUE;
+  }
+  if (e && m == WM_COMMAND && e->mapList && HIWORD(w) == BN_CLICKED && e->dockCommand(LOWORD(w)))
+    return 0;
   if (!e)
     return DefWindowProcW(h, m, w, l);
   std::optional<edperf::Scope> perfScope;
@@ -10227,7 +10296,8 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       return TRUE;
     }
     case WM_DRAWITEM: {
-      auto *d = reinterpret_cast<DRAWITEMSTRUCT *>(l);
+      const skin::Buffered buffered(*reinterpret_cast<DRAWITEMSTRUCT *>(l));
+      const auto *d = &buffered.item;
       HDC dc = d->hDC;
       if(d->CtlID==LayerPreview){e->drawLayerPreview(dc,d->rcItem);return TRUE;}
       if (d->CtlType == ODT_COMBOBOX || d->CtlType == ODT_LISTBOX) {
@@ -10237,7 +10307,13 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return TRUE;
       }
       int id = int(d->CtlID);
+      if (e->drawDockButton(d))
+        return TRUE;
       bool isTool = id >= ToolBase && id < ToolBase + ToolCount;
+      if (isTool) {
+        e->drawToolTile(d, id - ToolBase, id - ToolBase == e->tool);
+        return TRUE;
+      }
       bool active =
           id == Walk || (id == Advanced && e->advanced) ||
           (id == Dual && e->viewMode == 0) ||
@@ -10282,7 +10358,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       // What the button sits on: the sand top band or a paper card.
       RECT placed = d->rcItem;
       MapWindowPoints(d->hwndItem, h, reinterpret_cast<POINT *>(&placed), 2);
-      COLORREF under = GetParent(d->hwndItem) == h && placed.top < 98 ? ui::Header : ui::Paper;
+      COLORREF under = GetParent(d->hwndItem) == h && placed.top < 94 ? ui::Header : ui::Paper;
       bool hot = ui::hotControl == d->hwndItem, pressed = d->itemState & ODS_SELECTED;
       RECT body = ui::chunkyButton(dc, d->rcItem, under, look, hot, pressed,
                                    isTool ? 16 : tab ? 14 : id == Walk ? 18 : 12);
@@ -10290,23 +10366,6 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       SetTextColor(dc, ui::lookInk(look));
       auto text = label(d->hwndItem);
       RECT box = body;
-      if (isTool) {
-        // A big friendly icon on a tinted chip, the plain name under it.
-        const auto &t = toolInfo[id - ToolBase];
-        int cx = (body.left + body.right) / 2;
-        RECT chip{cx - 21, body.top + 5, cx + 21, body.top + 38};
-        ui::roundBox(dc, chip, ui::PageTint[std::clamp(t.group, 0, 4)],
-                     active ? ui::SageEdge : ui::SandEdge, 12);
-        SelectObject(dc, e->chipFont);
-        SetTextColor(dc, ui::Ink);
-        DrawTextW(dc, t.glyph, -1, &chip, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        SetTextColor(dc, ui::lookInk(look));
-        RECT name{body.left + 4, chip.bottom + 1, body.right - 4, body.bottom - 2};
-        SelectObject(dc, e->smallFont);
-        DrawTextW(dc, text.c_str(), int(text.size()), &name,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-        return TRUE;
-      }
       SelectObject(dc, id == Walk ? e->playFont : tab ? e->smallFont : e->buttonFont);
       DrawTextW(dc, text.c_str(), int(text.size()), &box,
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -10322,46 +10381,8 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       HBITMAP canvas = CreateCompatibleBitmap(target, std::max(1L, r.right), std::max(1L, r.bottom));
       auto oldCanvas = SelectObject(dc, canvas);
       FillRect(dc, &r, e->background);
-      RECT band{0, 0, r.right, 98};
-      auto header = CreateSolidBrush(ui::Header);
-      FillRect(dc, &band, header);
-      DeleteObject(header);
-      RECT line{0, 98, r.right, 99};
-      auto lineBrush = CreateSolidBrush(ui::HeaderLine);
-      FillRect(dc, &line, lineBrush);
-      DeleteObject(lineBrush);
-      SetBkMode(dc, TRANSPARENT);
-      // The engine's own editor, by name.
-      SelectObject(dc, e->titleFont);
-      SetTextColor(dc, ui::TerracottaEdge);
-      textAt(dc, 16, 10, L"Raw Metal");
-      SIZE first{};
-      GetTextExtentPoint32W(dc, L"Raw Metal ", 10, &first);
-      SetTextColor(dc, ui::Ink);
-      SelectObject(dc, e->headingFont);
-      textAt(dc, 16 + first.cx, 15, L"Campaign Builder");
-      // Two paper cards, the plan and picture in warm bezels, the status pill.
-      ui::roundBox(dc, RECT{8, 102, 268, r.bottom - 46}, ui::Paper, ui::PaperEdge, 18);
-      ui::roundBox(dc, RECT{r.right - 334, 102, r.right - 8, r.bottom - 46}, ui::Paper, ui::PaperEdge, 18);
-      for (HWND pane : {e->plan, e->viewport})
-        if (pane && IsWindowVisible(pane)) {
-          RECT q{};
-          GetWindowRect(pane, &q);
-          MapWindowPoints(nullptr, h, reinterpret_cast<POINT *>(&q), 2);
-          InflateRect(&q, 5, 5);
-          ui::roundBox(dc, q, ui::Bezel, ui::Bezel, 14);
-        }
-      ui::roundBox(dc, RECT{16, r.bottom - 41, r.right - 16, r.bottom - 7}, ui::Paper, ui::PaperEdge, 16);
-      for (size_t i = 0; i < e->captions.size(); ++i) {
-        auto &[box, text] = e->captions[i];
-        bool heading = i == e->headingCaption;
-        RECT q = box;
-        if (heading)
-          q.bottom += 8;
-        SelectObject(dc, heading ? e->headingFont : e->buttonFont);
-        SetTextColor(dc, heading ? ui::Ink : ui::InkSoft);
-        DrawTextW(dc, text.c_str(), int(text.size()), &q, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-      }
+      e->paintDock(dc, r);
+      e->paintCaptions(dc, 0, skin::FloatBase);
       BitBlt(target, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right - ps.rcPaint.left,
              ps.rcPaint.bottom - ps.rcPaint.top, dc, ps.rcPaint.left, ps.rcPaint.top, SRCCOPY);
       SelectObject(dc, oldCanvas);
@@ -11186,7 +11207,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
           throw std::runtime_error(std::string(label) +
                                    " failed engine validation");
       };
-      preserve(e.root / L"custom maps" / L"Starter Map.rmc", 150, "Starter");
+      preserve(e.root / L"custom maps" / L"Starter Map (old).rmc", 150, "Starter");
       preserve(e.root / L"custom maps" / L"RawMetal-Ashfall-Exclusion-Zone.txt",
                20, "Ashfall");
       // Every other campaign shipped beside the editor, and beside the game
@@ -11201,7 +11222,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
         std::vector<fs::path> files;
         for (const auto &entry : fs::directory_iterator(folder, ec))
           if (entry.is_regular_file() && entry.path().extension() == L".rmc" &&
-              entry.path().filename() != L"Starter Map.rmc")
+              entry.path().filename() != L"Starter Map (old).rmc")
             files.push_back(entry.path());
         std::sort(files.begin(), files.end());
         for (const auto &file : files) {
@@ -11265,7 +11286,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     }
     if (argc > 1 && std::wstring(argv[1]) == L"--background-test") {
       e.backgroundTest = true;
-      e.doc.open(e.root / L"custom maps" / L"Starter Map.rmc");
+      e.doc.open(e.root / L"custom maps" / L"Starter Map (old).rmc");
     }
     if (argc > 1 && std::wstring(argv[1]) == L"--layout-test") {
       e.backgroundTest = e.layoutTest = true;
@@ -11519,10 +11540,11 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     trace("window created");
     // The menu is already gone. Show the blank editor before the parts list
     // and its pictures are filled in, or the click looks like a return home.
-    if (!e.backgroundTest && (!e.menuTest || e.menuShown)) {
-      ShowWindow(e.window, SW_SHOWMAXIMIZED);
-      UpdateWindow(e.window);
-    }
+    skin::dressEverything();
+    const bool onScreen = (door || playOut) && !e.backgroundTest && (!e.menuTest || e.menuShown);
+    if (onScreen)
+      skin::boot(L"Laying out the workbench...");
+    skin::dressWindow(e.window);
     e.toolShelf = CreateWindowExW(
         0, L"RawMetalToolShelf", L"",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 10, 10,
@@ -11571,7 +11593,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
         L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, MapSearch);
     SendMessageW(e.mapSearch, EM_SETCUEBANNER, TRUE,
                  reinterpret_cast<LPARAM>(L"Find map by name or number"));
-    for(auto [id,text]:{std::pair{InspectorTab,L"Inspector"},std::pair{LayerTab,L"Floors / layers"},std::pair{LayerMenu,L"Layer ▾"},std::pair{LayerVisible,L"Show / hide"},std::pair{LayerLock,L"Lock / unlock"},std::pair{LayerCommit,L"Apply floor"},std::pair{LayerReferences,L"Other floors: outlines on"}})e.button(text,id);
+    for(auto [id,text]:{std::pair{InspectorTab,L"Inspector"},std::pair{LayerTab,L"Layers"},std::pair{LayerMenu,L"Layer ▾"},std::pair{LayerVisible,L"Show / hide"},std::pair{LayerLock,L"Lock / unlock"},std::pair{LayerCommit,L"Apply floor"},std::pair{LayerReferences,L"Other floors: outlines on"}})e.button(text,id);
     e.layerStack=e.controlWindow(L"LISTBOX",L"",LBS_NOTIFY|LBS_EXTENDEDSEL|WS_VSCROLL|WS_BORDER,LayerStack);
     e.layerPreview=e.controlWindow(L"STATIC",L"",SS_OWNERDRAW|SS_NOTIFY,LayerPreview);
     e.layerName=e.controlWindow(L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL|WS_TABSTOP,LayerName);
@@ -11768,7 +11790,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
                         0, 10, 10, e.window, nullptr, instance, &e);
     e.viewport = e.controlWindow(L"STATIC", L"", WS_CLIPCHILDREN, 0);
     e.statusText = e.controlWindow(L"STATIC", e.notice.c_str(), SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0);
-    e.inputGuide = e.controlWindow(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0);
+    e.inputGuide = e.controlWindow(L"STATIC", L"", SS_OWNERDRAW, DockGuide);
     e.refreshInputGuide();
     for (int i = 0; i < ToolCount; i++) {
       auto tool = e.controlWindow(L"BUTTON", toolInfo[i].name,
@@ -11910,11 +11932,19 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
         tip(e.groupTabs[size_t(g)], groupNames[g]);
     }
     trace("controls created");
+    if (skin::splash)
+      skin::boot(L"Opening your map...");
     e.chooseKind("FIXTURE");
     SendMessageW(e.modelList, CB_SETCURSEL, 0, 0);
     e.refresh();
+    e.createDockControls();
+    if (door || playOut)
+      e.loadDock(); // a person is here: remember their layout and theme
+    e.setTheme(skin::current);
     e.layout();
     trace("laid out");
+    if (skin::splash)
+      skin::boot(L"Warming up the 3D view...");
     if (!e.backgroundTest && !e.editingTest && !e.layoutTest && !e.remakeTest)
       e.makeThumbnails(false);
     trace("thumbnails listed");
@@ -12176,6 +12206,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
         ShowWindow(e.window, SW_SHOWMAXIMIZED);
       UpdateWindow(e.window);
     }
+    skin::booted();
+    e.restoreFloating();
     trace("window shown");
     e.testStarted = GetTickCount64();
     e.startEngine();
@@ -12432,13 +12464,14 @@ static int frontDoor(HINSTANCE instance, const fs::path &root, EditorDoor &out) 
 }
 
 int runNativeEditor(HINSTANCE instance) {
-  {  // theme.txt beside the editor: "dark" for the Monochrome look; anything else (or no file) is the warm cream default
+  {  // theme.txt beside the editor names one of the looks in NativeSkin.inc; no file means Monochrome.
     wchar_t exe[32768]{};
     GetModuleFileNameW(nullptr, exe, 32768);
     std::ifstream themeFile(fs::path(exe).parent_path() / L"theme.txt");
     std::string word;
-    if (themeFile >> word && (word == "dark" || word == "Dark"))
-      ui::useDarkTheme();
+    themeFile >> word;
+    skin::apply(std::max(0, skin::fromWord(word)));
+    skin::darkMenus();
   }
   int argc = 0;
   auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);

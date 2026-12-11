@@ -36,6 +36,11 @@ RAMPED = ('stair', 'step')
 STEEP = 0.35                  # metres: a rise this high within this reach is steeper than 45 degrees
 PASSAGES = ('_arch', 'gateway', 'gate', 'doorway', 'door_frame', 'culvert', 'tunnel', 'pipe_riser', 'pipe_arch', 'vent', 'grate',
             'bulkhead', 'shelter', 'cage', 'leanto', 'lift_car', 'lift_doors', 'headframe', 'mine_lift')   # a way through by name: machines stay boxes
+# Buildings a person walks into. Their meshes have real doorways and rooms; without a shape they were one solid box,
+# so every hangar and shop was a wall. One way in is enough (no passage rule). A shut mesh stays solid by itself.
+BUILDING_BOXES = 900           # a building is bigger than an arch, and only the boxes near a body are tried
+BUILDINGS = ('ind_hall', 'ind_works', 'ind_shed', 'ind_tower', 'ind_cargo_open', 'container_open', 'gas_store', 'cottage',
+             'scrap_shack', 'scrap_foundry_shed', 'mine_entrance', 'mine_tunnel_straight', 'mine_timber_lining', 'bld_tunnel_cross')
 PASSAGE_HEIGHT = 1.4            # metres: a model lower than this is furniture, not a way through    # models whose name says they are climbed get ramps over their treads
 MAX_CELLS = 160               # per axis; a bigger model is voxelised coarser
 
@@ -128,7 +133,7 @@ def boxes_of(solid):
                 out.append((x, y, z, x1 + 1, y1 + 1, z1 + 1))
     return out
 
-def shape(path, size, cell, ramped=False):
+def shape(path, size, cell, ramped=False, walls_stand=False):
     verts, tris = obj_triangles(path)
     if len(tris) == 0: return None
     lo, hi = verts.min(0), verts.max(0); rng = np.maximum(hi - lo, 1e-6)
@@ -160,7 +165,8 @@ def shape(path, size, cell, ramped=False):
         inside_space[:, :, z] |= inside_space[:, :, z + 1] & ~surface[:, :, z]
     share = inside_space.mean()
     solid = ~inside_space
-    solid = ramp(solid, dims, cells) if ramped else unclimb(solid, dims, cells)
+    # (a building's walls are upright already, and unclimb's filling-in shut its doorways)
+    solid = ramp(solid, dims, cells) if ramped else solid if walls_stand else unclimb(solid, dims, cells)
     # A passage: space a body can use with the model over it (under an arch's lintel, a pipe's crown, a tunnel's
     # roof), joined into one piece that opens on two of the box's sides, so it leads through.
     covered = inside_space & np.concatenate([(np.flip(np.cumsum(np.flip(solid[:, :, 1:], 2), 2), 2) > 0), np.zeros(cells[:2] + (1,), dtype=bool)], 2)
@@ -181,23 +187,24 @@ def main():
         if not os.path.exists(path): continue
         dims = size
         if dims and (max(dims) < MIN_SIZE or min(dims) <= 0): continue
-        try: s = shape(path, size, CELL, any(w in name for w in RAMPED))
+        try: s = shape(path, size, CELL, any(w in name for w in RAMPED), name in BUILDINGS)
         except Exception as e:
             print('skip', name, e); continue
-        if s is None or max(s['dims']) < MIN_SIZE or s['share'] < MIN_SPACE or not s['solid'].any(): continue
+        if s is None or max(s['dims']) < MIN_SIZE or (s['share'] < MIN_SPACE and name not in BUILDINGS) or not s['solid'].any(): continue
         # Only what a body goes through or climbs: a passage at least PASSAGE_HEIGHT tall (a table, a bench or a
         # rock keeps its box, so what stands on it stays put), or a staircase.
-        if not (any(w in name for w in RAMPED) or (s['through'] and s['dims'][2] >= PASSAGE_HEIGHT and any(w in name for w in PASSAGES))): continue
+        if not (name in BUILDINGS or any(w in name for w in RAMPED) or (s['through'] and s['dims'][2] >= PASSAGE_HEIGHT and any(w in name for w in PASSAGES))): continue
         b = boxes_of(s['solid'])
         c = s['cells']
-        if len(b) > MAX_BOXES:
+        most = BUILDING_BOXES if name in BUILDINGS else MAX_BOXES
+        if len(b) > most:
             # Coarser across and along (never up, so floors and steps stay true): a cell is solid when any it joins is.
             for coarse in (2, 3, 4):
                 pad = [(-c[0]) % coarse, (-c[1]) % coarse]
                 g = np.pad(s['solid'], [(0, pad[0]), (0, pad[1]), (0, 0)], constant_values=False)
                 g = g.reshape(g.shape[0] // coarse, coarse, g.shape[1] // coarse, coarse, g.shape[2]).any(axis=(1, 3))
                 b2 = boxes_of(g)
-                if len(b2) <= MAX_BOXES:
+                if len(b2) <= most:
                     b = [(min(x0 * coarse, c[0]), min(y0 * coarse, c[1]), z0, min(x1 * coarse, c[0]), min(y1 * coarse, c[1]), z1) for x0, y0, z0, x1, y1, z1 in b2]; break
             else:
                 if '--list' in args: print('%4d %-34s too many boxes (%d)' % (slot, name, len(b)))

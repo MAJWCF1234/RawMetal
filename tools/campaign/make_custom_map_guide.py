@@ -1,4 +1,4 @@
-"""Write custom maps/GUIDE.html: how to make a custom map, with diagrams and the Starter Map tour.
+"""Write custom maps/GUIDE.html: how to make a custom map, with diagrams and the Starter Map (old) tour.
 
   python tools/campaign/make_custom_map_guide.py [--shots]
 
@@ -16,9 +16,9 @@ import make_starter_map as starter  # noqa: E402
 ROOT = starter.ROOT
 MAPS = os.path.join(ROOT, 'custom maps')
 IMAGES = os.path.join(MAPS, 'guide')
-PACK = os.path.join(MAPS, 'Starter Map.rmc')
+PACK = os.path.join(MAPS, 'Starter Map (old).rmc')
 
-# name, map name, x, y, yaw degrees, pitch, lift: map-local views of the Starter Map.
+# name, map name, x, y, yaw degrees, pitch, lift: map-local views of the Starter Map (old).
 SHOTS = [
     ('welcome', 'Welcome', 12, 2.2, 90, -.05, .3, 'Spawn: the welcome room. Material pillars, stairs, doors, water and pickups.'),
     ('lights', 'Lights', 12, 15, -90, 0, 0, 'Lights: one booth per kind of lamp. Walk in to see each one alone.'),
@@ -123,7 +123,7 @@ def folder_diagram():
             (1, 'DepthWorks.exe', 'the game', '#d8dade'),
             (1, 'RawMetal-custom-maps.txt', 'written by the game: OK or ERROR per map file', '#e0b030'),
             (1, 'custom maps/', 'PUT MAP FILES HERE', '#50b060'),
-            (2, 'Starter Map.rmc', 'the debug world: every part, lined up', '#d8dade'),
+            (2, 'Starter Map (old).rmc', 'the debug world: every part, lined up', '#d8dade'),
             (2, 'GUIDE.html', 'this guide', '#d8dade'),
             (2, 'guide/', 'pictures for this guide (ignored by the game)', '#8a9099'),
             (2, 'My Map.rmc', 'yours: any name ending in .rmc', '#50b060')]
@@ -398,6 +398,8 @@ RECORDS = [
          'haze R G B (0-1) and density (0-0.1) give the map its own air: 0.01 is enough for lamps to hang cones of light in it. '
          'wetness 0-1 is how damp the floors are: a sheen and puddles that reflect the lamps (0.5 in the Lights hall); leave the haze fields empty to set only wetness. view is how far the map is seen, 20-1500 metres (empty: the engine default, 70 m; 110 m under the open sky): a megastructure across a gulf sets it long, and its haze is the darkness the distance fades into (see Brutalist City).'),
         ('SURFACE|map|wall|floor|ceiling', 'Wall, floor and ceiling finish for the whole map; -1 keeps the default. See the surface table.'),
+        ('MATERIAL|map|slot|name|base|red|green|blue|tint|brightness|contrast|shine|metal|glow|bumps|size[|weather|dirt|wet|red2|green2|blue2|two|world|seamless|stretch]',
+         'A material of your own for this map: a built-in finish (base, a STRUCT material number) repainted. slot 200-247 is the number you then use as a STRUCT, PRIM, STAIR or LAYER material. red, green and blue 0-255 are the dye and tint 0-1 how much of it takes. brightness and contrast 0-3 (1 leaves them alone), shine, metal and glow 0-1, bumps 0-3 and size 0.1-8, how big the pattern is. Optional tail, all together: weather, dirt and wet 0-1; red2, green2, blue2 a second dye for the dark parts and two 0-1 how much of it takes; world 1 lines the pattern up with the world so neighbouring blocks continue it; seamless 1 hides the tile edges; stretch 1 measures the pattern along slopes and curves so it does not smear. The Campaign Builder\'s Material maker writes it.'),
         ('LAYER|map|layer|name|elevation|thickness', 'A floor level. Layer 0 is the ground (elevation 0, thickness 0). Upper layers use thickness > 0 and = tiles for walkable deck. Upper # cells form walls from that layer to the map ceiling; upper . and _ cells stay empty.'),
         ('ROW|map|layer|row|24 characters', 'One line of the tile grid, row 0 (north) to 23 (south). Exactly 24 characters: see the tile diagram.')]),
     ('Outdoors (campaign-wide, world metres)', [
@@ -717,13 +719,14 @@ def main():
     o = ['<!doctype html><html><head><meta charset="utf-8"><title>Custom maps: the guide</title><style>%s</style></head><body><main>' % CSS]
     o.append('<h1>Making custom maps</h1><p class="lede">A custom map is one <b>.rmc</b> file: a RawMetal Campaign. Put it in <code>custom maps</code> beside the game, '
              'start the game, and pick it under <b>CUSTOM MAPS</b> on the title screen. Inside, an .rmc is readable text you write by hand. This guide shows how it works, with '
-             '<b>Starter Map.rmc</b> as the worked example: a walkable debug world with every part of a map lined up and labelled.</p>')
+             '<b>Starter Map (old).rmc</b> as the worked example: a walkable debug world with every part of a map lined up and labelled. '
+             '<b>Starter Map.rmc</b> is the new museum, which those exhibits are moving into.</p>')
     o.append('<nav><a href="#start">Quick start</a><a href="#editor">Editor workflow</a><a href="#file">The file</a><a href="#space">Space and height</a><a href="#levels">Levels</a><a href="#stitch">Stitching maps</a><a href="#outdoors">Outdoors and terrain</a><a href="#scripting">Scripting</a><a href="#records">Records</a><a href="#format2">Format 2</a>'
-             '<a href="#starter">Starter Map tour</a><a href="#values">Value tables</a><a href="#models">All models</a><a href="#errors">When it fails</a></nav>')
+             '<a href="#starter">Starter Map (old) tour</a><a href="#values">Value tables</a><a href="#models">All models</a><a href="#errors">When it fails</a></nav>')
 
     o.append('<h2 id="start">1. Quick start</h2>')
     o.append('<figure>%s<figcaption>Where everything lives after you unzip the game.</figcaption></figure>' % folder_diagram())
-    o.append('<ol><li>Copy <code>Starter Map.rmc</code> to <code>My Map.rmc</code> in the same folder.</li>'
+    o.append('<ol><li>Copy <code>Starter Map (old).rmc</code> to <code>My Map.rmc</code> in the same folder.</li>'
              '<li>Right-click it, choose <b>Open with</b>, then <b>Notepad</b> (tick <i>Always use this app</i> so .rmc files open in Notepad from then on). '
              'Change the <code>CAMPAIGN|STARTER MAP|0</code> line to <code>CAMPAIGN|MY MAP|0</code> and save.</li>'
              '<li>Start the game: <b>CUSTOM MAPS</b> now lists MY MAP. Each .rmc file is its own campaign.</li>'
@@ -755,7 +758,7 @@ def main():
     o.append('<h2 id="levels">4. Levels: stacking floors in one map</h2>')
     o.append('<p>A map can have several layers, one above another. Layer 0 is the ground floor. Each upper layer is its own LAYER record and '
              'its own 24 ROW records, where <code>=</code> is solid deck and <code>.</code> is open air. Climb between them with a STAIR whose '
-             'top meets the deck edge. <b>Levels</b> in the Starter Map (east of Life) is this exact room.</p>')
+             'top meets the deck edge. <b>Levels</b> in the Starter Map (old) (east of Life) is this exact room.</p>')
     o.append('<figure>%s<figcaption>One map, two layers, from the side. Heights are always from the bottom layer, so a desk on the deck has base 3.5.</figcaption></figure>' % levels_diagram())
     o.append('<pre>%s</pre>' % esc('LAYER|4|0|Hall floor|0|0\nROW|4|0|0|########################      (24 rows: walls and floor)\n...\n'
                                    'LAYER|4|1|Upper deck|3.5|0.25\nROW|4|1|1|............===========.      (24 rows: = is deck, . is air)\n...\n'
@@ -779,7 +782,7 @@ def main():
              '<li>Match what crosses the seam: the same floor height (layer elevation), similar ceilings, and the same SURFACE if it should look like one room. '
              'Outdoors, terrain is one surface across the whole campaign, so it lines up by itself.</li>'
              '<li>Keep each thing inside its own map\'s 0-24 square: split a long wall into one STRUCT per map at the seam.</li></ol>')
-    o.append('<p>The Starter Map is %d maps stitched like this; every open edge is a seam. <b>Seams</b>, under Ground paint, marks one of each with a dirt strip and a sign '
+    o.append('<p>The Starter Map (old) is %d maps stitched like this; every open edge is a seam. <b>Seams</b>, under Ground paint, marks one of each with a dirt strip and a sign '
              'naming both maps\' flags, and a closed edge at its east end.</p>' % len(s.maps))
     o.append('<figure>%s</figure>' % grid_diagram(index))
 
@@ -802,9 +805,9 @@ def main():
              '<li><b>Indoor to outdoor.</b> Terrain is built from 1 m voxels and you walk half a metre above a TERRAIN_FLAT\'s height: a flat at 0 '
              'walks at +0.5, a flat at -1 at -0.5. The player only steps up 0.215 m without jumping, so ground can never meet a floor at 0 flush. '
              'Level the ground at -1 outside the door and build the difference as STRUCT steps: a landing at 0, then steps at -0.17 and -0.34. '
-             'Every door of the Starter Map\'s facility is built this way.</li>'
+             'Every door of the Starter Map (old)\'s facility is built this way.</li>'
              '<li><b>Which sky.</b> <code>zone_overcast</code> lays a low steam over ground below about 4 m, so low terrain reads milky white; '
-             '<code>brutal_wasteland</code> has no steam and darker air, and the Starter Map\'s forest uses it with a blue-grey MAP haze.</li>'
+             '<code>brutal_wasteland</code> has no steam and darker air, and the Starter Map (old)\'s forest uses it with a blue-grey MAP haze.</li>'
              '<li><b>More skies.</b> ' + sky_list() + '</li>'
              '<li><b>Buildings outdoors</b> are FIXTURE models (houses, sheds, the outdoor set) on a TERRAIN_FLAT pad, or STRUCT boxes. Add a SHELTER inside if the campaign has a STORM.</li></ul>')
 
@@ -812,7 +815,7 @@ def main():
     o.append('<p>Doors that unlock, lamps that switch, counters, messages, the end of the campaign: all of it is <b>states</b> and <b>events</b>. '
              'A state is a named whole number, 0 until something sets it (<code>starter_lever</code>, <code>relays</code>). Terminals, broken glass, '
              'timed sequences and events set states; doors, lights, terminals, creatures and events listen for them. An event is a SCRIPT_EVENT '
-             'with the records below it that name it. <b>Scripts</b> in the Starter Map (east of Levels) has one working station for each idea here.</p>')
+             'with the records below it that name it. <b>Scripts</b> in the Starter Map (old) (east of Levels) has one working station for each idea here.</p>')
     o.append('<figure>%s<figcaption>One event, left to right. Only SCRIPT_EVENT is required: on its own it fires once, the first time you walk into its box.</figcaption></figure>' % script_diagram())
     o.append('<h3>Patterns</h3>')
     o.append(table(['You want', 'Write'], [
@@ -826,7 +829,7 @@ def main():
         ('A switch on one map that changes another', '<span>Set a state; anything on any map can listen for it. For an event that must run wherever you are, use <code>where campaign</code>.</span>'),
         ('Show progress', '<code>SCRIPT_ACTION|map|ev|MESSAGE|RELAYS {relays} / 2|4</code>.')]))
     o.append('<pre>%s</pre>' % esc(
-        '# The Starter Map vault: a lever AND three crystals, checked anywhere on map %d.\n'
+        '# The Starter Map (old) vault: a lever AND three crystals, checked anywhere on map %d.\n'
         'SCRIPT_EVENT|{n}|starter_vault_open|0|0|24|24|-1|5|starter_lever|1|0\n'
         'SCRIPT_REQUIRE|{n}|starter_vault_open|starter_crystals|>=|3\n'
         'SCRIPT_TRIGGER|{n}|starter_vault_open|map|all|0\n'
@@ -868,14 +871,14 @@ def main():
         for k, label, v, on, d in NAMED_FIELDS) + '</table>')
     o.append('<p><b>Prefabs</b> are the PREFAB, PREFAB_END and PREFAB_PLACE records in section 8: a group written once and set down anywhere, turned and raised, its names prefixed.</p>')
 
-    o.append('<h2 id="starter">10. The Starter Map tour</h2><p>Pick <b>STARTER MAP</b> under CUSTOM MAPS. Everything stands on a plinth with a sign: '
+    o.append('<h2 id="starter">10. The Starter Map (old) tour</h2><p>Pick <b>STARTER MAP (OLD)</b> under CUSTOM MAPS. Everything stands on a plinth with a sign: '
              'the big text is its ID (the number you type in the record), the small text its name. Stand next to anything and the HUD, top left, '
              'names it in full. Nothing in it can hurt you unless you climb into a hazard pen, walk the gas strip in Scripts, wake a creature (by hitting it, or with a switch that wakes one) '
              "or step onto the Machine room's electrodes.</p><div class=\"shots\">")
     for name, *_, caption in SHOTS:
         if os.path.exists(os.path.join(IMAGES, name + '.jpg')):
             o.append('<figure><img src="guide/%s.jpg" alt="%s"><figcaption>%s</figcaption></figure>' % (name, esc(name), esc(caption)))
-    o.append('</div><p>To copy anything you see, search <code>Starter Map.rmc</code> for its sign text (for example <code>|#27|</code> or <code>HAZARD 4</code>): '
+    o.append('</div><p>To copy anything you see, search <code>Starter Map (old).rmc</code> for its sign text (for example <code>|#27|</code> or <code>HAZARD 4</code>): '
              'the records just above it build that exhibit.</p>')
     o.append('<h3>The Showcase</h3><p>Through the gap in Welcome to Props, then east: a row of rooms for the newer systems, one aisle through them all. '
              'Everything that needs triggering has a switch (a terminal: E) beside it, and the creatures sleep until a switch or a wound wakes them. '
@@ -913,7 +916,7 @@ def main():
     o.append('<h3>ACTOR visuals</h3>' + table(['visual', 'body'], list(enumerate(starter.ACTORS))))
 
     o.append('<h2 id="models">12. All %d models</h2><p>Use the ID as the FIXTURE model. Width x depth x height is the model\'s own size in metres: '
-             'stretch all three by the same factor to keep it in proportion. "Where" is its plinth in the Starter Map (map name, x, y).</p>' % len(models))
+             'stretch all three by the same factor to keep it in proportion. "Where" is its plinth in the Starter Map (old) (map name, x, y).</p>' % len(models))
     o.append('<div class="warn">Models 13 (electrical cabinet) and 47 (open container) still draw almost black in custom maps. For a container use 48 (closed).</div>')
     rows = []
     for slot, name, w, d, h, _ in models:

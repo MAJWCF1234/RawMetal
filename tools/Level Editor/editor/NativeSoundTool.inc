@@ -15,7 +15,7 @@
     };
     if (index("water_drip") < 0 || index("metal_creak") < 0 || !bankSounds[size_t(index("water_drip"))].loop || bankSounds[size_t(index("metal_creak"))].loop)
       return fail("the bank's rows did not read as a bed and a single sound");
-    doc.open(root / L"custom maps" / L"Starter Map.rmc");
+    doc.open(root / L"custom maps" / L"Starter Map (old).rmc");
     path.clear(), map = 0, layer = 0, record = -1;
     tool = SoundTool;
     chooseKind("AMBIENT");

@@ -805,7 +805,7 @@
   // engine, the .rmsign and PNG round trips, and clean-up of unused pictures.
   bool signDesignerTest(std::string &report) {
     auto fail = [&](const std::string &why) { report += "FAIL: " + why + "\n"; return false; };
-    doc.open(root / L"custom maps" / L"Starter Map.rmc");
+    doc.open(root / L"custom maps" / L"Starter Map (old).rmc");
     path.clear(), map = 0, layer = 0, record = -1;
     auto walls = barriers();
     int cx = -1, cy = -1;

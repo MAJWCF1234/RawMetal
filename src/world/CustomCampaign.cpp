@@ -940,6 +940,23 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   }else if(tag=="BREACH"){
    // BREACH|map|x1|y1|x2|y2|bottom|top, then named fields: a hole broken through a wall (World.h Breach, Openings.cpp).
    auto map=mapAt(maps,f);map->breaches.push_back(parseBreach(f,namedFields));
+  }else if(tag=="MATERIAL"){
+   // MATERIAL|map|slot|name|base|red|green|blue|tint|brightness|contrast|shine|metal|glow|bumps|size
+   if(f.size()!=16&&f.size()!=26)throw std::runtime_error("malformed MATERIAL record");auto map=mapAt(maps,f);MadeMaterial m;
+   m.slot=integer(f,2,"material slot");m.name=f[3];m.base=integer(f,4,"material base");
+   m.red=integer(f,5,"material red");m.green=integer(f,6,"material green");m.blue=integer(f,7,"material blue");
+   const std::pair<float*,std::pair<float,float>> knobs[]={{&m.tint,{0,1}},{&m.brightness,{0,3}},{&m.contrast,{0,3}},{&m.shine,{0,1}},{&m.metal,{0,1}},{&m.glow,{0,1}},{&m.bumps,{0,3}},{&m.size,{.1f,8}}};
+   for(size_t i=0;i<8;++i){*knobs[i].first=number(f,8+i,"material setting");if(!(*knobs[i].first>=knobs[i].second.first&&*knobs[i].first<=knobs[i].second.second))throw std::runtime_error("MATERIAL setting out of range");}
+   // |weather|dirt|wet|red2|green2|blue2|two|world|seamless|stretch, all or none of them.
+   if(f.size()==26){
+    for(auto [value,at]:{std::pair{&m.weather,16},{&m.dirt,17},{&m.wet,18},{&m.two,22}}){*value=number(f,size_t(at),"material setting");if(!(*value>=0&&*value<=1))throw std::runtime_error("MATERIAL setting out of range");}
+    m.red2=integer(f,19,"material red2");m.green2=integer(f,20,"material green2");m.blue2=integer(f,21,"material blue2");
+    m.world=integer(f,23,"material world");m.seamless=integer(f,24,"material seamless");m.stretch=integer(f,25,"material stretch");
+    if(m.red2<0||m.red2>255||m.green2<0||m.green2>255||m.blue2<0||m.blue2>255||(m.world&~1)||(m.seamless&~1)||(m.stretch&~1))throw std::runtime_error("MATERIAL second colour is 0-255 and its switches 0 or 1");
+   }
+   if(!madeMaterialSlot(m.slot)||!plainFinishAllowed(m.base)||m.red<0||m.red>255||m.green<0||m.green>255||m.blue<0||m.blue>255)throw std::runtime_error("MATERIAL needs a slot 200-247, a built-in base finish and colours 0-255");
+   for(const auto& other:map->madeMaterials)if(other.slot==m.slot)throw std::runtime_error("two MATERIAL records use one slot");
+   map->madeMaterials.push_back(std::move(m));
   }else if(tag=="PIPE"){
    if(f.size()<9)throw std::runtime_error("malformed PIPE record");auto map=mapAt(maps,f);map->pipes.push_back({
     {number(f,2,"pipe x1"),number(f,3,"pipe y1")},{number(f,4,"pipe x2"),number(f,5,"pipe y2")},number(f,6,"pipe z"),number(f,7,"pipe radius"),number(f,8,"pipe end z"),f.size()>9?integer(f,9,"pipe material"):0});

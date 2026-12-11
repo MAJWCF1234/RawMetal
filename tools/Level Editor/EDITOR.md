@@ -16,6 +16,23 @@ editor was used for: rooms, blocks, doors, hazards, windows, ground paint,
 level pads, the player start, people, room surfaces, models, stamps, furnish,
 outdoors and the map soundtrack.
 
+## Panels and looks (2026-12)
+
+The window is four panels: **Tools** (with a **Map** page), **Plan (2D)**, **3D view** and **Inspector**.
+
+- **Drag a side panel's tab** to the other side, or off the window to float it on another monitor.
+- The three title buttons **float**, **tuck** (into an edge tab; click it to return) and **close**.
+- **Drag a picture's title** onto the other picture to trade places; **drag the gap** to share the middle.
+- **Layout** (toolbar) or **View** (menu) reopens panels and resets everything.
+- **Looks**, top right: Monochrome (default), Enemymouse, Spectrum, Cinder, Cream (the old one).
+
+The person's choice is kept in `layout.txt` and `theme.txt` beside the program. Floating is not remembered.
+
+Code: `editor/NativeSkin.inc` (themes, line icons) and `editor/NativeDockMethods.inc` (panels).
+Colour credits: Monochrome follows the Monochrome KDE scheme; Enemymouse, Spectrum and Cinder follow
+[dear-imgui-styles](https://github.com/GraphicsProgramming/dear-imgui-styles) (MIT). Docking behaviour is
+modelled on Qt Advanced Docking System; none of its code is used.
+
 ## The friendly layout (2026-11)
 
 ### Turning a material
@@ -205,7 +222,7 @@ model, so the inspector, copy and prefabs handle it. Creepers are hanging plants
 in play they drift, part as you walk through and flinch when shot. A stroke is one
 Ctrl+Z. `--growth-test` (and `--editing-test`) drives it, with pictures in
 `.build/interaction/growth-ivy.bmp` and `growth-tool.bmp`; the lab tubes `growth`
-and `atrium` play it. `--atrium-pictures` opens the Starter Map's atrium and pictures the
+and `atrium` play it. `--atrium-pictures` opens the Starter Map (old)'s atrium and pictures the
 Window wall tool mid-drag, the picked storefront's fields, the Breach tool and the Growth brush, the
 3D pane filled with the engine's picture of the same document (`.build/interaction/atrium-*.bmp`).
 
@@ -583,7 +600,7 @@ has the engine validate them (`native-editor-sound-test.txt`).
 ### Live edits rebuild one map
 
 An edit used to rebuild the baked geometry and light of every map the picture
-draws (up to 15 on the Starter Map: about two seconds before the change showed).
+draws (up to 15 on the Starter Map (old): about two seconds before the change showed).
 The engine now keys each map's bakes by that map's own revision
 (`Game::staticRevision`), so an edit rebuilds the map it changed and the maps
 beside it keep their buffers. New, Open, Play and a change to the number of maps
@@ -849,14 +866,14 @@ inspector pictures in `.build/interaction/inspector-before.bmp` and `-after.bmp`
 - `--perf-trace` (or `RAWMETAL_EDITOR_PERF=1`) adds interaction costs to
   `.build/editor-session-trace.txt` and the picture's reload and frame costs to
   `.build/editor-preview-trace.txt`. `RawMetal.exe --editor-perf-test` times
-  every gesture on the Starter Map into `native-editor-perf-test.txt`; add
+  every gesture on the Starter Map (old) into `native-editor-perf-test.txt`; add
   `--perf-baseline` for the old paths (`native-editor-perf-baseline.txt`).
-  `RawMetal.exe "--editor-live-campaign-test=custom maps\Starter Map.rmc"`
+  `RawMetal.exe "--editor-live-campaign-test=custom maps\Starter Map (old).rmc"`
   checks every map read on its own against a whole parse.
 
 ## Background automation
 
-`RawMetalEditor.exe --selftest` opens Starter Map and the Ashfall Exclusion Zone, checks that save/reopen keeps every byte, and asks the engine to validate every map.
+`RawMetalEditor.exe --selftest` opens Starter Map (old) and the Ashfall Exclusion Zone, checks that save/reopen keeps every byte, and asks the engine to validate every map.
 
 `RawMetalEditor.exe --background-test` runs an entirely hidden native UI + engine
 reload and save/reopen check. It does not capture the desktop or move the cursor.

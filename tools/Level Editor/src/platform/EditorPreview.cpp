@@ -169,6 +169,8 @@ void destroyEditorViewport(Win32Window* window){
  delete window;
 }
 int runEditorPreview(const EditorPreviewOptions& options){
+ // The game may share this process; leave its anti-aliasing the way we found it.
+ struct PutBack {bool was=SoftwareRenderer::temporalAA();~PutBack(){SoftwareRenderer::setTemporalAA(was);}} putBack;
  if(options.pack.empty()||options.control.empty()||options.status.empty())throw std::runtime_error("Editor preview requires pack, control and status files");
  constexpr int width=DisplayWidth,height=DisplayHeight;
  // The builder passes a window it created on its own thread. Making the child
@@ -497,6 +499,9 @@ int runEditorPreview(const EditorPreviewOptions& options){
      const bool show=bool(look>>tag>>mode>>third>>rebake>>animate>>diagnostics)&&tag=="LOOK"&&diagnostics!=0;
      renderer->setEditorMapDiagnostics(show);}
     renderer->prepareMapDiagnostics(*scene);
+   // Temporal AA nudges the camera every frame and blends the results. On a still editing view that reads as
+   // every edge shimmering like a road in August. Hold still while building; Play looks like the game again.
+   SoftwareRenderer::setTemporalAA(playing&&putBack.was);
    renderer->render(*scene);
    if(filmOn)Projection::setFieldOfView(0);
    if(profileFrame){
