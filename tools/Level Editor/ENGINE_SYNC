@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 1b0ddaa70dba2e53f8fb28ec8591fe5165eae728
-# 2026-12-10 23:52, release: v1.9.9, opening hours
+commit 0687d2b23bf2b463961ebfb01f14f6682e0539e5
+# 2026-12-11 21:28, Prioritize approaching seams and reserve memory for visible rooms on 4 GB machines

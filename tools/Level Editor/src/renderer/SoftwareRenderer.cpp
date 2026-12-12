@@ -204,9 +204,32 @@ void SoftwareRenderer::warmChunks(const Game& game){
  }
 }
 void SoftwareRenderer::prepareAhead(const Game& game){
- // One quiet frame's work: nothing while another bake ran this frame or a scene is still settling in.
+ // The far side of an open boundary may need a second neighbour as soon
+ // as the player crosses. Give it the spare bake budget on the approach.
  static const bool off=GetEnvironmentVariableW(L"RM_NO_BUILD_AHEAD",nullptr,0)>0; // frame-time comparisons
- if(off||!m_gpu||!m_gpuFrame||game.titleScreen()||m_environmentInspection||m_buildBudgetMs<=0||m_buildWarm>0||m_buildSpentMs>0)return;
+ if(off||!m_gpu||!m_gpuFrame||game.titleScreen()||m_environmentInspection||m_buildBudgetMs<=0||m_buildSpentMs>0)return;
+ // Speculative meshes stay resident alongside the rooms in use. Under
+ // a 4 GiB ceiling they can force a mid-frame switch to software rendering.
+ // Respect a real memory limit as well as the machine's installed RAM.
+ static const bool limitedJob=[]{
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+  if(!QueryInformationJobObject(nullptr,JobObjectExtendedLimitInformation,&info,sizeof(info),nullptr))return false;
+  const auto flags=info.BasicLimitInformation.LimitFlags;
+  constexpr unsigned long long limit=4096ull<<20;
+  return ((flags&JOB_OBJECT_LIMIT_PROCESS_MEMORY)&&info.ProcessMemoryLimit<=limit)||
+         ((flags&JOB_OBJECT_LIMIT_JOB_MEMORY)&&info.JobMemoryLimit<=limit);
+ }();
+ const auto ram=retro::bootHardware().totalMiB;
+ if(limitedJob||(ram&&ram<=4096))return;
+ const auto& here=game.world();
+ const Vec2 forward{std::cos(m_view.angle),std::sin(m_view.angle)};
+ const bool crossing=(m_view.pos.y<6.f&&forward.y<-.4f&&here.openNorthBoundary())||
+                     (m_view.pos.y>18.f&&forward.y>.4f&&here.openSouthBoundary())||
+                     (m_view.pos.x<6.f&&forward.x<-.4f&&here.openWestBoundary())||
+                     (m_view.pos.x>18.f&&forward.x>.4f&&here.openEastBoundary());
+ // Give the initial foreground captures two frames to settle. For an
+ // approaching crossing, use the remaining warm-up frames for the next map.
+ if(m_buildWarm>0&&(!crossing||m_buildWarm>9||m_vrRendering))return;
  auto rect=[&](int a,int b){const auto p=game.chunkOffset(a),q=game.chunkOffset(b);return std::max(std::fabs(p.x-q.x),std::fabs(p.y-q.y));};
  const Vec2 eye=game.chunkOffset(game.level())+m_view.pos;
  int target=-1;std::uint64_t stamp=0;float best=1e30f;
@@ -240,7 +263,11 @@ void SoftwareRenderer::prepareAhead(const Game& game){
    std::lock_guard hold(m_warmLock);m_gpuPending.insert(m_gpuPending.end(),textures.begin(),textures.end());}));
   return;
  }
- AheadBuild build{m_aheadWorld.get(),m_vrRendering?2.:4.};
+ const auto delta=game.chunkOffset(target)+Vec2{12,12}-eye;
+ const bool close=lengthSq(delta)<52.f*52.f;
+ const bool urgent=crossing&&close&&delta.x*forward.x+delta.y*forward.y>0.f;
+ const double slice=m_vrRendering?2.:urgent?8.:close?4.5:1.5;
+ AheadBuild build{m_aheadWorld.get(),std::min(slice,m_buildBudgetMs)};
  m_ahead=&build;try{drawScene(game,false,target);}catch(...){m_ahead=nullptr;throw;}m_ahead=nullptr;
  if(build.done){m_aheadDone[target]={stamp,build.key};m_aheadWorld.reset();m_aheadLevel=-1;}
 }
@@ -1694,6 +1721,8 @@ void SoftwareRenderer::render(const Game& game){
  if(m_lightingGame!=game.renderSerial()||m_lightingWorld!=game.worldId()||m_lightingSession!=game.renderEpoch()){
   m_chunkLighting={};m_chunkNormalLighting={};m_chunkSight={};m_chunkLightCells={};m_chunkLightCounts={};m_chunkLightSourceKeys={};
   if(m_gpu)m_gpu->clearStaticCaches();
+  m_aheadWorld.reset();m_aheadLevel=-1;m_aheadDone.clear();m_stages.clear();
+  m_cullIndexes.clear();
   m_plants.clear();
   m_corpses.clear();m_corpseWarmCursor=0;m_grabView={};m_followed.clear();
   m_lightingGame=game.renderSerial();m_lightingWorld=game.worldId();m_lightingSession=game.renderEpoch();m_buildWarm=12;

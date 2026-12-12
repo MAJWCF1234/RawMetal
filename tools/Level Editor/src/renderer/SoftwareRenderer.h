@@ -702,6 +702,8 @@ private:
     void prepareAhead(const Game& game);
     struct AheadBuild {const World* world=nullptr;double sliceMs=0;bool done=false;std::uint64_t key=0;};
     struct AheadDone {std::uint64_t stamp=0,key=0;};
+    std::future<std::shared_ptr<cull::CullIndex>> m_indexJob;
+    std::uint64_t m_indexKey=0;
     AheadBuild* m_ahead=nullptr; // set while drawScene builds a map ahead: it bakes a slice and draws nothing
     std::unique_ptr<World> m_aheadWorld;int m_aheadLevel=-1;std::uint64_t m_aheadStamp=0;
     std::map<int,AheadDone> m_aheadDone;
