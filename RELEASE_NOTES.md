@@ -11,6 +11,7 @@ Changelog of shipped updates. Newest first. Each section is one release.
 - The Collection and other crowded rooms can skip groups of objects behind solid walls and floors. Repeated matching pieces can share a draw.
 - Distant flat ground uses fewer triangles. The ground you walk on keeps its shape.
 - The renderer gives back the working memory it used to build a room once the graphics card has its copy.
+- At 4 GB of RAM or less the renderer saves memory for the rooms in use and skips speculative geometry for unloaded maps.
 - Map makers get the same renderer in the Campaign Builder.
 
 ## v1.9.9 - Opening hours (2026-12-10)
