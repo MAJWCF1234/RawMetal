@@ -165,10 +165,25 @@ static void collectFixtureModels(const World& world,int modelCount,std::vector<i
    models.push_back(model::psx_locker_door_r);
   }
  }
+ // Both resident rooms and lookahead need implicit ceiling fittings.
+ // Otherwise turning toward an already resident neighbour can trigger
+ // the first texture decode synchronously in ceilingLamp.
+ for(const auto& light:world.lights())if(light.mount==WorldLightMount::Ceiling){
+  const int fitting=light.fitting>=0?light.fitting:4; // Same fallback as ceilingLamp.
+  if(fitting<modelCount)models.push_back(fitting);
+ }
 }
 void SoftwareRenderer::warmChunks(const Game& game){
  const int chunks=game.chunkCount();if(int(m_warmKeys.size())<chunks)m_warmKeys.resize(size_t(chunks),0);
- std::erase_if(m_warmJobs,[](std::future<void>& job){return !job.valid()||job.wait_for(std::chrono::seconds(0))==std::future_status::ready;});
+ std::erase_if(m_warmJobs,[](const std::shared_future<void>& job){return !job.valid()||job.wait_for(std::chrono::seconds(0))==std::future_status::ready;});
+ // Install finished sign art on the render thread. A surprise entry may
+ // have already drawn that sign synchronously. Keep the live texture then.
+ if(m_signJob.valid()&&m_signJob.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+  for(auto& [key,texture]:m_signJob.get()){
+   auto [it,inserted]=m_authoredSigns.try_emplace(key,std::move(texture));
+   if(inserted&&m_gpu)m_gpu->prepare(it->second);
+  }
+ }
  // A neighbour's atlases, decoded behind play, go to the GPU a few a frame, ahead of its first sight.
  if(m_gpu){std::vector<const Texture*> batch;{std::lock_guard hold(m_warmLock);const size_t n=std::min<size_t>(8,m_gpuPending.size());batch.assign(m_gpuPending.begin(),m_gpuPending.begin()+std::ptrdiff_t(n));m_gpuPending.erase(m_gpuPending.begin(),m_gpuPending.begin()+std::ptrdiff_t(n));}
   if(!batch.empty())m_gpu->prepare(batch);}
@@ -178,6 +193,8 @@ void SoftwareRenderer::warmChunks(const Game& game){
   // The map by its serial, never its address (a later map can take a freed one's), and the models it holds.
   std::uint64_t key=(w.definitionIdentity().serial*1099511628211ull)^(std::uint64_t(w.worldId())<<56)^std::uint64_t(level+1);
   for(const auto& f:w.fixtures())key=(key^std::uint64_t(f.model+1))*1099511628211ull;for(const auto& c:clutter)key=(key^std::uint64_t(c.model+2))*1099511628211ull;
+  for(const auto& light:w.lights())if(light.mount==WorldLightMount::Ceiling)
+   key=(key^(std::uint64_t(light.fitting>=0?light.fitting:4)+0x100000000ull))*1099511628211ull;
   if(m_warmKeys[size_t(level)]==key)continue;
   m_warmKeys[size_t(level)]=key;
   std::vector<int> models;
@@ -258,14 +275,34 @@ void SoftwareRenderer::prepareAhead(const Game& game){
   m_aheadWorld=std::make_unique<World>(game.previewChunkWorld(target));m_aheadLevel=target;m_aheadStamp=stamp;
   std::vector<int> models;collectFixtureModels(*m_aheadWorld,int(m_facilityMeshes.size()),models);
   std::sort(models.begin(),models.end());models.erase(std::unique(models.begin(),models.end()),models.end());
-  if(!models.empty())m_warmJobs.push_back(std::async(std::launch::async,[this,models]{std::vector<const Texture*> textures;
+  // Rasterizing a sign and its mip chain can consume an entire frame.
+  // Limit lookahead to one job even if the player reverses direction.
+  if(!m_signJob.valid()&&!m_aheadWorld->signs().empty()){
+   std::vector<AuthoredSign> needed;
+   for(const auto&sign:m_aheadWorld->signs())if(!m_authoredSigns.contains(signKey(sign)))needed.push_back(sign);
+   if(!needed.empty())m_signJob=std::async(std::launch::async,[items=std::move(needed)]{
+    std::vector<std::pair<std::string,Texture>> ready;
+    for(const auto&sign:items)ready.emplace_back(signKey(sign),makeSign(sign));
+    return ready;
+   });
+  }
+  m_aheadModels={};
+  if(!models.empty()){
+   m_warmJobs.push_back(std::async(std::launch::async,[this,models]{std::vector<const Texture*> textures;
    for(int model:models)try{warmModel(model,&textures);}catch(...){}
    std::lock_guard hold(m_warmLock);m_gpuPending.insert(m_gpuPending.end(),textures.begin(),textures.end());}));
+   m_aheadModels=m_warmJobs.back();
+  }
   return;
  }
  const auto delta=game.chunkOffset(target)+Vec2{12,12}-eye;
  const bool close=lengthSq(delta)<52.f*52.f;
  const bool urgent=crossing&&close&&delta.x*forward.x+delta.y*forward.y>0.f;
+ // A distant bake can block on a lazy mesh decoder. Wait for that
+ // worker off the render thread. At the boundary, start the architecture
+ // while meshes decode so we use the full available crossing budget.
+ // m_warmJobs retains ownership even when the target changes.
+ if(!urgent&&m_aheadModels.valid()&&m_aheadModels.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
  const double slice=m_vrRendering?2.:urgent?8.:close?4.5:1.5;
  AheadBuild build{m_aheadWorld.get(),std::min(slice,m_buildBudgetMs)};
  m_ahead=&build;try{drawScene(game,false,target);}catch(...){m_ahead=nullptr;throw;}m_ahead=nullptr;
@@ -1067,8 +1104,17 @@ void SoftwareRenderer::fill(int x,int y,int w,int h,std::uint32_t c,float alpha)
   for(int xx=x0;xx<x1;++xx){auto&d=row[xx];if(opaque||(d==0&&exact))d=over;else blend(xx,yy,c,alpha);}}
 }
 void SoftwareRenderer::gradient(int x,int y,int w,int h,std::uint32_t c,float from,float to,bool horizontal){
+ // Vertical fades have constant coverage across each scanline. fill handles
+ // clear HUD pixels in bulk and blends over existing art and software frames.
+ if(!horizontal){
+  for(int yy=std::max(0,y);yy<std::min(m_height,y+h);++yy){
+   const float t=float(yy-y)/std::max(1,h-1);
+   fill(x,yy,w,1,c,from+(to-from)*t);
+  }
+  return;
+ }
  for(int yy=std::max(0,y);yy<std::min(m_height,y+h);++yy)for(int xx=std::max(0,x);xx<std::min(m_width,x+w);++xx){
-  float t=horizontal?float(xx-x)/std::max(1,w-1):float(yy-y)/std::max(1,h-1);blend(xx,yy,c,from+(to-from)*t);}
+  float t=float(xx-x)/std::max(1,w-1);blend(xx,yy,c,from+(to-from)*t);}
 }
 void SoftwareRenderer::frame(int x,int y,int w,int h,std::uint32_t c,float alpha){fill(x,y,w,1,c,alpha);fill(x,y+h-1,w,1,c,alpha);fill(x,y+1,1,h-2,c,alpha);fill(x+w-1,y+1,1,h-2,c,alpha);}
 // Smoked glass with a hairline edge and red corner ticks.
@@ -1080,6 +1126,12 @@ void SoftwareRenderer::uiPanel(int x,int y,int w,int h){
 // or any designed sign, the same pixels the campaign builder previews.
 SoftwareRenderer::Texture SoftwareRenderer::makeSign(const char* title,const char* subtitle,std::uint32_t accent){
  signart::Design design;design.title=title;design.subtitle=subtitle;design.accent=accent;return makeSign(design,0);
+}
+std::string SoftwareRenderer::signKey(const AuthoredSign& sign){
+  const bool designed=sign.style||sign.icon||sign.ink||sign.picture;
+  std::string key=sign.title+'\n'+sign.subtitle+'\n'+std::to_string(sign.accent);
+  if(designed){unsigned long long pictureHash=1469598103934665603ull;if(sign.picture)for(auto p:sign.picture->pixels){pictureHash^=p;pictureHash*=1099511628211ull;}char extra[96];std::snprintf(extra,sizeof extra,"\n%d|%d|%u|%llx|%.3f",sign.style,sign.icon,unsigned(sign.ink),pictureHash,sign.width/sign.height);key+=extra;}
+  return key;
 }
 SoftwareRenderer::Texture SoftwareRenderer::makeSign(const AuthoredSign& sign){
  signart::Design design;design.title=sign.title;design.subtitle=sign.subtitle;design.accent=sign.accent;design.style=sign.style;design.icon=sign.icon;design.ink=sign.ink;

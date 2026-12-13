@@ -1,4 +1,5 @@
 #include "Projection.h"
+#include "CacheFrustum.h"
 #include "core/BootHardware.h"
 #include <mutex>
 #include <atomic>
@@ -98,6 +99,29 @@ static std::uint32_t displayPixel(float r,float g,float b){
  auto byte=[&](float v){return std::uint32_t(std::clamp(int(std::lround(std::clamp(dl+1.22f*(v-dl),0.f,1.f)*255.f)),0,255));};
  return 0xff000000u|(byte(c[0])<<16)|(byte(c[1])<<8)|byte(c[2]);
 }
+// Binary16 has only 65536 encodings. Tabulate the original conversion,
+// including signed zeros, subnormals, infinities and NaNs. No F16C or
+// AVX requirement and no precision loss. Windowed presentation stays on
+// the GPU. This is for the Builder preview and other CPU pixel consumers.
+static float decodeHalf(uint16_t bits){
+ float value;
+ if((bits&0x7c00u)==0x7c00u)value=(bits&0x03ffu)?std::numeric_limits<float>::quiet_NaN():std::numeric_limits<float>::infinity();
+ else if((bits&0x7c00u)==0)value=std::ldexp(float(bits&0x03ffu),-24);
+ else value=std::ldexp(1.f+float(bits&0x03ffu)/1024.f,int((bits>>10)&31)-15);
+ return (bits&0x8000u)?-value:value;
+}
+static void convertHdrPixels(const uint16_t* source,std::vector<std::uint32_t>& pixels){
+ static const std::vector<float> table=[]{
+  std::vector<float> values(65536);
+  for(unsigned i=0;i<values.size();++i)values[i]=decodeHalf(uint16_t(i));
+  return values;
+ }();
+ const float* lut=table.data();
+ for(auto& pixel:pixels){
+  pixel=displayPixel(lut[source[0]],lut[source[1]],lut[source[2]]);
+  source+=4;
+ }
+}
 const uint32_t sunShadowVertexShader[]=
 #include "sunshadow.vert.inc"
 ;
@@ -112,7 +136,7 @@ static_assert(sizeof(ActorTriangle)==96&&sizeof(Vertex)*3==312);
 struct ActorLighting {std::array<std::array<float,4>,6> normalBrightness,light0,light1,surfaceNormal;std::array<float,4> originEye;};
 static_assert(sizeof(ActorLighting)==400);
 constexpr size_t MaxGpuActors=1024;
-struct Buffer {VkBuffer handle=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;void* mapped=nullptr;VkDeviceSize size=0;};
+struct Buffer {VkBuffer handle=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;void* mapped=nullptr;VkDeviceSize size=0;uint32_t firstPage=0,pageCount=0;};
 struct Image {VkImage handle=VK_NULL_HANDLE;VkImageView view=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;};
 struct EmissionLevel {int width,height;std::vector<std::array<float,4>> pixels;};
 // Store-low / run-high: cart atlases stay small; Vulkan presents a bilinear-
@@ -405,6 +429,7 @@ bool GpuRenderer::testEmissionMips(){
 }
 struct GpuRenderer::Impl {
  VkInstance instance=VK_NULL_HANDLE;VkPhysicalDevice physical=VK_NULL_HANDLE;VkDevice device=VK_NULL_HANDLE;VkQueue queue=VK_NULL_HANDLE;uint32_t family=0;
+ bool yieldOnAcquire=false;
  HWND hwnd=nullptr;VkSurfaceKHR surface=VK_NULL_HANDLE;VkSwapchainKHR swapchain=VK_NULL_HANDLE;VkFormat swapFormat=VK_FORMAT_UNDEFINED;VkExtent2D swapExtent{};std::vector<VkImage> swapImages;std::vector<VkImageView> swapViews;std::vector<VkFramebuffer> swapFrames;std::vector<VkSemaphore> readySemaphores;VkRenderPass compositePass=VK_NULL_HANDLE;VkDescriptorSetLayout compositeSetLayout=VK_NULL_HANDLE;VkPipelineLayout compositeLayout=VK_NULL_HANDLE;VkPipeline compositePipeline=VK_NULL_HANDLE;VkDescriptorPool compositeDescriptors=VK_NULL_HANDLE;Image overlay;bool overlayInitialized=false;int overlayWidth=0,overlayHeight=0;
  int surfaceClientWidth=0,surfaceClientHeight=0;
  VkExtent2D mirrorExtent{};VkRenderPass mirrorPass=VK_NULL_HANDLE;VkPipeline mirrorPipeline=VK_NULL_HANDLE;std::vector<VkImageView> mirrorViews;std::vector<VkFramebuffer> mirrorFrames;std::uint64_t mirrorPresented=0;
@@ -445,6 +470,62 @@ struct GpuRenderer::Impl {
  std::array<std::vector<Buffer>,FrameCount> retiredBuffers{};
  // The CPU-visible VRAM heap ran out once; later geometry goes to system memory.
  bool deviceMappedFull=false;
+ // Only lookahead geometry uses this bounded, mapped allocation. A slot
+ // cannot be recycled until the same fence that retires the VkBuffer.
+ static constexpr VkDeviceSize StreamPage=65536;
+ static constexpr uint32_t BaseStreamPages=2048;
+ static constexpr uint32_t MaxStreamPages=2*BaseStreamPages;
+ uint32_t streamPages=0;
+ VkDeviceMemory streamMemory=VK_NULL_HANDLE;
+ void* streamBase=nullptr;
+ uint32_t streamType=0;
+ std::array<unsigned char,MaxStreamPages> streamUsed{};
+ void reserveStreamMemory(){
+  const auto& hw=retro::bootHardware();
+  if(!surface||vrMode||hw.totalMiB<8192||hw.availableMiB<3072||std::getenv("RM_NO_STREAM_POOL"))return;
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+  if(QueryInformationJobObject(nullptr,JobObjectExtendedLimitInformation,&limit,sizeof(limit),nullptr)&&
+     (limit.BasicLimitInformation.LimitFlags&(JOB_OBJECT_LIMIT_PROCESS_MEMORY|JOB_OBJECT_LIMIT_JOB_MEMORY)))return;
+  VkPhysicalDeviceMemoryProperties props{};vkGetPhysicalDeviceMemoryProperties(physical,&props);
+  constexpr VkMemoryPropertyFlags flags=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT|VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+  for(uint32_t i=0;i<props.memoryTypeCount;++i){
+   const auto& type=props.memoryTypes[i];
+   if((type.propertyFlags&flags)!=flags||props.memoryHeaps[type.heapIndex].size<(8ull<<30))continue;
+   VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+   // Three overlapping detailed chunks can occupy more than 180 MiB.
+   // On large host-visible VRAM heaps, spare the driver another mapped
+   // allocation while it is also servicing the submitted frame's fence.
+   const bool large=props.memoryHeaps[type.heapIndex].size>=(12ull<<30)&&
+                    hw.totalMiB>=15360&&hw.availableMiB>=6144;
+   allocation.memoryTypeIndex=i;
+   for(uint32_t pages=large?MaxStreamPages:BaseStreamPages;pages>=BaseStreamPages;pages/=2){
+    allocation.allocationSize=StreamPage*pages;
+    VkDeviceMemory memory=VK_NULL_HANDLE;
+    if(vkAllocateMemory(device,&allocation,nullptr,&memory)!=VK_SUCCESS)continue;
+    void* mapped=nullptr;
+    if(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped)!=VK_SUCCESS){vkFreeMemory(device,memory,nullptr);continue;}
+    streamMemory=memory;streamBase=mapped;streamType=i;streamPages=pages;
+    return;
+   }
+   return;
+  }
+ }
+ bool bindStreamBuffer(Buffer& b,const VkMemoryRequirements& req,VkDeviceSize size){
+  if(!streamMemory||!(req.memoryTypeBits&(1u<<streamType))||req.size>StreamPage*streamPages)return false;
+  const uint32_t pages=uint32_t((req.size+StreamPage-1)/StreamPage);
+  for(uint32_t at=0;at+pages<=streamPages;){
+   const VkDeviceSize offset=StreamPage*at;
+   if(offset%req.alignment){++at;continue;}
+   uint32_t free=0;
+   while(free<pages&&!streamUsed[at+free])++free;
+   if(free<pages){at+=free+1;continue;}
+   check(vkBindBufferMemory(device,b.handle,streamMemory,offset),"Bind streaming geometry");
+   std::fill_n(streamUsed.begin()+at,pages,1);
+   b.mapped=static_cast<char*>(streamBase)+offset;b.size=size;b.firstPage=at;b.pageCount=pages;
+   return true;
+  }
+  return false;
+ }
  std::array<Buffer,FrameCount> overlayBuffers{};
  std::array<VkSemaphore,FrameCount> acquiredSems{};
  // Per-frame composite descriptor sets (each frame references the same shared
@@ -520,6 +601,7 @@ struct GpuRenderer::Impl {
  // Materials made so far plus places kept (prepare with reserveSlot); kept places hold until a clear.
  uint32_t sortCount=0;bool keptSlots=true;
  void clearMaterials(){
+  finishing.clear();pendingCaches.clear();
   vkDeviceWaitIdle(device);
   for(auto&entry:materials){destroy(entry.second.color);destroy(entry.second.normal);destroy(entry.second.emission);destroy(entry.second.relief);}
   materials.clear();lastPixels=nullptr;lastGeneration=0;lastMaterial=0;lastSort=0;sortCount=0;keptSlots=false;
@@ -544,33 +626,44 @@ struct GpuRenderer::Impl {
  };
  // Keep the full vertex stream for shadow maps and probe captures. Only the
  // eye pass needs ranges for visibility and instancing.
+ CacheFrustum rangeFrustum;
  struct Range {
   uint32_t start=0,count=0,copies=1,step=0;
   std::array<float,6> bounds{1e30f,1e30f,1e30f,-1e30f,-1e30f,-1e30f};
  };
  bool moduleBoundary=false;
  std::vector<std::array<float,6>> solidWalls;
- bool behindWall(const std::array<float,6>& box)const{
+ bool behindWall(const std::array<float,6>& box,std::uint64_t candidates=~0ull)const{
   // A rectangle must cover the projection of the entire box. No point
   // sampling, no depth history and no rejection at portals or in stereo.
+  if(vrProjection[44]!=0.f)return false; // Floor cutaways may hide an occluder.
   if(vrMode)return false;
-  for(const auto& wall:solidWalls){
+  auto covers=[&](const auto& wall){
    const int a=wall[0]==wall[3]?0:wall[1]==wall[4]?1:2;
    const float d=wall[a]-viewState[a];
-   if(d>0?box[a]<=wall[a]+.03f:box[a+3]>=wall[a]-.03f)continue;
-   bool covered=true;
+   if(d>0?box[a]<=wall[a]+.03f:box[a+3]>=wall[a]-.03f)return false;
    for(int side:{0,3}){
     const float t=d/(box[a+side]-viewState[a]);
     for(int b:{(a+1)%3,(a+2)%3}){
      const float e=viewState[b];
-     if(e+(box[b]-e)*t<wall[b]+.02f||e+(box[b+3]-e)*t>wall[b+3]-.02f)covered=false;
+     if(e+(box[b]-e)*t<wall[b]+.02f||e+(box[b+3]-e)*t>wall[b+3]-.02f)return false;
     }
    }
-   if(covered)return true;
+   return true;
+  };
+  if(candidates==~0ull){
+   for(const auto& wall:solidWalls)if(covers(wall))return true;
+  }else for(;candidates;candidates&=candidates-1){
+   const size_t index=std::countr_zero(candidates);
+   if(index>=solidWalls.size())break;
+   if(covers(solidWalls[index]))return true;
   }
   return false;
  }
- struct StaticCache {std::vector<Range> ranges;uint64_t key=0;Buffer buffer;std::vector<Vertex> vertices;std::vector<Batch> batches;Buffer shadowIndices;std::vector<ShadowRun> shadowRuns;std::array<float,6> bounds{};};
+ // Allocate captured geometry in fixed pages. Appending one triangle
+ // must never copy an entire multi-megabyte chunk on a streaming frame.
+ static constexpr size_t PageVertices=3*4096;
+ struct StaticCache {std::vector<std::vector<Vertex>> pages;bool rigid=true;std::vector<Range> ranges;uint64_t key=0;Buffer buffer;std::vector<Vertex> vertices;std::vector<Batch> batches;Buffer shadowIndices;std::vector<ShadowRun> shadowRuns;std::array<float,6> bounds{};};
  // Is a static cache's bounding sphere wholly outside the view (the camera in viewState: eye, yaw and pitch cos/sin)? Not in
  // VR (the second eye replays the first eye's batches) and never when the bounds are unset. A margin keeps TAA's jitter and
  // the depth of field from ever clipping an edge.
@@ -767,6 +860,7 @@ struct GpuRenderer::Impl {
   submitUploadCommands();
  }
  // This frame's probes for the shaders: the volumes in use and the captured reflection probes.
+ float roomAlbedo=-1.f;
  static void writeLook(float* tail){
   // LookA: the screen reflections' strength (0 for an A/B), surface maps on (1) or off (0, an A/B), the mean albedo that turns the room's
   // ambient into what a lobe sees where no probe covers it, a shift of the probes' mip by roughness;
@@ -790,6 +884,7 @@ struct GpuRenderer::Impl {
   // last reflection probe's record: scene.frag and post.frag read them as LookA, LookB and LookC.
   h.probeInfo[3]=lookTune("fill",1.f);
   writeLook(h.reflections+(MaxReflections-1)*12);
+  if(roomAlbedo>=0.f)h.reflections[(MaxReflections-1)*12+2]=roomAlbedo;
   // The nearest probe per cell, by scene.frag's old per-pixel score at eye height over the cell; only
   // when the volumes or probes change.
   {std::uint64_t key=1469598103934665603ull;auto mix=[&](const float* v,size_t n){for(size_t i=0;i<n;++i){key^=std::bit_cast<std::uint32_t>(v[i]);key*=1099511628211ull;}};
@@ -960,7 +1055,19 @@ struct GpuRenderer::Impl {
  // The last headless finish(): CPU recording, the wait for the GPU, the readback's conversion (ms).
  std::array<double,3> finishMs{};
  std::unordered_map<int,StaticCache> staticCaches;std::unordered_map<int,StaticCache> pendingCaches;
- struct Finishing {std::unique_ptr<StaticCache> cache;std::vector<uint32_t> indices;std::future<void> work;};
+ // A pending upload owns private, unpublished mapped buffers. Only the
+ // render thread creates/destroys them. The worker just writes their bytes.
+ struct Finishing {
+  Impl* owner=nullptr;
+  std::unique_ptr<StaticCache> cache;
+  std::vector<uint32_t> indices;
+  std::future<void> work;
+  bool copying=false;
+  ~Finishing(){
+   if(work.valid())work.wait();
+   if(owner&&cache){owner->destroy(cache->buffer);owner->destroy(cache->shadowIndices);}
+  }
+ };
  std::unordered_map<int,std::unique_ptr<Finishing>> finishing;
  std::unordered_map<std::uint64_t,bool> castingMaterials(const StaticCache&cache);
  void uploadStaticCache(StaticCache&cache,const std::vector<uint32_t>&indices);
@@ -980,6 +1087,7 @@ struct GpuRenderer::Impl {
  std::vector<Vertex> sortedVertices;std::vector<Batch> sortedBatches;
  int width=0,height=0;VkFormat sceneFormat=VK_FORMAT_B8G8R8A8_UNORM;VkSampleCountFlagBits sceneSamples=VK_SAMPLE_COUNT_1_BIT;bool hdrScene=false;std::string name;
  ~Impl(){
+  finishing.clear();
   if(device){vkDeviceWaitIdle(device);if(timestamps)vkDestroyQueryPool(device,timestamps,nullptr);if(vrMode&&VrRuntime::active())VrRuntime::active()->shutdownGraphics();if(framebuffer)vkDestroyFramebuffer(device,framebuffer,nullptr);
    for(auto f:swapFrames)vkDestroyFramebuffer(device,f,nullptr);for(auto v:swapViews)vkDestroyImageView(device,v,nullptr);for(auto&i:vrOutputs){i.view=VK_NULL_HANDLE;destroy(i);}if(swapchain)vkDestroySwapchainKHR(device,swapchain,nullptr);
    for(auto f:mirrorFrames)vkDestroyFramebuffer(device,f,nullptr);for(auto v:mirrorViews)vkDestroyImageView(device,v,nullptr);if(mirrorPipeline)vkDestroyPipeline(device,mirrorPipeline,nullptr);if(mirrorPass)vkDestroyRenderPass(device,mirrorPass,nullptr);
@@ -1004,17 +1112,26 @@ struct GpuRenderer::Impl {
    for(auto sem:readySemaphores)vkDestroySemaphore(device,sem,nullptr);
    for(int i=0;i<FrameCount;++i){if(acquiredSems[i])vkDestroySemaphore(device,acquiredSems[i],nullptr);if(fences[i])vkDestroyFence(device,fences[i],nullptr);}
    if(uploadFence)vkDestroyFence(device,uploadFence,nullptr);
+   if(streamMemory){vkUnmapMemory(device,streamMemory);vkFreeMemory(device,streamMemory,nullptr);}
    if(pool)vkDestroyCommandPool(device,pool,nullptr);vkDestroyDevice(device,nullptr);
   }if(surface&&instance)vkDestroySurfaceKHR(instance,surface,nullptr);if(instance)vkDestroyInstance(instance,nullptr);
  }
- void destroy(Buffer&b){if(b.mapped)vkUnmapMemory(device,b.memory);if(b.handle)vkDestroyBuffer(device,b.handle,nullptr);if(b.memory)vkFreeMemory(device,b.memory,nullptr);b={};}
+ void destroy(Buffer& b){
+  if(b.memory&&b.mapped)vkUnmapMemory(device,b.memory);
+  if(b.handle)vkDestroyBuffer(device,b.handle,nullptr);
+  if(b.pageCount)std::fill_n(streamUsed.begin()+b.firstPage,b.pageCount,0);
+  if(b.memory)vkFreeMemory(device,b.memory,nullptr);
+  b={};
+ }
  // Retire geometry with this frame slot, never while the previous frame reads it.
  void retire(Buffer&b){if(b.handle){retiredBuffers[frameIndex].push_back(b);b={};}}
  void destroy(Image&i){if(i.view)vkDestroyImageView(device,i.view,nullptr);if(i.handle)vkDestroyImage(device,i.handle,nullptr);if(i.memory)vkFreeMemory(device,i.memory,nullptr);i={};}
  uint32_t memoryType(uint32_t bits,VkMemoryPropertyFlags flags,VkMemoryPropertyFlags preferred=0){VkPhysicalDeviceMemoryProperties props;vkGetPhysicalDeviceMemoryProperties(physical,&props);if(preferred)for(uint32_t i=0;i<props.memoryTypeCount;++i)if((bits&(1u<<i))&&(props.memoryTypes[i].propertyFlags&(flags|preferred))==(flags|preferred))return i;for(uint32_t i=0;i<props.memoryTypeCount;++i)if((bits&(1u<<i))&&(props.memoryTypes[i].propertyFlags&flags)==flags)return i;throw std::runtime_error("No compatible Vulkan memory type");}
- void makeBuffer(Buffer&b,VkDeviceSize size,VkBufferUsageFlags usage){
+ void makeBuffer(Buffer&b,VkDeviceSize size,VkBufferUsageFlags usage,bool streaming=false){
   VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};info.size=size;info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;check(vkCreateBuffer(device,&info,nullptr,&b.handle),"Create buffer");
-  VkMemoryRequirements req;vkGetBufferMemoryRequirements(device,b.handle,&req);VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};alloc.allocationSize=req.size;
+  VkMemoryRequirements req;vkGetBufferMemoryRequirements(device,b.handle,&req);
+  if(streaming&&bindStreamBuffer(b,req,size))return;
+  VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};alloc.allocationSize=req.size;
   const VkMemoryPropertyFlags mapped=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
   const bool vertices=usage&VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
   alloc.memoryTypeIndex=memoryType(req.memoryTypeBits,mapped,vertices&&!deviceMappedFull?VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT:(usage&VK_BUFFER_USAGE_TRANSFER_DST_BIT)?VK_MEMORY_PROPERTY_HOST_CACHED_BIT:0); // CPU-read buffers want cached memory
@@ -1188,6 +1305,8 @@ struct GpuRenderer::Impl {
   for(auto image:swapImages){VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};v.image=image;v.viewType=VK_IMAGE_VIEW_TYPE_2D;v.format=chosen.format;v.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};VkImageView view;check(vkCreateImageView(device,&v,nullptr,&view),"Create spectator view");mirrorViews.push_back(view);VkFramebufferCreateInfo f{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};f.renderPass=mirrorPass;f.attachmentCount=1;f.pAttachments=&mirrorViews.back();f.width=mirrorExtent.width;f.height=mirrorExtent.height;f.layers=1;VkFramebuffer frame;check(vkCreateFramebuffer(device,&f,nullptr,&frame),"Create spectator framebuffer");mirrorFrames.push_back(frame);VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};VkSemaphore ready;check(vkCreateSemaphore(device,&sem,nullptr,&ready),"Create spectator semaphore");readySemaphores.push_back(ready);}
  }
  void initPresentation(){
+  DWORD_PTR allowed=0,system=0;
+  yieldOnAcquire=!vrMode&&GetProcessAffinityMask(GetCurrentProcess(),&allowed,&system)&&allowed&&std::popcount(allowed)<=2;
   if(vrMode&&surface)initMirror();
   VkExtent2D extent{};if(vrMode){auto size=VrRuntime::active()->extent();extent={uint32_t(size.first),uint32_t(size.second)};swapExtent=extent;swapFormat=VK_FORMAT_R8G8B8A8_UNORM;for(auto&i:vrOutputs){makeImage(i,extent.width,extent.height,1,swapFormat,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT);swapViews.push_back(i.view);}}else{
   VkSurfaceCapabilitiesKHR caps{};check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical,surface,&caps),"Query surface capabilities");uint32_t n=0;check(vkGetPhysicalDeviceSurfaceFormatsKHR(physical,surface,&n,nullptr),"Query surface formats");std::vector<VkSurfaceFormatKHR> formats(n);check(vkGetPhysicalDeviceSurfaceFormatsKHR(physical,surface,&n,formats.data()),"Query surface formats");
@@ -1255,6 +1374,7 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
   VkPhysicalDeviceFeatures supported{};vkGetPhysicalDeviceFeatures(m->physical,&supported);VkPhysicalDeviceFeatures enabled{};enabled.samplerAnisotropy=supported.samplerAnisotropy;
  VkPhysicalDeviceProperties deviceProperties{};vkGetPhysicalDeviceProperties(m->physical,&deviceProperties);
  float priority=1;VkDeviceQueueCreateInfo queue{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};queue.queueFamilyIndex=m->family;queue.queueCount=1;queue.pQueuePriorities=&priority;std::vector<std::string> deviceNames;if(m->surface)deviceNames.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);if(m->vrMode){std::istringstream stream(VrRuntime::active()->deviceExtensions(m->physical).c_str());for(std::string name;stream>>name;)deviceNames.push_back(name);}std::vector<const char*> deviceExtensions;for(auto&name:deviceNames)deviceExtensions.push_back(name.c_str());VkDeviceCreateInfo device{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};device.queueCreateInfoCount=1;device.pQueueCreateInfos=&queue;device.pEnabledFeatures=&enabled;device.enabledExtensionCount=uint32_t(deviceExtensions.size());device.ppEnabledExtensionNames=deviceExtensions.data();check(vkCreateDevice(m->physical,&device,nullptr,&m->device),"Create Vulkan device");vkGetDeviceQueue(m->device,m->family,0,&m->queue);
+ if(deviceProperties.deviceType==VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)m->reserveStreamMemory();
  VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pool.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;pool.queueFamilyIndex=m->family;check(vkCreateCommandPool(m->device,&pool,nullptr,&m->pool),"Create graphics command pool");
  // Allocate all per-frame command buffers plus the dedicated upload buffer in one call.
  VkCommandBufferAllocateInfo cmdAlloc{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};cmdAlloc.commandPool=m->pool;cmdAlloc.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -1503,9 +1623,14 @@ void GpuRenderer::captureScene(std::vector<std::uint32_t>&pixels,int&width,int&h
  m->barrier(image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,1,m->uploadCommand);
  m->submitUploadCommands();
  pixels.resize(size_t(width)*height);
- auto half=[](uint16_t bits){float value;if((bits&0x7c00u)==0x7c00u)value=(bits&0x03ffu)?std::numeric_limits<float>::quiet_NaN():std::numeric_limits<float>::infinity();else if((bits&0x7c00u)==0)value=std::ldexp(float(bits&0x03ffu),-24);else value=std::ldexp(1.f+float(bits&0x03ffu)/1024.f,int((bits>>10)&31)-15);return (bits&0x8000u)?-value:value;};
- if(m->sceneFormat==VK_FORMAT_R16G16B16A16_SFLOAT){auto*source=static_cast<const uint16_t*>(m->readback.mapped);for(size_t i=0;i<pixels.size();++i)pixels[i]=displayPixel(half(source[i*4]),half(source[i*4+1]),half(source[i*4+2]));
-  if(depth){depth->resize(pixels.size());for(size_t i=0;i<pixels.size();++i)(*depth)[i]=half(source[i*4+3]);}}
+
+ if(m->sceneFormat==VK_FORMAT_R16G16B16A16_SFLOAT){
+  convertHdrPixels(static_cast<const uint16_t*>(m->readback.mapped),pixels);
+  if(depth){
+   auto* source=static_cast<const uint16_t*>(m->readback.mapped);
+   depth->resize(pixels.size());
+   for(size_t i=0;i<pixels.size();++i)(*depth)[i]=decodeHalf(source[i*4+3]);
+  }}
  else if(m->sceneFormat==VK_FORMAT_R32G32B32A32_SFLOAT){auto*source=static_cast<const float*>(m->readback.mapped);for(size_t i=0;i<pixels.size();++i)pixels[i]=displayPixel(source[i*4],source[i*4+1],source[i*4+2]);
   if(depth){depth->resize(pixels.size());for(size_t i=0;i<pixels.size();++i)(*depth)[i]=source[i*4+3];}}
  else std::memcpy(pixels.data(),m->readback.mapped,pixels.size()*4);
@@ -1597,6 +1722,38 @@ void GpuRenderer::begin(int width,int height){
  m->makeTaaTargets(width,height);
 }
 void GpuRenderer::nextModule(){if(m->capturing)m->moduleBoundary=true;}
+std::uint64_t GpuRenderer::opaqueWallCandidates(const std::array<float,6>& box)const{
+ // Clip depth to the far side of the wall. Between the clipped near and
+ // far depths the perspective factor is monotone. Projecting both ends
+ // bounds every point of the box, even if it straddles the eye plane.
+ const auto& eye=m->viewState;
+ std::uint64_t mask=0;
+ for(size_t i=0;i<m->solidWalls.size();++i){
+  const auto& wall=m->solidWalls[i];
+  const int a=wall[0]==wall[3]?0:wall[1]==wall[4]?1:2;
+  const float d=wall[a]-eye[a];
+  const float farZ=box[a+(d>0?3:0)]-eye[a];
+  if(d>0?farZ<=d:farZ>=d)continue;
+  const float nearZ=box[a+(d>0?0:3)]-eye[a];
+  const float t0=d/farZ,t1=(d>0?nearZ>d:nearZ<d)?d/nearZ:1.f;
+  bool overlap=true;
+  for(int b:{(a+1)%3,(a+2)%3}){
+   const float e=eye[b],lo=box[b]-e,hi=box[b+3]-e;
+   // Leave the narrow test's inset untouched. An uncertain edge
+   // merely sends more triangles through the original coverage test.
+   if(e+std::min(lo*t0,lo*t1)>wall[b+3]||e+std::max(hi*t0,hi*t1)<wall[b]){overlap=false;break;}
+  }
+  if(overlap)mask|=1ull<<i;
+ }
+ return mask;
+}
+bool GpuRenderer::behindOpaqueWall(const std::array<float,6>& bounds,std::uint64_t candidates)const{
+ const bool hidden=m->behindWall(bounds,candidates);
+ static const bool verify=std::getenv("RM_VERIFY_WALL_MASKS")!=nullptr;
+ if(verify&&candidates!=~0ull&&hidden!=m->behindWall(bounds))
+  throw std::runtime_error("Filtered and full opaque-wall tests disagree");
+ return hidden;
+}
 void GpuRenderer::addOpaqueWall(std::array<float,6> bounds){
  // Adjacent floor slabs often meet at a map boundary. Join only exact
  // rectangles with no gaps so a stairwell can never be filled in.
@@ -1637,6 +1794,7 @@ void GpuRenderer::setEditorFloors(const std::vector<EditorFloorView>& floors,Vec
   for(size_t row=0;row<24;++row)m->vrProjection[176+i*24+row]=float(f.mask[row]&0xffffffu);}
 }
 void GpuRenderer::setCrispTexels(bool crisp){m->vrProjection[17]=crisp?1.f:0.f;}
+void GpuRenderer::setRoomAlbedo(float reflectance){m->roomAlbedo=std::clamp(reflectance,-1.f,1.f);}
 void GpuRenderer::setReferenceDisplay(bool enabled){g_referenceDisplay=enabled;}
 void GpuRenderer::setTiltShift(bool enabled){m->tiltShift=enabled;}
 void GpuRenderer::grabPresented(std::vector<std::uint32_t>* into){m->grab=into;}
@@ -1665,7 +1823,8 @@ void GpuRenderer::pauseStaticCache(){
 bool GpuRenderer::cachePending(int slot,std::uint64_t key)const{auto found=m->pendingCaches.find(slot);return found!=m->pendingCaches.end()&&found->second.key==key;}
 // The CPU half of finishing a capture: it reads only the cache and the casting table, so a worker may run it.
 void GpuRenderer::Impl::sortStaticCache(StaticCache&cache,int slot,const std::unordered_map<std::uint64_t,bool>&casting,std::vector<uint32_t>&indices){
- std::vector<Vertex> sorted;std::vector<Impl::Batch> batches;sorted.reserve(cache.vertices.size());
+ std::vector<Vertex> sorted;std::vector<Impl::Batch> batches;
+ sorted.reserve(cache.pages.size()*PageVertices+cache.vertices.size());
  std::stable_sort(cache.batches.begin(),cache.batches.end(),[](const Impl::Batch&a,const Impl::Batch&b){return a.sortKey<b.sortKey;});
  // Repeated modules on a regular axis share a vertex range. Compare *all*
  // vertex attributes so differing paint, ambient lighting, cut faces or UVs
@@ -1695,12 +1854,21 @@ void GpuRenderer::Impl::sortStaticCache(StaticCache&cache,int slot,const std::un
  };
  for(auto batch:cache.batches){
   const auto oldStart=batch.start;batch.start=uint32_t(sorted.size());
-  sorted.insert(sorted.end(),cache.vertices.begin()+oldStart,cache.vertices.begin()+oldStart+batch.count);
+  // Material batches can span pages. Their original offsets, order and
+  // full vertex stream are retained for reflections and shadow casting.
+  size_t cursor=oldStart,remaining=batch.count;
+  while(remaining){
+   const size_t page=cursor/PageVertices,offset=cursor%PageVertices;
+   const auto& src=page<cache.pages.size()?cache.pages[page]:cache.vertices;
+   const size_t count=std::min(remaining,PageVertices-offset);
+   sorted.insert(sorted.end(),src.begin()+offset,src.begin()+offset+count);
+   remaining-=count;cursor+=count;
+  }
   if(!batches.empty()&&batches.back().material==batch.material)batches.back().count+=batch.count;
   else {batch.firstRange=batch.endRange=uint32_t(cache.ranges.size());batches.push_back(batch);}
   auto& merged=batches.back();
   auto material=casting.find(batch.material);
-  if(material==casting.end()||!material->second)continue;
+  if(material==casting.end()||!material->second){cache.rigid=false;continue;}
   Range* r=nullptr;
   if(merged.endRange>merged.firstRange){
    auto& last=cache.ranges.back();uint32_t step=last.step;
@@ -1747,7 +1915,7 @@ void GpuRenderer::Impl::sortStaticCache(StaticCache&cache,int slot,const std::un
   size_t modules=0;for(const auto& r:cache.ranges)if(r.copies>1)modules+=r.copies;
   if(modules)std::ofstream("module-draws.txt",std::ios::app)<<slot<<" "<<modules<<" instanced modules\n";
  }
- cache.vertices.swap(sorted);cache.batches.swap(batches);
+ cache.pages.clear();cache.vertices.swap(sorted);cache.batches.swap(batches);
  // The unsorted copy can be large. Release it before allocating shadow indices.
  std::vector<Vertex>().swap(sorted);
  std::vector<Batch>().swap(batches);
@@ -1758,6 +1926,7 @@ void GpuRenderer::Impl::sortStaticCache(StaticCache&cache,int slot,const std::un
   std::array<float,6> bounds{1e30f,1e30f,1e30f,-1e30f,-1e30f,-1e30f};
   for(const auto&batch:cache.batches){const auto found=casting.find(batch.material);if(found==casting.end())continue;const bool casts=found->second&&slot/WorldChunkCapacity!=50&&slot/WorldChunkCapacity<80; // 50: a far chunk (SoftwareRenderer::FarChunkCaches) casts no shadow
    for(uint32_t v=batch.start;v+2<batch.start+batch.count;v+=3){const Vertex*t=&cache.vertices[v];float center[3]{};
+    if(cache.rigid)for(int c=0;c<3;++c)if(t[c].position[3]!=1||t[c].worldNormal[3]<0){cache.rigid=false;break;}
     for(int c=0;c<3;++c)for(int k=0;k<3;++k){float value=t[c].position[k];bounds[size_t(k)]=std::min(bounds[size_t(k)],value);bounds[size_t(k)+3]=std::max(bounds[size_t(k)+3],value);center[k]+=value/3.f;}
     if(!casts)continue;
     casters.push_back({Impl::shadowCellKey(int(std::floor(center[0]/4.f)),int(std::floor(center[1]/4.f)),int(std::floor(center[2]/4.f))),batch.material,v});
@@ -1798,7 +1967,7 @@ void GpuRenderer::endStaticCache(bool draw){
 void GpuRenderer::endStaticCacheLater(){
  if(!m->capturing||m->captureSlot<0)return;
  const int slot=m->captureSlot;auto found=m->staticCaches.find(slot);
- auto job=std::make_unique<Impl::Finishing>();job->cache=std::make_unique<Impl::StaticCache>(std::move(found->second));m->staticCaches.erase(found);
+ auto job=std::make_unique<Impl::Finishing>();job->owner=m.get();job->cache=std::make_unique<Impl::StaticCache>(std::move(found->second));m->staticCaches.erase(found);
  m->capturing=false;m->captureSlot=-1;
  auto*cache=job->cache.get();auto*indices=&job->indices;
  job->work=std::async(std::launch::async,[cache,indices,slot,casting=m->castingMaterials(*cache)]{Impl::sortStaticCache(*cache,slot,casting,*indices);});
@@ -1807,12 +1976,36 @@ void GpuRenderer::endStaticCacheLater(){
 bool GpuRenderer::cacheFinishing(int slot,std::uint64_t key)const{auto found=m->finishing.find(slot);return found!=m->finishing.end()&&found->second->cache->key==key;}
 bool GpuRenderer::pollStaticCache(int slot){
  auto found=m->finishing.find(slot);if(found==m->finishing.end()||found->second->work.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
+ auto&job=*found->second;
+ if(!job.copying){
+  // Sorting has published an immutable stream. Never expose a partial
+  // stream to a draw, including a draw made on a sudden camera turn.
+  job.work.get();
+  auto&cache=*job.cache;
+  if(!cache.vertices.empty()){
+   m->makeBuffer(cache.buffer,cache.vertices.size()*sizeof(Vertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,true);
+   if(!job.indices.empty())m->makeBuffer(cache.shadowIndices,job.indices.size()*sizeof(uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT,true);
+   static const bool traceAllocation=std::getenv("RM_TRACE_CHUNKS")!=nullptr;
+   if(traceAllocation)std::ofstream("stream-buffers.csv",std::ios::app)<<slot<<','<<cache.buffer.size<<','<<cache.buffer.pageCount<<','<<cache.shadowIndices.size<<','<<cache.shadowIndices.pageCount<<'\n';
+   job.copying=true;
+   job.work=std::async(std::launch::async,[dst=&cache,indices=&job.indices]{
+    std::memcpy(dst->buffer.mapped,dst->vertices.data(),dst->vertices.size()*sizeof(Vertex));
+    if(!indices->empty())std::memcpy(dst->shadowIndices.mapped,indices->data(),indices->size()*sizeof(uint32_t));
+    std::vector<Vertex>().swap(dst->vertices);
+    std::vector<uint32_t>().swap(*indices);
+   });
+   return false;
+  }
+ }
  m->installFinished(slot);return true;
 }
 void GpuRenderer::Impl::installFinished(int slot){
- auto found=finishing.find(slot);auto job=std::move(found->second);finishing.erase(found);job->work.get();
+ auto found=finishing.find(slot);auto job=std::move(found->second);finishing.erase(found);if(job->work.valid())job->work.get();
  auto&cache=staticCaches[slot];if(cache.shadowIndices.handle)shadowDirtyBounds.push_back(cache.bounds);retire(cache.buffer);retire(cache.shadowIndices);
- cache=std::move(*job->cache);uploadStaticCache(cache,job->indices);
+ cache=std::move(*job->cache);
+ job->cache.reset(); // the live cache now owns both Vulkan allocations
+ if(job->copying)shadowDirtyBounds.push_back(cache.bounds);
+ else uploadStaticCache(cache,job->indices);
 }
 void GpuRenderer::setLamps(const std::vector<std::array<float,16>>&given,bool enabled,int detail){
  size_t count=std::min(given.size(),size_t(Impl::MaxLamps));
@@ -2032,22 +2225,48 @@ void GpuRenderer::submit(MeshVertex a,MeshVertex b,MeshVertex c,const SoftwareRe
  uint64_t key;uint32_t sortKey;
  if(texture.pixels.size()>1&&m->lastPixels==texture.pixels.data()&&m->lastGeneration==texture.generation.value){key=m->lastMaterial;sortKey=m->lastSort;}
  else{key=m->material(texture);sortKey=m->materials.at(key).sortKey;m->lastPixels=texture.pixels.data();m->lastGeneration=texture.generation.value;m->lastMaterial=key;m->lastSort=sortKey;}
- auto&target=m->capturing?m->staticCaches.at(m->captureSlot).vertices:m->vertices;uint32_t start=uint32_t(target.size());
+ auto* capture=m->capturing?&m->staticCaches.at(m->captureSlot):nullptr;
+ auto&target=capture?capture->vertices:m->vertices;
+ if(capture&&target.size()==Impl::PageVertices){
+  capture->pages.emplace_back();target.swap(capture->pages.back());
+  target.reserve(Impl::PageVertices);
+ }
+ const uint32_t start=uint32_t(target.size()+(capture?capture->pages.size()*Impl::PageVertices:0));
  if(perf::enabled&&!m->capturing)++perf::streamTriangles[size_t(perf::current+1)];
  auto worldPoint=[&](Point3 p){float cy=m->viewState[3],sy=m->viewState[4],cp=m->viewState[5],sp=m->viewState[6];float forward=p.z*cp-p.y*sp;return Point3{m->viewState[0]-p.x*sy+forward*cy,m->viewState[1]+p.x*cy+forward*sy,m->viewState[2]+p.y*cp+p.z*sp};};
  Point3 worldNormal{};if(m->capturing){auto e1=b.p-a.p,e2=c.p-a.p;Point3 n{e1.y*e2.z-e1.z*e2.y,e1.z*e2.x-e1.x*e2.z,e1.x*e2.y-e1.y*e2.x};float nl=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);if(nl>.00001f)n=n*(1.f/nl);worldNormal={-n.x*m->viewState[4]-n.y*m->viewState[6]*m->viewState[3]+n.z*m->viewState[5]*m->viewState[3],n.x*m->viewState[3]-n.y*m->viewState[6]*m->viewState[4]+n.z*m->viewState[5]*m->viewState[4],n.y*m->viewState[5]+n.z*m->viewState[6]};}
  Point3 impostorCentre{};
  if(m->capturing&&m->lodTag&&m->lodTag->impostor){const MeshVertex* v[3]={&a,&b,&c};
   for(int i=0;i<3;++i)for(int j=i+1;j<3;++j)if(std::fabs(v[i]->u+v[j]->u)<.01f&&std::fabs(v[i]->v+v[j]->v)<.01f)impostorCentre=(worldPoint(v[i]->p)+worldPoint(v[j]->p))*.5f;}
- int corner=0;for(auto v:{a,b,c}){Vertex out{};if(m->capturing){auto p=worldPoint(v.p);out.position[0]=p.x;out.position[1]=p.y;out.position[2]=p.z;out.position[3]=1.f;}else{const Projection projection{float(m->width)/m->height};out.position[0]=v.p.x*Projection::horizontal;out.position[1]=-v.p.y*projection.vertical();out.position[2]=v.p.z-Projection::nearPlane;out.position[3]=v.p.z;}
-  out.uv[0]=v.u;out.uv[1]=v.v;out.lighting[0]=light;out.lighting[1]=v.light;out.lighting[2]=flatResponse;out.lighting[3]=(normals?1.f:0.f)+(texture.surfaceMap.empty()?0.f:2.f)+dissolve*.45f;
-  for(int i=0;i<2;++i){auto*dest=i?out.light1:out.light0;dest[0]=directions[i].x;dest[1]=directions[i].y;dest[2]=directions[i].z;dest[3]=weights[i];}out.surface[0]=m->capturing?(bounceAir?(*bounceAir)[size_t(corner)]:SoftwareRenderer::NoBounceAir):v.p.z;++corner;out.surface[1]=texture.emission.empty()?-(std::floor(std::clamp(texture.polish,0.f,.99f)*10.f)+std::clamp(texture.metalness,0.f,.99f)):texture.crystal?100.f+emissionScale:emissionScale;out.surface[2]=(texture.liquid?3.f:texture.transparent?2.f:texture.additive?1.f:0.f)+texture.glossStrength;out.surface[3]=m->capturing?1.f:m->renderingViewmodel?2.f:0.f;out.worldNormal[0]=worldNormal.x;out.worldNormal[1]=worldNormal.y;out.worldNormal[2]=worldNormal.z;out.worldNormal[3]=texture.parallaxScale;
+ // The three corners share the material, tangent lights and surface state.
+ // Populate those fields once. Only position, UV, vertex light and air vary.
+ Vertex out{};
+ out.lighting[0]=light;out.lighting[2]=flatResponse;out.lighting[3]=(normals?1.f:0.f)+(texture.surfaceMap.empty()?0.f:2.f)+dissolve*.45f;
+  for(int i=0;i<2;++i){auto*dest=i?out.light1:out.light0;dest[0]=directions[i].x;dest[1]=directions[i].y;dest[2]=directions[i].z;dest[3]=weights[i];}
+ out.surface[1]=texture.emission.empty()?-(std::floor(std::clamp(texture.polish,0.f,.99f)*10.f)+std::clamp(texture.metalness,0.f,.99f)):texture.crystal?100.f+emissionScale:emissionScale;
+ out.surface[2]=(texture.liquid?3.f:texture.transparent?2.f:texture.additive?1.f:0.f)+texture.glossStrength;out.surface[3]=m->capturing?1.f:m->renderingViewmodel?2.f:0.f;
+ out.worldNormal[0]=worldNormal.x;out.worldNormal[1]=worldNormal.y;out.worldNormal[2]=worldNormal.z;out.worldNormal[3]=texture.parallaxScale;
   // A particle card (surface code 5; 0-4 are opaque, additive, blended, liquid and their gloss): its opacity, the depth over which it fades into what lies
   // behind it (when this frame has the room's depth to read), its flipbook blend and the step to
   // the next frame in the atlas, in the lamp slots it has no use for. A soft light card (soft and additive,
   // a light shaft's: surface code 6) takes the same, and whether it fades edge-on (light1.z).
   if(card&&texture.soft&&!m->capturing){out.light0[0]=card->opacity;out.light0[1]=card->soft;out.light0[2]=m->softDepthLive()?1.f:0.f;out.light0[3]=0.f;
    out.light1[0]=card->blend;out.light1[1]=card->step;out.light1[2]=card->grazing;out.light1[3]=0.f;out.surface[2]=texture.additive?6.f:5.f;}
+ const float vertical=capture?0.f:Projection{float(m->width)/m->height}.vertical();
+ int corner=0;
+ for(const MeshVertex* vertex:{&a,&b,&c}){
+  const auto& v=*vertex;
+  if(capture){
+   auto p=worldPoint(v.p);
+   out.position[0]=p.x;out.position[1]=p.y;out.position[2]=p.z;out.position[3]=1.f;
+   out.surface[0]=bounceAir?(*bounceAir)[size_t(corner)]:SoftwareRenderer::NoBounceAir;
+  }else{
+   out.position[0]=v.p.x*Projection::horizontal;out.position[1]=-v.p.y*vertical;
+   out.position[2]=v.p.z-Projection::nearPlane;out.position[3]=v.p.z;
+   out.surface[0]=v.p.z;
+  }
+  out.uv[0]=v.u;out.uv[1]=v.v;out.lighting[1]=v.light;
+  ++corner;
   // Painterly Horizon LOD markers ride in the parallax slot (negative values).
   if(const auto*tag=m->capturing?m->lodTag:nullptr){
    if(tag->impostor){out.position[0]=impostorCentre.x;out.position[1]=impostorCentre.y;out.position[2]=impostorCentre.z;out.position[3]=1.f;
@@ -2141,6 +2360,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
  vkCmdSetViewport(cmd,0,1,&viewport);vkCmdSetScissor(cmd,0,1,&scissor);
  VkDeviceSize offset=0;VkBuffer currentBuffer=VK_NULL_HANDLE;
  if(bytes){currentBuffer=vb.handle;vkCmdBindVertexBuffers(cmd,0,1,&currentBuffer,&offset);}
+ m->rangeFrustum.set(m->viewState.data(),Projection::horizontal,m->taaJitter[0],m->taaJitter[1],m->vrMode);
  m->vrProjection[26]=Projection::horizontal;m->vrProjection[27]=Projection::nearPlane;
  std::memcpy(m->projectionBuffers[m->frameIndex].mapped,m->vrProjection.data(),sizeof(m->vrProjection));vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->pipelineLayout,1,1,&m->projectionSets[m->frameIndex],0,nullptr);
  vkCmdPushConstants(cmd,m->pipelineLayout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(m->viewState),m->viewState.data());
@@ -2163,7 +2383,11 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
  auto flushTransparent=[&]{if(split&&!transparentDraws.empty())splitScene();for(const auto& draw:transparentDraws){if(currentBuffer!=draw.buffer){vkCmdBindVertexBuffers(cmd,0,1,&draw.buffer,&offset);currentBuffer=draw.buffer;++st[3];}auto pipeline=draw.additive?m->additive:draw.actor?m->actorTransparent:draw.liquid?m->liquid:m->transparent;if(previous!=pipeline){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);previous=pipeline;++st[2];}vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->pipelineLayout,0,1,&draw.material,0,nullptr);++st[0];++st[1];if(draw.actor){vkCmdDraw(cmd,3,draw.count,0,draw.start);st[6]+=draw.count;}else{vkCmdDraw(cmd,draw.count,1,draw.start,0);st[draw.cached?4:5]+=draw.count/3;}}transparentDraws.clear();};
  for(auto&batch:m->batches){
   if(batch.clear){flushTransparent();VkClearAttachment attachment{};attachment.aspectMask=VK_IMAGE_ASPECT_DEPTH_BIT;attachment.clearValue.depthStencil={1,0};VkClearRect rect{scissor,0,1};vkCmdClearAttachments(cmd,1,&attachment,1,&rect);continue;}
-  if(batch.cache){auto found=m->staticCaches.find(batch.cacheSlot);if(found==m->staticCaches.end()||!found->second.buffer.handle||m->cacheOutsideView(found->second.bounds))continue;auto buffer=found->second.buffer.handle;if(currentBuffer!=buffer){vkCmdBindVertexBuffers(cmd,0,1,&buffer,&offset);currentBuffer=buffer;++st[3];}++st[7];for(auto&cached:found->second.batches){auto*material=m->findMaterial(cached.material);if(!material)continue;auto&mat=*material;if(mat.transparent){transparentDraws.push_back({buffer,mat.set,cached.count,cached.start,false,mat.liquid,true});continue;}auto pipeline=mat.additive?m->additive:m->opaque;if(pipeline!=previous){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);previous=pipeline;++st[2];}vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->pipelineLayout,0,1,&mat.set,0,nullptr);++st[1];
+  if(batch.cache){auto found=m->staticCaches.find(batch.cacheSlot);if(found==m->staticCaches.end()||!found->second.buffer.handle||m->cacheOutsideView(found->second.bounds))continue;
+   // Cull a wholly covered rigid cache in the eye pass only. Its shadow
+   // ranges, probe data and animated geometry keep their existing paths.
+   if(found->second.rigid&&(m->rangeFrustum.outside(found->second.bounds)||m->behindWall(found->second.bounds)))continue;
+   auto buffer=found->second.buffer.handle;if(currentBuffer!=buffer){vkCmdBindVertexBuffers(cmd,0,1,&buffer,&offset);currentBuffer=buffer;++st[3];}++st[7];for(auto&cached:found->second.batches){auto*material=m->findMaterial(cached.material);if(!material)continue;auto&mat=*material;if(mat.transparent){transparentDraws.push_back({buffer,mat.set,cached.count,cached.start,false,mat.liquid,true});continue;}auto pipeline=mat.additive?m->additive:m->opaque;if(pipeline!=previous){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);previous=pipeline;++st[2];}vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->pipelineLayout,0,1,&mat.set,0,nullptr);++st[1];
    auto draw=[&](uint32_t first,uint32_t count,uint32_t copies,uint32_t step){
     vkCmdDraw(cmd,count,copies,first,step);++st[0];st[4]+=copies*(count/3);
    };
@@ -2172,8 +2396,28 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
    auto flush=[&]{if(count)draw(first,count,1,0);count=0;};
    for(auto i=cached.firstRange;i<cached.endRange;++i){
     const auto& r=found->second.ranges[i];
-    if(m->cacheOutsideView(r.bounds)||m->behindWall(r.bounds)){flush();continue;}
-    if(r.copies>1){flush();draw(r.start,r.count,r.copies,r.step);continue;}
+    if(m->rangeFrustum.outside(r.bounds)||m->behindWall(r.bounds)){flush();continue;}
+    if(r.copies>1){
+     flush();
+     // Trim wholly out-of-view ends of a long row. Keep a single draw.
+     // The low byte of firstInstance selects the first surviving copy.
+     unsigned firstCopy=0,endCopy=r.copies;
+     if(r.copies>=4&&!m->vrMode){
+      const unsigned axis=r.step>>29;
+      const float stride=float(int((r.step>>8)&0x1fffff)-1048576)/4096.f;
+      auto outsideCopy=[&](unsigned i){
+       auto b=r.bounds;
+       float left=stride*float(i),right=stride*float(r.copies-1-i);
+       b[axis]+=std::max(left,-right)-.001f;
+       b[axis+3]+=std::min(left,-right)+.001f;
+       return m->rangeFrustum.outside(b);
+      };
+      while(firstCopy<endCopy&&outsideCopy(firstCopy))++firstCopy;
+      while(firstCopy<endCopy&&outsideCopy(endCopy-1))--endCopy;
+     }
+     if(firstCopy<endCopy)draw(r.start,r.count,endCopy-firstCopy,r.step+firstCopy);
+     continue;
+    }
     if(!count)first=r.start;
     count+=r.count;
    }
@@ -2279,11 +2523,19 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
  const auto waited=std::chrono::steady_clock::now();
  m->frameInFlight[m->frameIndex]=false;m->readStamps(m->frameIndex);
  pixels.resize(size_t(m->width*m->height));
- auto half=[](uint16_t bits){float value;if((bits&0x7c00u)==0x7c00u)value=(bits&0x03ffu)?std::numeric_limits<float>::quiet_NaN():std::numeric_limits<float>::infinity();else if((bits&0x7c00u)==0)value=std::ldexp(float(bits&0x03ffu),-24);else value=std::ldexp(1.f+float(bits&0x03ffu)/1024.f,int((bits>>10)&31)-15);return (bits&0x8000u)?-value:value;};
- if(m->sceneFormat==VK_FORMAT_R16G16B16A16_SFLOAT){auto*source=static_cast<const uint16_t*>(m->readback.mapped);for(size_t i=0;i<pixels.size();++i)pixels[i]=displayPixel(half(source[i*4]),half(source[i*4+1]),half(source[i*4+2]));}
+
+ if(m->sceneFormat==VK_FORMAT_R16G16B16A16_SFLOAT){
+  convertHdrPixels(static_cast<const uint16_t*>(m->readback.mapped),pixels);}
  else if(m->sceneFormat==VK_FORMAT_R32G32B32A32_SFLOAT){auto*source=static_cast<const float*>(m->readback.mapped);for(size_t i=0;i<pixels.size();++i)pixels[i]=displayPixel(source[i*4],source[i*4+1],source[i*4+2]);}
  else std::memcpy(pixels.data(),m->readback.mapped,pixels.size()*4);
  {auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};m->finishMs={ms(finishStart,recorded),ms(recorded,waited),ms(waited,std::chrono::steady_clock::now())};}
+ static const bool traceReadback=std::getenv("RM_READBACK_TRACE")!=nullptr;
+ if(traceReadback){
+  static std::ofstream csv("readback-times.csv");
+  if(csv.tellp()==0)csv<<"width,height,record_ms,wait_ms,convert_ms,draws,static_tri,dynamic_tri,shadow_tri\n";
+  csv<<m->width<<','<<m->height<<','<<m->finishMs[0]<<','<<m->finishMs[1]<<','<<m->finishMs[2]<<','
+     <<st[0]<<','<<st[4]<<','<<st[5]<<','<<st[9]<<'\n';
+ }
 }
 void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,int overlayHeight,bool underwater,float sceneDim,float damageFlash,float shotKick,float alarm){
  if(!m->surface&&!m->vrMode)return;
@@ -2323,7 +2575,18 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
  vkUpdateDescriptorSets(m->device,3,writes,0,nullptr);
  // Acquire swapchain image — use this slot's semaphore.
  uint32_t imageIndex=m->vrMode?uint32_t(m->vrEye):0;
- VkResult acquire=m->vrMode?VK_SUCCESS:vkAcquireNextImageKHR(m->device,m->swapchain,UINT64_MAX,m->acquiredSems[m->frameIndex],VK_NULL_HANDLE,&imageIndex);
+ VkResult acquire=VK_SUCCESS;
+ if(!m->vrMode){
+  // With only one or two logical CPUs, a blocking acquire can monopolize
+  // a thread for >100 ms. Try the ready image first. VK_NOT_READY leaves
+  // the semaphore untouched. Yield briefly, then use the normal wait.
+  for(unsigned retry=0;;++retry){
+   const bool poll=m->yieldOnAcquire&&retry<3;
+   acquire=vkAcquireNextImageKHR(m->device,m->swapchain,poll?0:UINT64_MAX,m->acquiredSems[m->frameIndex],VK_NULL_HANDLE,&imageIndex);
+   if(!poll||acquire!=VK_NOT_READY)break;
+   Sleep(retry==0?0:1);
+  }
+ }
  if(acquire==VK_ERROR_OUT_OF_DATE_KHR){m->submitCommandsAsync();m->recreatePresentation();return;}
  // A suboptimal image is still valid and its acquire semaphore must be
  // consumed. Present it, then rebuild if presentation also requests it.
@@ -2373,7 +2636,10 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
  VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};present.waitSemaphoreCount=1;present.pWaitSemaphores=&m->readySemaphores[imageIndex];present.swapchainCount=1;present.pSwapchains=&m->swapchain;present.pImageIndices=&imageIndex;
  VkResult result=vkQueuePresentKHR(m->queue,&present);
  if(grabbed.handle){vkQueueWaitIdle(m->queue);const auto* from=static_cast<const std::uint32_t*>(grabbed.mapped);
-  m->grab->assign(from,from+size_t(m->swapExtent.width)*m->swapExtent.height);m->grab=nullptr;m->destroy(grabbed);}
+  m->grab->assign(from,from+size_t(m->swapExtent.width)*m->swapExtent.height);
+  if(m->swapFormat==VK_FORMAT_R8G8B8A8_UNORM)
+   for(auto& p:*m->grab)p=(p&0xff00ff00u)|((p&255u)<<16)|((p>>16)&255u);
+  m->grab=nullptr;m->destroy(grabbed);}
  if(result==VK_ERROR_OUT_OF_DATE_KHR||result==VK_SUBOPTIMAL_KHR||acquire==VK_SUBOPTIMAL_KHR){
   // Need to drain before recreating swapchain.
   check(vkWaitForFences(m->device,1,&m->fences[m->frameIndex],VK_TRUE,5000000000ull),"Wait for present fence");

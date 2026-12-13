@@ -1026,6 +1026,13 @@ public:
     float clearanceHeight(float x,float y,float feet=-1e9f)const;
     // sight: a see-through door (a grille, Door::seeThrough) does not stop the ray.
     bool rayClear(Vec2 a,float az,Vec2 b,float bz,bool doors=true,bool dynamic=true,bool shelfCavities=false,bool sight=false)const;
+    struct LightSolid {Point3 center,half;float cosine=1,sine=0;};
+    // A rebuild has a new serial even when the allocator reuses a previously
+    // unloaded map's addresses. Never accelerate the volumetric trace here.
+    std::uint64_t lightingGeometrySerial()const{
+        return m_lightNodes.empty()||outdoors()||!m_waterVolumes.empty()?0:m_lightSerial;
+    }
+    const std::vector<LightSolid>& lightingSolids()const{return m_lightSolids;}
     // Static optical visibility: exact solid intersections, separate from player hull clearance.
     bool lightRayClear(Vec2 a,float az,Vec2 b,float bz)const;
     // The first optical solid on the segment a..b (the boxes lightRayClear tests, terrain and
@@ -1142,7 +1149,7 @@ private:
     float terrainDensity(float x,float y,float z)const;
     float terrainSurfaceBelow(float x,float y,float feet)const;
     float terrainSurfaceAbove(float x,float y,float feet)const;
-    struct LightSolid {Point3 center,half;float cosine=1,sine=0;};
+    mutable std::uint64_t m_lightSerial=0;
     struct LightNode {Point3 minimum,maximum;int begin=0,end=0,left=-1,right=-1;};
     mutable std::vector<LightSolid> m_lightSolids;
     mutable std::vector<LightNode> m_lightNodes;
