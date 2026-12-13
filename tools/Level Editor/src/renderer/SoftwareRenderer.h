@@ -666,6 +666,8 @@ private:
         Mesh{7212},Mesh{7214},Mesh{7215},
         Mesh{7216},Mesh{7218},Mesh{7220}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
+    static std::string signKey(const AuthoredSign& sign);
+    std::future<std::vector<std::pair<std::string,Texture>>> m_signJob;
     std::unordered_map<std::string,Texture> m_facilityTextures;
     const Texture& facilityTexture(int mesh,int part)const;
     // What a shard (clutter kind 6, ShardOf) is drawn from: the mesh it is an eighth of (null: a
@@ -685,8 +687,8 @@ private:
     Texture m_terminalTexture,m_cautionSign;
     Texture m_logo;
     Texture makeSign(const char* title,const char* subtitle,std::uint32_t accent);
-    Texture makeSign(const signart::Design& design,float aspect);
-    Texture makeSign(const AuthoredSign& sign);
+    static Texture makeSign(const signart::Design& design,float aspect);
+    static Texture makeSign(const AuthoredSign& sign);
     // The sheet as seen lying in the world (letter, note, sticky), and the
     // same paper read in the hand.
     Texture makePaperProp(Readable kind);
@@ -759,7 +761,8 @@ private:
     void warmModel(int model,std::vector<const Texture*>* textures=nullptr)const;
     std::mutex m_warmLock;std::vector<const Texture*> m_gpuPending;
     std::vector<std::uint64_t> m_warmKeys;
-    std::vector<std::future<void>> m_warmJobs;
+    std::vector<std::shared_future<void>> m_warmJobs;
+    std::shared_future<void> m_aheadModels;
 public:
     // Every library model and texture decoded now (the lab's material audit, model checks).
     void loadWholeLibrary();
@@ -827,6 +830,7 @@ private:
     std::vector<float> m_sceneZ;
     bool m_visibilityCulling=true;
     bool m_cacheFixedServices=true;
+    std::shared_ptr<class LightVisibility> m_lampVisibility;
     int m_shadowBudgetLimit=2200;
     std::array<std::unordered_map<std::uint64_t,float>,Game::MaxChunks> m_chunkLighting;
     std::array<std::unordered_map<std::uint64_t,NormalLighting>,Game::MaxChunks> m_chunkNormalLighting;

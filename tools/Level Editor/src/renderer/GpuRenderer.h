@@ -21,6 +21,9 @@ public:
  void setEditorFloors(const std::vector<EditorFloorView>& floors,Vec2 origin);
  // Ambient occlusion, distance haze, wide bloom and grade (HDR, non-VR only).
  void setPostProcessing(bool enabled,bool occlusionView=false);
+ // Mean room reflectance for material previews without a captured probe.
+ // Negative restores the configured room average.
+ void setRoomAlbedo(float reflectance);
  bool postProcessing()const;
  // Temporal anti-aliasing (windowed path only; headless frames stay exact).
  void setTemporalAA(bool enabled);
@@ -74,6 +77,9 @@ public:
  // Boundaries of authored modules, before material sorting.
  void nextModule();
  void addOpaqueWall(std::array<float,6> bounds);
+ // Candidates are valid until the next addOpaqueWall or setView.
+ std::uint64_t opaqueWallCandidates(const std::array<float,6>& bounds)const;
+ bool behindOpaqueWall(const std::array<float,6>& bounds,std::uint64_t candidates=~0ull)const;
  bool hasStaticMesh(int slot)const;
  bool staticCacheCurrent(int slot,std::uint64_t key)const;
  // Draw an existing cache as it is (a stand-in while its replacement waits for a frame's bake budget); false if none.
