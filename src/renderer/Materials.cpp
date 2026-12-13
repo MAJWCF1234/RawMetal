@@ -175,7 +175,9 @@ std::vector<std::uint32_t> deriveSurfaceMap(std::vector<std::uint32_t>& pixels,i
    else{const auto& rust=materialRange(Material::Rust);rough+=(rust.lo+t[i]*(rust.hi-rust.lo)-rough)*second[i];k*=1.f-second[i];}}
   if(m==Material::PaintedMetal&&k>0){const auto& steel=materialRange(Material::BareSteel);rough+=(steel.lo+t[i]*(steel.hi-steel.lo)-rough)*k;}
   // Albedo: a metal texel to its F0; a dielectric out of the black no real surface has (linear .006).
-  const bool keepAlbedo=m==Material::Glass||m==Material::Water||m==Material::Crystal||m==Material::Screen;
+  // The CRT screen shares an authored atlas with the casing and keyboard.
+  // Keep the painted blacks and phosphor values through material generation.
+  const bool keepAlbedo=name=="pc_1"||m==Material::Glass||m==Material::Water||m==Material::Crystal||m==Material::Screen;
   float cr=r[i],cg=g[i],cb=b[i];const float scale=keepAlbedo?1.f:1.f+(f0Scale-1.f)*k;cr*=scale;cg*=scale;cb*=scale;
   const float l=.2126f*cr+.7152f*cg+.0722f*cb;
   if(!keepAlbedo&&k<.5f&&l<.006f){if(l>1e-5f){const float lift=.006f/l;cr*=lift;cg*=lift;cb*=lift;}else cr=cg=cb=.006f;}

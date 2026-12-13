@@ -1331,6 +1331,8 @@ void World::buildLightOcclusion()const{
   int left=self(self,begin,middle),right=self(self,middle,end);m_lightNodes[index].left=left;m_lightNodes[index].right=right;return index;
  };
  if(!m_lightSolids.empty())build(build,0,int(m_lightSolids.size()));
+ static std::atomic<std::uint64_t> nextLightSerial{1};
+ m_lightSerial=nextLightSerial.fetch_add(1,std::memory_order_relaxed);
 }
 bool World::lightRayClear(Vec2 a,float az,Vec2 b,float bz)const{
  perf::count(perf::LightRay);

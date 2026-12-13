@@ -1,0 +1,4 @@
+# Authored Security Yard guards and two controlled crowds. Run with the standard AI and rendering paths.
+yard-guards 58 12 6 -19 90 0 240 wake warm 60 scale 50
+foundry-swarm 0 start start - 0 0 240 clear spawn huntsman 12 wake warm 60 scale 50
+pressure-swarm 1 start start - 0 0 240 clear spawn mutant 12 wake warm 60 scale 50

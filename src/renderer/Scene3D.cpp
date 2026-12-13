@@ -6,6 +6,7 @@
 #include "ExteriorLighting.h"
 #include "ShapeCulling.h"
 #include "DistantGround.h"
+#include "LightVisibility.h"
 #include <chrono>
 #include "SoftMesh.h"
 #include "../game/physics/PropBodies.h"
@@ -854,6 +855,20 @@ const LightShaftShape& lightShaftShape(const World& w,size_t index){
 void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  perf::Scope frameProfile(perf::Scene);
  if(clearDepth)std::fill(m_zbuffer.begin(),m_zbuffer.end(),std::numeric_limits<float>::infinity());
+ // Opt-in CPU stage trace. Keep the stream buffered and isolate trace runs from benchmarks.
+ static const bool traceChunks=std::getenv("RM_TRACE_CHUNKS")!=nullptr;
+ static thread_local int traceFrame=0;
+ if(traceChunks&&(level<0||level==game.level())&&!m_ahead)++traceFrame;
+ auto traceStart=traceChunks?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+ auto tracePhase=[&](const char* tag){
+  if(!traceChunks)return;
+  static thread_local std::ofstream log("chunk-time.csv");
+  auto now=std::chrono::steady_clock::now();
+  double us=std::chrono::duration<double,std::micro>(now-traceStart).count();
+  if(us>=3.)log<<traceFrame<<','<<game.level()<<','<<level<<','<<int(m_ahead!=nullptr)<<','<<tag<<','<<us<<'\n';
+  traceStart=std::chrono::steady_clock::now();
+ };
+ struct TraceExit { decltype(tracePhase)& mark;~TraceExit(){mark("exit");} } traceExit{tracePhase};
  if(level<0)level=game.level();const auto&w=m_ahead?*m_ahead->world:game.chunkWorld(level);
  const float dormantFloor=game.dormantBelow(level);
  auto player=m_view;player.pos+=game.chunkOffset(game.level())-game.chunkOffset(level);
@@ -1059,6 +1074,32 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  };
  // The open-air bounce point's height for the last static per-pixel sample (GPU vertex data).
  float illuminationAir=SoftwareRenderer::NoBounceAir;
+ // Only visibility is reused. Ambient, flashlights, current light power
+ // and the probe response still evaluate for the current simulation frame.
+ bool volumeChecked=false;
+ std::uint64_t volumeKey=0;
+ auto visibleToLight=[&](Point3 a,Point3 b){
+  static const bool verify=std::getenv("RM_VERIFY_LIGHT_RAYS")!=nullptr;
+  static const bool reference=std::getenv("RM_REFERENCE_LIGHT_RAYS")!=nullptr;
+  auto original=[&]{return w.lightRayClear({a.x,a.y},a.z,{b.x,b.y},b.z);};
+  if(reference)return original();
+  if(!m_lampVisibility)m_lampVisibility=std::make_shared<LightVisibility>();
+  if(!volumeChecked){
+   volumeChecked=true;
+   if(!m_ahead&&w.custom())volumeKey=m_lampVisibility->volumeKey(w,game.renderSerial(),game.staticRevision(level));
+  }
+  const bool visible=m_lampVisibility->clear(w,a,b,volumeKey);
+  if(verify){
+   static std::ofstream log("light-ray-checks.txt");
+   static uint64_t checked=0,errors=0;
+   if(original()!=visible){
+    ++errors;
+    if(errors<=16)log<<"mismatch "<<w.level()<<" "<<a.x<<" "<<a.y<<" "<<a.z<<" "<<b.x<<" "<<b.y<<" "<<b.z<<std::endl;
+   }
+   if((++checked%10000)==0)log<<checked<<" compared "<<errors<<" mismatches"<<std::endl;
+  }
+  return visible;
+ };
  auto illumination=[&](Point3 point,Point3 normal){
   float normalLength=std::sqrt(normal.x*normal.x+normal.y*normal.y+normal.z*normal.z);if(normalLength<.00001f)return .7f;normal=normal*(1/normalLength);
   illuminationAir=SoftwareRenderer::NoBounceAir;
@@ -1073,9 +1114,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    const float reachIn=1.f/(lookLampReach()*lookLampReach()),punch=lookLampPunch();
    for(auto source:lightCells[lightCell(point)]){const auto& fixture=w.lights()[source];auto delta=lightFrames[source].emitter-point;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;float weight=fixture.reach(delta,d2*reachIn)*punch*lampPower(source);if(d2<.001f||weight<=0)continue;
     if(float bounce=fixture.bounce(d2*reachIn)*punch*lampPower(source)*(probes&&!fixture.switchable()?.5f:1.f);bounce>.002f){if(!roomReady){room=bounceProbe(point,normal);roomReady=true;}
-     auto target=lightFrames[source].target;if(!fixture.shadows||w.lightRayClear({room.x,room.y},room.z,{target.x,target.y},target.z))brightness+=bounce;}
+     auto target=lightFrames[source].target;if(!fixture.shadows||visibleToLight(room,target))brightness+=bounce;}
     float distance=std::sqrt(d2),facing=std::max(0.f,normal.x*delta.x+normal.y*delta.y+normal.z*delta.z)/distance;if(facing<=0)continue;
-    auto start=point+delta*(.04f/distance),target=lightFrames[source].target;float visibility=!fixture.shadows||w.lightRayClear({start.x,start.y},start.z,{target.x,target.y},target.z)?1.f:.04f;
+    auto start=point+delta*(.04f/distance),target=lightFrames[source].target;float visibility=!fixture.shadows||visibleToLight(start,target)?1.f:.04f;
     brightness+=visibility*facing*weight;
    }
    return std::clamp(brightness*(.35f+.65f*w.liftLampPower())+sunTerm(normal)+flashlightContribution(point,normal)+muzzleContribution(point,normal),.075f*(1.f-dark),4.f);
@@ -1129,10 +1170,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     float distance=std::sqrt(d2),facing=std::max(0.f,normal.x*delta.x+normal.y*delta.y+normal.z*delta.z)/distance;
     float side=normal.x*delta.x+normal.y*delta.y+normal.z*delta.z>=0?1.f:-1.f;auto origin=point+normal*(side*.025f)+delta*(.025f/distance);
     float visibility=0;
-    for(auto target:lightFrames[source].shadowSamples){if(shadowBudget<=0)continue;--shadowBudget;visibility+=!fixture.shadows||w.lightRayClear({origin.x,origin.y},origin.z,{target.x,target.y},target.z)?1.f:.04f;}
+    for(auto target:lightFrames[source].shadowSamples){if(shadowBudget<=0)continue;--shadowBudget;visibility+=!fixture.shadows||visibleToLight(origin,target)?1.f:.04f;}
     float contribution=(visibility/3.f)*(.04f+.96f*facing)*weight;
     if(float bounce=fixture.bounce(d2)*(probes&&!fixture.switchable()?.5f:1.f);bounce>.002f&&shadowBudget>0){if(!roomReady){room=bounceProbe(point,normal);roomReady=true;}auto target=lightFrames[source].target;
-     --shadowBudget;if(!fixture.shadows||w.lightRayClear({room.x,room.y},room.z,{target.x,target.y},target.z))contribution+=bounce;}
+     --shadowBudget;if(!fixture.shadows||visibleToLight(room,target))contribution+=bounce;}
     if(!lampSwitchable[source])brightness+=contribution;
     else{switched+=lampPower(source)*contribution;if(shadowBudget>0)m_lightingCache.emplace(key|lampTag(source),contribution);}
    }
@@ -1176,7 +1217,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     auto target=lightFrames[source].target;if(!uncached)--shadowBudget;
     // A flickering lamp changes how bright it is, not what's in its way. Things that move share an answer
     // with anything within a hand's width of them. If you can see the difference, you're not playing the game.
-    auto clear=[&]{return w.lightRayClear({start.x,start.y},start.z,{target.x,target.y},target.z);};
+    auto clear=[&]{return visibleToLight(start,target);};
     const auto spot=movingGeometry?1ull<<62|(bits(std::round(center.x*4)/4)|(bits(std::round(center.y*4)/4)<<12)|(bits(std::round(center.z*4)/4)<<24)):key;
     if(fixture.shadows&&!remembered(spot|std::uint64_t(source&0x3fff)<<36,clear))weight*=.04f;
     if(weight<=lights.weights[1])continue;
@@ -1230,11 +1271,23 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(std::fabs(uvScale.x)<1e-6f||std::fabs(uvScale.y)<1e-6f)return 1.f;
   const float mu=len(b-a)/std::fabs(uvScale.x),mv=len(d-a)/std::fabs(uvScale.y);
   return mu>1e-6f&&mv>1e-6f&&std::isfinite(mv/mu)?mv/mu:1.f;};
- auto tri=[&](MeshVertex a,MeshVertex b,MeshVertex c,const Texture&t,float light){
+ // Cached ranges are tested on submission. For uncached geometry in
+ // neighbouring rooms, test the actual face before its lighting and mesh
+ // expansion. One opaque rectangle must cover the entire projected box.
+ const bool otherRoom=m_gpuFrame&&m_visibilityCulling&&!m_vrRendering&&!m_ahead&&level!=game.level();
+ const Vec2 roomOrigin=game.chunkOffset(level);
+ auto behindRoomWall=[&](Point3 a,Point3 b,Point3 c,Point3 d,std::uint64_t candidates=~0ull){
+  if(!otherRoom||m_staticGeometryBuild)return false;
+  return m_gpu->behindOpaqueWall({
+    roomOrigin.x+std::min({a.x,b.x,c.x,d.x}),roomOrigin.y+std::min({a.y,b.y,c.y,d.y}),std::min({a.z,b.z,c.z,d.z}),
+    roomOrigin.x+std::max({a.x,b.x,c.x,d.x}),roomOrigin.y+std::max({a.y,b.y,c.y,d.y}),std::max({a.z,b.z,c.z,d.z})},candidates);
+ };
+ auto tri=[&](MeshVertex a,MeshVertex b,MeshVertex c,const Texture&t,float light,bool screened=false){
   if(turned()){turnUv(a.u,a.v,1.f);turnUv(b.u,b.v,1.f);turnUv(c.u,c.v,1.f);}
   perf::ActorTriangleScope profile;
   if(!m_staticGeometryBuild&&std::max({a.p.z,b.p.z,c.p.z})<dormantFloor)return;
   auto A=cameraPoint(a.p,game),B=cameraPoint(b.p,game),C=cameraPoint(c.p,game);if(outside(A)&outside(B)&outside(C))return;
+  if(!screened&&behindRoomWall(a.p,b.p,c.p,c.p))return;
   const bool needsNormalLighting=!objectLighting&&(!t.normalLevels.empty()||t.glossStrength>0);
   Point3 worldCenter{},worldNormal{};
   if(needsNormalLighting)worldCenter=(a.p+b.p+c.p)*(1.f/3.f);
@@ -1264,6 +1317,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  auto emitQuad=[&](Point3 a,Point3 b,Point3 c,Point3 d,const Texture&t,float light,Vec2 uvScale=Vec2{1,1},Vec2 uvOffset=Vec2{}){
   if(!m_staticGeometryBuild&&std::max({a.z,b.z,c.z,d.z})<dormantFloor)return;
   if(outside(cameraPoint(a,game))&outside(cameraPoint(b,game))&outside(cameraPoint(c,game))&outside(cameraPoint(d,game)))return;
+  if(behindRoomWall(a,b,c,d))return;
   // A flat face (a floor decal a hand's breadth above the floor) is tested as a box at least 5 cm
   // tall, or the occlusion test calls it hidden behind the very floor it lies on.
   {const float low=std::min({a.z,b.z,c.z,d.z}),high=std::max({std::max({a.z,b.z,c.z,d.z}),low+.05f});
@@ -1317,6 +1371,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  auto emitQuadPiece=[&](Point3 a,Point3 b,Point3 c,Point3 d,const Texture&t,float light,Vec2 uvScale,Vec2 uvOffset,bool skipBoxes){
   if(!m_staticGeometryBuild&&std::max({a.z,b.z,c.z,d.z})<dormantFloor)return;
   if(outside(cameraPoint(a,game))&outside(cameraPoint(b,game))&outside(cameraPoint(c,game))&outside(cameraPoint(d,game)))return;
+  if(behindRoomWall(a,b,c,d))return;
   auto size=[](Point3 v){return std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);};
   int columns=1,rows=1;
   if(light<1.5f&&(t.mips.empty()||!t.normalLevels.empty())){columns=std::clamp(int(std::ceil(size(b-a))),1,16);rows=std::clamp(int(std::ceil(size(d-a))),1,16);}
@@ -1486,6 +1541,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    objectNormalLighting=&blendedExteriorGloss;
   }else objectNormalLighting=nullptr;
  };
+ tracePhase("setup");
  if(level==game.level()){const auto&v=m_view;auto hands=exteriorLight({v.pos.x,v.pos.y,v.z+v.eye-.25f},.45f,.45f,.5f,kPi*.5f-v.angle,false);
   m_handNormals=hands.normals;m_handLight=hands.brightness;m_handLightReady=true;}
  auto prop=[&](Mesh&mesh,const Texture&texture,float x,float y,float height,float yaw,float footprint=.94f,float base=-999.f){
@@ -1527,6 +1583,21 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(walker){x=walker->x;y=walker->y;base=walker->z;yaw=walker->yaw;}
   if(!m_staticGeometryBuild&&base+height<dormantFloor)return;Point3 receiver{x,y,base+height*.5f};if(!sphereVisible(receiver,std::max({width,depth,height})))return;
   float radius=std::max(width,depth);if(hidden({x-radius,y-radius,base},{x+radius,y+radius,base+height}))return;
+  std::uint64_t wallMask=~0ull;
+  // For a rigid model the extrema of the transformed mesh lie within
+  // the rotated box. Reject an entirely covered model before lighting it.
+  if(otherRoom&&!m_staticGeometryBuild&&!walker&&!facilitySoft&&!modelPitch&&!modelRoll&&!slopeX&&!slopeY){
+   const float cs=std::abs(std::cos(yaw)),sn=std::abs(std::sin(yaw));
+   Point3 h{.5f*(cs*std::abs(width)+sn*std::abs(depth))+.01f,.5f*(sn*std::abs(width)+cs*std::abs(depth))+.01f,.5f*std::abs(height)+.01f};
+   if(behindRoomWall(receiver-h,receiver+h,receiver-h,receiver+h))return;
+   // The wall list stays fixed during this model. Only walls overlapping
+   // the projected hull can possibly hide one of its triangles.
+   if(mesh.triangles.size()>=32){
+    const auto lo=receiver-h,hi=receiver+h;
+    wallMask=m_gpu->opaqueWallCandidates({roomOrigin.x+lo.x,roomOrigin.y+lo.y,lo.z,
+                                         roomOrigin.x+hi.x,roomOrigin.y+hi.y,hi.z});
+   }
+  }
   objectLighting=true;
   auto&materials=facilityMaterials[size_t(model)];
   if(!materials.ready){
@@ -1543,6 +1614,11 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   Point3 flatNormal{};   // a bent padded face is lit as it lies flat: its dent shades by the bend alone (no glint off the slope)
   float softFace=1;      // and its lamps by its vertices' pressed shade (the per-pixel lamps ride the face light, not the vertex)
   auto drawFace=[&](const MeshTriangle&face){
+   if(!m_staticGeometryBuild){
+    const auto a=face.v[0].p,b=face.v[1].p,c=face.v[2].p;
+    if(outside(cameraPoint(a,game))&outside(cameraPoint(b,game))&outside(cameraPoint(c,game)))return;
+    if(behindRoomWall(a,b,c,c,wallMask))return;
+   }
    auto n=facilitySoft?flatNormal:cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);
    selectFaceLight(lights,n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
    // Pack exports include thin panels and mixed winding. Keep both sides;
@@ -1551,7 +1627,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    const Texture*texture=materials.parts[size_t(face.part)];
    if(facilityLook&&facilityLook->looks())texture=&lookedTexture(model,face.part,facilityLook);
    if(fittingTone&&!texture->emission.empty())texture=&lampFace(*texture,*fittingTone);
-   tri(face.v[0],face.v[1],face.v[2],*texture,light);
+   tri(face.v[0],face.v[1],face.v[2],*texture,light,true);
   };
   const Point3 softL=facilitySoft?softLight({x,y,base+height}):Point3{0,0,1};
   // Its legs are bent to where its feet are (SkinbotWalker.h), and all of it leans as it stands.
@@ -1671,6 +1747,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // Where a lamp hangs from: World::lampMount, the rule the map audit checks by.
  auto lampMount=[&](const WorldLight&light){return w.lampMount(light);};
  const bool cacheCeilingLamps=m_gpuFrame&&m_cacheFixedServices;
+ tracePhase("hands");
  auto fixedMounts=[&](){
  if(cacheCeilingLamps){
   struct CeilingMount {const WorldLight*light;float mount;};std::vector<CeilingMount> mounts;mounts.reserve(w.lights().size());
@@ -1682,6 +1759,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   }
   if(mounts.empty())m_gpu->dropStaticCache(2*Game::MaxChunks+w.level()); // none now: the last ones' cache goes (the shadow and reflection passes walk every cache)
   const int slot=2*Game::MaxChunks+w.level();
+  if(m_ahead&&!mounts.empty()&&m_gpu->cacheFinishing(slot,key))return m_gpu->pollStaticCache(slot);
   if(m_ahead&&!mounts.empty()&&m_gpu->staticCacheCurrent(slot,key))return true;
   if(!mounts.empty()&&!m_gpu->cachePending(slot,key))m_stages.erase(slot);
   if(!mounts.empty()&&m_gpu->beginStaticCache(slot,key)){
@@ -1695,7 +1773,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     }
    }
    if(m_ahead)m_emissionScale=emission;
-   m_gpu->endStaticCache(!m_ahead);m_staticGeometryBuild=false;shadowBudget=previousBudget;
+   m_staticGeometryBuild=false;shadowBudget=previousBudget;
+   if(m_ahead){m_gpu->endStaticCacheLater();return false;}
+   m_gpu->endStaticCache();
   }
  }
  return true;
@@ -1708,6 +1788,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  const bool cachePipes=m_gpuFrame&&m_cacheFixedServices&&!w.pipes().empty();
  const int slot=Game::MaxChunks+w.level();
  if(m_ahead&&(!cachePipes||m_gpu->staticCacheCurrent(slot,geometryKey)))return true;
+ if(m_ahead&&m_gpu->cacheFinishing(slot,geometryKey))return m_gpu->pollStaticCache(slot);
  if(m_gpuFrame&&!cachePipes)m_gpu->dropStaticCache(Game::MaxChunks+w.level());
  if(cachePipes&&!m_gpu->cachePending(slot,geometryKey))m_stages.erase(slot);
  const bool buildPipes=!cachePipes||m_gpu->beginStaticCache(Game::MaxChunks+w.level(),geometryKey);
@@ -1727,9 +1808,14 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    box({p.x-pipe.radius-.04f,p.y-.045f,pipe.z-pipe.radius-.04f},{p.x+pipe.radius+.04f,p.y+.045f,pipe.z-pipe.radius},iron,.9f);
   }
  }
- if(cachePipes&&buildPipes){m_gpu->endStaticCache(!m_ahead);m_staticGeometryBuild=false;shadowBudget=pipeShadowBudget;}
+ if(cachePipes&&buildPipes){
+  m_staticGeometryBuild=false;shadowBudget=pipeShadowBudget;
+  if(m_ahead){m_gpu->endStaticCacheLater();return false;}
+  m_gpu->endStaticCache();
+ }
  return true;
  };
+ tracePhase("services");
  // The bake as numbered units in the order it draws them. A map built ahead stops once its slice is spent and
  // takes up at that unit on a later frame; a map in sight bakes every unit left at once.
  int resumeUnit=0,stopUnit=-1,bakedUnits=0;
@@ -1760,7 +1846,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // What the bake draws is in the key too: every fixture, structure, prop and sign.
   hash(w.definitionIdentity().serial);
   for(const auto& f:w.fixtures()){hash(std::uint64_t(f.model+1)|std::uint64_t(f.visible)<<32);for(float v:{f.position.x,f.position.y,f.base,f.width,f.depth,f.height,f.yaw})hashFloat(v);}
-  for(const auto& s:w.structures()){hash(std::uint64_t(s.shape)|std::uint64_t(s.facing)<<8|std::uint64_t(s.material+1)<<16);for(float v:{s.x1,s.y1,s.x2,s.y2,s.bottom,s.top})hashFloat(v);}
+  // The breakable cache owns the changing bounds of a shattered pane.
+  // The static draw and its clipping index already exclude its collision box.
+  for(const auto& s:w.structures()){if(w.isBreakableStructure(int(&s-w.structures().data())))continue;hash(std::uint64_t(s.shape)|std::uint64_t(s.facing)<<8|std::uint64_t(s.material+1)<<16);for(float v:{s.x1,s.y1,s.x2,s.y2,s.bottom,s.top})hashFloat(v);}
   for(const auto& p:w.props()){hash(std::uint64_t(p.kind+1));for(float v:{p.position.x,p.position.y,p.base,p.height,p.yaw})hashFloat(v);}
   for(const auto& s:w.signs()){for(float v:{s.position.x,s.position.y,s.z,s.yaw,s.width,s.height})hashFloat(v);}
   // Revision: tile crates/barrels + authored props bake into the static VBO.
@@ -1774,7 +1862,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // A repainted material bakes again when its paint changes.
   for(const auto& m:w.madeMaterials()){hash(std::uint64_t(m.slot)<<32|std::uint64_t(m.base));hash(std::uint64_t(m.red2)<<24|std::uint64_t(m.green2)<<16|std::uint64_t(m.blue2)<<8|std::uint64_t(m.world|m.seamless<<1|m.stretch<<2));for(float v:{m.weather,m.dirt,m.wet,m.two})hashFloat(v);hash(std::uint64_t(m.red)<<16|std::uint64_t(m.green)<<8|std::uint64_t(m.blue));for(float v:{m.tint,m.brightness,m.contrast,m.shine,m.metal,m.glow,m.bumps,m.size})hashFloat(v);}
   // Material turns: a turned floor bakes again (no turn adds nothing, so older maps keep their keys).
-  for(const auto& s:w.structures())if(s.turn!=0)hashFloat(s.turn);
+  for(const auto& s:w.structures())if(s.turn!=0&&!w.isBreakableStructure(int(&s-w.structures().data())))hashFloat(s.turn);
   for(float turn:{w.wallTurn(),w.floorTurn(),w.ceilingTurn()})if(turn!=0)hashFloat(turn);
   for(int y=0;y<World::Height;++y)for(int x=0;x<World::Width;++x)hash(static_cast<unsigned char>(w.tile(x,y)));
   for(const auto&door:w.doors()){for(float value:{door.left,door.right,door.y,door.z})hashFloat(value);hash(std::uint64_t(door.alongY)|std::uint64_t(door.hingeRight)<<1);}
@@ -1822,6 +1910,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const float u0=alongX?a.x:a.y,u1=alongX?b.x:b.y,v0=flat?(alongX?a.y:a.x):a.z,v1=flat?(alongX?d.y:d.x):d.z,sign=u1<u0?-1.f:1.f;
   quad(a,b,c,d,t,light,{std::fabs(u1-u0)/repeat.x,(v1-v0)/repeat.y},{sign*u0/repeat.x,-v1/repeat.y});
  };
+ tracePhase("keys");
  if(buildStaticGeometry){ // Outdoor chunks carry an explicit low-poly mesh generated from the same
  // height field used by collision. This replaces the old flat half-metre floor
  // patches while leaving authored ruins, machinery and props on top.
@@ -2067,6 +2156,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(w.tile(x,y+1)!='#')wall(X,Y+1,X+1,Y+1,.75f);
   }
  }
+ tracePhase("tilework");
  // Material 25: molten metal, a bright emissive pour under the Foundry's converters.
  static const Texture molten=[](){constexpr int N=64;Texture t{N,N,std::vector<std::uint32_t>(N*N)};t.emission.resize(N*N);
   // Smooth, tileable flow bands with darker cooling crust islands.
@@ -2307,6 +2397,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    box({s.x2-.055f,s.y2-.055f,s.bottom},{s.x2,s.y2,s.top-.07f},railTex,.9f);}
  }
  setTurn(0);
+ tracePhase("structure");
+ tracePhase("shape");
  // The supplied tape is a straight strip. Lay one continuous strip across each
  // opening, preserving its aspect ratio instead of repeating corner decals per tile.
  }
@@ -2388,6 +2480,35 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    b[a]=b[a+3]=(b[a]+b[a+3])*.5f;m_gpu->addOpaqueWall(b);
   }
  }
+ // The camera room's actual grid cover. Only a contiguous open run with
+ // one opaque plane can mask geometry on a different storey. Door openings,
+ // grated floors, water, lifts and nonuniform half tiles never bridge a gap.
+ if(m_gpuFrame&&m_visibilityCulling&&!m_ahead&&!m_vrRendering&&level==game.level()&&
+    !w.outdoors()&&!w.hasTerrain()&&!w.hasLift()&&w.authored()&&w.waterVolumes().empty()){
+  const auto offset=game.chunkOffset(level);
+  auto opaque=[](const Texture* t){return t&&!t->transparent&&!t->additive&&!t->liquid;};
+  for(int roof=0;roof<=1;++roof){
+   if(roof&&ceilingFinish&&!opaque(ceilingFinish->ceiling))continue;
+   if(!roof&&floorFinish&&!opaque(floorFinish->floor))continue;
+   for(int y=0;y<World::Height;++y){
+    int start=-1;float z=0;
+    for(int x=0;x<=World::Width;++x){
+     bool open=x<World::Width&&w.tile(x,y)!='#'&&(roof||!w.metalFloor(x,y));
+     float h=0;
+     if(open){
+      h=roof?w.ceilingHeight(x+.5f,y+.5f):w.floorHeight(x+.25f,y+.25f);
+      open=roof?eye.z<h-.3f:(eye.z>h+.3f&&w.floorHeight(x+.75f,y+.25f)==h&&
+       w.floorHeight(x+.25f,y+.75f)==h&&w.floorHeight(x+.75f,y+.75f)==h);
+     }
+     if(start>=0&&(!open||h!=z)){
+      if(x-start>=2)m_gpu->addOpaqueWall({offset.x+start,offset.y+y,z,offset.x+x,offset.y+y+1,z});
+      start=-1;
+     }
+     if(open&&start<0){start=x;z=h;}
+    }
+   }
+  }
+ }
  if(buildStaticGeometry&&staticFixtures&&!splitFixtures)for(const auto& fixture:w.fixtures())if(fixtureBakeable(fixture)&&bakeUnit(FixtureUnits+int(&fixture-w.fixtures().data())))bakeFixture(fixture);
  if(m_farChunk){ // a far chunk is its one cache: no lamps, doors, signs, props or per-frame extras
   // ...but its lamps still glow: each is a self-lit fitting in the lamp's colour, so a lit district reads across
@@ -2409,11 +2530,17 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    else {m_gpu->dropStaticCache(w.level());for(int c=0;c<9;++c)m_gpu->dropStaticCache(FixtureCellCaches*Game::MaxChunks+w.level()*9+c);}
   }
   m_staticGeometryBuild=false;shadowBudget=m_shadowBudgetLimit;return;}
- if(buildStaticGeometry&&bakeUnit(TailUnits))for(size_t i=0;i<w.lights().size();++i)if(w.lights()[i].mount==WorldLightMount::Wall)wallLamp(w.lights()[i],lampSwitchable[i]?1:3,1.f);
+ tracePhase("fixtures");
+ // Slice long tails too. A single unit used to include every lamp,
+ // door or sign. Resume at the first unsubmitted record of each group.
+ const int doorUnits=TailUnits+int(w.lights().size());
+ const int signUnits=doorUnits+int(w.doors().size());
+ const int propUnits=signUnits+int(w.signs().size());
+ if(buildStaticGeometry)for(size_t i=0;i<w.lights().size();++i)if(w.lights()[i].mount==WorldLightMount::Wall&&bakeUnit(TailUnits+int(i)))wallLamp(w.lights()[i],lampSwitchable[i]?1:3,1.f);
  // A swinging door's posts and head never move, so they bake with the wall they
  // stand in (per-pixel lamps on Vulkan): lit like that wall from the first frame,
  // not left at ambient while a per-frame shadow budget catches up.
- if(buildStaticGeometry&&bakeUnit(TailUnits+1))for(const auto&door:w.doors())if(door.swinging){const Vec2 mid=door.centre();const float base=w.floorHeight(mid.x,mid.y)+door.z;
+ if(buildStaticGeometry)for(const auto&door:w.doors())if(door.swinging&&bakeUnit(doorUnits+int(&door-w.doors().data()))){const Vec2 mid=door.centre();const float base=w.floorHeight(mid.x,mid.y)+door.z;
   // The hinge post is the heavier one, at whichever end the leaf hangs from.
   const float hingeHalf=.09f,latchHalf=.08f,atLeft=door.hingeRight?latchHalf:hingeHalf,atRight=door.hingeRight?hingeHalf:latchHalf;
   // The wall's faces either side, read beside the jambs: the frame stands 2 cm
@@ -2435,11 +2562,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // A brushed threshold strip across the opening: the leaf's foot clears it by a
   // finger, so the gap under a shut door reads as a dark line over bright metal.
   doorBox(door,door.left+atLeft,door.right-atRight,back+.02f,front-.02f,base,base+.008f,m_metal,1.1f);}
- if(buildStaticGeometry&&bakeUnit(TailUnits+2))for(const auto& sign:w.signs()){
+ tracePhase("frames");
+ if(buildStaticGeometry)for(const auto& sign:w.signs())if(bakeUnit(signUnits+int(&sign-w.signs().data()))){
   // A designed sign (SignArt.h) is drawn at its own proportions, so its key carries them.
-  const bool designed=sign.style||sign.icon||sign.ink||sign.picture;
-  std::string key=sign.title+'\n'+sign.subtitle+'\n'+std::to_string(sign.accent);
-  if(designed){unsigned long long pictureHash=1469598103934665603ull;if(sign.picture)for(auto p:sign.picture->pixels){pictureHash^=p;pictureHash*=1099511628211ull;}char extra[96];std::snprintf(extra,sizeof extra,"\n%d|%d|%u|%llx|%.3f",sign.style,sign.icon,unsigned(sign.ink),pictureHash,sign.width/sign.height);key+=extra;}
+  const auto key=signKey(sign);
   auto found=m_authoredSigns.find(key);
   if(found==m_authoredSigns.end()){
    found=m_authoredSigns.emplace(key,makeSign(sign)).first;
@@ -2449,13 +2575,16 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   auto left=sign.position-side*(sign.width*.5f),right=sign.position+side*(sign.width*.5f);
   quad({left.x,left.y,sign.z},{right.x,right.y,sign.z},{right.x,right.y,sign.z+sign.height},{left.x,left.y,sign.z+sign.height},found->second,1.f);
  }
- if(buildStaticGeometry&&staticFixtures&&bakeUnit(TailUnits+3))for(const auto&p:w.props()){
+ tracePhase("signs");
+ if(buildStaticGeometry&&staticFixtures)for(const auto&p:w.props())if(bakeUnit(propUnits+int(&p-w.props().data()))){
   Mesh* meshes[]={&m_pumpMesh,&m_compressorMesh,&m_pipeMesh,&m_gateMesh};Texture* textures[]={&m_pumpTexture,&m_compressorTexture,&m_pipeTexture,&m_gateTexture};
   prop(*meshes[p.kind],*textures[p.kind],p.position.x,p.position.y,p.height,p.yaw,p.footprint,w.floorHeight(p.position.x,p.position.y)+p.base);
  }
+ tracePhase("props");
  if(m_gpuFrame&&buildStaticGeometry){
   if(stopUnit>=0){m_gpu->pauseStaticCache();m_stages[cacheSlot]={geometryKey,stopUnit};}else if(m_ahead||swapping)m_gpu->endStaticCacheLater();else m_gpu->endStaticCache();
   spendBake();}
+ tracePhase("tail");
  m_staticGeometryBuild=false;
  if(swapping&&buildStaticGeometry){standIn();shadowBudget=m_shadowBudgetLimit;return;}
  if(m_ahead){shadowBudget=m_shadowBudgetLimit;return;}
@@ -2483,12 +2612,14 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(cellsReady)m_gpu->dropStaticCache(FarChunkCaches*Game::MaxChunks+w.level());else m_gpu->drawCached(FarChunkCaches*Game::MaxChunks+w.level());
  }
  else if(m_gpuFrame&&m_gpu&&!m_farChunk)m_gpu->dropStaticCache(FarChunkCaches*Game::MaxChunks+w.level());
+ tracePhase("cells");
  for(size_t i=0;i<w.lights().size();++i)if(lampSwitchable[i]&&w.lights()[i].mount==WorldLightMount::Wall)wallLamp(w.lights()[i],2,lampPowers[i]);
  // The one-time static bake has its own large shadow-ray allowance. Dynamic
  // fixtures and objects still need their normal per-frame budget on that
  // first frame, otherwise they visibly brighten when the cache is reused.
  shadowBudget=m_shadowBudgetLimit;
  // Heavy crates move, so they are drawn every frame, never baked.
+ tracePhase("switch");
  for(const auto& crate:w.pushCrates())facility(model::wooden_crate,crate.position.x,crate.position.y,crate.z,crate.size,crate.size,crate.size,0);
  // Locker leaves swing on the hinges at the outer edges of the open front
  // (the source FBX: left leaf 0.43 wide hung 0.432 left of centre, right 0.443
@@ -2562,6 +2693,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   stripeBand(float(start),float(x),y-.18f);
  }
  // Door lintels and signs are geometry in the world, visible along both routes.
+ tracePhase("stripes");
  for(auto&door:w.doors()){
   // x, y: the door's own frame (Door::world), x along its span, y across its wall.
   const Vec2 mid=door.centre();
@@ -2727,6 +2859,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    doorQuad(door,{x+plateHalf,y-.125f,headerBottom+.06f},{x-plateHalf,y-.125f,headerBottom+.06f},{x-plateHalf,y-.125f,plateTop},{x+plateHalf,y-.125f,plateTop},notice,.9f);
    doorQuad(door,{x-plateHalf,y+1.125f,headerBottom+.06f},{x+plateHalf,y+1.125f,headerBottom+.06f},{x+plateHalf,y+1.125f,plateTop},{x-plateHalf,y+1.125f,plateTop},notice,.9f);}
  }
+ tracePhase("doors");
  if(!m_gpuFrame||!staticFixtures)for(const auto&p:w.props()){Mesh* meshes[]={&m_pumpMesh,&m_compressorMesh,&m_pipeMesh,&m_gateMesh};Texture* textures[]={&m_pumpTexture,&m_compressorTexture,&m_pipeTexture,&m_gateTexture};prop(*meshes[p.kind],*textures[p.kind],p.position.x,p.position.y,p.height,p.yaw,p.footprint,w.floorHeight(p.position.x,p.position.y)+p.base);}
  // Original square fixture proportions, with its top 2 cm below its support.
  movingGeometry=false;
@@ -2739,7 +2872,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(cacheCeilingLamps&&!movingGeometry&&!lampSwitchable[index])continue;
   ceilingLamp(light,lampMount(light),movingGeometry?w.liftLampPower():lampPower(index));
  }
+ tracePhase("ceiling");
  movingGeometry=false;m_emissionScale=1.f;
+ tracePhase("fittings");
  // The rigged one, every frame (where the others are drawn each frame, the loop below has it).
  // A summoned skinbot has no fixture: drawn where it has walked to, as a placed one is.
  if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&level==game.level()&&game.skinbotSummoned()&&!game.animStandsIn(level,-1))if(const auto*walker=game.skinbotWalker()){const bool was=movingGeometry;movingGeometry=true;
@@ -2759,8 +2894,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    tip.x+=right.x*key[0]+forward.x*key[1];tip.y+=right.y*key[0]+forward.y*key[1];tip.z=puppet.base+key[2];posed.feet[size_t(leg)]={tip,tip,tip,1};}
   const bool was=movingGeometry;movingGeometry=true;posedWalker=&posed;
   facility(skinbot::Model,posed.x,posed.y,posed.z,2.36f,3.10f,2.4f,posed.yaw);posedWalker=nullptr;movingGeometry=was;}
+ tracePhase("animations");
  if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&!game.animStandsIn(level,-1)&&!game.skinbotAway())for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
  if(!staticFixtures)for(const auto&fixture:w.fixtures())if(fixture.visible&&!w.fixtureHasParts(int(&fixture-w.fixtures().data()))&&!soft::isSoft(fixture.model)){facilityLook=fixture.traits.get();facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;}
+ tracePhase("moving-fixtures");
  // Padded fixtures have their own cache, drawn and lit as the static fixtures are: rebuilt only when a pad
  // on them moves (SoftPad::version) or wakes or sleeps, so undeformed they look exactly as they always did.
  {uint64_t key=geometryKey;bool any=false;auto mix=[&](std::uint64_t v){key^=v;key*=1099511628211ull;};
@@ -2772,6 +2909,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(m_gpuFrame){m_gpu->endStaticCache();m_staticGeometryBuild=false;}}}
  // Seeded debris is derived from persistent tombstones, never a second simulated population.
  const Texture* chipSheetGlass=nullptr;auto chipGlass=[&]()->const Texture&{return chipSheetGlass?*chipSheetGlass:m_glassTexture;};
+ tracePhase("lamps");
  auto chips=[&](Vec2 center,float z,float width,int count,int seed){for(int i=0;i<count;++i){unsigned h=(unsigned(i+seed)*2654435761u);float a=float(h%6283)*.001f,r=float((h>>12)%1000)*.001f*width;float x=center.x+std::cos(a)*r,y=center.y+std::sin(a)*r,s=.008f+float((h>>22)%20)*.001f;float floor=w.supportBelow(x,y,z+.1f)+.008f;tri({{x-s,y-s,floor},0,0},{{x+s,y-s,floor},1,0},{{x,y+s,floor},.5f,1},chipGlass(),1.3f);}};
  // Fixture parts have a separate cache; a screen hit never rebuilds the chunk.
  {uint64_t key=geometryKey;bool any=false;for(int i=0;i<int(w.fixtures().size());++i)if(w.fixtureHasParts(i)){any=true;key^=w.fixtureParts(i);key*=1099511628211ull;}
@@ -2934,9 +3072,13 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const Vec2 c=s.shape.centroid();const Point3 c0=planePoint(f,c);const bool blown=s.ring<=1;
   const Vec2 v=drive*(blown?2.2f+1.8f*s.scatter:.25f+.5f*s.scatter)+Vec2{f.along.x,f.along.y}*((s.scatter-.5f)*(blown?1.2f:.4f));const float vz=blown?.6f+.8f*s.scatter:0.f;
   auto at=[&](float te){return Point3{c0.x+v.x*te,c0.y+v.y*te,c0.z+vz*te-4.9f*te*te};};
-  float floor=w.supportBelow(c0.x,c0.y,c0.z),land=0;
+  const float te=t<0?1e9f:t-s.delay;
+  float floor=0,land=0;
+  // A shard still attached to the frame has no flight to integrate.
+  if(te>0){floor=w.supportBelow(c0.x,c0.y,c0.z);
   for(int pass=0;pass<3;++pass){land=(vz+std::sqrt(vz*vz+19.6f*std::max(0.f,c0.z-floor-.004f)))/9.8f;auto p=at(land);floor=w.supportBelow(p.x,p.y,c0.z);}
-  const float te=t<0?1e9f:t-s.delay;std::array<Point3,10> pts{};
+  }
+  std::array<Point3,10> pts{};
   if(te<=0){for(int k=0;k<s.shape.n;++k)pts[size_t(k)]=planePoint(f,c+(s.shape.p[size_t(k)]-c)*.96f);
    for(int k=0;k<s.shape.n;++k)crackEdge(f,c+(s.shape.p[size_t(k)]-c)*.96f,c+(s.shape.p[size_t((k+1)%s.shape.n)]-c)*.96f,.0012f,crackLines[16]);}
   else if(te<land){auto p=at(te);float a=s.spin*te,b=s.tumble*te,ca=std::cos(a),sa=std::sin(a),cb=std::cos(b),sb=std::sin(b);
@@ -2947,23 +3089,80 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // triangle of its fan carries the sheet's streaks or the shard glint along its own edges.
   auto uvOf=[&](int k){const Vec2 q=s.shape.p[size_t(k)];return te<=0?Vec2{q.x/f.width,q.y/f.height}:Vec2{.5f+(q.x-c.x)*1.5f,.5f+(q.y-c.y)*1.5f};};
   for(int k=1;k+1<s.shape.n;++k){const Vec2 a=uvOf(0),b=uvOf(k),e=uvOf(k+1);tri({pts[0],a.x,a.y},{pts[size_t(k)],b.x,b.y},{pts[size_t(k+1)],e.x,e.y},te<=0?paneSheet:shardTexture,1.05f);}};
+ auto glassRim=[&](int i,const Breakable& b,const PaneFrame& f){
+    const auto seed=paneSeed(i);
+    auto sheetAt=[&](Vec2 q){return MeshVertex{planePoint(f,q),q.x/f.width,q.y/f.height};};
+    for(const auto&t:glass::teeth(f.width,f.height,seed)){for(int k=1;k+1<t.n;++k){tri(sheetAt(t.p[0]),sheetAt(t.p[size_t(k)]),sheetAt(t.p[size_t(k+1)]),bodyOf(b),1.05f);tri(sheetAt(t.p[0]),sheetAt(t.p[size_t(k+1)]),sheetAt(t.p[size_t(k)]),bodyOf(b),1.05f);}
+     for(int k=1;k<t.n;++k)crackEdge(f,t.p[size_t(k)],t.p[size_t((k+1)%t.n)],.0018f,crackSheets[7]);}
+ };
  if(w.breakables().empty()&&m_gpuFrame)m_gpu->dropStaticCache(3*Game::MaxChunks+level);
  if(!w.breakables().empty()){
-  auto key=geometryKey;for(int i=0;i<int(w.breakables().size());++i){key^=std::uint64_t(!w.breakableIntact(i)+1)+(falling(i)?4u:0u);key*=1099511628211ull;
+  // The seeded perimeter and the two possible grit patterns are independent
+  // of impact position. Prepare at most one transparent part per frame in
+  // the current room. Slots 70..78 lie between fixture cells and doors.
+  // A cold break, extra panes and all travelling pieces use the live path.
+  constexpr int MaxPrepared=3;
+  std::array<int,MaxPrepared> activePane{},baseSlot{},gritSide{};
+  int used=0;
+  auto prepared=[&](int i){return std::find(activePane.begin(),activePane.begin()+used,i)!=activePane.begin()+used;};
+  auto key=geometryKey;
+  if(m_gpuFrame){
+   int ordinal=0;
+   bool built=false;
+   for(int i=0;i<int(w.breakables().size())&&ordinal<MaxPrepared;++i){
+    const auto& b=w.breakables()[i];
+    if(b.material!=17)continue;
+    const auto f=paneFrame(b);
+    if(f.flat||!bodyOf(b).transparent)continue;
+    const int slot=(70+3*ordinal++)*Game::MaxChunks+level;
+    std::uint64_t token=geometryKey;
+    auto mixPane=[&](std::uint64_t x){token=(token^x)*1099511628211ull;};
+    mixPane(paneSeed(i));mixPane(unsigned(b.glaze));
+    for(float v:{b.x1,b.x2,b.y1,b.y2,b.bottom,b.top})mixPane(std::bit_cast<std::uint32_t>(v));
+    if(w.breakableIntact(i)){
+     if(built||level!=game.level()||(m_buildBudgetMs>0&&m_buildSpentMs>=m_buildBudgetMs))continue;
+     for(int part=0;part<3;++part){
+      const int cache=slot+part*Game::MaxChunks;
+      if(m_gpu->staticCacheCurrent(cache,token))continue;
+      auto start=std::chrono::steady_clock::now();
+      if(m_gpu->beginStaticCache(cache,token)){
+       const int before=shadowBudget;shadowBudget=400000;m_staticGeometryBuild=true;
+       if(!part)glassRim(i,b,f);
+       else{
+        const float width=std::max(b.x2-b.x1,b.y2-b.y1);
+        const Vec2 drive=Vec2{f.normal.x,f.normal.y}*(part==1?1.f:-1.f);
+        glassGrit(f,drive,std::clamp(int(width*(b.top-b.bottom)*45),40,240),paneSeed(i)^0x51edu,b.bottom);
+       }
+       m_gpu->endStaticCache(false);m_staticGeometryBuild=false;shadowBudget=before;
+       m_buildSpentMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+       built=true;
+      }
+      break;
+     }
+    }else{
+     const int grit=slot+(dot(paneDrive(i,f),Vec2{f.normal.x,f.normal.y})<0?2:1)*Game::MaxChunks;
+     if(m_gpu->staticCacheCurrent(slot,token)&&m_gpu->staticCacheCurrent(grit,token)){
+      activePane[used]=i;baseSlot[used]=slot;gritSide[used]=grit;++used;
+      key=(key^std::uint64_t(i+1))*1099511628211ull;
+     }
+    }
+   }
+  }
+  for(int i=0;i<int(w.breakables().size());++i){key^=std::uint64_t(!w.breakableIntact(i)+1)+(falling(i)?4u:0u);key*=1099511628211ull;
    if(auto p=w.paneGlass(i)){key^=std::uint64_t(p->revision)*977+std::uint64_t(w.breakableOpacity(i)*16)*13+std::uint64_t(p->missing)*7919;key*=1099511628211ull;}
    if(auto g=game.glassBreak(level,i)){key^=std::uint64_t(std::int64_t(g->at.x*256)*31+std::int64_t(g->at.y*256)*977+std::int64_t(g->at.z*256)*7919);key*=1099511628211ull;}}
   bool build=!m_gpuFrame||m_gpu->beginStaticCache(3*Game::MaxChunks+level,key);
   if(build){if(m_recordGlassDecals)std::erase_if(m_glassDecals,[&](const GlassDecal&d){return d.level==level;});if(m_gpuFrame){++m_breakableGeometryBuilds;m_staticGeometryBuild=true;}for(int i=0;i<int(w.breakables().size());++i){const auto&b=w.breakables()[i];bool alongX=b.x2-b.x1>b.y2-b.y1;Vec2 center{(b.x1+b.x2)*.5f,(b.y1+b.y2)*.5f};float width=std::max(b.x2-b.x1,b.y2-b.y1);
    if(w.breakableIntact(i)){if(b.material!=17){box({b.x1,b.y1,b.bottom},{b.x2,b.y2,b.top},b.material==22?m_dropCeiling:m_crateTexture,1.f);continue;}const auto*p=w.paneGlass(i);paneBody(i,b,p);if(p&&p->missing){const auto f=paneFrame(b);glassGrit(f,paneDrive(i,f),std::clamp(int(float(p->missing)*.7f),6,180),paneSeed(i)^0x9e37u,b.bottom);}
    }else if(b.material==17){const auto f=paneFrame(b);const auto seed=paneSeed(i);
-    auto sheetAt=[&](Vec2 q){return MeshVertex{planePoint(f,q),q.x/f.width,q.y/f.height};};
-    for(const auto&t:glass::teeth(f.width,f.height,seed)){for(int k=1;k+1<t.n;++k){tri(sheetAt(t.p[0]),sheetAt(t.p[size_t(k)]),sheetAt(t.p[size_t(k+1)]),bodyOf(b),1.05f);tri(sheetAt(t.p[0]),sheetAt(t.p[size_t(k+1)]),sheetAt(t.p[size_t(k)]),bodyOf(b),1.05f);}
-     for(int k=1;k<t.n;++k)crackEdge(f,t.p[size_t(k)],t.p[size_t((k+1)%t.n)],.0018f,crackSheets[7]);}
+    if(!prepared(i))glassRim(i,b,f);
     if(!falling(i)){const auto shards=glass::fracture(f.width,f.height,paneHit(i,f),seed);const Vec2 drive=paneDrive(i,f);const auto loose=loosePieces(i,f,shards);for(int id=0;id<int(shards.size());++id)if(!loose[size_t(id)])drawShard(f,shards[size_t(id)],id,drive,-1);}
-    glassGrit(f,paneDrive(i,f),std::clamp(int(width*(b.top-b.bottom)*45),40,240),seed^0x51edu,b.bottom);(void)center;
+    if(!prepared(i))glassGrit(f,paneDrive(i,f),std::clamp(int(width*(b.top-b.bottom)*45),40,240),seed^0x51edu,b.bottom);(void)center;
    }
   }if(m_gpuFrame){m_gpu->endStaticCache();m_staticGeometryBuild=false;}}
+  for(int k=0;k<used;++k){m_gpu->drawCached(baseSlot[k]);m_gpu->drawCached(gritSide[k]);}
  }
+ tracePhase("glass");
  for(const auto&e:game.breakEvents())if(e.level==level){float t=game.elapsed()-e.time;if(t<0||t>2.5f)continue;
   if(e.pane&&e.material==PropMaterial::Glass&&e.index>=0&&e.index<int(w.breakables().size())&&!w.breakableIntact(e.index)){
    const auto f=paneFrame(w.breakables()[size_t(e.index)]);const auto shards=glass::fracture(f.width,f.height,paneHit(e.index,f),paneSeed(e.index));const Vec2 drive=paneDrive(e.index,f);
@@ -3118,6 +3317,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // where its drops have pulled apart it breaks into droplets. A spill's drops are droplets. A puddle is a soft-edged
  // film: water a dark wet sheen that mirrors the lights, oil darker and glossy, the chemical faintly green and glowing.
  // Each map's own spills only, at its own places (the chunk being drawn), never another map's at the same spot.
+ tracePhase("clutter");
  if(!game.puddles().empty()||!game.liquidDrops().empty()){
   auto tint=[](int k,float r,float g,float b){(void)k;auto ch=[](float v){return unsigned(std::clamp(v,0.f,1.f)*255);};return (ch(r)<<16)|(ch(g)<<8)|ch(b);};
   // The ribbon's sheet: across it, bright translucent edges and a clearer middle.
@@ -3266,6 +3466,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   objectLighting=false;movingGeometry=false;}
  // Joints' ropes and chains (PropJoints.cpp jointLine): from the fixing to the prop, sagging by their slack; a
  // chain in beads of links, a rope a plain hemp tube; a pulley's two runs over its wheels; a snapped one's stub.
+ tracePhase("ropes");
  if(!w.joints().empty()){static const Texture hemp{1,1,{0xff8c7552u}};
   auto unitOf=[](Point3 v){const float l=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);return l>1e-6f?v*(1/l):Point3{};};
   auto crossOf=[](Point3 a,Point3 b){return Point3{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};};
@@ -3365,6 +3566,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   ElectricFx::draw(game,level,eye,1.f/projection.focal(float(m_width)),[&](Point3 a,Point3 b,Point3 c,Point3 d,const Texture&t,float light){tri({a,0,1},{b,1,1},{c,1,0},t,light);tri({a,0,1},{c,1,0},{d,0,0},t,light);},
    [&](Point3 lo,Point3 hi){const Point3 half=(hi-lo)*.5f;return !sphereVisible(lo+half,std::sqrt(half.x*half.x+half.y*half.y+half.z*half.z))||hidden(lo,hi);});
   movingGeometry=moving;}
+ tracePhase("cloth");
  if(w.campaign()&&w.level()==6&&!w.authored()){
   // Put a real high-voltage warning over the only control that isolates the
   // live sump, then carry hazard tape along its two exposed concrete curbs.
@@ -3464,9 +3666,20 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    quad(p-side*size-up,p+side*size-up,p+side*size+up,p-side*size+up,flake,1.1f);}
  }
  // Empty suits hung on hooks: the hazmat ragdoll, thinned so it reads empty, lit as one object.
+ tracePhase("effects");
  for(const auto& suit:game.hungSuits(w.level()))if(suit.initialized&&sphereVisible({suit.p[0].x,suit.p[0].y,suit.p[0].z},1.3f)){
-  suit.skin(m_suitPose);const auto&vertices=Ragdoll::asset().vertices;objectLighting=true;objectLight=illumination({suit.p[1].x,suit.p[1].y,suit.p[1].z},{0,0,1});
-  for(size_t i=0;i+2<vertices.size();i+=3){MeshVertex face[3];for(int j=0;j<3;++j){auto p=m_suitPose[i+j];face[j]={{p.x,p.y,p.z},vertices[i+j].u,vertices[i+j].v};}
+  suit.skin(m_suitPose);const auto&vertices=Ragdoll::asset().vertices;
+  bool coveredSuit=false;
+  if(otherRoom&&!vertices.empty()){
+   auto lo=m_suitPose[0],hi=lo;
+   for(size_t i=1;i<vertices.size();++i){const auto& v=m_suitPose[i];
+    lo.x=std::min(lo.x,v.x);lo.y=std::min(lo.y,v.y);lo.z=std::min(lo.z,v.z);
+    hi.x=std::max(hi.x,v.x);hi.y=std::max(hi.y,v.y);hi.z=std::max(hi.z,v.z);
+   }
+   Point3 a{lo.x,lo.y,lo.z},b{hi.x,hi.y,hi.z};coveredSuit=behindRoomWall(a,b,a,b);
+  }
+  objectLighting=true;objectLight=illumination({suit.p[1].x,suit.p[1].y,suit.p[1].z},{0,0,1});
+  if(!coveredSuit)for(size_t i=0;i+2<vertices.size();i+=3){MeshVertex face[3];for(int j=0;j<3;++j){auto p=m_suitPose[i+j];face[j]={{p.x,p.y,p.z},vertices[i+j].u,vertices[i+j].v};}
    tri(face[0],face[1],face[2],m_hazmatTextures[vertices[i].material],.95f);}
   objectLighting=false;
   // its wire hanger: the hook down from the rail, the two arms out to the shoulders, the bar between them
@@ -3474,6 +3687,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    const Point3 neck{(l.x+r.x)*.5f,(l.y+r.y)*.5f,std::max(l.z,r.z)+.07f};
    cylinder(hook,neck,.006f,m_paleSteel);cylinder(neck,l,.006f,m_paleSteel);cylinder(neck,r,.006f,m_paleSteel);cylinder(l,r,.005f,m_paleSteel);}
  }
+ tracePhase("suits");
  if(w.campaign()&&w.hasLift()){
   // The shaft, cab and the hazmat casualty belong to every lift map.
   const auto& corpse=game.hazmat();
@@ -3576,6 +3790,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   quad({13.8f,14.04f,10.5f},{10.2f,14.04f,10.5f},{10.2f,14.04f,11.3f},{13.8f,14.04f,11.3f},m_surfaceSign,1.1f);
  }
  movingGeometry=false;
+ tracePhase("special");
  for(auto&terminal:w.terminals()){movingGeometry=w.hasLift()&&terminal.control;float x=terminal.position.x,y=terminal.position.y,h=w.floorHeight(x,y)+terminal.z;
   if(terminal.paper()){
    // Paper is a sheet, not a screen: put down on its bench a little askew, or
@@ -3860,6 +4075,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   bool blink=int(fuse*8.f)%2==0;box(p+Point3{-.018f,-.066f,-.012f},p+Point3{.018f,-.062f,.012f},blink?red:m_panelMetal,blink?2.f:1.f);
  };
  const auto engineerDrones=game.engineerDrones();
+ tracePhase("terminals");
  auto drawActor=[&](const ActorTrack&track,ActorPose pose,const NpcWeaponPose* weapon,int actor,std::uint64_t emitSlot){
  perf::Scope actorProfile(perf::Actor);
     float radius=humanActorVisual(track.visual)?track.scale:track.scale*.8f;
@@ -4364,6 +4580,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(drone.flash>0){Point3 muzzle=drone.position+Point3{std::sin(drone.yaw)*.48f,std::cos(drone.yaw)*.48f,EngineerDroneHeight*.60f};Point3 side{std::cos(drone.yaw)*.12f,-std::sin(drone.yaw)*.12f,0},up{0,0,.12f};quad(muzzle-side-up,muzzle+side-up,muzzle+side+up,muzzle-side+up,m_muzzleFlash,2.4f*drone.flash);}
   if(drone.repair>0)cylinder(drone.position+Point3{0,0,.4f},drone.position+Point3{0,0,.65f},.03f,m_panelMetal);
  }
+ tracePhase("actors");
  for(const auto&grenade:game.tacticalGrenades())if(grenade.level==level)drawTacticalGrenade(grenade.position,grenade.fuse);
  movingGeometry=false;
  // Creatures, living and dead. A living one is its mesh posed as it stands. A dead one is a body
@@ -4609,6 +4826,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // her chest, belt, legs and boots in step with the footsteps. Her whole
  // silhouette throws the floor shadow under the nearest lamp. A replay or film
  // camera outside her draws her in clean captures too.
+ tracePhase("bodies");
  if(level==game.level()&&!m_staticGeometryBuild&&!game.inspectionCamera()&&(!m_vrRendering||m_vrPoseReady)&&(!m_environmentInspection||m_bodyOutside)&&!game.titleScreen()&&(!game.dead()||m_bodyOutside)&&(m_bodyOutside||(game.hiddenLocker()<0&&!game.lockerViewLocked()))){
   // The body Settings::character chooses (playerBody: Claire, or the Limitator
   // when his files load). A change of body starts its poser, turn measures and
@@ -4689,6 +4907,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // still with the shotgun the aim, shot and reload clips are whole-body (her
   // feet set for them); walking, they ride on the walk. The pistol always rides.
   using ClaireClip=ClaireOutside::Clip;
+  const auto& bodyClip=outside;
   const bool outside=m_bodyOutside&&m_claireOutside.prepare(mesh)&&m_claireOutside.hasClip(ClaireClip::Land);
   // 1 the shotgun, 2 the handgun, 3 the MAC-11 (held as the pistol: the same clips and fit, its own mesh).
   const int held=!outside||game.dead()||game.unarmed()?0:game.equippedWeapon()==WeaponId::Handgun?2:game.equippedWeapon()==WeaponId::MachinePistol?3:(game.equippedWeapon()==WeaponId::Shotgun||game.equippedWeapon()==WeaponId::Sniper)?1:0;
@@ -4841,10 +5060,16 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(hiddenHere)continue;
    if(m_collectBodyFaces)m_drawnBodyFaces.push_back({f,{face.v[0].p,face.v[1].p,face.v[2].p}});
    if(outside&&f<body.headFace.size()&&body.headFace[f])++m_outsideReport.headFaces;
+   ++m_outsideReport.faces;
+   // First-person legs are usually below the view. Keep their full pose,
+   // shadow and diagnostics, but skip material lighting for triangles
+   // the existing camera-space clip test will discard.
+   if(!m_bodyOutside&&!m_vrRendering&&m_gpuFrame&&
+      (bodyClip(cameraPoint(face.v[0].p,game))&bodyClip(cameraPoint(face.v[1].p,game))&
+       bodyClip(cameraPoint(face.v[2].p,game))))continue;
    Point3 n=cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
    selectFaceLight(bodyLights,n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
    tri(face.v[0],face.v[1],face.v[2],*body.faceTexture[f],.72f+.35f*std::fabs(n.z)/std::max(.001f,len));
-   ++m_outsideReport.faces;
   }
   if(eyeCount&&headCount){const Point3 d=eyeSum*(1.f/float(eyeCount))-headSum*(1.f/float(headCount));const float l=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);if(l>1e-5f)m_outsideReport.headAhead=d*(1.f/l);}
   // From outside, the world gun is fitted to her hands as the skin has them
@@ -4906,6 +5131,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   }
   objectLighting=false;objectNormalLighting=nullptr;movingGeometry=false;
  }
+ tracePhase("fx");
  // The other players in a match (RemotePlayers.cpp), lit by the world's light as her body is.
  if(level==game.level()&&!m_staticGeometryBuild&&!game.titleScreen()&&!game.remotePlayers().empty()){
   ExteriorLight remoteLights{};movingGeometry=true;objectLighting=true;objectNormalLighting=nullptr;
@@ -4915,6 +5141,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   drawRemotePlayers(game,hooks);
   objectLighting=false;objectNormalLighting=nullptr;movingGeometry=false;}
  // Recognizable authored supplies, with their original UVs and world depth.
+ tracePhase("creatures");
  for(auto&p:game.chunkPickups(level))if(p.active){
   const float base=p.z>-999?p.z:w.floorHeight(p.pos.x,p.pos.y);
   if(p.kind==Pickup::Kind::Health)prop(m_medkitMesh,m_medkitTexture,p.pos.x,p.pos.y,.4f,-.3f,.65f,base);
@@ -4983,6 +5210,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   objectLighting=false;objectNormalLighting=nullptr;
  }
  // Water mesh uses the same authored basins as floor collision and buoyancy.
+ tracePhase("pickups");
  if(!w.waterVolumes().empty()){
   const auto&water=w.coast()?m_coastWater:m_water;
   // One continuous quad per basin avoids cracks between individually rasterized

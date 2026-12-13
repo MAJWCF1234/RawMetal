@@ -3,6 +3,7 @@
 #include "GpuRenderer.h"
 #include "ElectricFx.h"
 #include "FrameWorker.h"
+#include "LightVisibility.h"
 #include "MinimapCache.h"
 #include "../world/TerrainSurfaceCache.h"
 #include "../platform/Win32Window.h"
@@ -11,6 +12,7 @@
 #include "../world/CustomCampaign.h"
 #include "../world/ModelIds.h"
 #include <chrono>
+#include <thread>
 #include <fstream>
 #include <filesystem>
 #include <numeric>
@@ -186,6 +188,9 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
  auto storage=std::make_unique<SoftwareRenderer>(128,72);auto&renderer=*storage;std::ofstream report("vulkan-test.txt");if(!renderer.enableHardware()){report<<renderer.hardwareName()<<'\n';return false;}report<<renderer.hardwareName()<<'\n';bool passed=true;
  // Material checks measure the scene shader itself, before the post pass grade.
  renderer.m_gpu->setPostProcessing(false);
+ // The single-source tests specify a black environment. The normal room
+ // average reflects indirect light even off a black dielectric.
+ renderer.m_gpu->setRoomAlbedo(0.f);
  auto check=[&](bool condition,const char* label){report<<label<<": "<<(condition?"PASS":"FAIL")<<'\n';passed&=condition;};
  // The reference display curve compresses bright values. Compare transmission
  // in linear light, before that curve, rather than dividing displayed bytes.
@@ -221,6 +226,11 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
    for(size_t p=0;p<15;++p){t.emission[p]=0xff000000u|(uint32_t(i*23+p*2)<<16)|(uint32_t(17+i*17+p*3)<<8)|uint32_t(13+i*9+p*4);t.relief[p]=uint8_t(p*17);}
   }
   GpuRenderer grouped,immediate;grouped.setPostProcessing(false);immediate.setPostProcessing(false); // Raw shader colours
+  grouped.setRoomAlbedo(0.f);immediate.setRoomAlbedo(0.f);
+  // Measure atlas transfers independently from the BRDF integration table.
+  const auto init=grouped.uploadStatistics();
+  check(init==immediate.uploadStatistics()&&init[0]==1&&init[1]==1&&init[2]==1&&init[3]>0,
+        "Both renderers initialize one environment BRDF image in one staging submission");
   auto drawAtlases=[&](GpuRenderer&gpu){gpu.begin(128,72);gpu.setView(0,0,0,0,0,128.f/72.f,false,0);
    for(size_t i=0;i<atlases.size();++i){float x=-.36f+float(i%4)*.18f,y=-.18f+float(i/4)*.18f;
     MeshVertex a{{x,y,1},0,0},b{{x+.16f,y,1},8,0},c{{x+.16f,y+.16f,1},8,8},d{{x,y+.16f,1},0,8};std::array<Point3,2> directions{{{0,0,1},{}}};std::array<float,2> weights{.7f,0};
@@ -233,7 +243,7 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
   auto groupedStats=grouped.uploadStatistics(),immediateStats=immediate.uploadStatistics();
   size_t coverage=std::count_if(batchedPixels.begin(),batchedPixels.end(),[&](auto p){return p!=batchedPixels.front();});
   report<<"Atlas upload submissions: grouped "<<groupedStats[1]<<", individual "<<immediateStats[1]<<"; staging allocations "<<groupedStats[2]<<" / "<<immediateStats[2]<<"; images "<<groupedStats[0]<<"; bytes "<<groupedStats[3]<<"; prepare+draw "<<groupedMs<<" / "<<immediateMs<<" ms\n";
-  check(coverage>100&&batchedPixels==immediatePixels&&groupedStats[0]==32&&groupedStats[0]==immediateStats[0]&&groupedStats[3]==immediateStats[3]&&groupedStats[1]==1&&immediateStats[1]==8&&groupedStats[2]==1&&immediateStats[2]==1,"Batched transfers preserve every pixel of odd diffuse, normal, emission and relief mip payloads");
+  check(coverage>100&&batchedPixels==immediatePixels&&groupedStats[0]-init[0]==32&&groupedStats[0]==immediateStats[0]&&groupedStats[3]==immediateStats[3]&&groupedStats[1]-init[1]==1&&immediateStats[1]-init[1]==8&&groupedStats[2]==1&&immediateStats[2]==1,"Batched transfers preserve every pixel of odd diffuse, normal, emission and relief mip payloads");
   auto warmPixels=drawAtlases(grouped);check(warmPixels==batchedPixels&&grouped.uploadStatistics()==groupedStats,"Warmed atlas reuse submits no transfer work or staging allocations");
   Texture dynamic{3,5,std::vector<uint32_t>(15,0xff000000u)};grouped.prepare(dynamic);immediate.prepare(dynamic);immediate.flushUploads();std::fill(dynamic.pixels.begin(),dynamic.pixels.end(),0xffff0000u);grouped.updateDynamic(dynamic);immediate.updateDynamic(dynamic);
   auto drawDynamic=[&](GpuRenderer&gpu){gpu.begin(128,72);gpu.setView(0,0,0,0,0,128.f/72.f,false,0);gpu.submit({{-.3f,-.3f,1},.5f,.5f},{{.3f,-.3f,1},.5f,.5f},{{0,.3f,1},.5f,.5f},dynamic,1,{}, {},.22f,false);std::vector<uint32_t> pixels;gpu.finish(pixels);return pixels;};
@@ -242,8 +252,8 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
   auto drawDynamicMinified=[&](GpuRenderer&gpu){gpu.begin(128,72);gpu.setView(0,0,0,0,0,128.f/72.f,false,0);gpu.submit({{-.3f,-.3f,1},0,0},{{.3f,-.3f,1},64,0},{{0,.3f,1},32,64},dynamic,1,{}, {},.22f,false);std::vector<uint32_t> pixels;gpu.finish(pixels);return pixels;};
   auto minifiedDynamic=drawDynamicMinified(grouped),minifiedReference=drawDynamicMinified(immediate);auto minifiedPixel=minifiedDynamic[36*128+64];
   check(minifiedDynamic==minifiedReference&&((minifiedPixel>>16)&255)>80&&(minifiedPixel&255)<2,"Dynamic colour updates regenerate distant mip levels rather than displaying stale black wrist screens");
-  {GpuRenderer abandoned;abandoned.prepare(atlases[0]);Texture malformed{2,2,{0xffabcdefu}};bool rejected=false;try{abandoned.prepare(malformed);}catch(const std::runtime_error&){rejected=true;}
-   check(rejected&&abandoned.uploadStatistics()[0]==4&&abandoned.uploadStatistics()[1]==0,"Queued atlases and malformed payload exceptions can be torn down before any transfer submission");}
+  {GpuRenderer abandoned;const auto initial=abandoned.uploadStatistics();abandoned.prepare(atlases[0]);Texture malformed{2,2,{0xffabcdefu}};bool rejected=false;try{abandoned.prepare(malformed);}catch(const std::runtime_error&){rejected=true;}
+   check(rejected&&initial==init&&abandoned.uploadStatistics()[0]-initial[0]==4&&abandoned.uploadStatistics()[1]==initial[1],"Queued atlases and malformed payload exceptions can be torn down before any transfer submission");}
  }
  Texture red{1,1,{0xffff0000u}},blue{1,1,{0xff0000ffu}},transparent{1,1,{0x00ffffffu}},emissive{1,1,{0xff000000u}},normal{1,1,{0xffffffffu}};
  emissive.emission={0xffffffffu};normal.normalLevels={{{1,0,0}}};NormalLighting lights;lights.directions[0]={1,0,0};lights.weights[0]=1;
@@ -258,9 +268,10 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
   begin();triangle(unpowered,1,.6f,&zeroPower);finish();auto zeroFrame=renderer.m_pixels;
   begin();triangle(unpowered,1,.6f);finish();
   check(zeroFrame==renderer.m_pixels,"Zero-power opaque normal/relief materials match the no-fixture frame exactly");
-  Texture unlitWater{1,1,{0xc4000000u}};unlitWater.transparent=true;unlitWater.glossStrength=.48f;unlitWater.normalLevels={{{0,0,1}}};
+  Texture unlitWater{1,1,{0xc4000000u}};unlitWater.transparent=true;unlitWater.liquid=true;unlitWater.glossStrength=.48f;unlitWater.normalLevels={{{0,0,1}}};
   begin();triangle(unlitWater,1,1,&zeroPower);auto waterReflection=finish();
   begin();triangle(unlitWater,1,1);auto noWaterFrame=finish();
+  report<<"Liquid reflection blue / unlit "<<blueChannel(waterReflection)<<" / "<<blueChannel(noWaterFrame)<<'\n';
   check(blueChannel(waterReflection)>blueChannel(noWaterFrame)+2,"Zero-power transparent water retains its Fresnel sky reflection");
  }
  {
@@ -289,6 +300,7 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
   for(const auto& face:renderer.m_facilityMeshes[11].triangles){float x1=9999,x2=-9999,y1=9999,y2=-9999;for(const auto& v:face.v){float x=v.u*pc.width,y=v.v*pc.height;x1=std::min(x1,x);x2=std::max(x2,x);y1=std::min(y1,y);y2=std::max(y2,y);}
    if(x1<149&&x2>24&&y1<117&&y2>25){++screenFaces;bound&=&renderer.facilityTexture(11,face.part)==&pc;}
   }
+  report<<"CRT source preserved "<<preserved<<" bound "<<bound<<"\n";
   report<<"PC CRT atlas: "<<greenPixels<<" green phosphor pixels, "<<screenFaces<<" screen triangles\n";
   check(preserved&&bound&&greenPixels>200&&screenFaces==2,"Native CRT display stays on its two physical screen triangles and preserves every casing/keyboard pixel");
   float u=31.5f/pc.width,v=30.5f/pc.height;
@@ -389,16 +401,118 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
  begin();renderer.triangle3D({{.3f,-.3f,1},0,0},{{-.3f,-.3f,1},1,0},{{0,.3f,1},.5f,1},neutralDielectric,1,&frontal);auto freshHemisphere=finish();
  report<<"Opposite-side bake GGX: cached "<<blueChannel(cachedHemisphere)<<", fresh "<<blueChannel(freshHemisphere)<<'\n';
  check(std::abs(blueChannel(cachedHemisphere)-blueChannel(freshHemisphere))<=1&&blueChannel(cachedHemisphere)>30,"Static bake keeps physical normals when the first camera is behind a surface");
+ // The neighbouring room can be skipped only on full coverage. A gap
+ // or a box straddling the floor must remain visible.
+ {
+  auto& g=*renderer.m_gpu;begin();
+  g.addOpaqueWall({-2,-2,-2,0,2,-2});
+  g.addOpaqueWall({0,-2,-2,2,2,-2});
+  check(g.behindOpaqueWall({-1,-1,-5,1,1,-4})&&
+        !g.behindOpaqueWall({-1,-1,-5,1,1,-1})&&
+        !g.behindOpaqueWall({-1,-1,-5,5,1,-4}),"Joined floor hides only the completely covered lower room");
+  g.setView(0,0,0,0,0,128.f/72.f,false,0);
+  g.addOpaqueWall({-2,-2,-2,-.1f,2,-2});g.addOpaqueWall({.1f,-2,-2,2,2,-2});
+  check(!g.behindOpaqueWall({-1,-1,-5,1,1,-4}),"Floor opening survives room occlusion");
+  finish();
+ }
+ // A static batch spanning a page break must survive suspension, worker
+ // sorting, mapped writes and publication without exposing partial data.
+ {
+  auto& g=*renderer.m_gpu;constexpr int slot=998;
+  begin();triangle(red,1);auto expected=finish();
+  begin();bool fresh=g.beginStaticCache(slot,972);
+  for(int i=0;i<4095;++i)triangle(red,2);
+  g.pauseStaticCache();
+  const bool pending=g.cachePending(slot,972)&&!g.staticCacheCurrent(slot,972);
+  const bool resumed=g.beginStaticCache(slot,972);
+  for(int i=0;i<3;++i)triangle(red,2);
+  triangle(red,1);g.endStaticCacheLater();
+  const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+  bool installed=false;
+  while(std::chrono::steady_clock::now()<deadline){
+   if(g.pollStaticCache(slot)){installed=true;break;}
+   std::this_thread::yield();
+  }
+  const bool drawn=installed&&g.drawCached(slot);
+  auto actual=finish();
+  check(fresh&&pending&&resumed&&drawn&&actual==expected&&expected!=0,"Paged cache resumes and publishes a complete Vulkan draw");
+  g.dropStaticCache(slot);
+ }
  // Real glazing uses its texture alpha even with a strong specular highlight.
  Texture white{1,1,{0xffffffffu}};begin();triangle(white,2);auto directGlassBackground=finish();
  begin();triangle(white,2);triangle(renderer.m_glassTexture,1.01f);triangle(renderer.m_glassTexture,1);auto throughGlass=finish();
  float glassTransmission=linearLight(blueChannel(throughGlass))/std::max(.0001f,linearLight(blueChannel(directGlassBackground)));report<<"Glazing linear-light transmission "<<glassTransmission<<" direct "<<blueChannel(directGlassBackground)<<" through "<<blueChannel(throughGlass)<<'\n';check(glassTransmission>=.70f&&glassTransmission<=.82f,"Glossy glazing preserves 70-80 percent of the room brightness");
  begin();triangle(red,1);renderer.m_gpu->clearDepth();triangle(blue,2);pixel=finish();check(blueChannel(pixel)>80&&redChannel(pixel)<blueChannel(pixel)/4,"View-model depth range remains independent");
  begin();renderer.triangle3D({{-.3f,-.1f,-.2f},0,0},{{.3f,-.1f,1},1,0},{{0,.3f,1},.5f,1},red,1);finish();size_t coverage=0;for(auto p:renderer.m_pixels)coverage+=(p&0xffffffu)!=0x0c1012u;check(coverage>100,"Near-plane clipping keeps crossing geometry");
+ // Positive control with an actual reflective room. Disabling all indirect
+ // specular in the shader must fail this check even if the black tests pass.
+ Texture blackReceiver{1,1,{0xff000000u}};
+ auto reflectRoom=[&](float albedo){renderer.m_gpu->setRoomAlbedo(albedo);begin();triangle(blackReceiver,1);return blueChannel(finish());};
+ const int darkRoom=reflectRoom(0),litRoom=reflectRoom(.3f);
+ check(darkRoom==0&&litRoom>darkRoom,"A black dielectric reflects a lit room and is black without incident radiance");
+ renderer.m_gpu->setRoomAlbedo(-1.f);
  renderer.m_shadowBudgetLimit=10000000;
+ // Compare the same lighting inputs. The first play frame can legitimately
+ // lack neighbouring probe bakes. Never hide a missing pose by switching to
+ // environment inspection, which omits the first-person model.
+ auto settleLighting=[&](const Game& g){
+  // The first draw fills the atlas. Subsequent views service only
+  // three stale lamps per frame. Use the same worst-case window as the
+  // lamp test below, ending on a stable image with no pending work.
+  for(int pass=0;pass<40;++pass){
+   const auto previous=renderer.m_pixels;
+   const auto bakes=renderer.m_probeBakesTaken,captures=renderer.m_gpu->reflectionCaptures();
+   renderer.render(g);
+   if(!renderer.hardwareActive()){check(false,"Lighting setup retained hardware");return;}
+   bool pending=false;
+   for(int level:renderer.m_renderedChunks){
+    auto& f=renderer.m_chunkProbes[size_t(level)].pending;
+    if(f.valid()){f.wait();pending=true;}
+   }
+   const bool stable=previous==renderer.m_pixels;
+   if(!pending&&renderer.m_probeBakesTaken==bakes&&renderer.m_gpu->reflectionCaptures()==captures&&
+      !renderer.m_gpu->shadowsPending()&&!renderer.m_gpu->reflectionsPending()&&stable)return;
+   if(pass==39)report<<"Light setup frame "<<pass+1<<" on map "<<g.level()<<" pending "<<pending
+     <<" bakes "<<renderer.m_probeBakesTaken-bakes<<" captures "<<renderer.m_gpu->reflectionCaptures()-captures
+     <<" shadows "<<renderer.m_gpu->shadowsPending()<<" reflections "<<renderer.m_gpu->reflectionsPending()
+     <<" stable "<<stable<<std::endl;
+  }
+  check(false,"Probe and shadow work converged before the pixel comparison");
+ };
  check(Mesh::testAttachedSkinning(),"Position-only skinning matches full skinning across six shotgun, four pistol and fifteen idle/punch poses");
  check(World::testCollisionCandidates(),"Spatial collision candidates match full scans across ten maps and fixture boundaries");
- for(int mode:{1,2,3,4,5,6,7,8,9}){auto scene=Game::weaponInspection(mode,.16f);renderer.m_animationWorker=std::make_unique<FrameWorker>();renderer.render(scene);auto parallel=renderer.m_pixels;renderer.m_animationWorker.reset();renderer.render(scene);check(parallel==renderer.m_pixels,"Parallel arm pose matches serial reference");check(renderer.gripError()<.025f,"Hardware weapon grip remains attached");}
+ for(int mode:{1,2,3,4,5,6,7,8,9}){auto scene=Game::weaponInspection(mode,.16f);report<<"Comparing pose "<<mode<<std::endl;renderer.m_animationWorker=std::make_unique<FrameWorker>();settleLighting(scene);renderer.render(scene);auto parallel=renderer.m_pixels;renderer.m_animationWorker.reset();renderer.render(scene);check(parallel==renderer.m_pixels,"Parallel arm pose matches serial reference");check(renderer.gripError()<.025f,"Hardware weapon grip remains attached");}
+ // Compare both cache misses and immediate hits with the original
+ // optical query. Axis-aligned and zero length segments exercise the slab
+ // tolerance. The second World reuses the level but has a new generation.
+ {
+  LightVisibility accelerated;
+  std::uint64_t previousId=0;
+  int errors=0,repeats=0,open=0,blocked=0;
+  for(int pass=0;pass<2;++pass){
+   auto world=std::make_unique<World>(191);
+   const float z=world->floorHeight(12,12);
+   std::uint32_t rng=18978u;
+   auto sample=[&]{rng=1664525u*rng+1013904223u;return float(rng>>8)/16777216.f;};
+   for(int i=0;i<4096;++i){
+    Point3 a{24*sample(),24*sample(),z+3*sample()},b{24*sample(),24*sample(),z+3*sample()};
+    if(i&1)b.x=a.x;
+    if(i&2)b.y=a.y;
+    if(i&4)b.z=a.z;
+    const bool expected=world->lightRayClear({a.x,a.y},a.z,{b.x,b.y},b.z);
+    if(expected)++open;else ++blocked;
+    const bool traced=accelerated.clear(*world,a,b);
+    const bool cached=accelerated.clear(*world,a,b);
+    ++repeats;
+    if(traced!=expected||cached!=expected)++errors;
+   }
+   const auto id=world->lightingGeometrySerial();
+   check(id&&id!=previousId,"A reloaded indoor world has a fresh lighting geometry generation");
+   previousId=id;
+  }
+  report<<"Lamp visibility: "<<open<<" clear, "<<blocked<<" blocked, "<<repeats<<" repeated, "<<errors<<" mismatches\n";
+  check(open&&blocked&&!errors,"Accelerated indoor lamp rays and exact repeats agree with the original world query");
+ }
  World warehouse(16);
  // Warehouse A/B racking (rebuilt freight map): rack A1 stands at x 1.3-4.06,
  // y 3-7, posts on its corners, shelves every 3 m above the floor.
@@ -422,7 +536,8 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
  check(bakeCameraMismatch<turnedFrame.size()/100&&bakeCameraError/(turnedFrame.size()*3)<.5,"Physical cached normals are independent of the first-load camera");
  for(int level:{5,6,7,9,16}){
   const auto&def=chunkDefinition(WorldId::Campaign,level);auto services=Game::mapInspection(def.playerStart,.6f,-10,level,false,def.spawnHeight,true);
-  renderer.m_gpu->clearStaticCaches();renderer.m_cacheFixedServices=true;renderer.render(services);auto serviceCold=renderer.m_pixels;double serviceBuildMs=renderer.m_sceneMs;renderer.render(services);double serviceCachedMs=renderer.m_sceneMs;
+  renderer.m_gpu->clearStaticCaches();renderer.m_cacheFixedServices=true;settleLighting(services);
+  renderer.m_gpu->clearStaticCaches();renderer.render(services);auto serviceCold=renderer.m_pixels;double serviceBuildMs=renderer.m_sceneMs;renderer.render(services);double serviceCachedMs=renderer.m_sceneMs;
   check(serviceCold==renderer.m_pixels,"Fixed service VBO remains identical on cache reuse");
   renderer.m_cacheFixedServices=false;renderer.render(services);double serviceReferenceMs=renderer.m_sceneMs;size_t changedServices=0;double serviceError=0;
   for(size_t i=0;i<serviceCold.size();++i){int peak=0;for(int shift:{0,8,16}){int d=std::abs(int((serviceCold[i]>>shift)&255)-int((renderer.m_pixels[i]>>shift)&255));peak=std::max(peak,d);serviceError+=d;}changedServices+=peak>4;}
@@ -437,13 +552,13 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
  }
  renderer.m_cacheFixedServices=true;
  {
-  auto powered=Game::mapInspection({3.5f,4.5f},0,18,0,false,0,true);renderer.m_gpu->clearStaticCaches();renderer.render(powered);auto bright=renderer.m_pixels;
+  auto powered=Game::mapInspection({3.5f,4.5f},0,18,0,false,0,true);renderer.m_gpu->clearStaticCaches();settleLighting(powered);auto bright=renderer.m_pixels;
   auto&lamps=const_cast<std::vector<WorldLight>&>(powered.world().lights());for(auto&lamp:lamps)lamp.intensity=.125f;
-  auto builds=renderer.m_staticGeometryBuilds;renderer.render(powered);auto dim=renderer.m_pixels;renderer.render(powered);
+  auto builds=renderer.m_staticGeometryBuilds;settleLighting(powered);auto dim=renderer.m_pixels;renderer.render(powered);
   check(renderer.m_staticGeometryBuilds>builds&&dim==renderer.m_pixels&&dim!=bright,"Exact authored lamp power invalidates cached emission and fixture illumination");
  }
  {
-  auto physics=Game::physicsInspection(0,0);auto&pane=const_cast<Breakable&>(physics.world().breakables()[0]);pane.trigger=stateId("physics_cache_pane");auto&phone=const_cast<Clutter&>(physics.clutter()[2]);phone.pos={7.4f,8.12f};renderer.m_gpu->clearStaticCaches();renderer.render(physics);auto cold=renderer.m_pixels;auto hits=renderer.m_gpu->staticCacheHits();renderer.render(physics);
+  auto physics=Game::physicsInspection(0,0);auto&pane=const_cast<Breakable&>(physics.world().breakables()[0]);pane.trigger=stateId("physics_cache_pane");auto&phone=const_cast<Clutter&>(physics.clutter()[2]);phone.pos={7.4f,8.12f};settleLighting(physics);renderer.m_gpu->clearStaticCaches();renderer.render(physics);auto cold=renderer.m_pixels;auto hits=renderer.m_gpu->staticCacheHits();renderer.render(physics);
   check(cold==renderer.m_pixels&&renderer.m_gpu->staticCacheHits()>hits,"Sleeping model props reuse their per-cell cache with stable pixels");
   auto mainBuilds=renderer.m_staticGeometryBuilds,propBuilds=renderer.m_propGeometryBuilds,paneBuilds=renderer.m_breakableGeometryBuilds;
   auto&item=const_cast<Clutter&>(physics.clutter()[0]);item.sleeping=false;renderer.render(physics);
@@ -453,7 +568,7 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
   check(renderer.m_sceneMs-steadyScene<4,"One pane break adds under 4 ms CPU scene time");
   auto&camera=const_cast<Player&>(physics.player());camera.angle+=.3f;renderer.render(physics);auto turned=renderer.m_pixels;hits=renderer.m_gpu->staticCacheHits();renderer.render(physics);check(turned==renderer.m_pixels&&renderer.m_gpu->staticCacheHits()>hits,"Prop and pane caches stay stable after a camera turn");
  }
- {auto fixture=Game::physicsInspection(7,0);renderer.m_gpu->clearStaticCaches();renderer.render(fixture);auto intact=renderer.m_pixels;auto builds=renderer.m_staticGeometryBuilds;fixture.setState(stateId("fixture_inspection_break"),1);fixture.update({},1.f/120);renderer.render(fixture);check(intact!=renderer.m_pixels&&renderer.m_staticGeometryBuilds==builds,"Breaking a fixture screen updates its bounded part cache without rebuilding the chunk");}
+ {auto fixture=Game::physicsInspection(7,0);settleLighting(fixture);renderer.m_gpu->clearStaticCaches();renderer.render(fixture);auto intact=renderer.m_pixels;auto builds=renderer.m_staticGeometryBuilds;fixture.setState(stateId("fixture_inspection_break"),1);fixture.update({},1.f/120);renderer.render(fixture);check(intact!=renderer.m_pixels&&renderer.m_staticGeometryBuilds==builds,"Breaking a fixture screen updates its bounded part cache without rebuilding the chunk");}
  // Keep the material/lamp comparison independent of campaign art selection
  // and streamed switchable sources, which correctly force pixel lighting.
  auto materialMap=regression::room();materialMap->definition.playerStart={3.5f,4.5f};
@@ -609,6 +724,28 @@ bool SoftwareRenderer::testVisibility(){
   renderer.rect(bounds[0],bounds[1],bounds[2],bounds[3],0xff765432u);passed&=reference==renderer.m_pixels;
  }
  report<<(passed?"PASS":"FAIL")<<": row rectangle fills match scalar clipping across 10 edge/empty/large-extent cases\n";
+ // Compare against the original per-pixel path, including translucent content
+ // beneath the fade and tiny alpha values below blend's normalization floor.
+ bool gradientsMatch=true;int gradientCases=0;
+ for(bool horizontal:{false,true})for(auto background:{0u,0x6017324au,0xff314952u})
+ for(auto bounds:{std::array<int,4>{-5,-3,37,24},{renderer.m_width-12,renderer.m_height-6,23,12},{0,0,1,1},{3,4,21,0},{2,7,0,8}}){
+  const auto [x,y,w,h]=bounds;
+  for(auto range:{std::array<float,2>{.55f,0.f},{0.f,.8f},{.00002f,1.25f}}){
+   const auto [from,to]=range;
+   std::fill(renderer.m_pixels.begin(),renderer.m_pixels.end(),background);
+   for(int yy=std::max(0,y);yy<std::min(renderer.m_height,y+h);++yy)
+    for(int xx=std::max(0,x);xx<std::min(renderer.m_width,x+w);++xx){
+     const float t=horizontal?float(xx-x)/std::max(1,w-1):float(yy-y)/std::max(1,h-1);
+     renderer.blend(xx,yy,0xffe4a231u,from+(to-from)*t);
+    }
+   const auto expected=renderer.m_pixels;
+   std::fill(renderer.m_pixels.begin(),renderer.m_pixels.end(),background);
+   renderer.gradient(x,y,w,h,0xffe4a231u,from,to,horizontal);
+   gradientsMatch&=expected==renderer.m_pixels;++gradientCases;
+  }
+ }
+ report<<(gradientsMatch?"PASS":"FAIL")<<": HUD gradients against scalar blending across "<<gradientCases<<" cases\n";
+ passed&=gradientsMatch;
  report<<(passed?"PASS":"FAIL")<<": retained panels preserve clipping, texture variants and eviction across 24 layouts\n";
  report<<(passed?"PASS":"FAIL")<<": opaque occlusion preserves reference pixels\n";
  return passed;

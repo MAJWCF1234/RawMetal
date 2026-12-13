@@ -148,6 +148,12 @@ def main():
     times = json.loads(times_path.read_text(encoding='utf-8')) if times_path.exists() else {}
     # Both gates include real-time limits. Run them after all CPU/GPU lanes
     # and extras have exited, in their own processes with the usual limits.
+    # The native fixture search only climbs five directories. Resolve it
+    # from the checkout even with a deeply nested or external --out, while
+    # preserving the caller's choice for both initial runs and retries.
+    starter = ROOT / 'custom maps' / 'Starter Map (old).rmc'
+    if 'starter-corpse-hitch' in names and starter.is_file():
+        os.environ.setdefault('RM_STARTER_MAP', str(starter))
     timed = [name for name in names if name in ('starter-corpse-hitch', 'light-probes')]
     names = [name for name in names if name not in timed]
     deal, load = [[] for _ in range(args.lanes)], [0.0] * args.lanes

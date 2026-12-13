@@ -272,9 +272,11 @@ bool Game::npcStowed(size_t actor)const{return actor<m_friendlyActors.size()&&st
 int Game::stowLockerAhead()const{
  if(m_vrInputActive||dead()||!draggingBody()||!m_player.grounded||hiddenLocker()>=0)return -1;
  const Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)};int best=-1;float nearest=1.05f;const auto&fixtures=m_world.fixtures();
- for(size_t i=0;i<fixtures.size();++i){const auto&f=fixtures[i];if(!hidingLocker(f)||lockerBody(m_level,int(i)))continue;
+ for(size_t i=0;i<fixtures.size();++i){const auto&f=fixtures[i];if(!hidingLocker(f))continue;
   const Vec2 out=doorsOut(f),side{-out.y,out.x},delta=m_player.pos-f.position;const float ahead=dot(delta,out)-f.width*.5f;
   if(ahead<.1f||ahead>=nearest||std::fabs(dot(delta,side))>f.depth*.5f+.1f||dot(forward,out)>-.55f)continue;
+  // Occupancy scans the actor list. Only ask for lockers within reach and facing us.
+  if(lockerBody(m_level,int(i)))continue;
   const float floor=m_world.floorHeight(f.position.x,f.position.y)+f.base;
   if(std::fabs(m_player.z-floor)>.3f||!m_world.rayClear(m_player.pos,m_player.z+1.f,doorsFront(f,.03f),floor+1.f,true))continue;
   best=int(i);nearest=ahead;

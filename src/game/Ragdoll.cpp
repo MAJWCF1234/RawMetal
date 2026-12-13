@@ -3,6 +3,8 @@
 #include "../core/PackedResource.h"
 #include <fstream>
 #include <limits>
+#include <map>
+#include <tuple>
 namespace retro {
 static float dotR(RagPoint a,RagPoint b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 static float lenR(RagPoint v){return std::sqrt(dotR(v,v));}
@@ -81,15 +83,52 @@ float Ragdoll::rayHit(RagPoint origin,RagPoint direction,int& joint)const{
  float nearest=1e9f;joint=-1;if(!initialized)return nearest;const auto&radii=collisionRadii();
  for(int i=0;i<Count;++i){auto delta=p[i]-origin;float along=dotR(delta,direction);if(along>0&&along<nearest&&lenR(delta-direction*along)<radii[i]){nearest=along;joint=i;}}return nearest;
 }
+namespace {
+struct SkinFrame{RagPoint axis,front,side;};
+using SkinFrames=std::array<SkinFrame,Ragdoll::Count>;
+SkinFrames skinFrames(const std::array<RagPoint,Ragdoll::Count>& joints){
+ const auto across=joints[3]-joints[6],front=unitR(crossR(across,joints[1]-joints[0]));
+ auto frame=[](RagPoint axis,RagPoint front,RagPoint across){axis=unitR(axis);auto v=front-axis*dotR(front,axis);if(lenR(v)<.01f)v=across-axis*dotR(across,axis);v=unitR(v);return SkinFrame{axis,v,crossR(axis,v)};};
+ SkinFrames frames;
+ for(int i=0;i<Ragdoll::Count;++i)frames[i]=frame(joints[Ragdoll::ends[i]]-joints[i],front,across);
+ return frames;
+}
+// UV seams and material boundaries duplicate triangle corners. Skin one
+// position for each exact (point, joints, weight), retaining the original
+// corner order for the renderer. Project into the rest frames just once.
+struct SkinBinding {
+ struct Point {RagPoint a,b;float weight;uint32_t first;uint8_t jointA,jointB;};
+ std::vector<Point> points;
+ std::vector<uint32_t> source;
+ explicit SkinBinding(const HazmatAsset& mesh){
+  auto rest=skinFrames(mesh.rest);
+  auto local=[&](RagPoint point,int joint){
+   const auto v=point-mesh.rest[joint];const auto& f=rest[joint];
+   return RagPoint{dotR(v,f.axis),dotR(v,f.front),dotR(v,f.side)};
+  };
+  std::map<std::tuple<float,float,float,uint8_t,uint8_t,float>,uint32_t> first;
+  source.reserve(mesh.vertices.size());
+  for(const auto& v:mesh.vertices){
+   auto [it,added]=first.try_emplace(std::make_tuple(v.p.x,v.p.y,v.p.z,v.a,v.b,v.weight),uint32_t(source.size()));
+   if(added)points.push_back({local(v.p,v.a),local(v.p,v.b),v.weight,it->second,v.a,v.b});
+   source.push_back(it->second);
+  }
+ }
+};
+const SkinBinding& skinBinding(){static const SkinBinding binding(Ragdoll::asset());return binding;}
+}
 void Ragdoll::skin(std::vector<RagPoint>& result)const{
- struct Frame{RagPoint axis,front,side;};std::array<Frame,Count> restFrames,currentFrames;
- auto restAcross=asset().rest[3]-asset().rest[6],across=p[3]-p[6];
- auto restFront=unitR(crossR(restAcross,asset().rest[1]-asset().rest[0])),front=unitR(crossR(across,p[1]-p[0]));
- auto frame=[](RagPoint axis,RagPoint front,RagPoint across){axis=unitR(axis);auto v=front-axis*dotR(front,axis);if(lenR(v)<.01f)v=across-axis*dotR(across,axis);v=unitR(v);return Frame{axis,v,crossR(axis,v)};};
- for(int i=0;i<Count;++i){restFrames[i]=frame(asset().rest[ends[i]]-asset().rest[i],restFront,restAcross);currentFrames[i]=frame(p[ends[i]]-p[i],front,across);}
- auto deform=[&](RagPoint point,int joint){auto v=point-asset().rest[joint];auto a=restFrames[joint],b=currentFrames[joint];const float k=joint==2?std::sqrt(slack):slack;
-  return p[joint]+b.axis*dotR(v,a.axis)+b.front*(dotR(v,a.front)*k*(slack<1?.78f:1.f))+b.side*(dotR(v,a.side)*k);};   // empty, it flattens front to back most
- result.clear();result.reserve(asset().vertices.size());for(auto&v:asset().vertices)result.push_back(deform(v.p,v.a)*v.weight+deform(v.p,v.b)*(1-v.weight));
+ const auto& binding=skinBinding();
+ const auto frames=skinFrames(p);
+ const float hood=std::sqrt(slack),flatten=slack<1?.78f:1.f;
+ auto deform=[&](RagPoint v,int joint){
+  const auto& f=frames[joint];const float k=joint==2?hood:slack;
+  return p[joint]+f.axis*v.x+f.front*(v.y*k*flatten)+f.side*(v.z*k);
+ };
+ result.resize(binding.source.size());
+ for(const auto& v:binding.points)
+  result[v.first]=deform(v.a,v.jointA)*v.weight+deform(v.b,v.jointB)*(1-v.weight);
+ for(size_t i=0;i<binding.source.size();++i)result[i]=result[binding.source[i]];
 }
 bool Ragdoll::test(){World world(3);Ragdoll rag;rag.seed(world);auto initial=rag.p;rag.impulse(5,{1.5f,1.f,2.f});for(int i=0;i<480;++i)rag.update(world,1.f/120);
  std::ofstream report("hazmat-physics-test.txt");float error=0;for(auto&link:links)error=std::max(error,std::fabs(lenR(rag.p[link[1]]-rag.p[link[0]])-lenR(asset().rest[link[1]]-asset().rest[link[0]])));
@@ -104,7 +143,27 @@ bool Ragdoll::test(){World world(3);Ragdoll rag;rag.seed(world);auto initial=rag
  hung.impulse(5,{1.5f,0,.2f});for(int i=0;i<30;++i)hung.update(world,1.f/120);const bool swings=lenR(hung.p[5]-hand)>.02f&&onHanger();
  for(int i=0;i<2400&&!hung.sleeping;++i)hung.update(world,1.f/120);
  report<<"hung suit: pelvis "<<hung.p[0].z<<" lowest "<<lowest<<" hangs "<<hangs<<" swings "<<swings<<" settles "<<hung.sleeping<<" shoulders on hanger "<<onHanger()<<" hood "<<hook.z-hung.p[2].z<<" below the hook"<<'\n';
- return error<.035f&&minimum>-.005f&&lenR(initial[5]-rag.p[5])>.02f&&rag.sleeping&&drift<.001f&&hangs&&swings&&hung.sleeping&&onHanger();
+ // Compare every corner with the original two-joint calculation, including
+ // the moving, slack and settled poses. UV splits must keep their order.
+ auto matches=[&](const Ragdoll& doll){
+  const auto rest=skinFrames(asset().rest),current=skinFrames(doll.p);
+  const auto pose=doll.skin();
+  auto deform=[&](RagPoint point,int joint){
+   auto v=point-asset().rest[joint];auto a=rest[joint],b=current[joint];
+   const float k=joint==2?std::sqrt(doll.slack):doll.slack;
+   return doll.p[joint]+b.axis*dotR(v,a.axis)+b.front*(dotR(v,a.front)*k*(doll.slack<1?.78f:1.f))+b.side*(dotR(v,a.side)*k);
+  };
+  if(pose.size()!=asset().vertices.size())return false;
+  for(size_t i=0;i<pose.size();++i){
+   auto&v=asset().vertices[i];const auto ref=deform(v.p,v.a)*v.weight+deform(v.p,v.b)*(1-v.weight);
+   if(pose[i].x!=ref.x||pose[i].y!=ref.y||pose[i].z!=ref.z)return false;
+  }
+  return true;
+ };
+ auto moving=hung;moving.impulse(5,{1.5f,0,.2f});moving.update(world,1.f/60);
+ const bool exact=matches(rag)&&matches(fast)&&matches(hung)&&matches(moving);
+ report<<"skinning unique "<<skinBinding().points.size()<<" corners "<<asset().vertices.size()<<" exact "<<exact<<'\n';
+ return exact&&error<.035f&&minimum>-.005f&&lenR(initial[5]-rag.p[5])>.02f&&rag.sleeping&&drift<.001f&&hangs&&swings&&hung.sleeping&&onHanger();
 }
 void Game::updateHungSuits(float dt){
  if(m_hungSuits.size()<size_t(chunkCount()))m_hungSuits.resize(size_t(chunkCount()));m_suitPushCooldown=std::max(0.f,m_suitPushCooldown-dt);

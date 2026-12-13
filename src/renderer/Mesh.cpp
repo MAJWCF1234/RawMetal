@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <stdexcept>
 #include <cstring>
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -16,6 +17,48 @@
 #include <emmintrin.h>
 namespace retro {
 namespace {
+// ufbx evaluates the rig and skin into fresh scenes. Keep a small number
+// of released large blocks on the posing thread. Reuse storage only,
+// never a transform or a skinned vertex from the previous tick.
+struct PoseBlocks {
+ static constexpr size_t Limit=4u*1024*1024,MinBlock=64u*1024;
+ struct Block {void* data=nullptr;size_t bytes=0;};
+ std::array<Block,16> blocks{};
+ size_t used=0,hand=0;
+ void discard(Block& block)noexcept{
+  std::free(block.data);used-=block.bytes;block={};
+ }
+ void clear()noexcept{for(auto& b:blocks)discard(b);}
+ ~PoseBlocks(){clear();}
+ void* take(size_t bytes)noexcept{
+  if(bytes>=MinBlock)for(auto& b:blocks)if(b.bytes==bytes){
+   void* result=b.data;used-=bytes;b={};return result;
+  }
+  if(void* result=std::malloc(bytes))return result;
+  clear();return std::malloc(bytes);
+ }
+ void put(void* data,size_t bytes)noexcept{
+  if(!data||bytes<MinBlock||bytes>Limit){std::free(data);return;}
+  while(used+bytes>Limit)discard(blocks[hand++%blocks.size()]);
+  auto& slot=blocks[hand++%blocks.size()];
+  discard(slot);slot={data,bytes};used+=bytes;
+ }
+ // A retained scene can be destroyed on another thread or at shutdown.
+ // Only recycle during a pose. No scene holds a pointer to thread storage.
+ inline static thread_local PoseBlocks* active=nullptr;
+ struct Scope {
+  PoseBlocks* previous;
+  Scope()noexcept:previous(active){static thread_local PoseBlocks local;active=&local;}
+  ~Scope(){active=previous;}
+ };
+ static void configure(ufbx_evaluate_opts& opts)noexcept{
+  auto& a=opts.result_allocator.allocator;
+  a.alloc_fn=[](void*,size_t n)noexcept{return active?active->take(n):std::malloc(n);};
+  a.free_fn=[](void*,void* p,size_t n)noexcept{if(active)active->put(p,n);else std::free(p);};
+  opts.temp_allocator.allocator=a;
+ }
+};
+
 float layerLength(Point3 p){return std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);}
 bool finiteLayerPoint(Point3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&std::fabs(p.x)<64&&std::fabs(p.y)<64&&std::fabs(p.z)<64;}
 float layerSmooth(float a,float b,float value){float t=std::clamp((value-a)/(b-a),0.f,1.f);return t*t*(3-2*t);}
@@ -549,12 +592,13 @@ void Mesh::grip(Point3 right,Point3 left,float swing,float pitch,float yaw,bool 
     auto tr=hand->local_transform;tr.rotation=ufbx_quat_mul(parent,desired);changes.push_back({hand->typed_id,tr});}
   }
   for(auto n:m_scene->nodes)if(n->bone&&std::none_of(changes.begin(),changes.end(),[&](auto&c){return c.node_id==n->typed_id;}))changes.push_back({n->typed_id,n->local_transform});
-  ufbx_anim_opts ao{};ao.transform_overrides={changes.data(),changes.size()};auto anim=ufbx_create_anim(m_scene,&ao,nullptr);ufbx_evaluate_opts eo{};eo.evaluate_skinning=skin&&step==2;auto posed=ufbx_evaluate_scene(m_scene,anim,0,&eo,nullptr);ufbx_free_anim(anim);
+  ufbx_anim_opts ao{};ao.transform_overrides={changes.data(),changes.size()};auto anim=ufbx_create_anim(m_scene,&ao,nullptr);ufbx_evaluate_opts eo{};if(PoseBlocks::active)PoseBlocks::configure(eo);eo.evaluate_skinning=skin&&step==2;auto posed=ufbx_evaluate_scene(m_scene,anim,0,&eo,nullptr);ufbx_free_anim(anim);
   if(!posed)throw std::runtime_error("Arm IK evaluation failed");ufbx_free_scene(m_scene);m_scene=posed;
  }
 }
 void Mesh::poseAttached(Point3 right,Point3 left,float elbowSwing,float pitch,float yaw,float phase,float recoil,const ArmHold* hold){
  if(!m_bindScene)return;
+ PoseBlocks::Scope storage;
  ufbx_free_scene(m_scene);m_scene=m_bindScene;ufbx_retain_scene(m_scene);
  // IK needs bone transforms only. The final finger/recoil pose skins all
  // vertices once, avoiding the redundant skin pass at the end of IK.
@@ -567,14 +611,15 @@ void Mesh::poseTracked(Point3 right,Point3 left,const ArmHold& hold,const std::a
 }
 bool Mesh::poseAction(const char* action,float phase){
  if(!m_bindScene)return false;
+ PoseBlocks::Scope storage;
  auto actions=m_actionScene?m_actionScene:m_bindScene;
  for(auto stack:actions->anim_stacks){std::string name=stack->name.data;
   if(!name.ends_with(action))continue;
   const double time=stack->time_begin+(stack->time_end-stack->time_begin)*std::clamp(phase,0.f,1.f);
-  ufbx_evaluate_opts opts{};opts.evaluate_skinning=!m_positionOnlySkinning;
+  ufbx_evaluate_opts opts{};PoseBlocks::configure(opts);opts.evaluate_skinning=!m_positionOnlySkinning;
   ufbx_scene* frame=nullptr;
   if(m_actionScene){
-   ufbx_evaluate_opts rigOpts{};auto rig=ufbx_evaluate_scene(m_actionScene,stack->anim,time,&rigOpts,nullptr);
+   ufbx_evaluate_opts rigOpts{};PoseBlocks::configure(rigOpts);auto rig=ufbx_evaluate_scene(m_actionScene,stack->anim,time,&rigOpts,nullptr);
    if(!rig)return false;
    std::vector<ufbx_transform_override> transforms;transforms.reserve(m_actionNodes.size());
    for(auto [target,source]:m_actionNodes)transforms.push_back({target,rig->nodes[source]->local_transform});
@@ -751,7 +796,7 @@ void Mesh::pose(float phase,float recoil,int curls){
  }
  ufbx_anim_opts animOpts{};animOpts.transform_overrides={overrides.data(),overrides.size()};
  auto anim=ufbx_create_anim(m_scene,&animOpts,nullptr);if(!anim)throw std::runtime_error("Rig animation creation failed");
- ufbx_evaluate_opts opts{};opts.evaluate_skinning=!m_positionOnlySkinning;
+ ufbx_evaluate_opts opts{};if(PoseBlocks::active)PoseBlocks::configure(opts);opts.evaluate_skinning=!m_positionOnlySkinning;
  auto evaluated=ufbx_evaluate_scene(m_scene,anim,0,&opts,nullptr);
  if(evaluated){extract(evaluated,m_positionOnlySkinning);ufbx_free_scene(evaluated);}ufbx_free_anim(anim);
 }

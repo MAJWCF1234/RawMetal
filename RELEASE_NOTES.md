@@ -4,6 +4,14 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.11 - A lighter load (2026-12-13)
+
+- The HUD draws its fades a row at a time. Looking for a hiding place now checks which lockers you can reach before asking who is inside them.
+- Animated characters reuse working memory. Hanging suits and other deforming meshes can share work between triangles without losing detail.
+- The renderer prepares strip lights earlier and spends less time waiting for the next frame on machines with few CPU threads.
+- More of the work behind lighting, terrain and visibility can be reused as you move between rooms. The Campaign Builder gets the same engine changes.
+- Gains vary by room. Crowded engineering sections and the museum still take longer to draw than the Foundry.
+
 ## v1.9.10 - Room to move (2026-12-11)
 
 - A bank of cage doors was keeping the renderer busy long after you left the room. The bars now hold their lighting at rest and move as before.

@@ -16,7 +16,7 @@ int main(){
  auto paint=[](int,int){return 0;};
  auto reduced=detail::distantGround(faces,paint);
  assert(faces.size()==32&&reduced.size()==16);
- auto edges=[](auto& tris){
+ auto edges=[](auto& tris,int expected=16){
   std::set<std::tuple<float,float,float,float>> boundary;
   double area=0;
   for(auto& t:tris){
@@ -27,7 +27,7 @@ int main(){
    };
    edge(t.a,t.b);edge(t.b,t.c);edge(t.c,t.a);
   }
-  assert(area==16);return boundary;
+  assert(area==expected);return boundary;
  };
  assert(edges(faces)==edges(reduced));
  assert(detail::distantGround(faces,[](int x,int){return x>2;}).size()==32);
@@ -35,5 +35,26 @@ int main(){
  faces.front().b.z-=.5f;faces.front().material=TerrainCave;
  assert(detail::distantGround(faces,paint).size()==32);
  faces.erase(faces.begin(),faces.begin()+2);assert(detail::distantGround(faces,paint).size()==30);
+ auto grid=[](int width,int height){
+  std::vector<TerrainTriangle> surface;
+  for(int y=0;y<height;++y)for(int x=0;x<width;++x){
+   TerrainVertex a{x-.5f,y-.5f,2},b{x+.5f,y-.5f,2},c{x+.5f,y+.5f,2},d{x-.5f,y+.5f,2};
+   surface.push_back({a,b,c});surface.push_back({a,c,d});
+  }
+  return surface;
+ };
+ auto mixed=grid(12,8),coarse=detail::distantGround(mixed,paint);
+ assert(coarse.size()==64&&edges(mixed,96)==edges(coarse,96));
+ auto split=detail::distantGround(mixed,[](int x,int){return x/4;});
+ assert(split.size()==96&&edges(mixed,96)==edges(split,96));
+ auto broad=grid(8,8);
+ auto reducedBroad=detail::distantGround(broad,paint);
+ assert(reducedBroad.size()==32&&edges(broad,64)==edges(reducedBroad,64));
+ broad[0].material=TerrainCave;
+ auto preserved=detail::distantGround(broad,paint);
+ assert(preserved.size()>32&&edges(broad,64)==edges(preserved,64));
+ bool cave=false;for(const auto& face:preserved)cave|=face.material==TerrainCave;
+ assert(cave);
+ std::cout<<"PASS nested 8x8 and 4x4 LOD, 128 to 32 triangles on uniform ground, mixed seams and paint preserved\n";
  std::cout<<"PASS terrain 32 to 16, identical boundary edges, area and winding, paint, slopes, caves and holes preserved\n";
 }
