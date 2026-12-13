@@ -26,23 +26,26 @@ template<class Paint> std::vector<TerrainTriangle> distantGround(const std::vect
  }
  std::vector<TerrainTriangle> result;
  std::vector<bool> used(mesh.size());
- for(int y=0;y+4<=H;++y)for(int x=0;x+4<=W;++x){
+ // Prefer broad uniform flats. Where an edge, a hole, a material change
+ // or a cave rules out the larger patch, try the original smaller footprint.
+ // Both fans preserve every edge vertex, including shared 8-to-4 boundaries.
+ for(const int side:{8,4})for(int y=0;y+side<=H;++y)for(int x=0;x+side<=W;++x){
   int first=cell[y*W+x];if(first<=0||used[first-1])continue;
   const auto& t=mesh[first-1];const auto colour=paint(x,y);
   bool flat=true;
-  for(int j=0;j<4&&flat;++j)for(int i=0;i<4;++i){
+  for(int j=0;j<side&&flat;++j)for(int i=0;i<side;++i){
    const int n=cell[(y+j)*W+x+i]-1;
    if(n<0||used[n]||mesh[n].a.z!=t.a.z||mesh[n].material!=t.material||paint(x+i,y+j)!=colour){flat=false;break;}
   }
   if(!flat)continue;
-  const auto centre=mesh[cell[(y+2)*W+x+2]-1].a;
-  for(int j=0;j<4;++j)for(int i=0;i<4;++i){
+  const auto centre=mesh[cell[(y+side/2)*W+x+side/2]-1].a;
+  for(int j=0;j<side;++j)for(int i=0;i<side;++i){
    const int n=cell[(y+j)*W+x+i]-1;
    const auto& q=mesh[n];const auto& r=mesh[n+1];
    used[n]=used[n+1]=true;
    if(!j)result.push_back({centre,q.a,q.b,t.material});
-   if(i==3)result.push_back({centre,q.b,q.c,t.material});
-   if(j==3)result.push_back({centre,r.b,r.c,t.material});
+   if(i+1==side)result.push_back({centre,q.b,q.c,t.material});
+   if(j+1==side)result.push_back({centre,r.b,r.c,t.material});
    if(!i)result.push_back({centre,r.c,r.a,t.material});
   }
  }

@@ -19,6 +19,8 @@
 #include "net/Match.h"
 #include "net/EosSession.h"
 #include <windows.h>
+#include <psapi.h>
+#pragma comment(lib,"psapi.lib")
 #include <commctrl.h>
 #include <shellapi.h>
 #include <iostream>
@@ -324,7 +326,12 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
   renderer=std::make_unique<retro::SoftwareRenderer>(retro::DisplayWidth,retro::DisplayHeight);
   if(!software&&!renderer->enableHardware(window?window->handle():nullptr))report<<"Vulkan unavailable ("<<renderer->hardwareName()<<"); software rasteriser\n";}
  retro::AudioEngine audio(false);
- report<<"Scene list: "<<listPath.string()<<"\nRenderer: "<<(!render?"none":renderer->hardwareActive()?renderer->hardwareName():std::string("software rasteriser"))<<" at "<<retro::DisplayWidth<<'x'<<retro::DisplayHeight<<(!render?"":offscreen?", offscreen (frame read back)":", hidden window present")
+ // Report the actual presentation size, independent of the HUD canvas.
+ RECT output{0,0,retro::DisplayWidth,retro::DisplayHeight};
+ if(window&&!GetClientRect(static_cast<HWND>(window->handle()),&output)){
+  report<<"ERROR: cannot query presentation dimensions\n";return 21;
+ }
+ report<<"Scene list: "<<listPath.string()<<"\nRenderer: "<<(!render?"none":renderer->hardwareActive()?renderer->hardwareName():std::string("software rasteriser"))<<" at "<<(output.right-output.left)<<'x'<<(output.bottom-output.top)<<(!render?"":offscreen?", offscreen (frame read back)":", hidden window present")
        <<"\nSection timers: "<<(bare?"off (--perf-bare)":retro::perf::leafTimers?"on, leaf queries timed too":"on (fits/support/structure counted, not timed)")<<"\nDt 1/60 per update; times are CPU wall ms per frame (QueryPerformanceCounter).\n"
        <<"Nesting: friendly holds civilians, guard_mind, guard_threat, locker_witness, guard_schedule, walk, stacked_waypoint (guards); mechanisms holds civilians; enemies holds enemy_* and stacked_waypoint (creatures);\n"
        <<"         guard_mind holds guard_threat, locker_witness, guard_schedule; guard_schedule holds intent, route, graph_*, walk, room, post; enemy_stacked holds stacked_waypoint;\n         streaming holds chunk_needed; door_requests sits in enemies (aware door-openers) and friendly (moving guards).\n\n";
@@ -339,6 +346,28 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
  const size_t kindBase=columns.size();for(auto name:kindNames){columns.push_back(std::string(name)+"_ms");columns.push_back(std::string(name)+"_runs");}
  // The same queries made while rendering (light rays, actor lighting, the HUD's state reads).
  const size_t renderBase=columns.size();for(auto name:retro::perf::counterNames)columns.push_back(std::string("render_")+name);columns.push_back("render_state_lookups");
+ // The optional pulse trace measures only application response. The
+ // CPU returns from presentation before the physical display scans out.
+ const bool inputTrace=args.find(L"--perf-input")!=nullptr;
+ std::ofstream response;
+ if(inputTrace){
+  if(!window||!render){report<<"ERROR: --perf-input requires a presenting window.\n";return 21;}
+  response.open(prefix+"-input.csv");
+  if(!response){report<<"ERROR: cannot create the input trace.\n";return 21;}
+  response<<"scene,frame,dx,yaw_delta,update_ms,submit_return_ms,vulkan_present,thread_cpu_ms,process_page_faults,private_mib\n";
+ }
+ // Diagnostic samples bracket the existing clock interval. Windows
+ // thread times are coarse and page faults include soft faults. Neither
+ // alone proves disk I/O or a stall in a specific simulation subsystem.
+ struct InputCounters{unsigned long long cpu=0;DWORD faults=0;size_t bytes=0;bool valid=false;};
+ auto inputCounters=[]{
+  FILETIME created{},exited{},kernel{},user{};
+  PROCESS_MEMORY_COUNTERS_EX mem{};mem.cb=sizeof(mem);
+  if(!GetThreadTimes(GetCurrentThread(),&created,&exited,&kernel,&user)||
+     !GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&mem),sizeof(mem)))return InputCounters{};
+  auto ticks=[](FILETIME t){return (static_cast<unsigned long long>(t.dwHighDateTime)<<32)|t.dwLowDateTime;};
+  return InputCounters{ticks(kernel)+ticks(user),mem.PageFaultCount,mem.PrivateUsage,true};
+ };
  // Sections the renderer owns; the rest belong to Game::update.
  auto renderSection=[](size_t cost){using namespace retro::perf;for(Cost c:{Scene,Actor,Prop,Skin,Sky,ViewModel,PoseWait,RenderSetup,FenceWait,Overlay,GpuAllocation,GpuShadows,GpuScene,GpuOcclusion,GpuShafts,GpuExposure,GpuCompose,GpuTaa,GpuComposite})if(cost==size_t(c))return true;return false;};
  csv<<"scene,frame";for(const auto&c:columns)csv<<','<<c;csv<<'\n';
@@ -358,7 +387,21 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
    else if(word=="set"){std::string names;fields>>names;std::istringstream each(names);std::string state;while(std::getline(each,state,','))states.push_back(state);}
    else report<<"note: ignored option "<<word<<'\n';
   }
-  auto built=Clock::now();auto scene=retro::Game::perfScene(level,{x,y},feet,yaw,pitch,open);double buildMs=ms(built,Clock::now());
+  // Allow the same custom-pack camera used by --zone-shots to run through
+  // the regular window, simulation and presentation path. Explicit XY and
+  // a ground-relative start keep the two camera setups comparable.
+  const auto pack=args.find(L"--zone-pack=");
+  if(pack){
+   if(!std::filesystem::is_regular_file(pack+12)||!std::isfinite(x)||!std::isfinite(y)||feetText!="-"||open){
+    report<<"ERROR: --zone-pack needs a readable pack, numeric x y, ground height (-) and authored doors.\n";
+    return 21;
+   }
+   retro::Game::s_zoneInspectionPack=pack+12;
+  }
+  auto built=Clock::now();
+  auto scene=pack?retro::Game::zoneInspection(level,{x,y},yaw,pitch):retro::Game::perfScene(level,{x,y},feet,yaw,pitch,open);
+  if(pack&&scene.level()!=level){report<<"ERROR: zone loaded a different level.\n";return 21;}
+  double buildMs=ms(built,Clock::now());
   if(auto settingsArg=args.find(L"--perf-settings=")){
    const auto* settings=settingsArg+16;
    if(!std::filesystem::is_regular_file(settings)){report<<"ERROR: cannot open benchmark settings file\n";return 21;}
@@ -375,21 +418,37 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
   for(int frame=-warm;frame<frames;++frame){
    retro::InputState input{};input.forward=walk;
    if(!still){input.mouseDx=11;input.mouseDy=std::sin(frame*.13f)*1.7f;}
+   if(inputTrace){input.mouseDx=((frame+warm)%2)?-11.f:11.f;input.mouseDy=0;}
    if(wake)scene.perfWake(guards&&((frame+warm)%120==0));
    scene.perfHold();if(shove&&(frame+warm)%120==0)scene.perfShoveProps();
    retro::perf::resetFrame();retro::perf::enabled=!bare;
    retro::ai::StateLookupHints::resetStatistics();retro::ai::WalkQueryCache::resetStatistics();
    if(window)window->pump();
+   const auto cpuBefore=inputTrace&&frame>=0?inputCounters():InputCounters{};
+   const float beforeYaw=inputTrace?scene.player().angle:0.f;
    auto a=Clock::now();scene.update(input,1.f/60);auto b=Clock::now();
    const auto updateCounts=retro::perf::counts;const auto updateLookups=retro::ai::StateLookupHints::statistics.queries;
    audio.update(scene,false);auto c=Clock::now();
    if(render){renderer->render(scene);if(window&&!renderer->hardwarePresentsWindow())window->present(renderer->pixels(),renderer->width(),renderer->height());}auto d=Clock::now();
+   const auto cpuAfter=inputTrace&&frame>=0?inputCounters():InputCounters{};
    retro::perf::enabled=false;
    if(render){const auto bake=renderer->takeBakeWorst();const auto res=renderer->libraryResidency();const auto builds=renderer->staticGeometryBuilds();
     if(frame>=0&&ms(a,d)>30){report<<"   SPIKE frame "<<frame<<": "<<ms(a,d)<<" ms on level "<<scene.level()<<" | worst bake main/far/fixtures "<<bake[0]<<'/'<<bake[1]<<'/'<<bake[2]<<" | builds +"<<builds-lastBuilds<<" | meshes +"<<res[0]-lastResidency[0]<<" textures +"<<res[2]-lastResidency[2]<<" | resident";for(int l=0;l<scene.chunkCount();++l)if(scene.chunkResident(l))report<<' '<<l;report<<'\n';}
     lastBuilds=builds;lastResidency=res;}
    if(frame==-warm)firstFrame=ms(a,d);
    if(frame<0)continue;
+   if(inputTrace){
+    const float delta=std::remainder(scene.player().angle-beforeYaw,6.28318530718f);
+    response<<name<<','<<frame<<','<<input.mouseDx<<','<<delta<<','<<ms(a,b)<<','<<ms(a,d)<<','<<renderer->hardwarePresentsWindow();
+    if(cpuBefore.valid&&cpuAfter.valid)
+     response<<','<<double(cpuAfter.cpu-cpuBefore.cpu)/10000.<<','<<(cpuAfter.faults-cpuBefore.faults)<<','<<cpuAfter.bytes/(1024.*1024.);
+    else response<<",,,";
+    response<<'\n';
+    if(!response||!std::isfinite(delta)||delta*input.mouseDx<=0){
+     report<<"ERROR: input pulse did not turn the camera on frame "<<frame<<" in "<<name<<"\n";
+     return 21;
+    }
+   }
    std::vector<double> row(columns.size());auto stages=render?renderer->frameStages():std::array<double,3>{};
    row[0]=ms(a,d);row[1]=ms(a,b);row[2]=ms(b,c);row[3]=ms(c,d);row[4]=stages[0];row[5]=stages[1];row[6]=stages[2];
    for(size_t i=0;i<retro::perf::Count;++i)row[sectionBase+i]=retro::perf::costs[i];
@@ -400,8 +459,28 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
    csv<<name<<','<<frame;for(auto value:row)csv<<','<<value;csv<<'\n';
    for(size_t i=0;i<row.size();++i)samples[i].push_back(row[i]);
   }
-  // --perf-shot: each scene's last frame (with --perf-offscreen), for a picture comparison.
-  if(render&&args.find(L"--perf-shot")!=nullptr){std::ofstream shot(prefix+"-"+name+".ppm",std::ios::binary);shot<<"P6\n"<<renderer->width()<<' '<<renderer->height()<<"\n255\n";for(int i=0;i<renderer->width()*renderer->height();++i){const auto p=renderer->pixels()[i];const char rgb[]={char(p>>16),char(p>>8),char(p)};shot.write(rgb,3);}}
+  // With a swapchain the CPU buffer only contains the HUD. Capture one
+  // unsampled presentation of the final simulation state so the queue
+  // wait for the screenshot cannot affect the measured frame distribution.
+  if(render&&args.find(L"--perf-shot")!=nullptr){
+   std::vector<std::uint32_t> presented;
+   int width=renderer->width(),height=renderer->height();
+   const bool grab=window&&renderer->hardwarePresentsWindow();
+   if(grab){
+    window->pump();renderer->grabPresented(&presented);renderer->render(scene);
+    renderer->grabPresented(nullptr);
+    RECT bounds{};GetClientRect(static_cast<HWND>(window->handle()),&bounds);
+    width=int(bounds.right);height=int(bounds.bottom);
+   }
+   const auto* pixels=grab?presented.data():renderer->pixels();
+   if(width<=0||height<=0||!pixels||(grab&&presented.size()!=size_t(width)*size_t(height))){
+    report<<"ERROR: capture dimensions do not match the output surface.\n";return 21;
+   }
+   std::ofstream shot(prefix+"-"+name+".ppm",std::ios::binary);
+   shot<<"P6\n"<<width<<' '<<height<<"\n255\n";
+   for(size_t i=0;i<size_t(width)*size_t(height);++i){const auto p=pixels[i];const char rgb[]={char(p>>16),char(p>>8),char(p)};shot.write(rgb,3);}
+   if(!shot){report<<"ERROR: frame capture write failed.\n";return 21;}
+  }
   report<<"   ended on level "<<scene.level()<<" at ("<<scene.player().pos.x<<", "<<scene.player().pos.y<<")\n";
   report<<"   at end:   "<<scene.perfPopulation()<<"\n   first frame "<<firstFrame<<" ms; player health held "<<scene.player().health<<'\n';
   if(frames<=0){report<<'\n';continue;}
