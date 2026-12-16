@@ -5,7 +5,7 @@
   // at the cursor. Both are one Ctrl+Z. The engine reads the block (CustomCampaign.cpp).
   static bool prefabRecord(const std::string& kind){
     static const std::set<std::string> kinds{"FIXTURE","CLUTTER","PROP","LIGHT","CREATURE","PICKUP","CRATE","CRATE_PLATE","NAV_HINT","TERMINAL","SIGN",
-      "AMBIENT","EMITTER","PIPE","PRIM","STRUCT","HAZARD","WATER","DARK","ZONE","SHELTER","COMPACTOR","WET"};
+      "AMBIENT","EMITTER","PIPE","PRIM","STRUCT","HAZARD","WATER","DARK","ZONE","SHELTER","COMPACTOR","WET","WEAR"};
     return kinds.count(kind)!=0;
   }
   std::vector<std::string> prefabNames()const{

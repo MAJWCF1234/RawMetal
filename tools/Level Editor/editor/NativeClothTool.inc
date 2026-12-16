@@ -65,7 +65,7 @@
                               L"Strap: click where it hangs from. It swings when bumped or shot.",
                               L"Cable: drag from one end to the other. It sags between them and drapes over what is under it.",
                               L"Loose cable: drag from where it comes out of the wall to where its end lies on the floor."};
-      message(how[std::clamp(listIndex(clothKindList), 0, 3)]);
+      message(lineFor(how, listIndex(clothKindList)));
     }
     relayout();
   }

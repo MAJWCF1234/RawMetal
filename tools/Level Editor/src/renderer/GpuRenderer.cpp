@@ -700,11 +700,11 @@ struct GpuRenderer::Impl {
   // cell reads, resolved here once per probe set so a pixel does one lookup (scene.frag probeAt).
   uint32_t probeCells[ProbeSlots*ProbeCellsPerVolume/4];};
  Image irradianceAtlas,reflectionAtlas,envBrdfImage,wetAtlas;VkSampler probeSampler=VK_NULL_HANDLE,reflectionSampler=VK_NULL_HANDLE;bool reflectionsReady=false;
- struct ProbeSlot {int level=-1;uint64_t key=0,used=0;float origin[3]{};float cellZ=1;int layers=0;};
+ struct ProbeSlot {int level=-1;uint64_t key=0,used=0;float origin[3]{};float cellZ=1,away=1e9f;int layers=0;};
  std::array<ProbeSlot,ProbeSlots> probeSlots{};std::vector<int> activeProbes;
  // bounces: 0 not captured, 1 captured with no reflections of its own (its metals black), 2 captured
  // again reading the first round (the room's metals and glazes reflect it).
- struct ReflectionSlot {uint64_t key=0,used=0;int level=-1;float probe[9]{};bool captured=false;int bounces=0;};
+ struct ReflectionSlot {uint64_t key=0,used=0;int level=-1;float probe[9]{},away=1e9f;bool captured=false;int bounces=0;};
  std::array<ReflectionSlot,MaxReflections> reflectionSlots{};std::vector<int> activeReflections;uint64_t probeFrame=1;
  Buffer probeStaging;
  // Capture targets: the scene pass at 96 x 96 (same formats and samples), its own view block.
@@ -767,21 +767,22 @@ struct GpuRenderer::Impl {
  void createProbeResources(){
   auto image=[&](Image& out,VkImageType type,VkImageViewType viewType,VkExtent3D extent,uint32_t levels,uint32_t layers,VkFormat format,VkImageUsageFlags usage){
    VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};info.imageType=type;info.format=format;info.extent=extent;info.mipLevels=levels;info.arrayLayers=layers;info.samples=VK_SAMPLE_COUNT_1_BIT;info.tiling=VK_IMAGE_TILING_OPTIMAL;info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+   if(viewType==VK_IMAGE_VIEW_TYPE_CUBE_ARRAY)info.flags=VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
    check(vkCreateImage(device,&info,nullptr,&out.handle),"Create light probe atlas");
    VkMemoryRequirements req;vkGetImageMemoryRequirements(device,out.handle,&req);VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};alloc.allocationSize=req.size;alloc.memoryTypeIndex=memoryType(req.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
    check(vkAllocateMemory(device,&alloc,nullptr,&out.memory),"Allocate light probe atlas");check(vkBindImageMemory(device,out.handle,out.memory,0),"Bind light probe atlas");
    VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};view.image=out.handle;view.viewType=viewType;view.format=format;view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,layers};check(vkCreateImageView(device,&view,nullptr,&out.view),"Create light probe view");
   };
   image(irradianceAtlas,VK_IMAGE_TYPE_3D,VK_IMAGE_VIEW_TYPE_3D,{uint32_t(ProbeAtlasWidth),uint32_t(ProbeAtlasHeight),uint32_t(ProbeAtlasDepth)},1,1,VK_FORMAT_R16G16B16A16_SFLOAT,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
-  // Each probe slot's wetness mask (Wetness.h), a layer per slot: dry until its map's bake lands.
-  image(wetAtlas,VK_IMAGE_TYPE_2D,VK_IMAGE_VIEW_TYPE_2D_ARRAY,{uint32_t(WetnessMask::Size),uint32_t(WetnessMask::Size),1},1,uint32_t(ProbeSlots),VK_FORMAT_R8G8B8A8_UNORM,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
+  // Each probe slot's wetness mask (Wetness.h), a layer per slot: dry until its map's bake lands. Then their wear, the same again.
+  image(wetAtlas,VK_IMAGE_TYPE_2D,VK_IMAGE_VIEW_TYPE_2D_ARRAY,{uint32_t(WetnessMask::Size),uint32_t(WetnessMask::Size),1},1,uint32_t(ProbeSlots*2),VK_FORMAT_R8G8B8A8_UNORM,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
   // Reflections are blitted out of the HDR scene target and filtered down their mips.
   VkFormatProperties properties{};vkGetPhysicalDeviceFormatProperties(physical,sceneFormat,&properties);
   constexpr VkFormatFeatureFlags blit=VK_FORMAT_FEATURE_BLIT_SRC_BIT|VK_FORMAT_FEATURE_BLIT_DST_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
   reflectionsReady=hdrScene&&!vrMode&&(properties.optimalTilingFeatures&blit)==blit;
-  image(reflectionAtlas,VK_IMAGE_TYPE_2D,VK_IMAGE_VIEW_TYPE_2D_ARRAY,{ReflectionSize,ReflectionSize,1},ReflectionLevels,uint32_t(MaxReflections*6),hdrScene?sceneFormat:VK_FORMAT_R16G16B16A16_SFLOAT,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
+  image(reflectionAtlas,VK_IMAGE_TYPE_2D,VK_IMAGE_VIEW_TYPE_CUBE_ARRAY,{ReflectionSize,ReflectionSize,1},ReflectionLevels,uint32_t(MaxReflections*6),hdrScene?sceneFormat:VK_FORMAT_R16G16B16A16_SFLOAT,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
   startUploadCommands();
-  for(auto* target:{&irradianceAtlas,&reflectionAtlas,&wetAtlas}){const uint32_t levels=target==&reflectionAtlas?ReflectionLevels:1,layers=target==&reflectionAtlas?uint32_t(MaxReflections*6):target==&wetAtlas?uint32_t(ProbeSlots):1;
+  for(auto* target:{&irradianceAtlas,&reflectionAtlas,&wetAtlas}){const uint32_t levels=target==&reflectionAtlas?ReflectionLevels:1,layers=target==&reflectionAtlas?uint32_t(MaxReflections*6):target==&wetAtlas?uint32_t(ProbeSlots*2):1;
    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};b.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;b.image=target->handle;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,layers};b.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
    vkCmdPipelineBarrier(uploadCommand,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&b);
    VkClearColorValue zero{{0.f,0.f,0.f,0.f}};vkCmdClearColorImage(uploadCommand,target->handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&b.subresourceRange);
@@ -845,9 +846,9 @@ struct GpuRenderer::Impl {
   vkCmdPipelineBarrier(uploadCommand,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,1,&b);
   submitUploadCommands();
  }
- // One map's wetness mask into its slot's layer of the wetness atlas.
- void uploadWetness(int slot,const WetnessMask& wet){
-  constexpr int N=WetnessMask::Size;const size_t bytes=size_t(N)*N*4;std::vector<std::uint32_t> texels=wet.texels;texels.resize(size_t(N)*N,0u);
+ // One map's wetness mask (or its wear) into a layer of the wetness atlas.
+ void uploadWetness(int slot,std::vector<std::uint32_t> texels){
+  constexpr int N=WetnessMask::Size;const size_t bytes=size_t(N)*N*4;texels.resize(size_t(N)*N,0u);
   if(probeStaging.size<bytes){destroy(probeStaging);makeBuffer(probeStaging,bytes,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);}
   std::memcpy(probeStaging.mapped,texels.data(),bytes);
   startUploadCommands();
@@ -875,6 +876,9 @@ struct GpuRenderer::Impl {
  std::uint64_t probeCellKey=0;std::uint32_t probeCellCache[ProbeSlots*ProbeCellsPerVolume/4]{};
  void writeProbeHeader(void* mapped){
   LampHeader h{};int volumes=0,reflections=0;
+  // The table has one row fewer than there are slots (the look lives in the last). It used to be the last probe drawn that
+  // went without, which now and then was the one for the room you were in. Let it be the farthest.
+  std::sort(activeReflections.begin(),activeReflections.end(),[&](int a,int b){const auto&p=reflectionSlots[size_t(a)];const auto&q=reflectionSlots[size_t(b)];return p.away!=q.away?p.away<q.away:p.key<q.key;});
   for(int slot:activeProbes){if(volumes>=ProbeSlots)break;const auto&s=probeSlots[size_t(slot)];float* v=h.probeVolumes+volumes*8;
    v[0]=s.origin[0];v[1]=s.origin[1];v[2]=s.origin[2];v[3]=s.cellZ;v[4]=float(slot);v[5]=float(s.layers);++volumes;}
   for(int index:activeReflections){const auto&r=reflectionSlots[size_t(index)];if(!r.captured||reflections>=MaxReflections-1)continue;float* v=h.reflections+reflections*12;
@@ -924,7 +928,11 @@ struct GpuRenderer::Impl {
     writes[1].dstBinding=3;writes[1].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;writes[1].pImageInfo=&images[0];
     writes[2].dstBinding=4;writes[2].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;writes[2].pImageInfo=&images[1];
     vkUpdateDescriptorSets(device,3,writes,0,nullptr);prepared=true;}
-   const float yaws[6]={0.f,3.14159265f,1.5707963f,-1.5707963f,0.f,0.f},pitches[6]={0.f,0.f,0.f,0.f,1.5707963f,-1.5707963f};
+   // Real cube maps, so the card filters across the edges. Six loose squares drew a ruled line across every floor and
+   // ceiling wherever two of them met, and the rougher the floor the plainer the line. The room's x,y,z is the cube's
+   // x,-z,y (cubeDirection in scene.frag and post.frag); `layers` and the last two yaws are that, and nothing else.
+   const uint32_t layers[6]={0,1,5,4,2,3};
+   const float yaws[6]={0.f,3.14159265f,1.5707963f,-1.5707963f,-1.5707963f,-1.5707963f},pitches[6]={0.f,0.f,0.f,0.f,1.5707963f,-1.5707963f};
    for(int face=0;face<6;++face){
     auto view=viewState;view[0]=slot.probe[0];view[1]=slot.probe[1];view[2]=slot.probe[2];view[3]=std::cos(yaws[face]);view[4]=std::sin(yaws[face]);view[5]=std::cos(pitches[face]);view[6]=std::sin(pitches[face]);view[7]=1.f;view[8]=0.f;view[9]=0.f;view[10]=round==0?CaptureClock:CaptureBounce;
     const uint32_t depthIndex=sceneSamples==VK_SAMPLE_COUNT_1_BIT?1u:2u;VkClearValue clear[5]{};clear[0].color=VkClearColorValue{{std::pow(12/255.f,2.2f),std::pow(16/255.f,2.2f),std::pow(18/255.f,2.2f),1000}};clear[depthIndex].depthStencil={1,0};clear[depthIndex+1].color=VkClearColorValue{{1.f,0.f,.5f,1.f}};
@@ -936,14 +944,14 @@ struct GpuRenderer::Impl {
     // The map's architecture and its companion caches (Scene3D): pipes, the fixed ceiling lamps' fittings
     // with their glowing faces (a probe must see the lamps a floor reflects), the props and fixture parts.
     VkPipeline bound=VK_NULL_HANDLE;
-    for(int round=0;round<2;++round)for(int companion:{0,1,2,3,40}){auto part=staticCaches.find(companion*WorldChunkCapacity+slot.level);if(part==staticCaches.end()||!part->second.buffer.handle)continue;
+    for(int round=0;round<2;++round)for(int companion:{0,1,2,3,40,42}){auto part=staticCaches.find(companion*WorldChunkCapacity+slot.level);if(part==staticCaches.end()||!part->second.buffer.handle)continue;
      VkDeviceSize offset=0;vkCmdBindVertexBuffers(cmd,0,1,&part->second.buffer.handle,&offset);
      for(auto&cached:part->second.batches){auto*material=findMaterial(cached.material);if(!material||material->transparent!=(round==1))continue;
       auto pipeline=material->transparent?(material->liquid?liquid:transparent):material->additive?additive:opaque;if(pipeline!=bound){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);bound=pipeline;}
       vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipelineLayout,0,1,&material->set,0,nullptr);vkCmdDraw(cmd,cached.count,1,cached.start,0);}}
     vkCmdEndRenderPass(cmd);
     // Into the atlas: the face, then each mip from the one above it.
-    const uint32_t layer=uint32_t(index*6+face);
+    const uint32_t layer=uint32_t(index*6)+layers[face];
     VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;b.image=reflectionAtlas.handle;
     b.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;b.srcAccessMask=VK_ACCESS_SHADER_READ_BIT;b.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,ReflectionLevels,layer,1};
     vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&b);
@@ -1372,6 +1380,8 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
   m->name+=m->hdrScene?" / linear HDR":" / LDR";
   if(m->sceneSamples!=VK_SAMPLE_COUNT_1_BIT)m->name+=" / "+std::to_string(int(m->sceneSamples))+"x MSAA";
   VkPhysicalDeviceFeatures supported{};vkGetPhysicalDeviceFeatures(m->physical,&supported);VkPhysicalDeviceFeatures enabled{};enabled.samplerAnisotropy=supported.samplerAnisotropy;
+  // The reflection probes are an array of cubes. Every desktop card since 2008 has them.
+  if(!supported.imageCubeArray)throw std::runtime_error("This graphics card has no cube map arrays");enabled.imageCubeArray=VK_TRUE;
  VkPhysicalDeviceProperties deviceProperties{};vkGetPhysicalDeviceProperties(m->physical,&deviceProperties);
  float priority=1;VkDeviceQueueCreateInfo queue{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};queue.queueFamilyIndex=m->family;queue.queueCount=1;queue.pQueuePriorities=&priority;std::vector<std::string> deviceNames;if(m->surface)deviceNames.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);if(m->vrMode){std::istringstream stream(VrRuntime::active()->deviceExtensions(m->physical).c_str());for(std::string name;stream>>name;)deviceNames.push_back(name);}std::vector<const char*> deviceExtensions;for(auto&name:deviceNames)deviceExtensions.push_back(name.c_str());VkDeviceCreateInfo device{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};device.queueCreateInfoCount=1;device.pQueueCreateInfos=&queue;device.pEnabledFeatures=&enabled;device.enabledExtensionCount=uint32_t(deviceExtensions.size());device.ppEnabledExtensionNames=deviceExtensions.data();check(vkCreateDevice(m->physical,&device,nullptr,&m->device),"Create Vulkan device");vkGetDeviceQueue(m->device,m->family,0,&m->queue);
  if(deviceProperties.deviceType==VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)m->reserveStreamMemory();
@@ -2087,24 +2097,40 @@ void GpuRenderer::setStorm(float storm){m->storm=int(std::clamp(storm,0.f,1.f)*1
 void GpuRenderer::setLodTag(const LodTag* tag){m->lodTag=tag;}
 void GpuRenderer::setPlantTag(int slot){m->plantSlot=slot;}
 void GpuRenderer::setPlants(const float* data,size_t floats){m->plantData.assign(data,data+std::min(floats,Impl::PlantBytes/4));}
+namespace {
+// Who gives up a slot when there are more maps about than slots. They used to go to whoever was drawn first, which is map
+// order, so with nine maps loaded the one that got no light at all could be the one you were standing in. A slot nobody used
+// last frame goes first, oldest first; after that the farthest goes, and only to something nearer, or the two would swap
+// (and upload) every frame until the heat death of the graphics card.
+template<class Slots> int nearestWins(const Slots& slots,std::uint64_t frame,float away){
+ int best=-1;std::uint64_t oldest=~0ull;
+ for(size_t i=0;i<slots.size();++i)if(slots[i].used+1<frame&&slots[i].used<oldest){oldest=slots[i].used;best=int(i);}
+ if(best>=0)return best;
+ float farthest=away+1.f;for(size_t i=0;i<slots.size();++i)if(slots[i].away>farthest){farthest=slots[i].away;best=int(i);}
+ return best;}
+}
 void GpuRenderer::useProbes(int level,const ProbeBake* bake,std::uint64_t key,Vec2 offset){
  if(!bake||bake->volume.empty()||!m->irradianceAtlas.handle)return;const auto&v=bake->volume;
  int slot=-1;for(int i=0;i<Impl::ProbeSlots;++i)if(m->probeSlots[size_t(i)].level==level){slot=i;break;}
- if(slot<0){std::uint64_t oldest=~0ull;for(int i=0;i<Impl::ProbeSlots;++i){const auto&s=m->probeSlots[size_t(i)];if(s.used!=m->probeFrame&&s.used<oldest){oldest=s.used;slot=i;}}}
+ const float ex=m->viewState[0],ey=m->viewState[1];
+ const float bx=v.origin.x+offset.x,by=v.origin.y+offset.y,away=std::hypot(std::max({bx-ex,0.f,ex-bx-24.f}),std::max({by-ey,0.f,ey-by-24.f}));
+ if(slot<0)slot=nearestWins(m->probeSlots,m->probeFrame,away);
  if(slot<0)return;
- auto&s=m->probeSlots[size_t(slot)];
- if(s.level!=level||s.key!=key){m->uploadIrradiance(slot,v);m->uploadWetness(slot,bake->wet);s.level=level;s.key=key;}
+ auto&s=m->probeSlots[size_t(slot)];s.away=away;
+ if(s.level!=level||s.key!=key){m->uploadIrradiance(slot,v);m->uploadWetness(slot,bake->wet.texels);m->uploadWetness(Impl::ProbeSlots+slot,bake->wear);s.level=level;s.key=key;}
  s.origin[0]=v.origin.x+offset.x;s.origin[1]=v.origin.y+offset.y;s.origin[2]=v.origin.z;s.cellZ=v.cellZ;s.layers=std::clamp(v.nz,1,Impl::ProbeAtlasDepth);
  if(s.used!=m->probeFrame){s.used=m->probeFrame;m->activeProbes.push_back(slot);}
  for(size_t i=0;i<bake->reflections.size();++i){
   const std::uint64_t probeKey=key^(0x9e3779b97f4a7c15ull*(i+1));int r=-1;
   for(int j=0;j<Impl::MaxReflections;++j)if(m->reflectionSlots[size_t(j)].key==probeKey&&m->reflectionSlots[size_t(j)].level==level){r=j;break;}
-  if(r<0){std::uint64_t oldest=~0ull;for(int j=0;j<Impl::MaxReflections;++j){const auto&q=m->reflectionSlots[size_t(j)];if(q.used!=m->probeFrame&&q.used<oldest){oldest=q.used;r=j;}}}
-  if(r<0)break;
+  const auto& at=bake->reflections[i].position;const float distant=std::hypot(at.x+offset.x-ex,at.y+offset.y-ey);
+  // A metre of grace stops two probes trading a slot as you walk; a still picture takes the nearest, or it depends on the last one.
+  if(r<0)r=nearestWins(m->reflectionSlots,m->probeFrame,m->surface?distant:distant-1.f);
+  if(r<0)continue;
   auto&q=m->reflectionSlots[size_t(r)];if(q.key!=probeKey||q.level!=level){q=Impl::ReflectionSlot{};q.key=probeKey;q.level=level;}
-  const auto&p=bake->reflections[i];const float values[9]={p.position.x+offset.x,p.position.y+offset.y,p.position.z,p.lo.x+offset.x,p.lo.y+offset.y,p.lo.z,p.hi.x+offset.x,p.hi.y+offset.y,p.hi.z};
+  q.away=distant;const auto&p=bake->reflections[i];const float values[9]={p.position.x+offset.x,p.position.y+offset.y,p.position.z,p.lo.x+offset.x,p.lo.y+offset.y,p.lo.z,p.hi.x+offset.x,p.hi.y+offset.y,p.hi.z};
   std::copy(values,values+9,q.probe);
-  if(q.used!=m->probeFrame){q.used=m->probeFrame;m->activeReflections.push_back(r);}
+  q.used=m->probeFrame;if(std::find(m->activeReflections.begin(),m->activeReflections.end(),r)==m->activeReflections.end())m->activeReflections.push_back(r);
  }
 }
 bool GpuRenderer::reflectionsPending()const{if(!m->reflectionsReady)return false;for(int r:m->activeReflections)if(m->reflectionSlots[size_t(r)].bounces<2)return true;return false;}
@@ -2130,6 +2156,7 @@ void GpuRenderer::saveSunCascades(const char* prefix){
   auto* depth=static_cast<const uint16_t*>(m->readback.mapped);for(size_t i=0;i<size_t(Impl::SunSize)*Impl::SunSize;++i)file.put(char(depth[i]>>8));
  }
 }
+void GpuRenderer::drawAllShadowsNext(){m->firstLampShadowFrame=true;}
 bool GpuRenderer::shadowsPending()const{
  if(!m->pixelLighting)return false;
  for(size_t i=0;i<std::min(m->lampDirty.size(),size_t(m->shadowCapacity));++i)if(m->lampDirty[i]&&m->lamps[i][7]>0)return true;

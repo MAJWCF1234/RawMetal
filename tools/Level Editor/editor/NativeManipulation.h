@@ -6,7 +6,7 @@ inline size_t nativeField(const std::vector<std::string>& names,const std::vecto
   auto i=std::find(names.begin(),names.end(),name);
   return i==names.end()||size_t(i-names.begin())>=fields.size()?size_t(-1):size_t(i-names.begin());
 }
-inline bool nativeLineKind(const std::string& kind) {return kind=="PIPE"||kind=="LEAD"||kind=="DOOR";}
+inline bool nativeLineKind(const std::string& kind) {return kind=="PIPE"||kind=="LEAD"||kind=="DOOR"||kind=="WEAR";}
 inline size_t nativeModelWidth(const std::vector<std::string>& fields) {
   return nativeLooseModel(fields) ? 8 : 6;
 }

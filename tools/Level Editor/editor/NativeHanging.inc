@@ -1,12 +1,14 @@
 // Hanging things and wet floors, from the tools that already lay cables and water: the Cable tool's "Hang" choice
-// writes CHAIN (free, or on a creature) and HUNG_SUIT; the Water tool's "Wet patch" writes WET. Ordinary records:
+// writes CHAIN (free, or on a creature) and HUNG_SUIT; the Water tool's "Wet patch" writes WET, and its Dust, Polish
+// and Oil write WEAR. Ordinary records:
 // picked, moved, edited and deleted as any other. Included inside struct Editor.
 static constexpr int CableTool = 31;
 HWND hangModeList = nullptr;
 bool hangGesture(float ax, float ay, float bx, float by) {
   const int hang = tool == CableTool ? listIndex(hangModeList) : 0;
   const bool wet = tool == WaterTool && waterMode() == 3;
-  if (!hang && !wet)
+  const int wear = tool == WaterTool ? waterMode() - 4 : -1; // 0 dust, 1 polish, 2 oil: the record's own numbers
+  if (!hang && !wet && wear < 0)
     return false;
   if (ghosting)
     return true;
@@ -18,6 +20,12 @@ bool hangGesture(float ax, float ay, float bx, float by) {
   if (wet) {
     f = {"WET", std::to_string(map), n(ax), n(ay), n(drag > .2f ? std::min(drag, 24.f) : .8f), "0.8", "1"};
     said = L"A wet patch. Its radius, wetness and puddles are in the inspector.";
+  } else if (wear >= 0) {
+    const bool stroke = drag > .2f;
+    f = {"WEAR", std::to_string(map), std::to_string(wear), n(ax), n(ay), n(stroke ? bx : ax), n(stroke ? by : ay), wear == 2 ? "0.8" : "1.6", "1"};
+    const wchar_t *laid[] = {L"Dust on the floor. Its width and amount are in the inspector.", L"A polished path. Its width and amount are in the inspector.",
+                             L"Oil on the floor. Its width and amount are in the inspector."};
+    said = laid[wear];
   } else if (hang == 1) {
     f = {"CHAIN", std::to_string(map), n(ax), n(ay), n(top), n(drag > .2f ? std::min(drag, 12.f) : 1.5f), "0.02"};
     const auto creatures = doc.records("CREATURE", map);
@@ -71,6 +79,20 @@ void verifyHanging() {
   require(validateDocument(true), "the engine refused the hung and wet map");
   SendMessageW(window, WM_COMMAND, Undo, 0);
   require(count("WET") == 0 && count("HUNG_SUIT") == 1, "one Undo should take back only the wet patch");
+  SendMessageW(waterModeList, CB_SETCURSEL, 5, 0);
+  gestureNow(4, 18, 16, 18);
+  SendMessageW(waterModeList, CB_SETCURSEL, 6, 0);
+  gestureNow(8, 16, 8, 16);
+  {
+    const auto marks = doc.records("WEAR", 0);
+    require(marks.size() == 2, "Polish and Oil did not write two WEAR records");
+    const auto path = NativeDocument::fields(doc.lines[marks[0]]), spill = NativeDocument::fields(doc.lines[marks[1]]);
+    require(path[2] == "1" && number(path[5], 0) - number(path[3], 0) > 11, "the polished path lost its length");
+    require(spill[2] == "2" && spill[3] == spill[5] && spill[4] == spill[6], "a click did not make a round spill");
+    auto h = handleFor(marks[0]);
+    require(h && h->points.size() == 2, "a WEAR stroke has no ends to drag on the plan");
+    require(validateDocument(true), "the engine refused the worn floor");
+  }
   SendMessageW(waterModeList, CB_SETCURSEL, 0, 0);
   SendMessageW(hangModeList, CB_SETCURSEL, 0, 0);
 }

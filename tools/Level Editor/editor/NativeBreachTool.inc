@@ -44,7 +44,7 @@
     if (id == BreachShapeList) {
       const wchar_t *how[] = {L"Ragged: knocked through, tall in the middle, falling away to the sides.", L"Arch: a round-topped hole.",
                               L"Square: a clean rectangular hole."};
-      message(how[std::clamp(listIndex(breachShapeList), 0, 2)]);
+      message(lineFor(how, listIndex(breachShapeList)));
     } else if (id == BreachEdgeList)
       message(L"The broken edge: concrete with rebar, bare concrete, brick, or a clean cut.");
     relayout();

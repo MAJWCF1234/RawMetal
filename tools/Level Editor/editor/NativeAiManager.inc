@@ -13,7 +13,7 @@
   std::uint32_t aiTraceEvent = 0;
   std::map<int, ULONGLONG> aiFlashUntil;
   std::wstring aiLog;
-  std::array<bool, 6> aiCategoryOpen{true, true, true, true, true, true};
+  std::array<bool, 7> aiCategoryOpen{true, true, true, true, true, true, true};
   std::map<int, std::wstring> aiEntityUsage;
   enum { AiOwners = 1, AiRules, AiSteps, AiEntities, AiPalette, AiAddDirector,
          AiAddRule, AiAddStep, AiEdit, AiRemoveStep, AiUndo, AiRedo, AiDone,
@@ -27,7 +27,10 @@
     L"▲ Creatures  /  Send in a machine", L"▲ Creatures  /  Wake caged robots in order",
     L"▲ Creatures  /  Wake the stalker", L"◆ Doors  /  All breakers on",
     L"◷ Pacing  /  Fight, quiet, fight", L"◆ Doors  /  Lock behind player",
-    L"✦ Lights & sound  /  Fake voice", L"● Player  /  When everyone enters"
+    L"✦ Lights & sound  /  Fake voice", L"● Player  /  When everyone enters",
+    L"♥ Companion  /  Make it a companion", L"♥ Companion  /  Make it a part",
+    L"♥ Companion  /  Only while it is working", L"♥ Companion  /  Give it an order",
+    L"♥ Companion  /  It says", L"♥ Companion  /  Wreck it"
   };
 
   HWND aiControl(int id) const { return GetDlgItem(aiManagerWindow, id); }
@@ -158,11 +161,11 @@
   }
   void aiRefreshPalette(int selected) {
     static const wchar_t *names[] = {L"● Player", L"◆ Doors & switches", L"✦ Lights & sound",
-                                     L"▲ Creatures", L"◷ Pacing", L"▤ Messages"};
+                                     L"▲ Creatures", L"◷ Pacing", L"▤ Messages", L"♥ Companion"};
     static const int blocks[][7] = {{15,-1}, {0,1,6,7,11,13,-1}, {3,-1},
-                                   {8,9,10,-1}, {2,12,4,14,-1}, {5,-1}};
+                                   {8,9,10,-1}, {2,12,4,14,-1}, {5,-1}, {16,17,18,19,20,21,-1}};
     SendMessageW(aiControl(AiPalette), LB_RESETCONTENT, 0, 0);
-    for (int group = 0; group < 6; ++group) {
+    for (int group = 0; group < int(aiCategoryOpen.size()); ++group) {
       aiListRow(AiPalette, std::wstring(aiCategoryOpen[group] ? L"− " : L"+ ") + names[group], -100 - group);
       if (!aiCategoryOpen[group]) continue;
       for (int item : blocks[group]) {
@@ -244,6 +247,7 @@
     const auto fields = NativeDocument::fields(doc.lines[size_t(index)]);
     if (fields.size() < 3 || fields[1] != std::to_string(map)) return {};
     if (fields[0] == "AI") return fields[2] + "_rule_";
+    if (const auto one = aiCompanionAt(size_t(index)); one.line >= 0) return aiCompanionPrefix(one);
     if (fields[0] == "ACTOR" && fields.size() >= 8)
       return "squad_" + fields[1] + "_" + fields[7] + "_rule_";
     return {};
@@ -286,7 +290,15 @@
                   state.starts_with("breaker_") ? L"Breaker " + wide(state.substr(8)) + L" is restored" :
                   L"Only if";
         } else if (fields[0] == "SCRIPT_ACTION" && fields.size() > 4) {
-          if (fields[3] == "MESSAGE") label += L"   [" + wide(decoded(fields[4])) + L"]";
+          if (fields[3] == "MESSAGE") {
+            auto said = decoded(fields[4]);
+            for (const auto &one : aiCompanions())
+              if (said.starts_with(one.name + ": ")) { label = wide(one.name) + L" says"; said.erase(0, one.name.size() + 2); break; }
+            label += L"   [" + wide(said) + L"]";
+          }
+          if (fields[3] == "STATE")
+            for (const auto &one : aiCompanions())
+              label = fields[4] == one.orders ? L"Order" : fields[4] == one.wrecked ? L"Wreck" : label;
           if (fields[3] == "RAW" && fields.size() > 4)
             label = fields[4] == "4" ? L"Open the picked door" : fields[4] == "5" ? L"Close the picked door" : L"Send in a creature";
           if (fields[3] == "NOISE") label = fields[4].starts_with("pa_system") ? L"Sound the alarm" :
@@ -318,9 +330,12 @@
       if (fields.size() >= 8 && fields[3].size() == 1 && fields[3][0] >= '4' && fields[3][0] <= '9')
         aiListRow(AiOwners, aiLabel(line, L"Cleanup Squad member"), int(line));
     }
+    for (const auto &one : aiCompanions()) aiListRow(AiOwners, L"♥ " + wide(one.name), one.line);
     aiListRow(AiOwners, L"Map rules", -1);
     aiRestoreRow(AiOwners, owner);
     const auto ownerPrefix = aiOwnerPrefix();
+    const int ownerLine = aiListRecord(AiOwners);
+    const auto companion = ownerLine >= 0 ? aiCompanionAt(size_t(ownerLine)) : AiCompanion{};
     auto search = aiText(aiControl(AiSearch));
     if (!search.empty()) CharLowerBuffW(search.data(), DWORD(search.size()));
     std::map<std::string, std::wstring> ruleNames;
@@ -328,14 +343,15 @@
     for (auto line : doc.records("SCRIPT_EVENT", map)) {
       const auto fields = NativeDocument::fields(doc.lines[line]);
       if (fields.size() < 3) continue;
-      auto title = aiLabel(line, L"Rule " + std::to_wstring(++ruleNumber));
+      auto title = aiLabel(line, aiRuleTitle(fields[2], ++ruleNumber));
       const auto group = aiNamed(line,"editorgroup");
       const auto caption = group=="Lockdown"?L"Hall entry":group=="Cages wake"?L"Robot cages":
                            group=="Stalker"?L"Skin-suit robot":group=="Breakers"?L"Room power":
                            group=="Pacing"?L"Fight / quiet / fight":nullptr;
-      if ((ownerPrefix.empty() || fields[2].starts_with(ownerPrefix)) &&
+      if ((ownerPrefix.empty() || fields[2].starts_with(ownerPrefix) ||
+           (companion.line >= 0 && aiRuleIsAbout(companion, fields[2]))) &&
           aiNamed(line,"editorhelper")!="1")
-        aiListRow(AiRules, caption?caption:L"Rule "+std::to_wstring(ruleNumber), int(line));
+        aiListRow(AiRules, caption?caption:title, int(line));
       ruleNames.emplace(fields[2], std::move(title));
     }
     std::map<std::string, std::set<std::wstring>> usedBy;
@@ -384,6 +400,16 @@
           if (!text.empty()) text += L", ";
           text += rule;
         }
+      // A companion is used by every rule that fits it, orders it, wrecks it or waits for it.
+      if (const auto one = aiCompanionAt(line); one.line >= 0)
+        for (const auto &[state, rules] : usedBy)
+          if (state.starts_with("switch:") && one.knows(state.substr(7)))
+            for (const auto &rule : rules)
+              if (auto &text = aiEntityUsage[int(line)]; text.find(rule) == std::wstring::npos) text += (text.empty() ? L"" : L", ") + rule;
+      if (const auto part = aiNamed(line, "part"); !part.empty())
+        for (const auto &one : aiCompanions())
+          if (std::any_of(one.parts.begin(), one.parts.end(), [&](const auto &p) { return p.first == part; }))
+            aiEntityUsage[int(line)] = wide(one.name) + L" (its " + wide(part) + L")";
       for (auto action : doc.records("SCRIPT_ACTION",map)) {
         if(aiNamed(action,"editortarget")!=utf8(label))continue;
         const auto f=NativeDocument::fields(doc.lines[action]);
@@ -434,7 +460,7 @@
     if (f.size()>=8&&f[3]=="RAW"&&(f[4]=="4"||f[4]=="5")) return "DOOR";
     if (f.size()>=6&&(f[3]=="STATE"||f[3]=="LATER")) {
       if (label.starts_with("Cage row")||label=="Robotics hall doors") return "DOOR";
-      if (label=="Skin-suit robot") return "CREATURE";
+      if (label=="Skin-suit robot") return "FIXTURE";   // the skin stealer: skinbot.wake is its switch
       if (label=="Vent fans") return "AMBIENT";
       if (label.starts_with("Breaker")) return "TERMINAL";
     }
@@ -451,6 +477,7 @@
       if (f.size() < 5 || (f[3] != "STATE" && f[3] != "LATER") || f[4] != state) continue;
       if (const auto name = aiNamed(line, "editortarget"); !name.empty()) return wide(name);
     }
+    if (auto name = aiCompanionState(state); !name.empty()) return name;
     auto name = wide(state);
     std::replace(name.begin(), name.end(), L'_', L' ');
     return name;
@@ -459,6 +486,9 @@
   // sound plays (the bank's one-off sounds; a loop would never end) and where it comes from.
   using AiChoice = std::pair<std::string, std::wstring>;   // what the record holds, what the list says
   std::vector<AiChoice> aiChoices(const std::vector<std::string> &f, int field) const {
+    if (f.size() == 6 && f[0] == "SCRIPT_ACTION" && f[3] == "STATE" && field == 5)
+      for (const auto &one : aiCompanions())
+        if (f[4] == one.orders) return {{"1", L"Follow"}, {"2", L"Stay here"}, {"3", L"Watch your back"}};
     if (f.size() < 7 || f[0] != "SCRIPT_ACTION") return {};
     if (f[3] == "LIGHTS" && field == 5)
       return {{"normal", L"Normal"}, {"flicker", L"Flicker"}, {"dark", L"Dark"}, {"red", L"Emergency red"}};
@@ -492,10 +522,17 @@
       return {{-3,L"Breaker "+wide(f[3].substr(12))}};
     if (f.size()>=6&&f[0]=="SCRIPT_REQUIRE") {
       if (f[3].ends_with("_beat")) return {{-4,L"Director beat"},{-4,wide(f[4]+" "+f[5])}};
+      if (const auto own = aiCompanionState(f[3]); !own.empty() && f[4]=="=" && f[5]=="1") return {{-4,own}};
       return {{-4,aiStateName(f[3])},{-4,f[4]=="="&&f[5]=="1"?L"is On":wide(f[4]+" "+f[5])}};
     }
     if (f.size() < 6 || f[0] != "SCRIPT_ACTION") return {};
     if (f[3] == "NOISE" && f.size() > 6) return {{4, aiChoiceLabel(f, 4)}, {6, aiChoiceLabel(f, 6)}};
+    if (f[3] == "STATE")
+      for (const auto &one : aiCompanions()) {
+        if (f[4] == one.orders) return {{-4, wide(one.name)}, {5, aiChoiceLabel(f, 5)}};
+        if (f[4] == one.wrecked) return {{-4, wide(one.name)}};
+        if (one.knows(f[4]) && target.empty()) return {{-4, aiCompanionState(f[4])}, {5, f[5] == "1" ? L"On" : L"Off"}};
+      }
     if (!target.empty()) {
       const int field = aiTargetKind(f,target) ? -3 : -4;
       if (f[3]=="LATER"&&f.size()>6) return {{field,wide(target)},{6,wide(f[6])+L" s"}};
@@ -576,10 +613,11 @@
         const bool raw=fields[3]=="RAW";
         const size_t flag=std::string_view(kind)=="DOOR"?11:std::string_view(kind)=="CREATURE"?8:
                           std::string_view(kind)=="TERMINAL"?9:target.size()>=2?target.size()-2:0;
-        if (!raw&&(flag>=target.size()||target[flag].empty())) {++at;continue;}
+        const auto wake=std::string_view(kind)=="FIXTURE"?aiNamed(record,"skinbot.wake"):std::string{};
+        if (!raw&&wake.empty()&&(flag>=target.size()||target[flag].empty()||std::string_view(kind)=="FIXTURE")) {++at;continue;}
         const auto label=aiLabel(record,plainKind(kind)+L" "+std::to_wstring(at+1));
         if (label==chip.text) selected=int(aiChipOptions.size());
-        aiChipOptions.push_back(raw?std::to_string(at):target[flag]);
+        aiChipOptions.push_back(raw?std::to_string(at):!wake.empty()?wake:target[flag]);
         SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
         ++at;
       }
@@ -800,7 +838,8 @@
     if ((id == AiOwners || id == AiRules) && notice == LBN_DBLCLK) {
       aiRenameLine = aiListRecord(id);
       if (aiRenameLine < 0) return;
-      SetWindowTextW(aiControl(AiName), aiLabel(size_t(aiRenameLine), L"").c_str());
+      const auto one = aiCompanionAt(size_t(aiRenameLine));
+      SetWindowTextW(aiControl(AiName), (one.line >= 0 ? wide(one.name) : aiLabel(size_t(aiRenameLine), L"")).c_str());
       aiShowRename(true);
       SetFocus(aiControl(AiName));
       return;
@@ -810,6 +849,7 @@
       if (aiRenameLine < 0 || size_t(aiRenameLine) >= doc.lines.size() || name.empty()) return;
       if (name.find_first_of(L"|%\r\n") != std::wstring::npos)
         throw std::runtime_error("Use a name without pipes, percent signs or line breaks.");
+      if (const auto one = aiCompanionAt(size_t(aiRenameLine)); one.line >= 0) { aiRenameCompanion(one, utf8(name)); return; }
       auto fields = NativeDocument::fields(doc.lines[size_t(aiRenameLine)]);
       auto named = NativeDocument::named(doc.lines[size_t(aiRenameLine)]);
       std::erase_if(named, [](const auto &pair) { return pair.first == "editorlabel"; });
@@ -860,18 +900,23 @@
         director = NativeDocument::fields(doc.lines[size_t(owner)])[2];
       if (doc.records("SCRIPT_EVENT", map).size() >= 128) throw std::runtime_error("This map has no room for more rules.");
       auto prefix = aiOwnerPrefix();
+      const auto companion = owner >= 0 && size_t(owner) < doc.lines.size() ? aiCompanionAt(size_t(owner)) : AiCompanion{};
       auto name = uniqueName("SCRIPT_EVENT", 2, prefix.empty() ? "map_" + mi + "_rule_" : prefix);
       remember();
       doc.add({"SCRIPT_EVENT", mi, name, "0", "0", "24", "24", "-100", "100", "", "1", "0"});
       if (!director.empty())
         doc.add({"SCRIPT_REQUIRE", mi, name, director + "_beat", ">=", "1"});
-      doc.add({"SCRIPT_ACTION", mi, name, "MESSAGE", "SOMETHING STIRS.", "2"});
+      if (!companion.wake.empty()) doc.add({"SCRIPT_REQUIRE", mi, name, companion.wake, "=", "1"});
+      doc.add({"SCRIPT_ACTION", mi, name, "MESSAGE",
+               companion.line >= 0 ? encoded(companion.name + ": I AM HERE.") : std::string("SOMETHING STIRS."), "2"});
       aiManagerChanged();
       const auto rules = doc.records("SCRIPT_EVENT", map);
       aiRestoreRow(AiRules, int(rules.back()));
       refreshAiSteps();
       return;
     }
+    if (id == AiAddStep && aiListRecord(AiPalette) == 16) { aiMakeCompanion(); return; }
+    if (id == AiAddStep && aiListRecord(AiPalette) == 17) { aiMakePart(); return; }
     const auto rule = aiRuleName();
     if (rule.empty()) return;
     if (id == AiRemoveStep && step >= 0 && size_t(step) < doc.lines.size()) {
@@ -972,6 +1017,20 @@
       if (picked < 0 || size_t(picked) >= doc.lines.size() || !editableRecord(size_t(picked)))
         throw std::runtime_error("Pick a creature on an unlocked floor first.");
       entityFields = NativeDocument::fields(doc.lines[size_t(picked)]);
+      // The skin stealer is furniture with opinions: a FIXTURE, and its switches are named fields.
+      if (choice == 10 && entityFields[0] == "FIXTURE" && entityFields.size() > 2 && entityFields[2] == "622") {
+        auto named = NativeDocument::named(doc.lines[size_t(picked)]);
+        if (!aiNamed(size_t(picked), "skinbot.wake").empty()) throw std::runtime_error("This skin stealer already waits for a switch.");
+        const auto wake = aiFreshState("ai_wake_" + mi + "_stealer_");
+        aiPutNamed(named, "skinbot.wake", wake);
+        if (aiNamed(size_t(picked), "skinbot.hunt").empty()) aiPutNamed(named, "skinbot.hunt", wake);
+        remember();
+        doc.replaceNamed(size_t(picked), entityFields, named);
+        doc.add(action({"NOISE", "metal_drag", "1", "behind", "0"}));
+        doc.add(action({"STATE", wake, "1"}));
+        aiManagerChanged();
+        return;
+      }
       if (entityFields.size() < 6 || entityFields[0] != "CREATURE" ||
           (choice == 9 && entityFields[2] != "8"))
         throw std::runtime_error(choice == 9 ? "Pick a placed machine first." : "Pick a placed creature first.");
@@ -1020,6 +1079,30 @@
     case 14:
       block = action({"NOISE", "pa_evacuate", "0.7", "behind", "0"});
       break;
+    case 18: {
+      const auto one = aiPickedCompanion();
+      if (one.wake.empty()) throw std::runtime_error("It has no missing parts, so it is always working.");
+      int count = 0;
+      for (auto line : doc.records("SCRIPT_REQUIRE", map))
+        if (NativeDocument::fields(doc.lines[line])[2] == rule) ++count;
+      if (count >= 8) throw std::runtime_error("A rule can have eight conditions.");
+      block = {"SCRIPT_REQUIRE", mi, rule, one.wake, "=", "1"};
+      break;
+    }
+    case 19: {
+      const auto one = aiPickedCompanion();
+      if (one.orders.empty()) throw std::runtime_error("It takes no orders. Give the creature an orders state first.");
+      block = action({"STATE", one.orders, "1"});
+      break;
+    }
+    case 20: block = action({"MESSAGE", encoded(aiPickedCompanion().name + ": WAIT. LISTEN."), "4"}); break;
+    case 21: {
+      const auto one = aiPickedCompanion();
+      if (one.wrecked.empty() || one.parts.empty())
+        throw std::runtime_error("Only a companion with parts can be wrecked: its parts are what falls off.");
+      block = action({"STATE", one.wrecked, "1"});
+      break;
+    }
     default: return;
     }
     remember();
@@ -1208,7 +1291,7 @@
             0, 14, 614, 844, 22);
       aiShowRename(false);
       ShowWindow(aiControl(AiPlayLog), SW_HIDE);
-      aiCategoryOpen = {false, true, false, false, false, false};
+      aiCategoryOpen = {false, true, false, false, false, false, false};
       aiRefreshPalette(-100);
       SetWindowSubclass(aiControl(AiPalette), aiPaletteProc, 1, reinterpret_cast<DWORD_PTR>(this));
       SetWindowSubclass(aiControl(AiSteps), aiGraphProc, 1, reinterpret_cast<DWORD_PTR>(this));
@@ -1293,6 +1376,7 @@
     for (int i = 0; i < 8; ++i) aiManagerCommand(AiRedo, 0);
     if (doc.text() != built) throw std::runtime_error("Redo did not restore the graph");
     verifyAiPickLists(folder);
+    verifyAiCompanions(folder);
   }
   // The lamp and sound settings are picked from lists: every choice a list offers is one the engine loads.
   void verifyAiPickLists(const fs::path &folder) {
@@ -1454,4 +1538,5 @@
       break;
     }
     doc.save(folder/L"service-spine-180.rmc");
+    verifyCampaignCompanion(folder);
   }

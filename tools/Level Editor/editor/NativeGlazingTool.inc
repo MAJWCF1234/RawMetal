@@ -165,7 +165,7 @@
     if (id == GlazingHeightList) {
       const wchar_t *how[] = {L"Storefront: glass from 0.45 m to 2.6 m.", L"Window: glass from 0.9 m to 2.1 m.",
                               L"Floor to ceiling: glass from the floor to just under the top.", L"Clerestory: a strip of glass from 1.8 m to 2.7 m."};
-      message(how[std::clamp(listIndex(glazingHeightList), 0, 3)]);
+      message(lineFor(how, listIndex(glazingHeightList)));
     } else if (id == GlazingPaneList)
       message(L"Every pane breaks on its own. Mesh is chain-link: it stops you, not light or rounds. Wired glass holds together.");
     else if (id == GlazingDoorList)

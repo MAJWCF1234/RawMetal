@@ -128,6 +128,9 @@ struct Enemy {
     // The Snatcher's fade: the cover it chose when it was seen, and how many times
     // the player has made it give ground since its last snatch. Not archived.
     Vec2 hideAt{};bool hideSet=false;int fades=0;
+    // The Pointer's, not archived: going to a light (on all fours) and not to a noise (upright), the light, where it has
+    // worked out it can stand, and how long it remembers being lit, so it roars at the first light and not at every one.
+    bool lure=false;Vec2 lureAt{},lureStand{};float lureStandZ=0,lureClock=0,litMemory=0;
     // No route to its goal: it ambles a cell at a time instead of re-planning
     // every frame. Not archived.
     bool lostPath=false;
@@ -157,6 +160,11 @@ struct Enemy {
     // Not saved: the cursed equipment's seconds in live current (Machine.cpp), the clock of its
     // sparks, and whether the plant's current is what killed it (its lamp blown, its death a short).
     float shock=0,sparkClock=0;bool shorted=false;
+    // Not saved: the Hollowed's seconds until it is on its feet (all of HollowedRise while it lies there empty), and
+    // the Receiver's clocks: its next stolen voice, how many it has played, and when it may call the others again.
+    float rise=0,callClock=4,tellClock=0;int calls=0;
+    // Whose body a Transformed wears (TransformedBody), or -1 for the work suit.
+    int model()const{return traits&&kind==Kind::Transformed?traits->model:-1;}
     // A hunter that got away: not dead, gone (alive off, its hp kept).
     bool gone()const{return !alive&&hp>0&&hunter!=0;}
     // Not saved: how it died, for the body it leaves (Carcass), and the shots that struck it
@@ -170,17 +178,17 @@ struct Enemy {
     float dissolve()const{return alive?0.f:std::clamp((deathTime-(CorpseLifetime-CorpseFade))/CorpseFade,0.f,1.f);}
     bool visible()const{return alive||deathTime<CorpseLifetime;}
     float bodyBottom()const{return z+(kind==Kind::Wasp?.55f:0.f);}
-    float bodyTop()const{return z+creatureTraits(kind).top*scale;}
+    float bodyTop()const{return z+creatureTraits(kind).top*scale*(rise>0?1.f-.8f*rise/HollowedRise:1.f);}
     float hull()const{return creatureTraits(kind).hull*scale;}
     float reach()const{return creatureTraits(kind).reach*scale;}
     float radius()const{return creatureTraits(kind).radius*scale;}
     float contactRadius()const{return creatureTraits(kind).contactRadius*scale;}
     // A kind that stands dead until woken (CreatureTraits::dormant) keeps its wake state set while it sleeps.
-    bool sleeping()const{return alive&&wakeState!=0&&creatureTraits(kind).dormant;}
+    bool sleeping()const{return alive&&wakeState!=0&&(creatureTraits(kind).dormant||rise>0);}
     // Map format 2 overrides of its CREATURE record (display name, look, side, order). Not saved:
     // a load takes them from the authored spawn it matches (adoptTraits).
     EntityTraitsRef traits;
-    const char* name()const{return traits&&!traits->display.empty()?traits->display.c_str():creatureTraits(kind).name;}
+    const char* name()const{return traits&&!traits->display.empty()?traits->display.c_str():model()>=0?std::array{"DISTILLED","HOLLOWED","RECEIVER"}[size_t(model())]:creatureTraits(kind).name;}
     // Who it fights as (factionsHostile): every authored and scripted creature is a
     // Creature. A console summon (Summon.cpp) may be anything; its serial (0: not a
     // summon), the standing order it keeps with nothing to fight (SummonOrder),
@@ -193,7 +201,7 @@ struct Enemy {
     // What a fresh spawn of the same record knows that a save does not keep (traits, side, order).
     // A companion (CREATURE faction=ally|ai=follow): once awake it comes with the player from map to map.
     bool companion()const{return ordered&&faction==AiFaction::Facility&&(order==5||(traits&&traits->orders));} // order 5: SummonOrder::Follow
-    void adoptTraits(const Enemy& spawn){traits=spawn.traits;faction=spawn.faction;ordered=spawn.ordered;order=spawn.order;anchor=spawn.anchor;anchorZ=spawn.anchorZ;patrolTo=spawn.patrolTo;patrolToZ=spawn.patrolToZ;}
+    void adoptTraits(const Enemy& spawn){traits=spawn.traits;rise=alive&&wakeState?spawn.rise:0;faction=spawn.faction;ordered=spawn.ordered;order=spawn.order;anchor=spawn.anchor;anchorZ=spawn.anchorZ;patrolTo=spawn.patrolTo;patrolToZ=spawn.patrolToZ;}
     Vec2 anchor{},patrolTo{};float anchorZ=0,patrolToZ=0,orderClock=0,fleeClock=0;
     // Not saved: which player it hunts (Game::players() id; Game::creatureTarget), since when, and the player
     // who last wounded it and when (aggro). Single player: always the one player, 0.
@@ -405,6 +413,7 @@ struct Settings {PadOptions pad;float master=1,music=.75f,effects=1,sensitivity=
  int vrHeightCm=0,vrArmLength=0;   // VR body fit overrides: YOUR HEIGHT (cm, 0 AUTO), ARM LENGTH (0 AUTO, 1 SHORT, 2 AVERAGE, 3 LONG)
  int pullHighlight=1;   // pullHighlight: the Physgloves target's outline, 1 subtle, 0 none
  bool postEffects=true;
+ int minimap=1;bool minimapTurns=true;   // GAMEPLAY > MINIMAP: 0 off, 1 normal, 2 large; turned to your heading, or north up
  // VIDEO > FRAME CAP: 0 match the screen, 1 thirty, 2 sixty, 3 one-twenty, 4 let it scream.
  int frameCap=0;
  int viewDistance=1;    // viewDistance: VIDEO > VIEW DISTANCE, 0 near (x0.7), 1 normal, 2 far (x2), 3 very far (x3.5)
@@ -1796,7 +1805,7 @@ private:
         SkinbotTune tune;
         Vec2 home{},clue{};
         std::vector<Vec2> detour;
-        StateId huntSwitch=0,serviceSwitch=0;
+        StateId huntSwitch=0,serviceSwitch=0,wakeSwitch=0;
         Mode mode=Mode::Patrol;
         int stop=0,searchPoint=0,seenPlayer=-1;
         float wait=2.f,retry=0,timer=0,strikeZ=0,gripDepth=0;
@@ -1821,10 +1830,14 @@ private:
     bool skinbotRoaming()const{return m_roam.home>=0&&m_roam.on&&state(m_roam.on)&&!m_match;}
 public:
     // A placed skin stealer that is not standing where it was put: the travelling one, or another while it travels.
-    bool skinbotAway()const{return skinbotRoaming();}
+    // So is one that has not come yet: skinbot.wake=state keeps it off the map until the state is set.
+    bool skinbotAway(int level)const;
 private:
     void updateSkinbot(float dt);
     void updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds);
+    // The pools of lamplight a skin stealer keeps out of (LIGHT shun=), where they are lying this instant.
+    struct ShunnedPool {Vec2 at;float radius;float depth(Vec2 p)const{return radius-length(p-at);}};
+    std::vector<ShunnedPool> shunnedPools(float floor)const;
     bool holdingSkinbotBlade()const;
     int nearbySkinbotBlade(int hand,Point3* at=nullptr,float* depth=nullptr)const;
     bool interactSkinbotBlade(int hand=-1);
@@ -2104,6 +2117,20 @@ private:
     // (machineCurrent: a live Electricity hazard, a torn live lead) seizes and shorts it out. machineUpdate
     // runs first each frame for a dormant kind and returns true while it is asleep, starting up or seized.
     bool machineUpdate(Enemy& e,const std::vector<AiStimulus>& stimuli,float dt);
+    // Light that moves, and the creatures that go by it (Pointer.cpp): each player's torch, sampled only while
+    // something on the map cares.
+    struct LightTrail {int id=0;Point3 spot{};float sample=0,moving=0,yaw=0;bool lit=false;};
+    std::vector<LightTrail> m_lightTrails;
+    void updateLightTrails(float dt);
+    bool movingTorch(const PlayerView& p,Point3* spot=nullptr)const;
+    bool seesMovingLight(const Enemy& e,const PlayerView& p)const;
+    // The Transformed's other bodies (TransformedBodies.cpp).
+    float hollowLies(const Enemy& e)const;
+    bool hollowStirs(const Enemy& e,const std::vector<AiStimulus>& stimuli)const;
+    void updateReceiver(Enemy& e,const PlayerView& prey,bool visible,float dt);
+    bool lightLure(Enemy& e,Vec2& goal,float& goalZ,float dt);
+    void standNear(Enemy& e,Vec2 at); // sets lureStand: as near to a place as its own legs take it
+
     void wakeMachine(Enemy& e,Vec2 toward,float towardZ,bool knows);
     void wakeMachinesNear(Vec2 at,float z,float radius);
     bool machineCurrent(const Enemy& e,Point3& contact)const;

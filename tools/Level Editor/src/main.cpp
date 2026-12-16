@@ -929,7 +929,7 @@ static bool contentIntegrityTest(){
   }catch(const std::exception& e){++problems;report<<world<<" map "<<level<<" load error: "<<e.what()<<'\n';}}
  };
  for(auto id:{retro::WorldId::Campaign,retro::WorldId::Ashfall})inspect(id==retro::WorldId::Campaign?"Campaign":"Ashfall",retro::worldChunkCount(id),[&](int level){return retro::World(level,id);});
- for(auto load:{retro::loadEmbeddedPrologueCampaign,retro::loadEmbeddedExclusionZoneCampaign})try{auto campaign=load();inspect(campaign->name,int(campaign->maps.size()),[&](int level){return retro::World(level,campaign->maps[size_t(level)]);});}catch(const std::exception& e){++problems;report<<"Built-in campaign load error: "<<e.what()<<'\n';}
+ try{auto campaign=retro::loadEmbeddedExclusionZoneCampaign();inspect(campaign->name,int(campaign->maps.size()),[&](int level){return retro::World(level,campaign->maps[size_t(level)]);});}catch(const std::exception& e){++problems;report<<"Built-in campaign load error: "<<e.what()<<'\n';}
  report<<(problems?"FAIL ":"PASS ")<<problems<<" integrity problems\n";return problems==0;
 }
 // VIDEO settings, checked on what actually reaches a (hidden) window.
@@ -1304,12 +1304,14 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
      // "wait N" just advances N frames (title cards, timed sequences);
      // "set a,b,c" switches those states on first (powered plant, solved puzzles).
      // "caution N" puts the guard squads of that chunk on Caution, then waits N frames.
-     // --clean-shots leaves out the hands and HUD.
+     // --clean-shots leaves out the hands and HUD. --play-size draws at the size the game is played at, which is
+     // the only size a HUD can honestly be judged at.
+     const bool played=commandArguments().find(L"--play-size")!=nullptr;const int W=played?retro::DisplayWidth:960,H=played?retro::DisplayHeight:540;
      std::wstring listPath(arg+12);std::ifstream list{std::filesystem::path(listPath)};std::string line;
      if(!list){std::ofstream("map-shots.txt")<<"ERROR: cannot open list file: "<<std::filesystem::path(listPath).string()<<'\n';return 21;}
      std::ofstream("map-shots.txt")<<"List: "<<std::filesystem::path(listPath).string()<<'\n';
      // --software draws them with the CPU rasteriser instead of Vulkan.
-     auto renderer=std::make_unique<retro::SoftwareRenderer>(960,540);if(!commandArguments().find(L"--software")&&!renderer->enableHardware())return 36;
+     auto renderer=std::make_unique<retro::SoftwareRenderer>(W,H);if(!commandArguments().find(L"--software")&&!renderer->enableHardware())return 36;
      renderer->setEnvironmentInspection(commandArguments().find(L"--clean-shots")!=nullptr);
      std::filesystem::create_directories(".build/shot");
      size_t captures=0;
@@ -1363,6 +1365,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
        // "out N" E again, N frames; "peek D" the head turned D degrees;
        // "yank N" the nearest guard is put at the doors and hauls them out, N frames; "knock N" LMB, N frames.
        // "burst N": the nearest guard stands at the doors checking them and the player bursts out into him, N frames.
+       // "use N": press E at what is in reach (a note, a screen), then N frames.
+       if(action=="use"){retro::InputState use{};use.use=true;scene.update(use,1.f/60.f);for(int i=0;i<frames;++i)scene.update({},1.f/60.f);frames=0;}
        if(action=="out"||action=="peek"||action=="yank"||action=="knock"||action=="burst"){retro::InputState use{};use.use=true;scene.update(use,1.f/60.f);for(int i=0;i<70;++i)scene.update({},1.f/60.f);
         if(action=="burst"){scene.stageLockerBurst();scene.update(use,1.f/60.f);}
         if(action=="out")scene.update(use,1.f/60.f);
@@ -1390,8 +1394,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
       if(watching)scene.inspectLockerWatch({wx,wy},wz,wyaw*retro::kPi/180.f,wpitch);
       renderer->setEnvironmentInspection(watching||commandArguments().find(L"--clean-shots")!=nullptr);
       renderer->render(scene);++captures;
-      std::ofstream out(".build/shot/"+name+".ppm",std::ios::binary);out<<"P6\n"<<960<<' '<<540<<"\n255\n";
-      for(int k=0;k<960*540;++k){auto px=renderer->pixels()[k];char rgb[]={char(px>>16),char(px>>8),char(px)};out.write(rgb,3);}
+      std::ofstream out(".build/shot/"+name+".ppm",std::ios::binary);out<<"P6\n"<<W<<' '<<H<<"\n255\n";
+      for(int k=0;k<W*H;++k){auto px=renderer->pixels()[k];char rgb[]={char(px>>16),char(px>>8),char(px)};out.write(rgb,3);}
      }
      std::ofstream("map-shots.txt",std::ios::app)<<"Rendered "<<captures<<" views; post="<<retro::SoftwareRenderer::postProcessing()<<" pixel="<<retro::SoftwareRenderer::pixelLighting()<<'\n';
      return 0;
@@ -1418,7 +1422,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(commandArguments().find(L"--prologue-inspection")){
      const int width=commandArguments().find(L"--native-capture")?1920:960,height=commandArguments().find(L"--native-capture")?1080:540;auto renderer=std::make_unique<retro::SoftwareRenderer>(width,height);if(!renderer->enableHardware())return 36;
      std::filesystem::create_directories(".build/prologue-preview");
-     for(int stage=0;stage<11;++stage){auto scene=retro::Game::prologueInspection(stage);renderer->render(scene);std::ofstream out(".build/prologue-preview/view-"+std::to_string(stage)+".ppm",std::ios::binary);out<<"P6\n"<<width<<' '<<height<<"\n255\n";for(int i=0;i<width*height;++i){auto p=renderer->pixels()[i];char rgb[]={char(p>>16),char(p>>8),char(p)};out.write(rgb,3);}}
+     for(int stage=0;stage<15;++stage){auto scene=retro::Game::prologueInspection(stage);renderer->render(scene);std::ofstream out(".build/prologue-preview/view-"+std::to_string(stage)+".ppm",std::ios::binary);out<<"P6\n"<<width<<' '<<height<<"\n255\n";for(int i=0;i<width*height;++i){auto p=renderer->pixels()[i];char rgb[]={char(p>>16),char(p>>8),char(p)};out.write(rgb,3);}}
      return 0;
     }
     if(auto pack=commandArguments().find(L"--zone-pack="))retro::Game::s_zoneInspectionPack=pack+12;
@@ -2721,6 +2725,7 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
     // drawing frames nobody will ever see. Windows' normal Sleep naps up to 15 ms too long, hence the fancy timer.
     HANDLE nap=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
     auto due=clock::now();int screenHz=60;float hzTimer=1.f;
+    retro::MinimapCache::sliced=true;   // in play the floor plan is drawn up a little each frame; nobody should feel a map being made
     while(window.pump()){
         auto now=clock::now(); float dt=std::chrono::duration<float>(now-last).count(); last=now;
         bool wasPaused=game.paused();bool menuOpen=game.titleScreen()||wasPaused||game.inventoryOpen()||game.talking()||game.consoleOpen();window.setTalkKey(game.settings().pushToTalkKey);window.setPadOptions(game.settings().pad);auto input=window.input(menuOpen||vrMode,!vrMode&&game.inventoryOpen()?dt:0.f);if(vrRuntime&&!vrRuntime->update(game,input,dt))break;if(vrRuntime&&!vrRuntime->trackingValid())continue;if(vrRuntime&&game.match())game.setNetAvatar(vrRuntime->avatar(game));game.update(input,dt);window.setRumble(vrMode?retro::Vec2{}:game.padRumble());window.setMenu(game.titleScreen()||game.paused()||game.inventoryOpen()||game.talking()||game.consoleOpen());
