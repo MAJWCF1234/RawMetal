@@ -62,6 +62,7 @@ public:
     void saveSunCascades(const char* prefix);
     // Painterly Horizon LOD: write each captured atlas; switch impostors off for A/B views.
     void saveImpostors(const std::string& prefix)const;
+    void dumpBakes(const std::string& path)const;
     static inline bool s_impostors=true;
     bool hardwarePresentsWindow()const;
     std::uint64_t vrMirrorFrames()const;

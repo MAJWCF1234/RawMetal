@@ -1441,7 +1441,9 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
       renderer->render(scene);
       std::ofstream out(".build/shot/"+name+".ppm",std::ios::binary);out<<"P6\n"<<960<<' '<<540<<"\n255\n";
       for(int k=0;k<960*540;++k){auto px=renderer->pixels()[k];char rgb[]={char(px>>16),char(px>>8),char(px)};out.write(rgb,3);}
+      if(std::getenv("RM_STRAY"))renderer->dumpBakes(".build/shot/"+name+".bakes.txt");
      }
+     if(std::getenv("RM_STRAY"))return 0;
      // Steady-state frame cost of each view (static caches warm), for A/B runs.
      {std::ifstream again{std::filesystem::path(arg+13)};if(!again){std::ofstream("zone-shots.txt",std::ios::app)<<"ERROR: cannot reopen list file for timings\n";return 21;}std::ofstream timing(std::string(".build/shot/timing")+(retro::SoftwareRenderer::s_impostors?"":"-real")+".txt");
       while(std::getline(again,line)){std::istringstream fields(line);std::string name;int level=0;float x=0,y=0,yaw=0,pitch=0,lift=0;
@@ -2298,7 +2300,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
          {"handgun",retro::Game::testHandgun},
          {"human-ragdoll",retro::SoftwareRenderer::testHumanRagdoll},{"body-drag",retro::SoftwareRenderer::testBodyDrag},{"corpse-hitch",retro::SoftwareRenderer::testCorpseHitch},{"starter-corpse-hitch",retro::SoftwareRenderer::testStarterCorpseHitch},{"third-person",retro::SoftwareRenderer::testThirdPerson},
          {"scripting",retro::Game::testScripting},
-         {"light-probes",retro::testLightProbes},
+         {"light-probes",retro::testLightProbes},{"world-isolation",retro::Game::testWorldIsolation},
          {"primitives",retro::testPrimitives},
          {"particles",retro::testParticles}};
         std::ofstream report("each-test.txt");int failed=0;

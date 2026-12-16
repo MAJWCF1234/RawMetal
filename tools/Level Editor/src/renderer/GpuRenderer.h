@@ -50,6 +50,7 @@ public:
     bool pollStaticCache(int slot);
     bool cachePending(int slot,std::uint64_t key)const;
  void clearStaticCaches();
+ void dumpStaticCaches(const std::string&path)const;
  void dropStaticCache(int slot);
  // Lamp shadow maps still queued: a changed lamp set redraws a bounded
  // number per frame, so a new view settles over several frames.
