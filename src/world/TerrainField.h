@@ -39,10 +39,6 @@ struct TerrainShape {
     // Any GROUND record turns on painted cover: a noise meadow of grass, clover,
     // wild and dry ground everywhere, then the rectangles in order.
     std::vector<GroundPaint> ground;
-    // HORIZON: unreachable land around the playable maps, rising `rise` metres
-    // over `depth` metres and wooded every `spacing` metres with these models
-    // (drawn only as Painterly Horizon LOD impostors).
-    float horizonDepth=0,horizonSpacing=6,horizonRise=0;std::vector<int> horizonModels;
     // The distance the map is meant to be seen at, metres (0: the engine's own, Game::viewDistance).
     float viewDistance=0;
     // CAVE records (CaveField.h), in the order written, and the field they leave in the
@@ -191,8 +187,7 @@ inline int authoredGroundKind(const TerrainShape& shape,float wx,float wy){
 // Campaign Builder's live picture rebuilds only the maps a terrain edit reached.
 inline bool sameTerrainOver(const TerrainShape* a,const TerrainShape* b,float ox,float oy){
  if(a==b)return true;if(!a||!b)return false;
- if(a->seed!=b->seed||a->base!=b->base||a->amplitude!=b->amplitude||a->scale!=b->scale||a->roughness!=b->roughness||a->horizonDepth!=b->horizonDepth||
-    a->horizonSpacing!=b->horizonSpacing||a->horizonRise!=b->horizonRise||a->horizonModels!=b->horizonModels||a->ground.empty()!=b->ground.empty())return false;
+ if(a->seed!=b->seed||a->base!=b->base||a->amplitude!=b->amplitude||a->scale!=b->scale||a->roughness!=b->roughness||a->ground.empty()!=b->ground.empty())return false;
  auto reaching=[&](const TerrainShape& s){std::vector<float> out;for(const auto& g:s.ground)if(g.x2>=ox-10&&g.x1<=ox+34&&g.y2>=oy-10&&g.y1<=oy+34)out.insert(out.end(),{g.x1,g.y1,g.x2,g.y2,float(g.kind),g.edge});return out;};
  if(reaching(*a)!=reaching(*b))return false;
  for(int y=int(oy)-3;y<int(oy)+27;++y)for(int x=int(ox)-3;x<int(ox)+27;++x)

@@ -139,6 +139,7 @@ const SoftwareRenderer::Impostor* SoftwareRenderer::impostorFor(int model){
  return slot.get();
 }
 
+void SoftwareRenderer::dumpBakes(const std::string& path)const{if(m_gpu)m_gpu->dumpStaticCaches(path);}
 void SoftwareRenderer::saveImpostors(const std::string& prefix)const{
  for(const auto& [model,impostor]:m_impostors){if(!impostor)continue;const auto& atlas=impostor->atlas;
   std::ofstream out(prefix+"-"+std::to_string(model)+".ppm",std::ios::binary);out<<"P6\n"<<atlas.width<<' '<<atlas.height<<"\n255\n";

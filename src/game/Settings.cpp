@@ -306,7 +306,7 @@ float Game::viewDistance()const{
  static constexpr float factor[4]={.7f,1.f,2.f,3.5f};
  // A map that names its own distance (MAP view: a megastructure across a gulf) may reach 1500 m.
  const float own=m_world.definition().viewDistance;
- float base=70.f;if(own>0)base=own;else if(const auto* shape=m_world.terrainShape();shape&&shape->viewDistance>0)base=shape->viewDistance;else if(m_world.hasTerrain()&&m_world.zoneSky())base=110.f;
+ float base=70.f;if(own>0)base=own;else if(const auto* shape=m_world.terrainShape();shape&&shape->viewDistance>0)base=shape->viewDistance;else if(const float sky=m_world.skyViewDistance();m_world.hasTerrain()&&sky>0)base=sky;
  return std::clamp(base*factor[std::clamp(m_settings.viewDistance,0,3)],20.f,own>0?1500.f:400.f);
 }
 float Game::edgeReach(Vec2 eye,Vec2 dir,float limit)const{
@@ -316,7 +316,7 @@ float Game::edgeReach(Vec2 eye,Vec2 dir,float limit)const{
  auto holder=[&](Vec2 p){for(int level=0;level<chunks;++level){if(level!=m_level&&!chunkResident(level))continue;const Vec2 o=chunkOffset(level);
    if(p.x>=o.x&&p.x<o.x+24&&p.y>=o.y&&p.y<o.y+24)return level;}return -1;};
  Vec2 p{base.x+eye.x,base.y+eye.y};int inside=holder(p);if(inside<0)return limit;
- float beyond=0;if(const auto* shape=m_world.terrainShape())beyond=shape->horizonDepth;   // a HORIZON strip is land past the edge
+ float beyond=0;if(const auto* past=m_world.horizon())beyond=past->depth;   // a HORIZON strip is there to be seen past the edge
  for(float t=2;t<limit;t+=2){
   const Vec2 q{p.x+dir.x*t,p.y+dir.y*t};const int next=holder(q);if(next>=0){inside=next;continue;}
   // Out of the last map: through which side? A closed side is a wall, so the view stops there anyway.

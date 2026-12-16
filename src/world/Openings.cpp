@@ -70,10 +70,14 @@ void cutWall(AuthoredMapData& m,float x1,float y1,float x2,float y2,float bottom
     rows[size_t(y)][size_t(x)]=layer==0?'.':'=';
     if(infill){Structure cell{float(x),float(y),float(x+1),float(y+1),floor,highest,false,wall,true};fill.push_back(cell);}}}
  const size_t count=m.structures.size();std::vector<Structure> kept;kept.reserve(count+8);
- for(size_t i=0;i<count;++i){const auto& s=m.structures[i];
+ // A cut wall becomes several boxes, so everything after it moves up the list; a footing knows its slab by its
+ // place in that list. Forget this and the jetty hangs half a metre over its posts because of a hole in the pump house.
+ std::vector<size_t> moved(count);
+ for(size_t i=0;i<count;++i){const auto& s=m.structures[i];moved[i]=kept.size();
   if(!wallBox(s)||std::none_of(holes.begin(),holes.end(),[&](const Box& h){return overlaps(s,h);})){kept.push_back(s);continue;}
   for(const auto& p:carved({s},holes))kept.push_back(p);}
  m.structures.swap(kept);
+ for(auto& f:m.footings)if(f.structure<count)f.structure=moved[f.structure];
  for(const auto& p:carved(fill,holes))m.structures.push_back(p);}
 
 void applyGlazing(AuthoredMapData& m,const Glazing& g){

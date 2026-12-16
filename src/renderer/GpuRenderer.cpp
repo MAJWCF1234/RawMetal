@@ -2129,6 +2129,16 @@ bool GpuRenderer::shadowsPending()const{
 void GpuRenderer::clearStaticCaches(){for(auto&entry:m->staticCaches){if(entry.second.shadowIndices.handle)m->shadowDirtyBounds.push_back(entry.second.bounds);m->retire(entry.second.buffer);m->retire(entry.second.shadowIndices);}m->staticCaches.clear();m->pendingCaches.clear();m->finishing.clear();m->capturing=false;m->captureSlot=-1;}
 // One slot's cache goes (its owner drew nothing there this frame): the shadow passes walk every cache, so a
 // cache left behind kept casting the shadow of what had gone.
+// RM_STRAY: what is in every baked mesh, one line a slot, so a picture with a stranger in it can be laid beside one without.
+void GpuRenderer::dumpStaticCaches(const std::string&path)const{
+ std::ofstream out(path);std::vector<int> slots;for(const auto&entry:m->staticCaches)slots.push_back(entry.first);std::sort(slots.begin(),slots.end());
+ for(int slot:slots){const auto&c=m->staticCaches.at(slot);if(!c.buffer.handle)continue;size_t vertices=0,instanced=0;std::uint64_t places=0;
+  for(const auto&b:c.batches)vertices+=b.count;for(const auto&r:c.ranges)if(r.copies>1)instanced+=r.copies;
+  const auto*v=static_cast<const Vertex*>(c.buffer.mapped);
+  if(v)for(size_t i=0;i<vertices;++i){std::uint64_t h=1469598103934665603ull;for(int k=0;k<3;++k){h^=std::bit_cast<std::uint32_t>(v[i].position[k]);h*=1099511628211ull;}places+=h;}
+  out<<slot/WorldChunkCapacity<<' '<<slot%WorldChunkCapacity<<' '<<vertices<<' '<<c.batches.size()<<' '<<instanced<<' '<<std::hex<<places<<std::dec;for(float b:c.bounds)out<<' '<<b;out<<'\n';}
+ size_t loose=0;for(const auto&b:m->batches)if(!b.cache&&!b.clear)loose+=b.count;out<<"loose "<<loose<<'\n';
+}
 void GpuRenderer::dropStaticCache(int slot){if(m->capturing&&m->captureSlot==slot)return;auto found=m->staticCaches.find(slot);if(found==m->staticCaches.end())return;
  auto&cache=found->second;if(cache.shadowIndices.handle)m->shadowDirtyBounds.push_back(cache.bounds);m->retire(cache.buffer);m->retire(cache.shadowIndices);m->staticCaches.erase(found);}
 std::uint64_t GpuRenderer::staticCacheHits()const{return m->cacheHits;}

@@ -57,7 +57,7 @@ Game::Acoustics Game::acoustics()const{
  Acoustics out;const float eye=m_player.z+m_player.eye;
  if(hiddenLocker()>=0)out={.22f,.22f};       // a steel box
  else if(m_world.reverbWet()>=0)out={m_world.reverbWet(),m_world.reverbSeconds()>0?m_world.reverbSeconds():1.f};
- else if(m_world.outdoors()||m_world.zoneSky())out={.05f,.5f};
+ else if(m_world.outdoors())out={.05f,.5f};
  else{
   float reach=0;
   for(int k=0;k<8;++k){const Vec2 d{std::cos(k*kPi*.25f),std::sin(k*kPi*.25f)};float lo=0,hi=12;

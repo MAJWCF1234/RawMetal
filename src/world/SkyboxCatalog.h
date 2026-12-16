@@ -17,10 +17,15 @@ struct SkyboxDef {
     float ambient = -1, ambientR = 1, ambientG = 1, ambientB = 1;
     // How far the eye may open under it (1 = as by day): a night stays dark.
     float exposure = 1;
+    // Clouds that drift (drawn by the sky shader), ponds, fires and anomalies that are heard, how loud the
+    // score sits (1 = as mixed), how far the land is seen and how wet it lies (< 0: the engine's own).
+    bool clouds = false, wildlife = false;
+    float music = 1, viewDistance = -1, wetness = -1;
 };
 inline constexpr std::array<SkyboxDef, 60> SkyboxCatalog{{
     {"industrial_night", "Industrial night", 0, false},
-    {"zone_overcast", "Zone overcast", 0, true},
+    {"zone_overcast", "Zone overcast", 0, true, 0.55f, 0.64f, 0.74f, 0.0035f, 142.2532f, 28.1764f, 2.6f, 1.f, 0.86f, 0.66f, -1.f, 1.f, 1.f, 1.f, 1.f,
+     true, true, 0.3f, 110.f, 0.38f},
     {"brutal_wasteland", "Brutal wasteland", 252, true},
     {"skybox_emx_1", "Brutal sky 1", 2800, true},
     {"skybox_emx_2", "Brutal sky 2", 2801, true},

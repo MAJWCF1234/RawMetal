@@ -301,7 +301,7 @@ def mine_head(c):
     c.put('mine_ore_cart', 226, 112, 'S', .1)
     c.put('mine_ore_cart', 226, 118, 'S', .1)
     c.put('cave_rock_4m_a', 213, 122, 'S')
-    c.put('cave_rock_4m_b', 235, 125, 'S')
+    c.put('cave_rock_4m_b', 235, 129, 'S')
     c.put('cave_oldcity_dais', 213, 131, 'S')
     c.put('cave_calcified_tree', 213, 131, 'S', 1.2)
     c.put('dead_tree_a', 236, 144, 'S')

@@ -235,10 +235,51 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 - `carve` digs a rough tube round the line, its floor flat 0.6 radius under it (a point: a cavern); `fill` puts rock back; `move` pulls the field round point 1 to point 2 over `radius` (the Move brush); `smooth` evens it; `flatten` levels a floor at z1. `rough` (0.35) noises the walls, `strength` (1) scales move, smooth and flatten.
 - `buildCaveVolume` works the strokes out once, after the flats, the footings' pads and the sculpts, over world-metre samples covering their boxes (`TerrainShape::caveVolume`); every chunk and the Campaign Builder sample the same field. The bottom two sample rows (-13, -12) are never carved, so the field always closes under the deepest floor.
 - Changed samples are `TerrainCave`: drawn with the mine pack's rock (`mine_tunnel_straight_rocks_w`) on walls and roofs and its rough soil on floors.
-- `cave=1` on a FIXTURE, CLUTTER, CREATURE, PICKUP or LIGHT measures it from the floor of the cave under it (`World::caveFloor`), not the land's top. WATER heights are absolute, so a pool in a cave is an ordinary WATER record.
+- `cave=1` on a FIXTURE, CLUTTER, CREATURE, PICKUP, LIGHT, EMITTER, SIGN, HUNG_SUIT or TERMINAL measures it from the floor of the cave under it (`World::caveFloor`), not the land's top. WATER heights are absolute, so a pool in a cave is an ordinary WATER record.
 - Under a carved roof (`World::underRock`) the game is dark (`Game::darknessTarget`): the sky's ambient goes, lamps, lanterns and the torch still light.
 - The exporter writes the records back as read; `sameTerrainOver` compares the strokes that reach a map, so the Builder's live picture rebuilds only the maps a stroke reached. Old maps have no CAVE records and load as before; saves are unaffected.
 - The Builder's **Cave** tool writes them: dig (brush a tunnel at the depth picked, click a cavern), cave mouth (drag in from the hillside), fill back, move the wall, smooth, flatten the floor. The Terrain tool's **Move** brush drags the land after the pointer (Shift lifts it). `--cave-test` (NativeCaveRegression.inc; `--editing-test` runs it too) drives both. The lab tube `caves` (src/lab/tubes/Caves.cpp, lab/fixtures/caves.rmc) checks the carving renders, no holes, a walk in, the rock holding, `cave=1`, darkness and an export round trip.
+
+## A map's own sky (MAP sun_turn= ... music=)
+
+A sky's row in `src/world/SkyboxCatalog.h` supplies its sun, haze, clouds, outdoor life, music level, view distance and wetness. A MAP may change them one at a time, under any sky:
+
+- `sun_turn=` (degrees, 0 east, 90 south), `sun_height=` (1 to 90), `sun_strength=` (0 to 6), `sun_colour=#RRGGBB`.
+- `clouds=1`: sunbeams and ground mist, and moving clouds where the sky has no picture. `wildlife=1`: wind, birds, crickets and frogs, and fires and anomalies that are heard. `music=` (0 to 1): how loud the score sits.
+- Haze, wetness and view distance are the MAP's positional fields, as before.
+- The Builder lists these as empty rows on every map (the sky ones outdoors only). An empty row writes nothing.
+- Nothing in the engine asks for a sky by name any more. `World::driftingClouds`, `wildlife`, `musicLevel`, `sun` and `skyViewDistance` answer from the map, then the sky's row. A new sky that should behave like the Exclusion Zone's is a new row (`tools/library/register_skyboxes.py` writes the file).
+- Far trees and plants turn into impostors on every map with land, and `HORIZON` fills land beyond the edge under every sky.
+
+## Past the edge (HORIZON, MAP horizon=)
+
+`HORIZON|depth|spacing|rise|models` is what can be seen past a map and never reached (`src/world/Horizon.h`, drawn in `Scene3D.cpp`). `depth` is 0 to 1500 m out, `spacing` 2 to 200 m between models, `rise` -400 to 400 m climbed on the way.
+
+- Without `set=` it goes round every outdoor map on the land. With `set=NAME` it belongs to the maps that ask for it with MAP `horizon=NAME`, indoors or out. MAP `horizon=none` has nothing out there.
+- **Ground:** `ground=` (a structure material, or `none` for a gulf), `floor=` (its height where there is no TERRAIN), `rough=` (lumps, metres).
+- **Roof:** `roof=` (match the map's ceiling) and `roof_material=`. The roof comes down to the ground before the far end, so a cave shows no daylight at the back.
+- **Towers:** `towers=LOW,HIGH`, `tower_size=`, `tower_material=`, `lights=` (0 to 1, how many windows are lit).
+- **Models:** `model_size=LOW,HIGH`. Trees and plants are impostors. Solid models use their own mesh and share 150,000 triangles a map; past that, some are left out.
+- `gap=`: towers and models stay this far from every map. They never stand inside one.
+- All of it comes from world position, so two maps with the same horizon meet without a seam. Nothing out there collides or casts a lamp shadow.
+- The Builder's Map menu writes five to start from: woods, cavern, towers, another world, nothing. Every field is then a row in the inspector.
+- The map still needs an open side to see it through, and a view distance (MAP field 28) that reaches it.
+
+## A map's text and its record
+
+Tile rows, layer names and terminal text are views into the map record a `World` holds. Only `World::adoptMapData` may replace that record, because it re-points them. A map with a GLAZING, a BREACH or an override plays its own copy, so nobody else keeps the old one alive.
+
+## Squads in scripts (@squad_killed:, RETREAT)
+
+`ACTOR_FACTION` names a squad. Scripts can count it and move it:
+
+- `SCRIPT_REQUIRE|map|event|@squad_killed:NAME|>=|2` counts the members the player killed. `@squad_alive:NAME` counts those still on their feet, `@squad_away:NAME` those alive on another map. All count the actors of the event's own map.
+- `SCRIPT_ACTION|map|event|RETREAT|NAME|x|y|z` sends one living member to the spot on foot: the engineer if there is one, else the nearest. They can be killed on the way. The spot may lie past the map's edge (12, 42 is the middle of the map to the south).
+- Receiving Lanes (map 14) is built from these. Its breach was C++ tied to the map's number until v1.9.11.
+
+## What a terminal says it does (TERMINAL prompt=)
+
+`prompt=START THE PUMP` replaces OPERATE LOCAL CONTROL after the use key, until the terminal has been used.
 
 ## Multiplayer (MULTIPLAYER, SPAWN)
 `MULTIPLAYER|deathmatch=1|coop=1|dmmap=-1|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0` and `SPAWN|map=0|x=12.5|y=4|z=0|yaw=90|team=0` are the first records made of named fields alone (no positional fields; the map is `map=`). They need `FORMAT|2`, are campaign-wide (kept on map 0, written back under CAMPAIGN as read) and arrive as `CustomCampaign::multiplayer`. Ranges and meaning: docs/Systems/multiplayer.md "Maps". The Builder reads a SPAWN as the positional fields `map|x|y|z|turn|team` (NativeDocument `namedOnlyKeys`) so its tools work on it as on any record, and writes it back as named fields.
@@ -265,3 +306,11 @@ Any other value is refused with the field named. The field rides on the record l
 - The Builder's `--finish-test` and `--ground-test` (NativeFinishRegression.inc, NativeGroundRegression.inc) drive the Part lists, the Paint tool, the footing rows, the Raise handle, the Flooring tool and the Floor tool on the land; `--soak-test` drives random edits through every tool.
 - The Builder's `--editing-test` runs `verifyFormatTwo` (tools/Level Editor/editor/NativeFormatRegression.inc) and writes `native-editor-format-test.txt`.
 - It runs the Window wall, Breach and Growth tools' regressions too; `--glazing-test`, `--breach-test` and `--growth-test` run each alone (place, edit, Undo/Redo, delete, save and reopen, the engine reading every step).
+
+## Walking a whole campaign
+
+`RawMetal.exe "--map-walk=custom maps/Name.rmc"` walks every map from the campaign's start, over the seams, with doors
+open and cages riding, and writes `walk-campaign.txt`: the cells walked in each map and each named `ZONE`. It exits 21 if a
+map (`ISLAND`) or a named area (`LOST`) cannot be got to on foot; within a metre of an area counts as at it. Locks and
+scripts are ignored, so it finds sealed geometry, not unsolved puzzles. An area behind glass is reported too: the Starter
+Map's one `LOST` is the hide inside the predator's pen, on purpose. Remember that `ZONE` bottom and top are world heights.

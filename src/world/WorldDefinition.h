@@ -149,6 +149,11 @@ struct ChunkDefinition {
     // How far the map is meant to be seen, metres (0: the engine's own, Game::viewDistance). A megastructure
     // (an underground city across a gulf) sets it long; its haze is then the darkness distance fades into.
     float viewDistance=0;
+    // What an outdoor map changes about its sky (MAP sun_turn= sun_height= sun_strength= sun_colour= clouds=
+    // wildlife= music=); below zero, or a turn past -900, leaves it to the sky's row in SkyboxCatalog.h.
+    float sunTurn=-999,sunHeight=-1,sunStrength=-1;std::array<float,3> sunColour{-1,-1,-1};
+    int clouds=-1,wildlife=-1;
+    float musicLevel=-1;
 };
 inline constexpr int CampaignChunkCount=204;
 inline constexpr int AshfallChunkCount=15;

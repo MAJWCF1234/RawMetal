@@ -8,7 +8,6 @@ META_CAMPAIGN_NAME: FOUNDRY
 # state known only by its id. Edit it in the Campaign Builder like any custom map.
 #
 # What this file cannot carry (custom C++ behaviour or data the format has no field for):
-#  - map 0 (FOUNDRY, campaign chunk 0): C++ supplies this chunk's floor wetness while the map leaves it unset (World::wetness); a custom map gets the default 0.3.
 #  - map 0 (FOUNDRY, campaign chunk 0): C++ picks this chunk's floor and wall textures while the map sets no SURFACE (Scene3D).
 #  - map 0 (FOUNDRY, campaign chunk 0): Door order matters: chunk 1 pairs its entry door with this chunk's last door (residency group -1 streaming).
 
@@ -18,7 +17,7 @@ META_CAMPAIGN_NAME: FOUNDRY
 CAMPAIGN|FOUNDRY|0
 
 # ==== Map 0: FOUNDRY (campaign chunk 0, THE PLANT) ====
-MAP|0|FOUNDRY|0|0|3.5|4.5|0|0|6.4|0.34|industrial_night|1|0|0|0|0|96|0|0|0.08|0|0
+MAP|0|FOUNDRY|0|0|3.5|4.5|0|0|6.4|0.34|industrial_night|1|0|0|0|0|96|0|0|0.08|0|0|||||0.12
 LAYER|0|0|Foundry / ground|0|0
 ROW|0|0|0|##...###################
 ROW|0|0|1|#....#.B...............#

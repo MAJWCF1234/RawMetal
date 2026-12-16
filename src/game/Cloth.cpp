@@ -85,7 +85,7 @@ void Game::stepCloth(float dt){
  if(m_clothPlayerSeen&&dt>1e-5f)moved=(feet-m_clothPlayerAt)*(1/dt);m_clothPlayerAt=feet;m_clothPlayerSeen=true;
  if(std::sqrt(moved.x*moved.x+moved.y*moved.y+moved.z*moved.z)>15)moved={};   // (a teleport, not a walk)
  // Out under the sky the breeze the plants bend in (Foliage.cpp: turning and gusting, harder in the storm); none indoors.
- const bool open=m_world.zoneSky()||m_world.hasTerrain();const float now=m_elapsed;V3 breeze{};
+ const bool open=m_world.hasTerrain();const float now=m_elapsed;V3 breeze{};
  if(open){const float storm=std::clamp(stormIntensity(),0.f,1.f),gust=.5f+.5f*std::sin(now*.37f)*std::sin(now*.11f+1.f);
   const float speed=tune("plants.wind",1.f)*(1.f+.35f*std::sin(now*.21f)+.25f*std::sin(now*.57f+1.3f))*(1.f+2.5f*storm)*(.6f+.8f*gust),angle=.7f+.35f*std::sin(now*.031f);
   breeze=V3{std::cos(angle),std::sin(angle),0}*(speed*tune("cloth.wind",1.2f));}

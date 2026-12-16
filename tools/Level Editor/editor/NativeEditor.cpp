@@ -615,7 +615,7 @@ static std::wstring plainKind(const std::string &kind) {
                              {"ACTOR_PATROL", L"Guard post"},
                              {"TIMED_SEQUENCE", L"Clock"},
                              {"TERRAIN", L"Land"},
-                             {"HORIZON", L"Tree line"},
+                             {"HORIZON", L"Past the edge"},
                              {"CAMPAIGN", L"Campaign"},
                              {"ROW", L"Tiles"}}))
     return n;
@@ -814,6 +814,7 @@ enum {
   TurnList=2660,TurnFineBox,
   // The Multiplayer page and the Spawn tool (NativeMultiplayer.inc).
   MultiplayerTab=2670,SpawnTeamList,MpDeathmatch,MpCoop,MpMapList,MpPlayersList,MpFragList,MpTimeList,MpFriendlyFire,MpPlaceSpawns,
+  PastTheEdge=2690, // ... +4: woods, cavern, towers, another world, nothing (applyHorizon)
   TriggerAllPlayers=2680, AiManager, AnimatorButton=2899, HangModeList=2890
 };
 // Every tool keeps its historical number (tests and saved habits use them).
@@ -1008,7 +1009,10 @@ static constexpr Friendly friendlyFields[] = {
     {"GROUND", "edge", L"Soft edge (m)"},
     {"TERRAIN_FLAT", "height", L"Ground height (m)"},
     {"TERRAIN", "amplitude", L"Hills (0 - 12)"},
-    {"HORIZON", "depth", L"Woods depth (m)"},
+    {"HORIZON", "depth", L"How far out (m)"},
+    {"HORIZON", "spacing", L"Metres between models"},
+    {"HORIZON", "rise", L"Climbs away (m; below 0 falls)"},
+    {"HORIZON", "models", L"Models (numbers, commas)"},
     {"TIMED_SEQUENCE", "startState", L"Clock name"},
 };
 static const wchar_t *friendlyLabel(const std::string &kind, const std::string &field) {
@@ -1084,6 +1088,24 @@ struct Editor {
   std::vector<std::string> namedKeys;
   HWND triggerAllPlayers = nullptr; // SCRIPT_TRIGGER players=all (co-op: every player)
   std::map<std::string, std::string> namedLabels;
+  // The rows the inspector shows under a record's own fields: the named fields it has, then the ones its kind is
+  // known for, empty until filled in. An artist should not have to know a key to find the sun.
+  static std::vector<std::pair<std::string, std::string>> namedRows(const std::string &line) {
+    auto rows = NativeDocument::named(line);
+    const auto f = NativeDocument::fields(line);
+    std::vector<const char *> offered;
+    if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt"};
+    if (f.size() > 8 && f[0] == "MAP") {
+      if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife"};
+      offered.push_back("music");
+      offered.push_back("horizon");
+    }
+    if (!f.empty() && f[0] == "HORIZON")
+      offered = {"ground", "floor", "rough", "roof", "roof_material", "model_size", "towers", "tower_size", "tower_material", "lights", "gap"};
+    for (const char *key : offered)
+      if (std::none_of(rows.begin(), rows.end(), [&](const auto &have) { return have.first == key; })) rows.emplace_back(key, "");
+    return rows;
+  }
   std::wstring namedLabel(const std::string &key) const {
     auto it = namedLabels.find(key);
     if (it != namedLabels.end())
@@ -3080,7 +3102,7 @@ struct Editor {
     namedKeys.clear();
     if (!fresh && record >= 0) {
       // The record's named fields, then a row to add one (key=value). An emptied row is removed.
-      auto named = NativeDocument::named(doc.lines[size_t(record)]);
+      auto named = namedRows(doc.lines[size_t(record)]);
       named.emplace_back("+", "");
       for (auto &[key, value] : named) {
         // players=all has its own checkbox on SCRIPT_TRIGGER; keep it off the key=value rows.
@@ -3557,9 +3579,10 @@ struct Editor {
       return;
     auto f = NativeDocument::fields(doc.lines[size_t(record)]);
     size_t first = schemas[size_t(kind)].scoped ? 2 : 1;
-    auto named = NativeDocument::named(doc.lines[size_t(record)]);
+    auto named = namedRows(doc.lines[size_t(record)]);
     // A named field added or removed changes the rows: build them again.
-    if (named.size() + 1 != namedKeys.size()) {
+    if (named.size() + 1 != namedKeys.size() ||
+        !std::equal(named.begin(), named.end(), namedKeys.begin(), [](const auto &have, const auto &shown) { return have.first == shown; })) {
       fillFields(false);
       return;
     }
@@ -4942,7 +4965,8 @@ struct Editor {
   void applyOutdoors() {
     remember();
     bool opened = prepareOutdoors();
-    if (doc.records("HORIZON").empty())
+    const auto past = doc.records("HORIZON"); // its own woods: a cavern somebody else asked for does not count
+    if (std::none_of(past.begin(), past.end(), [&](auto i) { return doc.lines[i].find("|set=") == std::string::npos; }))
       addAuthored({"HORIZON", "110", "5", "9", "121,122,121,118,150,120"});
     publish();
     auto terrain = doc.records("TERRAIN");
@@ -4951,6 +4975,75 @@ struct Editor {
     message(opened
                 ? L"Outdoors on. The Map sky control selects the sky above the terrain."
                 : L"Terrain and the tree line are selected. Edit the numbers, or paint ground and pads on the plan.");
+  }
+  // What this map sees past its edge. Each pick is an ordinary HORIZON record and the map's own horizon= field: a
+  // start to change, not a setting with an inside nobody can get at.
+  int horizonPick() const {
+    const auto maps = doc.records("MAP", map);
+    if (maps.empty()) return -1;
+    for (const auto &[key, value] : NativeDocument::named(doc.lines[maps.front()]))
+      if (key == "horizon") {
+        const char *names[] = {"", "cavern", "towers", "beyond", "none"};
+        for (int i = 1; i < 5; ++i) if (decoded(value) == names[i]) return i;
+        return -1;
+      }
+    const auto f = NativeDocument::fields(doc.lines[maps.front()]);
+    return f.size() > 8 && f[8] == "1" && !doc.records("HORIZON").empty() ? 0 : 4;
+  }
+  void applyHorizon(int pick) {
+    auto maps = doc.records("MAP", map);
+    if (maps.empty() || pick < 0 || pick > 4) return;
+    if (pick == 0) { // woods stand on land, so the map has to
+      auto named = NativeDocument::named(doc.lines[maps.front()]);
+      std::erase_if(named, [](const auto &n) { return n.first == "horizon"; });
+      remember();
+      doc.replaceNamed(maps.front(), NativeDocument::fields(doc.lines[maps.front()]), named);
+      publish();
+      applyOutdoors();
+      return;
+    }
+    remember();
+    auto f = NativeDocument::fields(doc.lines[maps.front()]);
+    const float stand = f.size() > 7 ? number(f[7], 0) : 0, ceiling = f.size() > 9 ? number(f[9], 3.4f) : 3.4f;
+    struct Start { const char *set; std::vector<std::string> record; NativeDocument::Named fields; };
+    const Start starts[] = {
+        {"cavern", {"HORIZON", "110", "8", "6", "493,492,491,490,498"},
+         {{"ground", "26"}, {"floor", nativeNumber(stand)}, {"rough", "3"}, {"roof", nativeNumber(std::max(ceiling, stand + 4))}, {"roof_material", "26"}, {"model_size", "1,3.5"}}},
+        {"towers", {"HORIZON", "600", "40", "0", ""},
+         {{"ground", "42"}, {"floor", nativeNumber(stand - 40)}, {"towers", "60,260"}, {"tower_size", "26"}, {"tower_material", "42"}, {"lights", "0.5"}, {"gap", "60"}}},
+        {"beyond", {"HORIZON", "320", "14", "-18", "379,374,378,374,375"},
+         {{"ground", "26"}, {"floor", nativeNumber(stand)}, {"rough", "12"}, {"model_size", "2,16"}}}};
+    if (pick < 4) {
+      const auto &start = starts[pick - 1];
+      const std::string tag = std::string("|set=") + start.set;
+      const auto have = doc.records("HORIZON");
+      if (std::none_of(have.begin(), have.end(), [&](auto i) { return (doc.lines[i] + "|").find(tag + "|") != std::string::npos || doc.lines[i].ends_with(tag + "\r"); })) {
+        auto named = start.fields;
+        named.insert(named.begin(), {"set", start.set});
+        addAuthored(start.record);
+        doc.replaceNamed(doc.records("HORIZON").back(), start.record, named);
+      }
+    }
+    maps = doc.records("MAP", map);
+    f = NativeDocument::fields(doc.lines[maps.front()]);
+    auto named = NativeDocument::named(doc.lines[maps.front()]);
+    std::erase_if(named, [](const auto &n) { return n.first == "horizon"; });
+    named.emplace_back("horizon", pick == 4 ? "none" : starts[pick - 1].set);
+    if (pick == 2 && (f.size() < 29 || f[28].empty())) { // towers nobody can see are not worth drawing
+      if (f.size() < 29) f.resize(29);
+      f[28] = "500";
+    }
+    doc.replaceNamed(maps.front(), f, named);
+    publish();
+    if (pick < 4) {
+      const std::string tag = std::string("|set=") + starts[pick - 1].set;
+      for (auto i : doc.records("HORIZON"))
+        if (doc.lines[i].find(tag) != std::string::npos) selectRecord(int(i));
+      fillFields(false);
+    } else
+      refresh();
+    message(pick == 4 ? L"Nothing past this map's edge now."
+                      : L"This map looks out on it now. Its numbers are on the right; take down an outer wall to see it.");
   }
   void applySurfaceSet(int id) {
     if (id < -1 || id > 12)
@@ -5434,7 +5527,8 @@ struct Editor {
           continue;
         }
         auto k = text.substr(0, eq);
-        if (std::any_of(named.begin(), named.end(), [&](auto &n) { return n.first == k; })) {
+        if (std::any_of(named.begin(), named.end(), [&](auto &n) { return n.first == k; }) ||
+            std::find(namedKeys.begin(), namedKeys.end(), k) != namedKeys.end()) {
           message(wide("The record already has " + k + "; edit its own row."));
           continue;
         }
@@ -5502,9 +5596,12 @@ struct Editor {
         refreshMapSky();
       refreshLinks();
       InvalidateRect(plan, nullptr, FALSE);
-    } else if (s.kind == "MAP")
+    } else if (s.kind == "MAP") {
+      // The whole Builder reads the map's record again, then goes back to it: its sky is filled in box by box.
       refresh();
-    else if (schemaFor(f) >= 0)
+      if (selected >= 0 && size_t(selected) < doc.lines.size())
+        selectRecord(selected);
+    } else if (schemaFor(f) >= 0)
       selectRecord(record);
     else
       refreshRecords();
@@ -11040,6 +11137,9 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         break;
       case Outdoors:
         e->applyOutdoors();
+        break;
+      case PastTheEdge: case PastTheEdge + 1: case PastTheEdge + 2: case PastTheEdge + 3: case PastTheEdge + 4:
+        e->applyHorizon(id - PastTheEdge);
         break;
       case AddFloor: {
         e->remember();

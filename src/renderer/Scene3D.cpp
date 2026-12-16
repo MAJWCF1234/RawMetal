@@ -1834,7 +1834,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(unit<resumeUnit||stopUnit>=0)return false;
   if((m_ahead||swapping)&&bakedUnits&&std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-mainBakeStart).count()>=slice){stopUnit=unit;return false;}
   ++bakedUnits;return true;};
- constexpr int HorizonUnit=100000,TileUnits=100010,DrapeUnit=101000,StructureUnits=102000,FixtureUnits=1000000,TailUnits=2000000;
+ constexpr int TileUnits=100010,HorizonUnit=100900,DrapeUnit=101000,StructureUnits=102000,FixtureUnits=1000000,TailUnits=2000000;
  if(m_gpuFrame){
   std::uint64_t key=1469598103934665603ull;
   auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};
@@ -1918,7 +1918,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // the terrain under a dense patch carries its colour and shade. Near, the
  // real plants stand on it; far, where they fade out, the patch still reads.
  std::vector<std::uint8_t> plantCover;
- if(w.hasTerrain()&&w.zoneSky()&&s_impostors){plantCover.assign(size_t(World::Width)*World::Height,0);
+ if(w.hasTerrain()&&s_impostors){plantCover.assign(size_t(World::Width)*World::Height,0);
   for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.height<1.4f&&fixture.model>=FirstLibraryModel&&impostorFor(fixture.model))
    for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){int cx=int(fixture.position.x)+dx,cy=int(fixture.position.y)+dy;
     if(cx>=0&&cy>=0&&cx<World::Width&&cy<World::Height){auto&c=plantCover[size_t(cy*World::Width+cx)];c=std::uint8_t(std::min(255,c+(dx||dy?1:2)));}}}
@@ -1975,52 +1975,6 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   uv(a);uv(b);uv(c);
   // Flat triangle lighting preserves the block-authored faceting.
   tri(a,b,c,*terrainMaterial,(w.coast()?1.20f:.96f)*groundShade);
- }
- // Painterly Horizon: unreachable land past the zone edge. Each edge map draws
- // the strip beyond its open sides (corners belong to corner maps): painted
- // ground rising into hills, wooded with impostor-only trees. Everything is
- // derived from world position, so neighbouring strips meet without seams.
- if(w.hasTerrain()&&w.zoneSky()&&m_gpuFrame&&s_impostors&&bakeUnit(HorizonUnit))if(const auto* shape=w.terrainShape();shape&&shape->horizonDepth>0){
-  const auto origin=w.definition().origin;const float cell=6.f,depth=std::ceil(shape->horizonDepth/cell)*cell;
-  float minX=1e9f,minY=1e9f,maxX=-1e9f,maxY=-1e9f;
-  for(int level=0;level<game.chunkCount();++level){auto o=game.chunkOffset(level);minX=std::min(minX,o.x);minY=std::min(minY,o.y);maxX=std::max(maxX,o.x+World::Width);maxY=std::max(maxY,o.y+World::Height);}
-  const float x0=origin.x,y0=origin.y,x1=x0+World::Width,y1=y0+World::Height;
-  const float rx0=x0<=minX?minX-depth:x0,rx1=x1>=maxX?maxX+depth:x1,ry0=y0<=minY?minY-depth:y0,ry1=y1>=maxY?maxY+depth:y1;
-  auto outside=[&](float x,float y){float dx=std::max({minX-x,0.f,x-maxX}),dy=std::max({minY-y,0.f,y-maxY});return std::sqrt(dx*dx+dy*dy);};
-  auto ground=[&](float x,float y){return w.outskirtHeight(x,y,outside(x,y))-.25f;};
-  auto hash=[](int x,int y,unsigned salt){unsigned h=unsigned(x)*73856093u^unsigned(y)*19349663u^salt*83492791u;h^=h>>13;h*=0x5bd1e995u;h^=h>>15;return float(h&0xffffffu)/16777216.f;};
-  const Texture* cover[3]={&m_terrainDirt,&m_terrainDirt,&m_terrainDirt};
-  {const char* names[3]={"ground_leafygrass","ground_wild","ground_litter"};
-   for(int i=0;i<3;++i)if(const auto* found=findFacilityTexture(names[i]))cover[i]=found;}
-  objectLighting=true;
-  for(float gy=ry0;gy<ry1-.01f;gy+=cell)for(float gx=rx0;gx<rx1-.01f;gx+=cell){
-   float cx=std::min(gx+cell,rx1),cy=std::min(gy+cell,ry1);
-   if(gx>=minX&&cx<=maxX&&gy>=minY&&cy<=maxY)continue;
-   auto vertex=[&](float x,float y){return MeshVertex{{x-origin.x,y-origin.y,ground(x,y)},x*.28f,y*.28f};};
-   float distant=outside((gx+cx)*.5f,(gy+cy)*.5f)/depth,n=hash(int(gx),int(gy),11);
-   const Texture& t=*cover[distant>.35f?2:n<.6f?0:1];
-   MeshVertex a=vertex(gx,gy),b=vertex(cx,gy),c=vertex(cx,cy),d=vertex(gx,cy);
-   tri(a,b,c,t,.9f);tri(a,c,d,t,.9f);
-  }
-  objectLighting=false;
-  // Forest: one jittered candidate per spacing cell; dense near the edge,
-  // thinning toward the far hills.
-  const float spacing=shape->horizonSpacing;
-  for(float gy=std::floor(ry0/spacing)*spacing;gy<ry1;gy+=spacing)for(float gx=std::floor(rx0/spacing)*spacing;gx<rx1;gx+=spacing){
-   int ix=int(std::floor(gx/spacing)),iy=int(std::floor(gy/spacing));
-   float x=gx+hash(ix,iy,1)*spacing,y=gy+hash(ix,iy,2)*spacing;
-   if(x<rx0||x>=rx1||y<ry0||y>=ry1)continue;
-   float away=outside(x,y);if(away<1.5f||(x>=minX&&x<=maxX&&y>=minY&&y<=maxY))continue;
-   if(hash(ix,iy,3)>(away<depth*.4f?.95f:.55f))continue;
-   int model=shape->horizonModels.empty()?-1:shape->horizonModels[size_t(hash(ix,iy,4)*shape->horizonModels.size())%shape->horizonModels.size()];
-   const Impostor* impostor=model>=0?impostorFor(model):nullptr;if(!impostor)continue;
-   const auto&mesh=m_facilityMeshes[size_t(model)];float scale=.8f+.5f*hash(ix,iy,5),height=(mesh.maximum.y-mesh.minimum.y)*scale;
-   GpuRenderer::LodTag tag;tag.impostor=true;tag.lod=1;tag.half=impostor->radius*scale;tag.yaw=hash(ix,iy,6)*6.2831853f;tag.columns=ImpostorColumns;tag.rows=ImpostorRows;
-   float lx=x-origin.x,ly=y-origin.y,z=ground(x,y)+.25f+height*.5f;tag.z=z;
-   m_gpu->setLodTag(&tag);objectLighting=true;
-   MeshVertex a{{lx-1,ly,z-1},-1,-1},b{{lx+1,ly,z-1},1,-1},c{{lx+1,ly,z+1},1,1},d{{lx-1,ly,z+1},-1,1};
-   tri(a,b,c,impostor->atlas,.92f);tri(a,c,d,impostor->atlas,.92f);objectLighting=false;m_gpu->setLodTag(nullptr);
-  }
  }
  // Cached geometry skips the solid scan used only to clip architecture during a bake.
  for(int y=0;y<World::Height;++y)for(int x=0;x<World::Width;++x)if(w.tile(x,y)=='#')
@@ -2173,6 +2127,134 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  auto structureTexture=[&](const Structure& s)->const Texture&{
   if(madeMaterialSlot(s.material))for(const auto& made:w.madeMaterials())if(made.slot==s.material){Structure like=s;like.material=made.base;return madeTexture(made,plainTexture(like));}
   return plainTexture(s);};
+ // Past the edge (Horizon.h): what can be seen beyond a map and never reached. Each map draws the land nearest to it
+ // (corners belong to corner maps), all of it derived from world position, so neighbouring strips meet without seams.
+ if(m_gpuFrame&&s_impostors&&bakeUnit(HorizonUnit))if(const auto* past=w.horizon();past&&past->depth>0){
+  // Six metre cells; a strip deeper than the old limit takes them in blocks of sixteen and leaves the far blocks whole.
+  const auto origin=w.definition().origin;const float cell=6.f,block=past->depth>400.f?24.f:cell,depth=std::ceil(past->depth/block)*block;
+  const float x0=origin.x,y0=origin.y,rx0=x0-depth,rx1=x0+World::Width+depth,ry0=y0-depth,ry1=y0+World::Height+depth;
+  // The zone is whatever shape its maps make, not their bounding box: an L of maps has land in its crook. Each
+  // cell belongs to the map nearest its middle (the first written on a tie), so nobody paints it twice.
+  struct Site{float x,y;int level;bool claims,same;};std::vector<Site> sites;
+  for(int level=0;level<game.chunkCount();++level){const auto o=game.chunkOffset(level);
+   if(o.x+World::Width>rx0-depth&&o.x<rx1+depth&&o.y+World::Height>ry0-depth&&o.y<ry1+depth){const auto* theirs=game.chunkHorizon(level);
+    sites.push_back({o.x,o.y,level,theirs!=nullptr,theirs&&(theirs==past||*theirs==*past)});}}
+  auto away2=[](const Site& s,float x,float y){const float dx=std::max({s.x-x,0.f,x-s.x-World::Width}),dy=std::max({s.y-y,0.f,y-s.y-World::Height});return dx*dx+dy*dy;};
+  auto outside=[&](float x,float y){float best=1e9f;for(const auto& s:sites)if(s.same)best=std::min(best,away2(s,x,y));return std::sqrt(best);};
+  auto inside=[&](float x,float y){for(const auto& s:sites)if(x>=s.x&&x<s.x+World::Width&&y>=s.y&&y<s.y+World::Height)return true;return false;};
+  auto mine=[&](float x,float y){const float own=away2({x0,y0,0,true,true},x,y);if(own>depth*depth)return false;
+   for(const auto& s:sites)if(s.claims&&s.level!=w.level()){const float d=away2(s,x,y);if(d<own-.001f||(d<own+.001f&&s.level<w.level()))return false;}return true;};
+  // Flush with the land at the map's edge (walked half a metre over its height), a little under it further out:
+  // any lower at the edge and the sky shows through the crack. A laid floor is where it says it is.
+  const TerrainShape* land=w.hasTerrain()?w.terrainShape():nullptr;
+  auto ground=[&](float x,float y){const float away=outside(x,y);return horizonFloor(*past,land,x,y,away)+(land?.46f-.71f*std::clamp(away/12.f,0.f,1.f):-.01f);};
+  auto roof=[&](float x,float y){return horizonRoof(*past,ground(x,y),x,y,outside(x,y));};
+  auto hash=[](int x,int y,unsigned salt){unsigned h=unsigned(x)*73856093u^unsigned(y)*19349663u^salt*83492791u;h^=h>>13;h*=0x5bd1e995u;h^=h>>15;return float(h&0xffffffu)/16777216.f;};
+  struct Skin{const Texture* texture;Vec2 perMetre;};
+  auto finish=[&](int material){Structure like{};like.material=material;const Texture& t=structureTexture(like);Vec2 repeat=finishRepeat(t);if(repeat.x<=0||repeat.y<=0)repeat={2,2};return Skin{&t,{1.f/repeat.x,1.f/repeat.y}};};
+  Skin cover[3]={{&m_terrainDirt,{.28f,.28f}},{&m_terrainDirt,{.28f,.28f}},{&m_terrainDirt,{.28f,.28f}}};
+  if(past->ground>=0)cover[0]=cover[1]=cover[2]=finish(past->ground);
+  else{const char* names[3]={"ground_leafygrass","ground_wild","ground_litter"};
+   for(int i=0;i<3;++i)if(const auto* found=findFacilityTexture(names[i]))cover[i].texture=found;}
+  const Skin over=past->roofMaterial>=0?finish(past->roofMaterial):past->ground>=0?cover[0]:Skin{&m_terrainRock,{.28f,.28f}};
+  const bool paved=past->ground!=Horizon::None;
+  // Outdoors the sun does the work; indoors nothing out there has a lamp, so it gets the map's own dimness.
+  const float keptLight=objectLight;objectLight=w.outdoors()?1.f:std::max(.05f,w.definition().ambient);
+  objectLighting=true;
+  auto both=[&](MeshVertex p,MeshVertex q,MeshVertex r,MeshVertex s,const Texture& t){tri(p,q,r,t,.9f);tri(p,r,s,t,.9f);tri(p,r,q,t,.9f);tri(p,s,r,t,.9f);};
+  auto sheet=[&](float gx,float gy,float size,bool above){
+   const float cx=std::min(gx+size,rx1),cy=std::min(gy+size,ry1),mx=(gx+cx)*.5f,my=(gy+cy)*.5f;
+   float distant=outside(mx,my)/depth,n=hash(int(gx),int(gy),11);
+   const Skin& s=above?over:cover[distant>.35f?2:n<.6f?0:1];const Texture& t=*s.texture;
+   auto vertex=[&](float x,float y,float drop=0.f){return MeshVertex{{x-origin.x,y-origin.y,above?roof(x,y)+drop:ground(x,y)-drop},x*s.perMetre.x,y*s.perMetre.y};};
+   MeshVertex a=vertex(gx,gy),b=vertex(cx,gy),c=vertex(cx,cy),d=vertex(gx,cy);
+   if(above){tri(a,c,b,t,.9f);tri(a,d,c,t,.9f);}else{tri(a,b,c,t,.9f);tri(a,c,d,t,.9f);}
+   // Where the cell meets a map, its ground runs on a metre under the map's own: that land stops on a
+   // sample, not on the line, and the last half metre was a crack with sky in it.
+   auto tuck=[&](float ax,float ay,float bx,float by,float ix,float iy){
+    MeshVertex p=vertex(ax,ay),q=vertex(bx,by),r=vertex(bx+ix,by+iy,.3f),s=vertex(ax+ix,ay+iy,.3f);
+    if(above)both(p,q,r,s,t);else{tri(p,q,r,t,.9f);tri(p,r,s,t,.9f);}};
+   if(inside(mx+size,my))tuck(cx,gy,cx,cy,1,0);if(inside(mx-size,my))tuck(gx,gy,gx,cy,-1,0);
+   if(inside(mx,my+size))tuck(gx,cy,cx,cy,0,1);if(inside(mx,my-size))tuck(gx,gy,cx,gy,0,-1);
+   // A whole block's straight edge against sixteen small ones that follow the lumps: hang a skirt and nobody sees daylight.
+   if(size>cell){const float hem=2.f+past->rough;auto skirt=[&](MeshVertex p,MeshVertex q){auto r=q,s=p;r.p.z+=above?hem:-hem;s.p.z+=above?hem:-hem;both(p,q,r,s,t);};
+    skirt(a,b);skirt(b,c);skirt(c,d);skirt(d,a);}
+  };
+  for(float by=ry0;by<ry1-.01f;by+=block)for(float bx=rx0;bx<rx1-.01f;bx+=block){
+   const bool whole=block>cell&&outside(bx+block*.5f,by+block*.5f)>140.f;const float size=whole?block:cell;
+   for(float gy=by;gy<by+block-.01f;gy+=size)for(float gx=bx;gx<bx+block-.01f;gx+=size){
+    const float mx=(gx+std::min(gx+size,rx1))*.5f,my=(gy+std::min(gy+size,ry1))*.5f;
+    if(inside(mx,my)||!mine(mx,my))continue;
+    if(paved)sheet(gx,gy,size,false);
+    if(past->roofed())sheet(gx,gy,size,true);
+   }}
+  objectLighting=false;
+  // Metres to the nearest map of any kind. Corners will not do: a boulder the size of a map can have all four of its
+  // corners outside one and still be sitting on the player.
+  auto apart=[&](float x,float y){float best=1e9f;for(const auto& s:sites)best=std::min(best,away2(s,x,y));return std::sqrt(best);};
+  // Towers: one slab to a plot, some stepped in near the top, and a light on here and there. A plot widens with the
+  // strip, so a kilometre of city is a couple of thousand towers and not eighty.
+  if(past->towerHigh>0){
+   static const Texture warm=[]{Texture t{1,1,{0xffffd9a0u}};t.emission={0xffffb060u};return t;}();
+   static const Texture cold=[]{Texture t{1,1,{0xffe8f0ffu}};t.emission={0xffd8e6ffu};return t;}();
+   const Skin wall=finish(past->towerMaterial);const float plot=std::max(past->towerSize*1.7f,depth/24.f);
+   for(float gy=std::floor(ry0/plot)*plot;gy<ry1;gy+=plot)for(float gx=std::floor(rx0/plot)*plot;gx<rx1;gx+=plot){
+    const int ix=int(std::lround(gx/plot)),iy=int(std::lround(gy/plot));
+    if(hash(ix,iy,21)>.8f)continue;
+    const float x=gx+plot*(.35f+.3f*hash(ix,iy,22)),y=gy+plot*(.35f+.3f*hash(ix,iy,23));
+    const float hw=past->towerSize*(.3f+.25f*hash(ix,iy,24)),hd=past->towerSize*(.3f+.25f*hash(ix,iy,25)),reach=std::max(hw,hd);
+    if(!mine(x,y)||apart(x,y)<std::max(past->gap,4.f)+reach*1.42f)continue;
+    const float tall=hash(ix,iy,26),foot=ground(x,y)-3.f;float top=foot+3.f+past->towerLow+(past->towerHigh-past->towerLow)*tall*tall;
+    if(past->roofed()){const float lid=roof(x,y);if(lid<foot+6.f)continue;top=std::min(top,lid+1.f);} // tall enough, and it holds the roof up
+    const float lx=x-origin.x,ly=y-origin.y;objectLighting=true;
+    auto slab=[&](float w2,float d2,float z0,float z1){
+     auto face=[&](Point3 a,Point3 b,float shade){const float u0=std::fabs(a.x-b.x)>std::fabs(a.y-b.y)?a.x:a.y,u1=std::fabs(a.x-b.x)>std::fabs(a.y-b.y)?b.x:b.y;
+      const MeshVertex p{{a.x,a.y,z0},u0*wall.perMetre.x,-z0*wall.perMetre.y},q{{b.x,b.y,z0},u1*wall.perMetre.x,-z0*wall.perMetre.y},r{{b.x,b.y,z1},u1*wall.perMetre.x,-z1*wall.perMetre.y},s{{a.x,a.y,z1},u0*wall.perMetre.x,-z1*wall.perMetre.y};
+      tri(p,q,r,*wall.texture,shade);tri(p,r,s,*wall.texture,shade);};
+     face({lx-w2,ly-d2,0},{lx+w2,ly-d2,0},.9f);face({lx+w2,ly+d2,0},{lx-w2,ly+d2,0},.8f);face({lx-w2,ly+d2,0},{lx-w2,ly-d2,0},.85f);face({lx+w2,ly-d2,0},{lx+w2,ly+d2,0},.85f);
+     const MeshVertex a{{lx-w2,ly-d2,z1},0,0},b{{lx+w2,ly-d2,z1},2*w2*wall.perMetre.x,0},c{{lx+w2,ly+d2,z1},2*w2*wall.perMetre.x,2*d2*wall.perMetre.y},d{{lx-w2,ly+d2,z1},0,2*d2*wall.perMetre.y};
+     tri(a,b,c,*wall.texture,1.f);tri(a,c,d,*wall.texture,1.f);};
+    const bool stepped=hash(ix,iy,27)<.45f;const float step=stepped?foot+(top-foot)*(.55f+.3f*hash(ix,iy,28)):top;
+    slab(hw,hd,foot,step);if(stepped)slab(hw*.68f,hd*.68f,step,top);
+    // Windows with somebody behind them: they grow with distance, or a far one is less than a pixel and flickers.
+    const int lit=int(past->lights*60.f*std::min(1.f,(top-foot)/90.f)+hash(ix,iy,29));
+    const float previous=m_emissionScale,s=.4f+outside(x,y)*.0022f;m_emissionScale=2.6f;
+    for(int k=0;k<lit;++k){const int side=int(hash(ix,iy,40+k*3)*4)&3;const float z=foot+5.f+(step-foot-7.f)*hash(ix,iy,41+k*3),along=(hash(ix,iy,42+k*3)*2-1)*.85f;if(z<foot+4.f)continue;
+     const Texture& t=hash(ix,iy,30)<.7f?warm:cold;const float nx=side==0?-1.f:side==1?1.f:0.f,ny=side==2?-1.f:side==3?1.f:0.f;
+     const Point3 p{lx+nx*(hw+.06f)+(nx==0?along*hw:0.f),ly+ny*(hd+.06f)+(ny==0?along*hd:0.f),z};const float ux=nx==0?s*1.6f:0.f,uy=ny==0?s*1.6f:0.f;
+     both({{p.x-ux,p.y-uy,z-s*.5f},0,0},{{p.x+ux,p.y+uy,z-s*.5f},0,0},{{p.x+ux,p.y+uy,z+s*.5f},0,0},{{p.x-ux,p.y-uy,z+s*.5f},0,0},t);}
+    m_emissionScale=previous;objectLighting=false;
+   }
+  }
+  // Models: one jittered candidate per spacing cell; dense near the edge, thinning toward the far end. Trees and plants
+  // are their impostors. Anything solid is its own mesh, and they share a budget: past it, some stay home.
+  const float spacing=std::max(past->spacing,depth/80.f);
+  struct Standing{int model;float x,y,scale,yaw,keep;};std::vector<Standing> solid;double solidTriangles=0;
+  if(!past->models.empty())for(float gy=std::floor(ry0/spacing)*spacing;gy<ry1;gy+=spacing)for(float gx=std::floor(rx0/spacing)*spacing;gx<rx1;gx+=spacing){
+   int ix=int(std::floor(gx/spacing)),iy=int(std::floor(gy/spacing));
+   float x=gx+hash(ix,iy,1)*spacing,y=gy+hash(ix,iy,2)*spacing;
+   if(x<rx0||x>=rx1||y<ry0||y>=ry1||!mine(x,y))continue;
+   float away=outside(x,y);if(away<7.f||apart(x,y)<std::max(past->gap,1.5f))continue;
+   if(hash(ix,iy,3)>(away<depth*.4f?.95f:.55f))continue;
+   const int model=past->models[size_t(hash(ix,iy,4)*past->models.size())%past->models.size()];
+   const float scale=past->sizeLow+(past->sizeHigh-past->sizeLow)*hash(ix,iy,5),yaw=hash(ix,iy,6)*6.2831853f;const auto&mesh=m_facilityMeshes[size_t(model)];const float height=(mesh.maximum.y-mesh.minimum.y)*scale;
+   if(past->roofed()&&roof(x,y)-ground(x,y)<height)continue;
+   const Impostor* impostor=impostorFor(model);
+   if(!impostor){const float reach=.5f*scale*std::max(mesh.maximum.x-mesh.minimum.x,mesh.maximum.z-mesh.minimum.z);
+    if(apart(x,y)>past->gap+reach*1.42f+1.f){solid.push_back({model,x,y,scale,yaw,hash(ix,iy,7)});solidTriangles+=double(mesh.triangles.size());}continue;}
+   GpuRenderer::LodTag tag;tag.impostor=true;tag.lod=1;tag.half=impostor->radius*scale;tag.yaw=yaw;tag.columns=ImpostorColumns;tag.rows=ImpostorRows;
+   float lx=x-origin.x,ly=y-origin.y,z=ground(x,y)+height*.5f-.1f;tag.z=z;
+   m_gpu->setLodTag(&tag);objectLighting=true;
+   MeshVertex a{{lx-1,ly,z-1},-1,-1},b{{lx+1,ly,z-1},1,-1},c{{lx+1,ly,z+1},1,1},d{{lx-1,ly,z+1},-1,1};
+   tri(a,b,c,impostor->atlas,.92f);tri(a,c,d,impostor->atlas,.92f);objectLighting=false;m_gpu->setLodTag(nullptr);
+  }
+  const double room=solidTriangles>0?std::min(1.,150000./solidTriangles):1.;
+  for(const auto& s:solid)if(s.keep<=room){const auto&mesh=m_facilityMeshes[size_t(s.model)];const auto size=(mesh.maximum-mesh.minimum)*s.scale;
+   // It stands on the lowest ground under it and a little into that: on its middle alone, a big one hung off the hillside.
+   const float r=.35f*std::max(size.x,size.z);float foot=ground(s.x,s.y);for(float i:{-r,r})for(float j:{-r,r})foot=std::min(foot,ground(s.x+i,s.y+j));
+   facility(s.model,s.x-origin.x,s.y-origin.y,foot-.04f*size.y,size.x,size.z,size.y,s.yaw);}
+  objectLight=keptLight;
+ }
  // Draped floorings (STRUCT drape=1): a path or patio that follows the land, the
  // ground's own triangles cut to its rectangle and laid 4 cm over it in its material.
  if(w.hasTerrain()&&bakeUnit(DrapeUnit)){
@@ -2431,12 +2513,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(m_gpuFrame)m_gpu->nextModule();
   float base=w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base;
   if(m_farChunk){farFixture(fixture,base);return;}
-  // Painterly Horizon LOD (experimental, open-zone only): repeated foliage
+  // Painterly Horizon LOD (any map on the land; it used to check for Ashfall's sky, so every other forest paid full price): repeated foliage
   // carries its real mesh and a shared multi-view impostor in the static
   // cache; the shaders hand one to the other with distance. Ground plants
   // fold into the painted ground beyond a few crossfades.
   // (Not for a hanging creeper: its impostor would bend from the wrong end.)
-  const Impostor* impostor=m_gpuFrame&&s_impostors&&w.zoneSky()&&!hangingPlant(fixture.model)?impostorFor(fixture.model):nullptr;
+  const Impostor* impostor=m_gpuFrame&&s_impostors&&w.hasTerrain()&&!hangingPlant(fixture.model)?impostorFor(fixture.model):nullptr;
   GpuRenderer::LodTag tag;
   if(impostor){const auto&mesh=m_facilityMeshes[size_t(fixture.model)];float scale=fixture.height/std::max(.001f,mesh.maximum.y-mesh.minimum.y);
    tag.half=impostor->radius*scale;tag.lod=std::clamp(8.f+7.f*tag.half,12.f,60.f);m_gpu->setLodTag(&tag);}

@@ -4,6 +4,19 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.12 - Out of doors (2026-12-15)
+
+- The museum has grown hills. There is a mine that goes in one side and comes out the other, with something bright in the middle of it. A pit cage goes up to the lookout. Below there is a lake, a jetty, a cafe with a good view and nobody serving, a yard of crates that open a door if you know where to put them, and a range with every gun in the place laid out on benches.
+- The land goes on past the edge of the map now, under any sky, and has trees on it.
+- Some outdoor maps with a window wall or a broken wall in them grew extra walls and barrels in the open, different ones each visit. You could walk into them. They were never placed by anybody. They are gone.
+- Engineering has a few more things in it that were not there when you last looked.
+- A jetty no longer floats above its own posts.
+- For map makers: the sky is yours. Turn the sun, lower it, dim it, colour it. Switch on drifting clouds, or the birds and the frogs, or turn the music down. Pick a map in the Builder and the boxes are there, waiting. All of this used to come with one sky or not at all.
+- For map makers: what lies past the edge is yours as well. It can be woods, a cavern with its roof coming down in the dark, a city of lit towers over a drop, or the ground of somewhere that is not here. Pick one from the Map menu and change what you like.
+- For map makers: scripts can count a squad. Know how many you have killed, how many are standing, and how many ran. You can also choose the moment one of them does. Receiving Lanes is built this way now, so you can open it and see how.
+- For map makers: a terminal can say what it does before you press it.
+- For map makers: lamps, signs, smoke, hanging suits and terminals can stand on a cave floor.
+
 ## v1.9.11 - A lighter load (2026-12-13)
 
 - The HUD draws its fades a row at a time. Looking for a hiding place now checks which lockers you can reach before asking who is inside them.

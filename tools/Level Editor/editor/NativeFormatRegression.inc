@@ -62,6 +62,24 @@
     selectRecord(fixture());fillFields(false);
     require(positionalInputs>0&&namedKeys.size()==1&&namedKeys[0]=="+","a record without named fields shows only the add row");
     captureEditorWindow(root/L".build"/L"interaction"/L"inspector-before.bmp");
+    // A map offers its sky and a terminal its words, as empty rows that write nothing until filled in.
+    {selectRecord(int(doc.records("MAP",0).front()));fillFields(false);
+     const auto row=std::find(namedKeys.begin(),namedKeys.end(),"music");
+     require(row!=namedKeys.end()&&label(fieldLabels[positionalInputs+size_t(row-namedKeys.begin())]).find(L"Music level")!=std::wstring::npos,"a map does not offer its music level by name");
+     const auto untouched=doc.lines[size_t(record)];apply(true);fillFields(false);
+     require(doc.lines[size_t(record)].find("music=")==std::string::npos,"an empty offered row was written: "+untouched);
+     const size_t at=positionalInputs+size_t(std::find(namedKeys.begin(),namedKeys.end(),"music")-namedKeys.begin());
+     SetWindowTextW(fieldInputs[at],L"0.25");apply(true);fillFields(false);
+     require(doc.lines[size_t(record)].find("|music=0.25")!=std::string::npos,"the music row was not written");
+     SetWindowTextW(fieldInputs[positionalInputs],L"");apply(true);fillFields(false);
+     require(doc.lines[size_t(record)].find("music=")==std::string::npos,"emptying the music row did not take it out");
+     // What lies past the edge: a menu pick writes a record the inspector can change, and the engine takes it.
+     for(int pick:{1,2,3,4,0}){applyHorizon(pick);require(horizonPick()==pick,"the Map menu does not tick the horizon it just set");require(validateDocument(),"the engine refused what the Map menu put past the edge");
+      if(pick==1){require(doc.lines[size_t(record)].rfind("HORIZON|",0)==0&&std::find(namedKeys.begin(),namedKeys.end(),"towers")!=namedKeys.end(),"a cavern is not selected with its rows offered");
+       applyHorizon(1);require(doc.records("HORIZON").size()==1,"asking twice wrote two caverns");}}
+     report<<"PASS: the Map menu puts woods, a cavern, towers, another world or nothing past the edge, as records the engine reads\n"<<std::flush;
+     for(int back=0;back<7;++back)SendMessageW(window,WM_COMMAND,Undo,0);
+     selectRecord(fixture());fillFields(false);}   // (FORMAT|2 went in above it: look it up again)
     // Add three fields through the add row, one at a time, as a person would.
     for(const char* text:{"tint=1,0.5,0.5","p.code=1234","name=desk"}){
      SetWindowTextW(fieldInputs.back(),wide(text).c_str());apply(true);fillFields(false);}

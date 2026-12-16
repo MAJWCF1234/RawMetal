@@ -127,6 +127,7 @@ void Game::executeScriptAction(const ScriptAction& action){
     if(d.requireState!=action.id||!doorLocked(d)||d.broken||d.open<.02f)continue;
     m_world.setDoor(i,d.open,false);const Vec2 c=d.centre();SoundEvent e{Sound::LockerBang,c,.9f,.8f,true,16,m_world.floorHeight(c.x,c.y)+d.z+1.1f};e.aiRadius=16;m_sounds.push_back(e);}
    break;}
+  case ScriptAction::Type::Retreat:retreatSquad(action);break;
   case ScriptAction::Type::ShowMessage:{
    std::string text;
    for(size_t i=0;i<action.text.size();){
@@ -141,35 +142,33 @@ void Game::executeScriptAction(const ScriptAction& action){
   }
  }
 }
-void Game::updateReceivingBreach(){
- if(!m_world.campaign()||m_level!=14)return;
- const auto squad=stateId("receiving_cleanup");int picked=0;std::vector<size_t> living;
- for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];const auto&t=npc.track();
-  if(npc.homeLevel!=14||t.ai.squad!=squad)continue;
-  if(state(t.deadState)){picked+=state(friendlyKey(i,"killed_by_player"))!=0;}
-  else if(!npcIncapacitated(i))living.push_back(i);
- }
- if(!state("receiving_breach")&&picked>=2&&!living.empty()){
-  // Prefer the technical specialist, then the living member nearest the exit.
-  size_t survivor=living.front();float best=1e9f;
-  for(auto i:living){const auto&npc=m_friendlyActors[i];float score=length(npc.pose.position-Vec2{12,23});if(npc.track().ai.role==GuardSquadRole::Engineer)score-=100;
-   if(score<best){best=score;survivor=i;}}
-  setState(stateId("receiving_breach"),1);setState(stateId("receiving_survivor"),int(m_friendlyActors[survivor].homeActor)+1);
-  for(auto pair:{std::pair{"evac_level",16},std::pair{"evac_x",12000},std::pair{"evac_y",18000},std::pair{"evac_z",-25000}})setState(friendlyKey(survivor,pair.first),pair.second);
-  clearGuardSchedule(survivor);setState(friendlyKey(survivor,"repath"),0);
-  // These creatures use ordinary perception, navigation and melee damage.
-  // No surviving guard is killed by a script action or made invulnerable.
-  const Vec2 positions[]={{8.3f,14.5f},{20.5f,12.5f},{11,20.8f},{7.6f,11.5f},{15.8f,20.5f},{20.5f,10.5f}};
-  for(int i=0;i<6;++i){ScriptAction spawn;spawn.type=ScriptAction::Type::SpawnEnemy;spawn.enemyKind=i<3?CreatureKind::Brute:CreatureKind::Huntsman;spawn.position=positions[i];spawn.z=-25;spawn.amount=8;executeScriptAction(spawn);}
-  m_pickupNotice="CONTAINMENT BREACH / THE DETAIL IS BEING OVERRUN";m_pickupNoticeTime=4;sound(Sound::LiftCrash,.65f,.8f);
- }
- if(state("receiving_breach")&&!state("receiving_retreat_sealed")){
-  int track=state("receiving_survivor")-1;
-  for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];if(npc.homeLevel!=14||int(npc.homeActor)!=track||state(npc.track().deadState)||npc.level!=15||npc.pose.position.y<.8f)continue;
-   for(size_t door=0;door<m_world.doors().size();++door)if(!m_world.doors()[door].alongY&&std::fabs(m_world.doors()[door].y-23.5f)<.01f)m_world.setDoor(int(door),0,false);
-   setState(stateId("receiving_retreat_sealed"),1);m_pickupNotice="ONE CONTACT RETREATING / PRESSURE DOOR CLOSED";m_pickupNoticeTime=3;
-  }
- }
+// A squad of the event map's own actors, counted for the @squad_ conditions.
+int Game::squadCount(int home,StateId squad,ScriptCondition::Source what)const{
+ using S=ScriptCondition::Source;int count=0;
+ for(size_t i=0;i<m_friendlyActors.size();++i){const auto& npc=m_friendlyActors[i];const auto& t=npc.track();
+  if(npc.homeLevel!=home||t.ai.squad!=squad)continue;const bool dead=t.deadState&&state(t.deadState);
+  if(what==S::SquadKilled)count+=dead&&state(friendlyKey(i,"killed_by_player"));
+  else if(what==S::SquadAlive)count+=!dead&&!npcIncapacitated(i);
+  // Away is well through the doorway, so a door shut on it does not shut on them.
+  else{const auto p=npc.pose.position;count+=!dead&&npc.level!=home&&std::min({p.x,p.y,24-p.x,24-p.y})>=.8f;}}
+ return count;
+}
+void Game::retreatSquad(const ScriptAction& action){
+ // The map the spot is on: the one around it, and of maps stacked over each other the one nearest its height.
+ const Vec2 at=chunkOffset(m_level)+action.position;int target=-1;float off=1e9f;
+ for(int level=0;level<chunkCount();++level){const auto o=chunkOffset(level);if(at.x<o.x||at.y<o.y||at.x>=o.x+24||at.y>=o.y+24)continue;
+  const auto& w=level==m_level?m_world:m_chunks[size_t(level)].world;const float d=std::fabs(w.definition().spawnHeight-action.z);if(d<off){off=d;target=level;}}
+ if(target<0)return;
+ // The engineer before anyone, then whoever is nearest. Nobody is made invulnerable: they can die on the way, and do.
+ int chosen=-1;float best=1e9f;
+ for(size_t i=0;i<m_friendlyActors.size();++i){const auto& npc=m_friendlyActors[i];const auto& t=npc.track();
+  if(npc.homeLevel!=m_level||t.ai.squad!=action.id||(t.deadState&&state(t.deadState))||npcIncapacitated(i))continue;
+  float score=length(chunkOffset(npc.level)+npc.pose.position-at);if(t.ai.role==GuardSquadRole::Engineer)score-=1000;
+  if(score<best){best=score;chosen=int(i);}}
+ if(chosen<0)return;const size_t who=size_t(chosen);const Vec2 local=at-chunkOffset(target);
+ setState(friendlyKey(who,"evac_level"),target+1);setState(friendlyKey(who,"evac_x"),int(std::lround(local.x*1000)));
+ setState(friendlyKey(who,"evac_y"),int(std::lround(local.y*1000)));setState(friendlyKey(who,"evac_z"),int(std::lround(action.z*1000)));
+ clearGuardSchedule(who);setState(friendlyKey(who,"repath"),0);
 }
 int Game::scriptValue(const ScriptEvent& event,const ScriptCondition& c,const PlayerView& player)const{
  using S=ScriptCondition::Source;
@@ -179,6 +178,7 @@ int Game::scriptValue(const ScriptEvent& event,const ScriptCondition& c,const Pl
   case S::Remaining:return hostilesRemaining(event.level);
   case S::Health:return int(std::ceil(player.body->health));
   case S::Map:return player.level;
+  case S::SquadKilled:case S::SquadAlive:case S::SquadAway:return squadCount(event.level,c.id,c.source);
  }
  return 0;
 }
@@ -211,7 +211,6 @@ bool Game::scriptEventReady(const ScriptEvent& event,int* who)const{
 void Game::updateScripts(float dt){
  if(!m_foreignFrame)m_scriptFx.clear();   // (another map's frame adds to what the host's own frame queued)
  if(m_netScriptsOff)return;   // a multiplayer guest: scripted sequences run on the host alone
- if(!m_foreignFrame)updateReceivingBreach();
  if(!m_foreignFrame){updateAiAgents(dt);updateSkinbotRoam(dt);}updateSkinbot(dt);
  for(const auto&event:m_scriptEvents){
   if(!event.id)continue;

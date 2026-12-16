@@ -14,6 +14,7 @@ First slice, to be judged before the rest of the exhibits move in:
   THE SCIENCE HALL  the east wing: physics to knock over, particles on switches, coloured light, sound, doors
   THE NIGHT WING    past the art hall: every creature behind glass, a guarded course to sneak through, a stage
   THE COLLECTION    three floors past the Science Hall: every model, every shape, every kit (museum_collection.py)
+  THE WORKSHOP WING east of the rail halt: the old working exhibits, carried over (museum_annex.py)
   THE CITY          round the museum: traffic, a car park, gas station, houses, works, rail halt, mine, scrapyard
 
 Coordinates here are WORLD metres. Boxes are cut at the 24 m map edges for you.
@@ -25,6 +26,8 @@ import make_starter_map as starter          # the house materials and the model 
 import museum_collection as halls
 import museum_galleries as galleries
 import museum_city as city
+import museum_annex as annex
+import museum_hills as hills
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PI, HALF = math.pi, math.pi / 2
@@ -51,6 +54,7 @@ class Museum:
         self.maps = {}                      # (col, row) -> map
         self.world = []
         self.prefabs = []
+        self.matches = []
 
     # ---- maps ----------------------------------------------------------------------------------------------
     def add(self, col, row, name, outdoor=True, ceiling=4.0, ambient=.3):
@@ -204,12 +208,26 @@ class Museum:
         # flat ground everywhere outdoors, so lawns and paths are painted, not sculpted
         out.append('TERRAIN|7|0|0|60|0')
         out += self.world
+        out += self.matches
         out += self.prefabs
         keys = sorted(self.maps, key=lambda k: self.maps[k]['index'])
         for key in keys:
             m = self.maps[key]
             col, row = key
             opened = [int((col + dx, row + dy) in self.maps) for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))]
+            if m.get('raw'):
+                # a carried-over room: its own records, moved to its place in the museum
+                f = list(m['raw']['map'])
+                f[1], f[3], f[4] = str(m['index']), str(col * 24), str(row * 24)
+                f[12:16] = [str(v) for v in opened]
+                out.append('|'.join(f))
+                for line in m['raw']['lines']:
+                    line = list(line)
+                    line[1] = str(m['index'])
+                    if line[0] == 'ROW' and line[2] == '0':
+                        line[4] = m['raw']['rows'][int(line[3])]
+                    out.append('|'.join(line))
+                continue
             sx, sy, yaw = (spawn[0] - col * 24, spawn[1] - row * 24, -HALF) if m['index'] == start else (12, 12, 0)
             sky = 'psx_clear_day' if m['outdoor'] else 'industrial_night'
             out.append('|'.join(starter.f(v) for v in ['MAP', m['index'], 'Starter Map / ' + m['name'], col * 24, row * 24, sx, sy, 0,
@@ -265,6 +283,12 @@ def build():
     halls.shapes_walk(s, kinds, starter.prim_size)
     city.build(s, catalogue, big, rng)
     print('collection: %d shapes, indoor models without a home: %s' % (len(kinds), left or 'none'))
+    placed = annex.annex(s)
+    annex.facade(s, placed)
+    s.models_by_name = MODELS
+    hills.build(s, rng)
+    # woods past every closed edge, so the world ends in trees rising out of sight
+    s.world.append('HORIZON|70|7|8|121,122,118,121,122,120')
     shell(s)
     park(s)
     return s

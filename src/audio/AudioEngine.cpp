@@ -362,9 +362,9 @@ void AudioEngine::update(const Game& game,bool focused){
  const int cue=int(game.world().definition().musicCue);const bool scored=!shaft||phase==World::LiftPhase::Ready;
  for(int c=1;c<AreaScores;++c)m_areaTarget[size_t(c)]=c==cue&&scored?1.f:0.f;
  m_mainTarget=cue!=0||!scored?0.f:1.f;
- // The open zone is carried by its ambience; the score sits far back.
- const bool zone=game.world().zoneSky();
- if(zone)m_mainTarget=.3f;
+ // How far back the score sits (MAP music=, or the sky's own: the open zone is carried by its ambience).
+ const float score=game.world().musicLevel();
+ m_mainTarget*=score;for(auto& target:m_areaTarget)target*=score;
  m_reactorTarget=shaft&&phase==World::LiftPhase::Crashed&&game.world().liftPhaseTime()>2?1.f:0.f;
  m_motorTarget=shaft?game.world().liftMotorGain():0.f;
  // Being hunted takes the score over (alertScore), but not past a death or the end.
@@ -431,14 +431,15 @@ void AudioEngine::update(const Game& game,bool focused){
   index=0;for(const auto& a:world.ambients()){const auto id=ambientEmitter(AmbientKind::Authored,level,index++);
    if(a.mode==AmbientEmitter::Loop&&bankLoop(a.sound)&&(!a.state||game.state(a.state)==a.value))loop(id,a.sound,a.position+shift,a.gain,a.z<=-900?world.floorHeight(a.position.x,a.position.y)+1.5f:a.z,a.radius);
    else std::erase_if(m_voices,[&](auto&v){return v.emitter==id;});}
-  // Zone ponds carry frogs; a creek is many thin slices, so only every sixth
+  // Where there is wildlife (MAP wildlife=) ponds carry frogs; a creek is many thin slices, so only every sixth
   // one runs a flowing-water loop rather than flooding the mixer.
+  const bool wild=world.wildlife();
   index=0;for(const auto& basin:world.waterVolumes()){size_t slot=index++;
    bool pond=(basin.x2-basin.x1)*(basin.y2-basin.y1)>=12.f;
-   if(world.zoneSky()&&!pond&&slot%6)continue;
-   loop(ambientEmitter(AmbientKind::Water,level,slot),world.zoneSky()&&pond?Sound::ZoneFrogs:Sound::WaterReturn,Vec2{(basin.x1+basin.x2)*.5f,(basin.y1+basin.y2)*.5f}+shift,world.zoneSky()?(pond?.5f:.22f):.18f,basin.surface);}
-  // Zone hazards are heard before they are seen: camp fires crackle, anomalies hum.
-  if(world.zoneSky()){size_t fires=0,anomalies=0;
+   if(wild&&!pond&&slot%6)continue;
+   loop(ambientEmitter(AmbientKind::Water,level,slot),wild&&pond?Sound::ZoneFrogs:Sound::WaterReturn,Vec2{(basin.x1+basin.x2)*.5f,(basin.y1+basin.y2)*.5f}+shift,wild?(pond?.5f:.22f):.18f,basin.surface);}
+  // And hazards are heard before they are seen: camp fires crackle, anomalies hum.
+  if(wild){size_t fires=0,anomalies=0;
    for(const auto& hazard:world.hazards()){Vec2 centre=Vec2{(hazard.x1+hazard.x2)*.5f,(hazard.y1+hazard.y2)*.5f}+shift;
     if(hazard.kind==Hazard::Kind::Fire)loop(ambientEmitter(AmbientKind::Fire,level,fires++),Sound::FireCrackle,centre,.55f,hazard.bottom+.4f);
     else if(hazard.kind==Hazard::Kind::Anomaly)loop(ambientEmitter(AmbientKind::Anomaly,level,anomalies++),Sound::AnomalyHum,centre,.4f,hazard.bottom+1.f);}}
@@ -464,7 +465,7 @@ void AudioEngine::update(const Game& game,bool focused){
  // high cordon; birds in woods and meadows; crickets in the open; all silent
  // outside the zone.
  {float wind=0,birds=0,crickets=0;
-  if(zone){const auto origin=game.world().definition().origin;int kind=game.world().groundKind(game.player().pos.x+origin.x,game.player().pos.y+origin.y);
+  if(game.world().wildlife()){const auto origin=game.world().definition().origin;int kind=game.world().groundKind(game.player().pos.x+origin.x,game.player().pos.y+origin.y);
    wind=.16f+std::clamp((game.player().z-6.f)*.04f,0.f,.2f);
    birds=kind==GroundLitter?.34f:kind==GroundMud?.08f:.2f;
    crickets=kind==GroundLitter||kind==GroundGravel?.05f:.13f;}

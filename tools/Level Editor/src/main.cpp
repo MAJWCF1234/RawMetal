@@ -1196,6 +1196,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
      for(int view=0;view<6;++view){auto scene=retro::Game::uiInspection(view);renderer->render(scene);std::ofstream out(".build/ui-preview/view-"+std::to_string(view)+".ppm",std::ios::binary);out<<"P6\n"<<W<<' '<<H<<"\n255\n";for(int i=0;i<W*H;++i){auto p=renderer->pixels()[i];char rgb[]={char(p>>16),char(p>>8),char(p)};out.write(rgb,3);}}
      return 0;
     }
+    if(auto pack=commandArguments().valueOf(L"--map-walk=");!pack.empty())return retro::Game::walkCampaign(pack);
     if(auto arg=commandArguments().find(L"--map-audit=")){
      int level=_wtoi(arg+12);try{return retro::Game::auditMap(level)?0:21;}
      catch(const std::exception& e){std::ofstream("map-audit-"+std::to_string(level)+".txt")<<"ERROR loading map "<<level<<": "<<e.what()<<'\n';throw;}

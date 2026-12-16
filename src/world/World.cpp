@@ -8,6 +8,7 @@
 #include "CampaignMaps.h"
 #include "CampaignExport.h"
 #include "SkyboxCatalog.h"
+#include <utility>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -201,15 +202,25 @@ float terminalHeight(const World& world,const Terminal& terminal,float x,float y
 
 bool World::terminalBench(const Terminal& terminal)const{return benchTerminal(*this,terminal);}
 namespace {const SkyboxDef* litSky(const World& w){const auto* sky=w.outdoors()?findSkybox(w.skyboxId()):nullptr;return sky&&sky->sunIntensity>=0?sky:nullptr;}}
+namespace {const SkyboxDef* skyRow(const World& w){return w.authored()?findSkybox(w.skyboxId()):nullptr;}}
+bool World::driftingClouds()const{if(definition().clouds>=0)return definition().clouds>0;const auto* sky=skyRow(*this);return sky&&sky->clouds;}
+bool World::wildlife()const{if(definition().wildlife>=0)return definition().wildlife>0;const auto* sky=skyRow(*this);return sky&&sky->wildlife;}
+float World::musicLevel()const{if(definition().musicLevel>=0)return definition().musicLevel;const auto* sky=skyRow(*this);return sky?sky->music:1.f;}
+float World::skyViewDistance()const{const auto* sky=skyRow(*this);return sky?std::max(0.f,sky->viewDistance):0.f;}
+float World::skyWetness()const{const auto* sky=skyRow(*this);return sky?sky->wetness:-1.f;}
 SunLight World::sun()const{
- if(!outdoors())return {};SunLight s;Point3 d{.50f,.30f,.55f};
- if(const auto* sky=litSky(*this)){const float az=sky->sunAzimuth*kPi/180.f,el=sky->sunElevation*kPi/180.f;
-  s.direction={std::cos(el)*std::cos(az),std::cos(el)*std::sin(az),std::sin(el)};s.intensity=sky->sunIntensity;s.r=sky->sunR;s.g=sky->sunG;s.b=sky->sunB;return s;}
- if(zoneSky()){d={-.62f,.48f,.42f};float l=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);s.direction={d.x/l,d.y/l,d.z/l};s.intensity=2.6f;s.r=1.f;s.g=.86f;s.b=.66f;return s;}
- float l=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);s.direction={d.x/l,d.y/l,d.z/l};s.intensity=2.1f;s.r=1.f;s.g=.92f;s.b=.80f;return s;
+ if(!outdoors())return {};SunLight s;const auto& own=definition();
+ auto aim=[&](float turn,float height){const float az=turn*kPi/180.f,el=height*kPi/180.f;s.direction={std::cos(el)*std::cos(az),std::cos(el)*std::sin(az),std::sin(el)};};
+ if(const auto* sky=litSky(*this)){aim(sky->sunAzimuth,sky->sunElevation);s.intensity=sky->sunIntensity;s.r=sky->sunR;s.g=sky->sunG;s.b=sky->sunB;}
+ else{const Point3 d{.50f,.30f,.55f};const float l=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);s.direction={d.x/l,d.y/l,d.z/l};s.intensity=2.1f;s.r=1.f;s.g=.92f;s.b=.80f;}
+ // The map's own sun over the sky's: whichever of turn, height, strength and colour it names.
+ if(own.sunTurn>-900||own.sunHeight>=0)aim(own.sunTurn>-900?own.sunTurn:std::atan2(s.direction.y,s.direction.x)*180.f/kPi,own.sunHeight>=0?own.sunHeight:std::asin(std::clamp(s.direction.z,-1.f,1.f))*180.f/kPi);
+ if(own.sunStrength>=0)s.intensity=own.sunStrength;
+ if(own.sunColour[0]>=0){s.r=own.sunColour[0];s.g=own.sunColour[1];s.b=own.sunColour[2];}
+ return s;
 }
 float World::outdoorAmbient()const{
- if(const auto* sky=litSky(*this))return sky->ambient*std::clamp(definition().ambient/.3f,.25f,3.f);
+ if(const auto* sky=litSky(*this);sky&&sky->ambient>=0)return sky->ambient*std::clamp(definition().ambient/.3f,.25f,3.f);
  return sun().intensity>0?.26f:.48f;
 }
 Point3 World::skyAmbientTone()const{if(const auto* sky=litSky(*this))return {sky->ambientR,sky->ambientG,sky->ambientB};return {1,1,1};}
@@ -253,7 +264,7 @@ void World::settleExclusionFacilityOnTerrain(){
   for(int y=0;y<=ny;++y)for(int x=0;x<=nx;++x){float z=ground(s.x1+(s.x2-s.x1)*float(x)/nx,s.y1+(s.y2-s.y1)*float(y)/ny);low=std::min(low,z);high=std::max(high,z);}
   s.bottom+=low;s.top+=high;
  }
- // `cave=1` (map format 2) on a FIXTURE, CLUTTER, CREATURE, PICKUP or LIGHT: measured from the floor of
+ // `cave=1` (map format 2) on a FIXTURE, CLUTTER, CREATURE, PICKUP, LIGHT, EMITTER, SIGN, HUNG_SUIT or TERMINAL: measured from the floor of
  // the carved underground under it (caveFloor), not the land's top: a lantern in a cave, not on the hill.
  auto caveRecord=[&](const char* tag,size_t ordinal){const auto it=m_mapData->recordFields.find(recordFieldKey(tag,"",int(ordinal)));
   if(it==m_mapData->recordFields.end())return false;const auto* field=findNamedField(it->second,"cave");return field&&field->value=="1";};
@@ -262,7 +273,7 @@ void World::settleExclusionFacilityOnTerrain(){
  for(size_t i=0;i<m_clutterSpawns.size();++i){auto& c=m_clutterSpawns[i];if(c.z>-100)c.z+=groundOf("CLUTTER",i,c.position.x,c.position.y);}
  // Hazards and emitters are authored relative to the ground at their centre.
  for(auto&h:m_hazards){float z=ground((h.x1+h.x2)*.5f,(h.y1+h.y2)*.5f);h.bottom+=z;h.top+=z;}
- for(auto&e:m_particleEmitters)e.z+=ground(e.position.x,e.position.y);
+ for(size_t i=0;i<m_particleEmitters.size();++i){auto& e=m_particleEmitters[i];e.z+=groundOf("EMITTER",i,e.position.x,e.position.y);}
  for(size_t i=0;i<m_creatureSpawns.size();++i){auto& c=m_creatureSpawns[i];if(c.z>-100)c.z+=groundOf("CREATURE",i,c.position.x,c.position.y);}
  for(size_t i=0;i<m_pickupSpawns.size();++i){auto& p=m_pickupSpawns[i];if(p.z>-100)p.z+=groundOf("PICKUP",i,p.position.x,p.position.y);}
  auto data=std::make_shared<AuthoredMapData>(*m_mapData);
@@ -270,9 +281,11 @@ void World::settleExclusionFacilityOnTerrain(){
  // authored breakable boxes used by shots, effects and rendering identical.
  for(int i=0;i<int(data->breakables.size());++i){const auto&s=m_structures[breakableStructure(i)];data->breakables[i].bottom=s.bottom;data->breakables[i].top=s.top;}
  data->definition.spawnHeight=ground(data->definition.playerStart.x,data->definition.playerStart.y);
- for(auto&sign:data->signs)sign.z+=ground(sign.position.x,sign.position.y);
+ for(size_t i=0;i<data->signs.size();++i){auto& sign=data->signs[i];sign.z+=groundOf("SIGN",i,sign.position.x,sign.position.y);}
  for(auto&lead:data->leads){lead.anchor.z+=ground(lead.anchor.x,lead.anchor.y);lead.end.z+=ground(lead.end.x,lead.end.y);}
- for(auto&suit:data->hungSuits)suit.hook.z+=ground(suit.hook.x,suit.hook.y);
+ for(size_t i=0;i<data->hungSuits.size();++i){auto& suit=data->hungSuits[i];suit.hook.z+=groundOf("HUNG_SUIT",i,suit.hook.x,suit.hook.y);}
+ // Everyone who reads a terminal adds the land's own floor to its height, so one in a cave carries the drop.
+ for(size_t i=0;i<data->terminals.size();++i)if(caveRecord("TERMINAL",i)){auto& t=data->terminals[i];t.z+=caveFloor(t.position.x,t.position.y)-floorHeight(t.position.x,t.position.y);}
  // Like hazards, a shelter's height band is measured from the ground at its centre.
  for(auto&s:data->shelters){float z=ground((s.x1+s.x2)*.5f,(s.y1+s.y2)*.5f);s.bottom+=z;s.top+=z;}
  for(auto&hint:data->navHints)hint.z+=ground(hint.position.x,hint.position.y);
@@ -286,10 +299,7 @@ void World::settleExclusionFacilityOnTerrain(){
   for(auto&point:track.ai.patrol)point.z=ground(point.position.x,point.position.y);
   for(auto&key:track.idleKeys)key.z=ground(key.position.x,key.position.y);
  }
- m_mapData=std::move(data);
- // Rebuild terminal views from the settled map so title strings stay owned.
- m_terminals.clear();m_terminals.reserve(m_mapData->terminals.size());
- for(const auto&source:m_mapData->terminals)m_terminals.push_back({source.position,source.title.c_str(),source.line1.c_str(),source.line2.c_str(),source.z,source.control,source.reactorAction,source.activateState,source.toggleState,source.yaw,source.requireState,source.readable,source.taped,source.surface});
+ adoptMapData(std::move(data));
  m_actorPoses.clear();for(const auto&track:m_mapData->actorTracks)m_actorPoses.push_back(track.idleKeys.empty()?sampleActor(track,0):sampleActorKeys(track.idleKeys,0,true));
  m_structureCells.assign(size_t(Width*Height),{});
  if(m_structures.size()>65535)throw std::runtime_error("Exclusion facility exceeds the collision structure capacity");
@@ -300,6 +310,8 @@ void World::settleExclusionFacilityOnTerrain(){
  m_collisionCells={};m_collisionAll={};
 }
 void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
+ // Which map this is, taken from the authored record: the played copy is ours alone and may be swapped under us.
+ m_definitionSource=map.get();m_definitionSerial=map?map->serial.value:0;
  map=playedMap(std::move(map)); // map format 2 overrides (EntityTraits.cpp)
  m_lightSolids.clear();m_lightNodes.clear();
  m_collisionCells={};m_collisionAll={};
@@ -381,7 +393,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  if(!validHaze(map->definition.haze)||std::any_of(map->zones.begin(),map->zones.end(),[](const AuthoredZone&z){return !validHaze(z.haze);}))throw std::runtime_error("Invalid authored haze: colour channels 0-1 and density 0-.1 (or negative for the environment's own)");
  for(int surface:{map->wallSurface,map->floorSurface,map->ceilingSurface})if(surface<SurfaceDefault||surface>=SurfaceCount)throw std::runtime_error("Invalid authored surface set");
  for(const auto& stair:map->stairs)if(stair.steps<1||stair.steps>4096||stair.x1>=stair.x2||stair.y1>=stair.y2||stair.bottom>stair.top||!std::isfinite(stair.treadThickness)||stair.treadThickness<.025f||stair.treadThickness>.5f)throw std::runtime_error("Invalid authored staircase");
- m_definitionSource=map.get();m_mapData=std::move(map);
+ m_mapData=std::move(map);
  m_actorPoses.clear();for(const auto& track:m_mapData->actorTracks)m_actorPoses.push_back(track.idleKeys.empty()?sampleActor(track,0):sampleActorKeys(track.idleKeys,0,true));
  m_openNorthBoundary=m_mapData->openNorth;m_openSouthBoundary=m_mapData->openSouth;
  m_openWestBoundary=m_mapData->openWest;m_openEastBoundary=m_mapData->openEast;
@@ -553,7 +565,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
   m_layers.push_back({source.name,source.elevation,source.thickness,rows,source.deck,source.edge,source.railing,source.deckTurn});
  }
  m_terminals.reserve(m_mapData->terminals.size());
- for(const auto& source:m_mapData->terminals)m_terminals.push_back({source.position,source.title.c_str(),source.line1.c_str(),source.line2.c_str(),source.z,source.control,source.reactorAction,source.activateState,source.toggleState,source.yaw,source.requireState,source.readable,source.taped,source.surface});
+ for(const auto& source:m_mapData->terminals)m_terminals.push_back({source.position,source.title.c_str(),source.line1.c_str(),source.line2.c_str(),source.z,source.control,source.reactorAction,source.activateState,source.toggleState,source.yaw,source.requireState,source.readable,source.taped,source.surface,source.prompt.c_str()});
  m_breakableFirst=int(m_structures.size());m_brokenBreakables.clear();m_breakableDamage.assign(breakables().size(),0);m_breakableAge.assign(breakables().size(),0);m_paneGlass.assign(breakables().size(),{});
  m_leadRopes.assign(leads().size(),{});for(size_t i=0;i<m_leadRopes.size();++i)m_leadRopes[i].torn=leads()[i].loose;
  m_jointStates.assign(joints().size(),{});for(size_t i=0;i<m_jointStates.size();++i){const auto& j=joints()[i];auto& s=m_jointStates[i];s.target=j.target;s.speed=j.speed;}
@@ -735,11 +747,6 @@ void World::buildTerrainBounds(){
  for(int z=0;z<TerrainSamplesZ;++z)for(int y=0;y<TerrainSamplesY;++y)for(int x=0;x<TerrainSamplesX;++x)
   if(m_terrainDensity[terrainSampleIndex(x,y,z)]>0)m_terrainTops[size_t(y*TerrainSamplesX+x)]=static_cast<std::uint8_t>(z);
 }
-float World::outskirtHeight(float worldX,float worldY,float outside)const{
- const auto* shape=terrainShape();if(!shape)return 0;
- float t=std::clamp(outside/std::max(1.f,shape->horizonDepth*.6f),0.f,1.f);
- return authoredTerrainHeight(*shape,worldX,worldY)+shape->horizonRise*t*t*(3-2*t);
-}
 int World::groundKind(float worldX,float worldY)const{
  if(!m_exclusionTerrain||!m_mapData||!m_mapData->terrain||m_mapData->terrain->ground.empty())return -1;
  return authoredGroundKind(*m_mapData->terrain,worldX,worldY);
@@ -747,17 +754,30 @@ int World::groundKind(float worldX,float worldY)const{
 Haze World::haze(Vec2 p,float z)const{
  if(m_mapData)for(const auto& zone:m_mapData->zones)if(zone.haze[3]>=0&&p.x>=zone.x1&&p.x<zone.x2&&p.y>=zone.y1&&p.y<zone.y2&&z>=zone.bottom&&z<zone.top)return zone.haze;
  if(definition().haze[3]>=0)return definition().haze;
- if(zoneSky())return {.55f,.64f,.74f,.0035f};
  if(outdoors()&&std::string_view(skyboxId())=="brutal_wasteland")return coast()?Haze{.62f,.74f,.85f,.006f}:Haze{.39f,.39f,.40f,.012f};
  // A catalog sky with its own air (make_skies.py's: night, storm, dawn...) hazes the land to match it.
  if(outdoors())if(const auto* sky=findSkybox(skyboxId());sky&&sky->hazeDensity>=0)return {sky->hazeR,sky->hazeG,sky->hazeB,sky->hazeDensity};
  return outdoors()?Haze{.43f,.52f,.62f,.010f}:Haze{.11f,.15f,.18f,.008f};
 }
+// The only way to swap a loaded map's record. Tile rows, layer names and terminal text are views into it, and settling a map
+// onto the land used to re-point the terminals and forget the rows. If nobody else held the old record (any map with a
+// window wall, a breach or an override plays its own copy) the rows read freed memory, and whatever bytes were lying there
+// spelled walls and barrels in a field. A different field every time. Enjoy.
+void World::adoptMapData(std::shared_ptr<const AuthoredMapData> data){
+ const auto old=std::exchange(m_mapData,std::move(data)); // held to the end: the old text is what we compare against
+ for(size_t i=0;i<m_layers.size()&&i<m_mapData->layers.size();++i){const auto& source=m_mapData->layers[i];
+  m_layers[i].name=source.name;for(size_t row=0;row<source.rows.size();++row)m_layers[i].rows[row]=source.rows[row];}
+ // A line the game has since rewritten (the reactor's) points at its own text, so it is left alone.
+ for(size_t i=0;old&&i<m_terminals.size()&&i<old->terminals.size()&&i<m_mapData->terminals.size();++i){
+  auto& t=m_terminals[i];const auto& was=old->terminals[i];const auto& now=m_mapData->terminals[i];
+  auto point=[](const char*& text,const std::string& a,const std::string& b){if(text==a.c_str())text=b.c_str();};
+  point(t.title,was.title,now.title);point(t.line1,was.line1,now.line1);point(t.line2,was.line2,now.line2);point(t.prompt,was.prompt,now.prompt);t.z=now.z;}
+}
 void World::setSkybox(std::string id){
  if(!m_mapData||m_mapData->skybox==id)return;
  auto data=std::make_shared<AuthoredMapData>(*m_mapData);
  data->skybox=std::move(id);
- m_mapData=std::move(data);
+ adoptMapData(std::move(data));
 }
 void World::buildTerrain(){
  m_terrain.clear();

@@ -2,12 +2,14 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -375,12 +377,34 @@ struct NativeDocument {
     if (!out)
       throw std::runtime_error("Campaign save failed");
   }
+  // Tests check the index against a full read of the file: once for each question until the text changes. It was every
+  // time anyone asked, and drawing one hill asks nine thousand times. The text itself, not `version`: an edit that forgot
+  // to touch() is the very thing being looked for.
+  mutable std::set<std::string> checked;
+  mutable std::uint64_t checkedText = 0;
+  std::uint64_t textNow() const {
+    std::uint64_t h = 1469598103934665603ull;
+    auto mix = [&](std::uint64_t v) { h = (h ^ v) * 0x9E3779B97F4A7C15ull, h ^= h >> 32; };
+    for (const auto &line : lines) {
+      size_t at = 0;
+      for (std::uint64_t v; at + 8 <= line.size(); at += 8)
+        std::memcpy(&v, line.data() + at, 8), mix(v);
+      std::uint64_t tail = 0;
+      std::memcpy(&tail, line.data() + at, line.size() - at), mix(tail), mix(line.size());
+    }
+    return h;
+  }
+  bool unasked(const std::string &question) const {
+    if (const auto now = textNow(); checkedText != now)
+      checked.clear(), checkedText = now;
+    return checked.insert(question).second;
+  }
   std::vector<size_t> records(const std::string &kind, int map = -1) const {
     if (scanOnly)
       return recordsByScan(kind, map);
     const auto &table = indexNow();
     auto out = map < 0 ? found(table.byKind, kind) : found(table.byKindMap, key(kind, std::to_string(map)));
-    if (verify && out != recordsByScan(kind, map))
+    if (verify && unasked(kind + '|' + std::to_string(map)) && out != recordsByScan(kind, map))
       throw std::logic_error("document index out of date (" + kind + ")");
     return out;
   }
@@ -452,7 +476,7 @@ struct NativeDocument {
         break;
       }
     }
-    if (verify && out != tileByScan(map, layer, x, y))
+    if (verify && unasked(std::to_string(map) + ',' + std::to_string(layer) + ',' + std::to_string(x) + ',' + std::to_string(y)) && out != tileByScan(map, layer, x, y))
       throw std::logic_error("document index out of date (tile)");
     return out;
   }
