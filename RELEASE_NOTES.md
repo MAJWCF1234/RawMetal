@@ -4,6 +4,22 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.13 - The night shift (2026-12-16)
+
+- The first night has been rebuilt. Somebody works in that office now. One tired lamp, a wall of screens, a note on the side desk in a hand Claire knows. Down the corridor a man is filing behind wired glass. The lights go, and then he is not filing any more. Only the lift keeps its own power, so in the dark that is where you go.
+- She writes to you before it happens. Read it properly this time.
+- Floors remember. Dust lies against whatever stands on them, the walked ways shine, oil stays where it was dropped, and paper is where it fell when people left. Every floor down to the great door has had its years put back.
+- There is a proper minimap. It draws the floor you are on, the furniture, the water and the rooms next door. Doors are amber and locked ones are red. Settings > Gameplay makes it larger, turns it off, or keeps north at the top.
+- Long notes fit on their paper. Terminals have learned the question mark.
+- Black frames no longer gather in the corners of walls, and a shiny floor reflects the room it is in and not the one next door. Table legs touch the ground.
+- A deathmatch can spread over several maps that touch. The museum takes eight now, after hours.
+- The great door is still shut. Something behind it has started calling for help. It is not hurt.
+- For map makers: wear is yours to draw. The Water tool has Dust, Polish and Oil. Drag the path people walk and the floor shines there.
+- For map makers: three new bodies for the Transformed. The Distilled is what the ore left, and comes at you the usual way. The Hollowed is an empty suit on the floor until somebody walks past it. The Receiver plays back other people's last calls, and when it sees you it makes one of its own. Pick a Transformed and choose its Body.
+- For map makers: the Pointer, which has no eyes and goes to any light that moves.
+- For map makers: companions can be built in the AI & Entity Manager: what they say, what they can be told to do, and which parts they are missing.
+- For map makers: choosing Move in the Land tool no longer closes the Builder, and the creature list calls the mining robot by its name.
+
 ## v1.9.12 - Out of doors (2026-12-15)
 
 - The museum has grown hills. There is a mine that goes in one side and comes out the other, with something bright in the middle of it. A pit cage goes up to the lookout. Below there is a lake, a jetty, a cafe with a good view and nobody serving, a yard of crates that open a door if you know where to put them, and a range with every gun in the place laid out on benches.
