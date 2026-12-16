@@ -737,7 +737,7 @@ void openAnimator() {
   label(L"Rig", 10, 322, 60);
   HWND rig = child(L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, AnRig, 70, 322, 120, 300);
   std::vector<std::wstring> rigs{L"skinbot", L"none"};
-  static constexpr const wchar_t *creatures[] = {L"Huntsman", L"Wasp", L"Brute", L"Warden", L"Mutant", L"Snatcher", L"Chimera", L"Transformed", L"Machine", L"Mining robot"};
+  static constexpr const wchar_t *creatures[] = {L"Huntsman", L"Wasp", L"Brute", L"Warden", L"Mutant", L"Snatcher", L"Chimera", L"Transformed", L"Machine", L"Mining robot", L"Pointer"};
   for (int i = 0; i < 10; ++i)
     rigs.push_back(L"creature:" + std::to_wstring(i) + L"  " + creatures[i]);
   static constexpr const wchar_t *people[] = {L"Worker", L"Wasp", L"Huntsman", L"Cargo", L"Cleanup", L"Cleanup Engineer", L"Sharpshooter", L"Heavy",
@@ -791,7 +791,7 @@ void openAnimator() {
   push(AnDropMove, L"Delete move", 874, 588, 116);
   label(L"Who", 10, 622, 36);
   HWND who = child(L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, AnWho, 50, 622, 150, 260);
-  for (auto w : {L"skinbot", L"kind:0  Huntsman", L"kind:2  Brute", L"kind:5  Snatcher", L"kind:6  Chimera", L"kind:9  Mining robot"})
+  for (auto w : {L"skinbot", L"kind:0  Huntsman", L"kind:2  Brute", L"kind:5  Snatcher", L"kind:6  Chimera", L"kind:9  Mining robot", L"kind:10  Pointer"})
     SendMessageW(who, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(w));
   SetWindowTextW(who, L"skinbot");
   label(L"at", 208, 622, 20);

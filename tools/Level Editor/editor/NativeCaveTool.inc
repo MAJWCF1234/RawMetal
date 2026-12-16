@@ -128,7 +128,7 @@
   std::wstring caveStrokeNote() const {
     const wchar_t *done[] = {L"Dug a tunnel.", L"Opened a cave mouth.", L"Filled the cave back.", L"Moved the cave wall.", L"Smoothed the cave.",
                              L"Levelled the cave floor."};
-    std::wstring note = done[caveMode()];
+    std::wstring note = lineFor(done, caveMode());
     if (caveMode() == CaveDig && stroke.planted == 1)
       note = L"Dug a cavern.";
     return note + L" Ctrl+Z takes the stroke back.";
@@ -143,7 +143,7 @@
                               L"Move the wall: press beside a cave wall and drag; the rock follows your hand.",
                               L"Smooth: brush over rough walls to even them out.",
                               L"Flatten the floor: press on a cave floor and brush; the floor levels to where you pressed."};
-      message(how[caveMode()]);
+      message(lineFor(how, caveMode()));
     }
     relayout();
   }

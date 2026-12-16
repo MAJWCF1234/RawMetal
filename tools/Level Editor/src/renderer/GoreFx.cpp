@@ -169,7 +169,7 @@ GoreStats GoreFx::draw(const SoftwareRenderer& renderer,const std::vector<HitBur
 
 bool SoftwareRenderer::testGore(std::ostream& report){
  bool passed=true;auto check=[&](bool ok,const std::string&text){report<<(ok?"PASS":"FAIL")<<": "<<text<<'\n';report.flush();passed&=ok;};
- static const char*const names[]={"Huntsman","Wasp","Brute","Warden","Mutant","Snatcher","Chimera","Transformed","Cursed equipment","Mining robot"};
+ static const char*const names[]={"Huntsman","Wasp","Brute","Warden","Mutant","Snatcher","Chimera","Transformed","Cursed equipment","Mining robot","Pointer"};
  constexpr int W=480,H=270,Kinds=CreatureKindCount;static_assert(std::size(names)==size_t(Kinds));
  auto number=[](float v){char text[32];std::snprintf(text,sizeof text,"%.3f",double(v));return std::string(text);};
  {auto storage=std::make_unique<SoftwareRenderer>(W,H);auto&d=*storage;

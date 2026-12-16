@@ -86,6 +86,32 @@ std::vector<std::string> hunterNames() const {
   }
   return {names.begin(), names.end()};
 }
+// The Transformed's bodies, in the Body box's order after the work suit (src/world/EntityTraits.h TransformedBody).
+static constexpr std::array creatureBodies{"", "distilled", "hollowed", "receiver"};
+void setCreatureBody(int choice) {
+  if (!creaturePicked() || creatureField(2) != "7" || choice < 0 || choice >= int(creatureBodies.size()))
+    return;
+  if (!editableRecord(size_t(record))) {
+    message(L"Unlock and show this floor before editing its content.");
+    return;
+  }
+  auto named = NativeDocument::named(doc.lines[size_t(record)]);
+  const auto before = named;
+  std::erase_if(named, [](const auto &field) { return field.first == "body"; });
+  if (choice)
+    named.emplace_back("body", creatureBodies[size_t(choice)]);
+  if (named == before)
+    return;
+  remember();
+  record = int(doc.replaceNamed(size_t(record), NativeDocument::fields(doc.lines[size_t(record)]), named));
+  publish();
+  fillFields(false);
+  syncCreatureControls();
+  InvalidateRect(plan, nullptr, FALSE);
+  message(choice == 2 ? L"It lies flat until somebody comes close. Give it a wake state to make it wait for that instead."
+          : choice == 3 ? L"It calls for help while you are near, and calls the others when it sees you."
+                        : L"Changed its body. Ctrl+Z takes it back.");
+}
 // Fills the quarry and hunter boxes for the picked creature.
 void syncCreatureControls() {
   if (!preyList || !hunterList || !creaturePicked())
@@ -93,6 +119,10 @@ void syncCreatureControls() {
   auto f = NativeDocument::fields(doc.lines[size_t(record)]);
   int mapIndex = f.size() > 1 ? int(number(f[1], 0)) : map;
   std::string prey = f.size() > 10 ? f[10] : "";
+  const auto wears = aiNamed(size_t(record), "body");
+  for (size_t i = 0; i < creatureBodies.size(); ++i)
+    if (wears == creatureBodies[i])
+      SendMessageW(creatureBodyList, CB_SETCURSEL, i, 0);
   SendMessageW(preyList, CB_RESETCONTENT, 0, 0);
   SendMessageW(preyList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Nobody: it hunts the player"));
   SendMessageW(preyList, CB_SETITEMDATA, 0, LPARAM(-1));
@@ -148,6 +178,8 @@ void setCreatureField(size_t index, const std::string &value) {
     message(value.empty() ? L"An ordinary creature again: it can die." : L"A recurring animal: it cannot die, it runs and comes back. Ctrl+Z takes it back.");
 }
 void creatureControlChanged(int id, int notification) {
+  if (id == CreatureBodyList && notification == CBN_SELCHANGE)
+    setCreatureBody(int(SendMessageW(creatureBodyList, CB_GETCURSEL, 0, 0)));
   if (id == PreyList && notification == CBN_SELCHANGE) {
     auto n = SendMessageW(preyList, CB_GETCURSEL, 0, 0);
     int index = n < 0 ? -1 : int(SendMessageW(preyList, CB_GETITEMDATA, n, 0));

@@ -308,7 +308,7 @@
                               L"Grass: tufts through the floor, and on the tops of ledges.",
                               L"Floor moss: flat patches on the floor and on ledges.",
                               L"Overgrown: all of it at once, ivy and moss on the walls, creepers, grass and moss."};
-      message(how[growthKind()]);
+      message(lineFor(how, growthKind()));
     } else if (id == GrowthModeList)
       message(listIndex(growthModeList) == 1 ? L"Erase: brush over growth to clear it (Alt does it too)." : L"Grow: brush where it should grow.");
     relayout();

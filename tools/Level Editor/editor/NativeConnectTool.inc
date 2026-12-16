@@ -182,7 +182,7 @@
                             L"Drawer: drag from a drawer the way it pulls out. It slides on its runners, stays where it is left and catches shut.",
                             L"Nailed: drag from a board to the wall (or to another thing). It holds until a heavy blow or shove tears it off.",
                             L"Hanging lamp: click under a ceiling and a lamp hangs there on a chain. Shoot it and it swings."};
-    message(how[connectKind()]);
+    message(lineFor(how, connectKind()));
     relayout();
   }
   template <class Row> void connectRows(Row &&row) { row(connectKindList, L"Join with"); }

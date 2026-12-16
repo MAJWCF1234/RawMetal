@@ -464,7 +464,7 @@
     if (tool == 'T') {
       const wchar_t *done[] = {L"Raised the ground.", L"Lowered the ground.", L"Smoothed the ground.", L"Flattened the ground.",
                                L"Laid a ramp.", L"Painted the ground.", L"Moved the ground."};
-      std::wstring note = done[terrainMode()];
+      std::wstring note = lineFor(done, terrainMode());
       if (terrainMode() == TerrainFlatten)
         note += L" Level " + wide(shortNumber(stroke.startHeight)) + L" m.";
       if (terrainMode() == TerrainRamp)
@@ -674,7 +674,7 @@
 
   // ---- Water: pools that find their level on the land.
   HWND waterModeList = nullptr, waterMurkSlider = nullptr, waterWetSlider = nullptr;
-  int waterMode() const { return std::clamp(listIndex(waterModeList), 0, 3); }
+  int waterMode() const { return std::clamp(listIndex(waterModeList), 0, 6); }
   // A dragged pool outdoors: its surface just under the lowest point of its bank, its bed under the ground.
   void groundWater(std::vector<std::string> &f) {
     if (!onTerrain() || f.size() < 8)
@@ -817,15 +817,19 @@
       const wchar_t *how[] = {L"Raise: each dab lifts the ground by the strength.", L"Lower: each dab digs the ground down.",
                               L"Smooth: dabs even out bumps and steps.", L"Flatten: the ground under the brush goes to one level (where you press, or the level typed).",
                               L"Ramp: press at one level and drag to another; a slope is laid between them.",
-                              L"Paint: the ground cover picked below, where you brush."};
-      message(how[terrainMode()]);
+                              L"Paint: the ground cover picked below, where you brush.",
+                              L"Move: press on the land and drag it along; hold Shift to lift it."};
+      message(lineFor(how, terrainMode()));
     } else if (id == NatureModeList)
       message(listIndex(natureModeList) == 1 ? L"Erase: brush over plants, trees and rocks to clear them." : L"Plant: brush to grow what is picked.");
     else if (id == WaterModeList) {
       const wchar_t *how[] = {L"Drag a pool. Outdoors its surface sits just under its lowest bank.", L"Click in a hollow: the water rises until it would spill.",
                               L"Pick a pool, then click its bank: the surface goes to the ground there.",
-                              L"Click for a leak or a puddle; drag from its middle to size it."};
-      message(how[waterMode()]);
+                              L"Click for a leak or a puddle; drag from its middle to size it.",
+                              L"Drag where the floor has gone dusty, or click for a patch.",
+                              L"Drag the path people walk: the floor shines there.",
+                              L"Drag a trail of oil, or click for a spill."};
+      message(lineFor(how, waterMode()));
     }
     relayout();
   }

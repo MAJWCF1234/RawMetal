@@ -159,6 +159,10 @@ struct WorldLight {
  // size, turned by yaw (a clinic's recessed fluorescent, say).
  int fitting=-1;float fittingWidth=0,fittingDepth=0,fittingHeight=0;
   bool shadows=true;int prop=-1,propLevel=-1;bool cargoLift=false;
+ // LIGHT shun=metres: a skin stealer will not set foot this near the lamp while it burns (0: it does not care).
+ float shun=0;
+ // A lamp that moves, as far as a Pointer can tell: it goes to it while it burns (LIGHT lure=1).
+ float lure=0;
  // The AI on this map whose zone holds the lamp and drives it (AiAgent::lights, the Lights block); -1, none.
  int directed=-1,directedLevel=-1;
  // Power can change while the map runs (Game::lampPower), so renderers keep
@@ -370,6 +374,10 @@ inline bool waterFilm(const WaterVolume& v,float ground){return v.surface>ground
 // puddles in its low spots when `puddle`; `round` takes the circle inside the box. The renderers'
 // wetness mask (renderer/Wetness.h) adds it to the wet the map's water and leaks leave.
 struct WetPatch {float x1,y1,x2,y2,amount=1;bool puddle=false,round=false;};
+// What a floor remembers (WEAR record): a stroke `width` metres wide from one end to the other, or a round patch when
+// both ends are one point. Dust is pale and dull, Polish is where feet go every day, Oil is dark and slick. Floors
+// already gather dust along their walls and a polish at their doors; this is for what only the author knows.
+struct WearMark {enum Kind {Dust,Polish,Oil};int kind=Dust;float x1=0,y1=0,x2=0,y2=0,width=1,amount=1;};
 // Content specifies emitters; rendering does not decide their positions from chunk IDs.
 // What an emitter gives off (EMITTER record; renderer/Particles.cpp). Plume is the old record's puff:
 // steam indoors, smoke under the open sky. Sparks are thrown as showers by the electric system
@@ -653,6 +661,7 @@ struct AuthoredMapData {
     std::vector<Breakable> breakables;
     std::vector<WaterVolume> waterVolumes;
     std::vector<WetPatch> wetPatches;
+    std::vector<WearMark> wearMarks;
     std::vector<Hazard> hazards;
     std::vector<Compactor> compactors;
     std::vector<Structure> structures;
@@ -868,6 +877,7 @@ public:
     const std::vector<PickupSpawn>& pickupSpawns()const{return m_pickupSpawns;}
     const std::vector<ClutterSpawn>& clutterSpawns()const{return m_clutterSpawns;}
     const std::vector<WaterVolume>& waterVolumes()const{return m_waterVolumes;}
+    const std::vector<WearMark>& wearMarks()const{static const std::vector<WearMark> none;return m_mapData?m_mapData->wearMarks:none;}
     const std::vector<WetPatch>& wetPatches()const{static const std::vector<WetPatch> none;return m_mapData?m_mapData->wetPatches:none;}
     const std::vector<ParticleEmitter>& particleEmitters()const{return m_particleEmitters;}
     const std::vector<Shelter>& shelters()const{static const std::vector<Shelter> none;return m_mapData?m_mapData->shelters:none;}
@@ -957,6 +967,8 @@ public:
     void spansAt(int x,int y,std::vector<Span>& result)const;
     float supportBelow(float x,float y,float feet,bool cavities=false)const;
     float structureSupportBelow(float x,float y,float radius,float feet)const;
+    // The building's own floor under a point, furniture left out: what a floor plan is drawn from.
+    float planFloor(float x,float y,float feet)const;
     float clearanceAbove(float x,float y,float feet,bool cavities=false)const;
     // Where a ceiling lamp's housing hangs from (the top of its fitting, or of its rods): the one rule the
     // renderer draws by and the map audit checks by (World.cpp).

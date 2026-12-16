@@ -597,6 +597,7 @@ static std::wstring plainKind(const std::string &kind) {
                              {"TERMINAL", L"Computer"},
                              {"TERRAIN_FLAT", L"Level pad"},
                              {"WATER", L"Water"},
+                             {"WEAR", L"Floor wear"},
                              {"ZONE", L"Place name"},
                              {"SCRIPT_EVENT", L"Trigger"},
                              {"SCRIPT_ACTION", L"Trigger step"},
@@ -782,7 +783,7 @@ enum {
   LayerName,LayerElevationField,LayerThicknessField,LayerOpacity,LayerGroupField,LayerCommit,LayerReferences,
   LayerNew,LayerFromVisible,LayerNewGroup,LayerDuplicate,LayerMerge,LayerDelete,LayerRaise,LayerLower,
   LayerMaskArea,LayerMaskInvert,LayerMaskClear,LayerOpaque,LayerHalf,LayerGhost,LayerRotate,LayerFlipX,LayerFlipY,LayerHeight,LayerFootprint,
-  SoundList=640,PreyList,HunterList,
+  SoundList=640,PreyList,HunterList,CreatureBodyList,
   DoorToolList=660,DoorKindList,DoorAxisList,DoorSwingList,DoorHingeList,DoorLockList,DoorStrengthList,DoorOpenSlider,
   EmitterPresetList=690,EmitterKindList,EmitterRestyleList,EmitterHeadingSlider,EmitterStrengthSlider,
   LightViewButton=700,ThirdPersonToggle,FilmWrite,FilmRender,FilmMaker,
@@ -964,6 +965,9 @@ static constexpr Friendly friendlyFields[] = {
     {"STAIR", "steps", L"Steps"},
     {"WATER", "surface", L"Water height (m)"},
     {"WATER", "murk", L"Murk (0 clear - 1 black)"},
+    {"WEAR", "kind", L"0 dust, 1 polish, 2 oil"},
+    {"WEAR", "width", L"Width (m)"},
+    {"WEAR", "amount", L"How much (0 - 1)"},
     {"PIPE", "z", L"Height (m)"},
     {"PIPE", "endZ", L"Far end height (m)"},
     {"LEAD", "live", L"Shocks (1 yes)"},
@@ -1065,6 +1069,11 @@ static void showControl(HWND h, bool shown) {
 }
 struct Editor;
 static void drawPlan(Editor *e, HDC dc, const RECT &r);
+// A mode's line of help. The Land tool grew a seventh mode and nobody wrote it a seventh line, so picking Move read
+// whatever sat after the table and, on a bad day, fell over. A mode with nothing to say now says nothing.
+template <size_t N> const wchar_t *lineFor(const wchar_t *const (&lines)[N], int which) {
+  return which >= 0 && size_t(which) < N ? lines[which] : L"";
+}
 struct Editor {
   fs::path root, session, pack, control, status, path;
   NativeDocument doc;
@@ -1168,6 +1177,7 @@ struct Editor {
   struct BankRow { std::string name; std::wstring label; bool loop; std::string gain, radius; };
   std::vector<BankRow> bankSounds;
   HWND soundList = nullptr;
+  HWND creatureBodyList = nullptr; // a picked Transformed: whose body it wears (CREATURE body=)
   HWND preyList = nullptr, hunterList = nullptr; // a picked creature's quarry and hunter name (NativeCreatureMethods.inc)
   int soundPick = -1; // tests: the bank row to place, instead of the list's
   HWND hazardList = nullptr, pickupList = nullptr, creatureList = nullptr,
@@ -1245,6 +1255,7 @@ struct Editor {
 #include "NativeMultiplayer.inc"           // the Multiplayer page and the Spawn tool
 #include "NativeMultiplayerRegression.inc" // --multiplayer-test
 #include "NativeAuditRegression.inc"       // --audit-test: the 2026-11-20 audit as checks
+#include "NativeAiCompanions.inc"
 #include "NativeAiManager.inc"
 #include "NativeAnimator.inc"
 #include "NativeHanging.inc"
@@ -5866,7 +5877,7 @@ struct Editor {
     for(HWND c:{layerStack,layerPreview,layerName,layerElevationInput,layerThicknessInput,layerOpacity,layerGroupList})if(c)ShowWindow(c,SW_HIDE);
     for(int id:{LayerMenu,LayerVisible,LayerLock,LayerCommit,LayerReferences})ShowWindow(GetDlgItem(window,id),SW_HIDE);
     for (HWND list : {upperFloorTiles, finishPartList, modelSearch, modelList, materialList, roleList, behaviourList, groundList, heightList,
-                      surfaceList, hazardList, soundList, preyList, hunterList, doorToolList, doorKindList, doorAxisList,
+                      surfaceList, hazardList, soundList, preyList, hunterList, creatureBodyList, doorToolList, doorKindList, doorAxisList,
                       doorSwingList, doorHingeList, doorLockList, doorStrengthList, doorOpenSlider, pickupList, creatureList, tileList, primList, brushList,
                       clutterList, actionList, linkList, kindList, recordList, emitterPresetList, emitterKindList, emitterRestyleList,
                       emitterHeadingSlider, emitterStrengthSlider, GetDlgItem(window, FilmWrite), GetDlgItem(window, FilmRender),
@@ -6159,6 +6170,8 @@ struct Editor {
     }
     if (creaturePicked() && preyList && hunterList) {
       syncCreatureControls();
+      if (creatureField(2) == "7")
+        row(creatureBodyList, L"Body");
       row(preyList, L"Hunts first");
       row(hunterList, L"Recurring as");
     }
@@ -7539,7 +7552,7 @@ struct Editor {
         if (k == "HAZARD")
           choose(hazardList, HazardList, std::clamp(std::stoi(f[2]), 0, 7));
         if (k == "CREATURE")
-          choose(creatureList, CreatureList, std::clamp(std::stoi(f[2]), 0, 8));
+          choose(creatureList, CreatureList, std::clamp(std::stoi(f[2]), 0, int(SendMessageW(creatureList, CB_GETCOUNT, 0, 0)) - 1));
         if (k == "PICKUP")
           choose(pickupList, PickupList, std::clamp(std::stoi(f[2]), 0, 8));   // the list ends at ".308 rifle rounds" (8)
         if (k == "SURFACE") {
@@ -10870,7 +10883,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SendMessageW(e->actionList, CB_SETCURSEL, 0, 0);
         return 0;
       }
-      if (id == PreyList || id == HunterList) {
+      if (id == PreyList || id == HunterList || id == CreatureBodyList) {
         e->creatureControlChanged(id, notification);
         return 0;
       }
@@ -11810,6 +11823,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     SendMessageW(e.soundList, CB_SETCURSEL, 0, 0);
     // A picked creature: who it comes out for (a person on its map) and its recurring-animal name.
     e.preyList = choices(PreyList, {});
+    e.creatureBodyList = choices(CreatureBodyList, {L"Work suit", L"Distilled: the ore's leavings", L"Hollowed: an empty suit, lies in wait", L"Receiver: calls for help, then for company"});
     e.hunterList = e.controlWindow(L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, HunterList);
     // The Door tool's kind of door, and a picked door's boxes (NativeDoorMethods.inc).
     e.doorToolList = choices(DoorToolList, {L"Slides", L"Swings on a hinge"});
@@ -11854,14 +11868,15 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.makeGrowthControls(choices);
     e.makeCaveControls(choices);
     e.makeMultiplayerControls(choices);
-    e.waterModeList = choices(WaterModeList, {L"Draw a pool (drag)", L"Fill a hollow (click)", L"Surface from the bank (click)", L"Wet patch (click, or drag its radius)"});
+    e.waterModeList = choices(WaterModeList, {L"Draw a pool (drag)", L"Fill a hollow (click)", L"Surface from the bank (click)", L"Wet patch (click, or drag its radius)",
+                                                 L"Dust (drag, or click)", L"Polish: a walked path (drag)", L"Oil (drag, or click)"});
     e.hangModeList = choices(HangModeList, {L"Cable (drag)", L"Chain (click; on a creature to hang from it)", L"Hung suit (click, drag to face)"});
     for (auto [slider, id] : {std::pair{&e.waterMurkSlider, int(WaterMurkSlider)}, std::pair{&e.waterWetSlider, int(WaterWetSlider)}}) {
       *slider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, id);
       SendMessageW(*slider, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
     }
     e.pickupList =choices(PickupList, {L"Health", L"Shotgun shells", L"Handgun bullets", L"MAC-11 bullets", L"MAC-11", L"Handgun", L"Shotgun", L"Sniper rifle", L".308 rifle rounds"});
-    e.creatureList = choices(CreatureList, {L"Huntsman", L"Wasp", L"Brute", L"Warden", L"Mutant", L"Snatcher", L"Chimera", L"Transformed", L"Cursed equipment", L"Mining robot"});
+    e.creatureList = choices(CreatureList, {L"Huntsman", L"Wasp", L"Brute", L"Warden", L"Mutant", L"Snatcher", L"Chimera", L"Transformed", L"Cursed equipment", L"Mining robot", L"Pointer"});
     e.upperFloorTiles=choices(UpperFloorTiles,{L"Floor",L"Open space"});
     e.tileList = choices(TileList, {L"Crate", L"Barrel (explodes)", L"Tank"});
     e.primList = choices(PrimList, {}, 0);
