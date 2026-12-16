@@ -728,7 +728,11 @@
       for (int i = 0; i < skin::ThemeCount; ++i)
         add(DockTheme0 + i, skin::themes[i].name, skin::current == i);
     } else if (which == 3) {
-      add(AddMap, L"New map"), add(AddFloor, L"New upper floor"), line(), add(Furnish, L"Add lamps"), add(Outdoors, L"Make outdoors");
+      add(AddMap, L"New map"), add(AddFloor, L"New upper floor"), line(), add(Furnish, L"Add lamps"), add(Outdoors, L"Make outdoors"), line();
+      const wchar_t *past[] = {L"Past the edge: woods", L"Past the edge: cavern", L"Past the edge: towers", L"Past the edge: another world", L"Past the edge: nothing"};
+      const int now = horizonPick();
+      for (int i = 0; i < 5; ++i)
+        add(PastTheEdge + i, past[i], now == i);
     } else {
       add(DockMaterials, L"Material maker"), add(DockThings, L"Things on this map"), add(DockSounds, L"Sounds"), line();
       add(AiManager, L"AI && Entity Manager"), add(AnimatorButton, L"Animator"), add(FilmMaker, L"Filmmaker");

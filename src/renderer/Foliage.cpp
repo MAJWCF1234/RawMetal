@@ -44,7 +44,7 @@ void PlantBones::update(const Game& game,const std::vector<Pusher>& extra,float 
  const float dt=m_time<0?0.f:std::clamp(now-m_time,0.f,.1f);m_time=now;
  if(m_rays<-1e29f)m_rays=m_impacts=m_splashes=m_blasts=now-.05f;
  // The wind: out under the sky a breeze that turns and gusts, harder in the storm; none indoors.
- {const bool open=game.world().zoneSky()||game.world().hasTerrain();const float storm=std::clamp(game.stormIntensity(),0.f,1.f);
+ {const bool open=game.world().hasTerrain();const float storm=std::clamp(game.stormIntensity(),0.f,1.f);
   const float gust=.5f+.5f*std::sin(now*.37f)*std::sin(now*.11f+1.f);
   const float speed=open?tune("plants.wind",1.f)*(1.f+.35f*std::sin(now*.21f)+.25f*std::sin(now*.57f+1.3f))*(1.f+2.5f*storm):0.f;
   const float a=.7f+.35f*std::sin(now*.031f);

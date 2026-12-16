@@ -141,7 +141,7 @@
   }
   // A cave=1 record stands on the floor of the cave under it (World::settleExclusionFacilityOnTerrain),
   // not the land on top: its box measured from there.
-  static bool caveKind(const std::string &k) { return k == "FIXTURE" || k == "CLUTTER" || k == "CREATURE" || k == "PICKUP" || k == "LIGHT"; }
+  static bool caveKind(const std::string &k) { return k == "FIXTURE" || k == "CLUTTER" || k == "CREATURE" || k == "PICKUP" || k == "LIGHT" || k == "EMITTER" || k == "SIGN" || k == "HUNG_SUIT" || k == "TERMINAL"; }
   std::optional<creation::Box> worldBoxLine(const std::string &line) const {
     auto f = NativeDocument::fields(line);
     auto box = worldBox(f);

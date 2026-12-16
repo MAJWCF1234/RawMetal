@@ -8,7 +8,6 @@ META_CAMPAIGN_NAME: RECEIVING LANES
 # state known only by its id. Edit it in the Campaign Builder like any custom map.
 #
 # What this file cannot carry (custom C++ behaviour or data the format has no field for):
-#  - map 0 (RECEIVING LANES, campaign chunk 14): The receiving breach is C++ (Script.cpp updateReceivingBreach): it picks squad receiving_cleanup by chunk, spawns six creatures at fixed spots, sends the survivor to 12,18 in chunk 15 and closes every door at y 23.5.
 
 # CAMPAIGN_BASE|chunk=14|version=1.9.5|hash=8762e43fc20e57d71f9ae7ae5df8c338331a41b7ced86cedcb0692782b3e3d57
 
@@ -514,4 +513,27 @@ PIPE|0|22.855|7|22.945|7|-8|0.1584|-8|2
 PIPE|0|22.9|7|22.9|7|-7.8416|0.022|-1.05|6
 SCRIPT_EVENT|0|receiving_cache_award|0|0|24|24|-100|100|receiving_cache_read|1|0
 SCRIPT_ACTION|0|receiving_cache_award|ITEM|flashlight|1
+# The cleanup detail: shoot two of them and the rest are overrun; one gets out to Warehouse Intake, next door south.
+SCRIPT_EVENT|0|receiving_breach_begins|0|0|24|24|-100|100||1|0
+SCRIPT_REQUIRE|0|receiving_breach_begins|receiving_breach|=|0
+SCRIPT_REQUIRE|0|receiving_breach_begins|@squad_killed:receiving_cleanup|>=|2
+SCRIPT_REQUIRE|0|receiving_breach_begins|@squad_alive:receiving_cleanup|>=|1
+SCRIPT_TRIGGER|0|receiving_breach_begins|map|all|0
+SCRIPT_ACTION|0|receiving_breach_begins|STATE|receiving_breach|1
+SCRIPT_ACTION|0|receiving_breach_begins|RETREAT|receiving_cleanup|12|42|-25
+SCRIPT_ACTION|0|receiving_breach_begins|RAW|8||0|0|2|8.3|14.5|-25|8|0|
+SCRIPT_ACTION|0|receiving_breach_begins|RAW|8||0|0|2|20.5|12.5|-25|8|0|
+SCRIPT_ACTION|0|receiving_breach_begins|RAW|8||0|0|2|11|20.8|-25|8|0|
+SCRIPT_ACTION|0|receiving_breach_begins|RAW|8||0|0|0|7.6|11.5|-25|8|0|
+SCRIPT_ACTION|0|receiving_breach_begins|RAW|8||0|0|0|15.8|20.5|-25|8|0|
+SCRIPT_ACTION|0|receiving_breach_begins|RAW|8||0|0|0|20.5|10.5|-25|8|0|
+SCRIPT_ACTION|0|receiving_breach_begins|MESSAGE|CONTAINMENT BREACH / THE DETAIL IS BEING OVERRUN|4
+SCRIPT_ACTION|0|receiving_breach_begins|RAW|7||0|0|0|0|0|-999|0.65|34|
+SCRIPT_EVENT|0|receiving_retreat_closes|0|0|24|24|-100|100|receiving_breach|1|0
+SCRIPT_REQUIRE|0|receiving_retreat_closes|receiving_retreat_sealed|=|0
+SCRIPT_REQUIRE|0|receiving_retreat_closes|@squad_away:receiving_cleanup|>=|1
+SCRIPT_TRIGGER|0|receiving_retreat_closes|map|all|0
+SCRIPT_ACTION|0|receiving_retreat_closes|STATE|receiving_retreat_sealed|1
+SCRIPT_ACTION|0|receiving_retreat_closes|RAW|5||0|0|0|0|0|-999|0|0|
+SCRIPT_ACTION|0|receiving_retreat_closes|MESSAGE|ONE CONTACT RETREATING / PRESSURE DOOR CLOSED|3
 --- CUSTOM_CAMPAIGN_DATA_END ---

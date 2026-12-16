@@ -693,7 +693,7 @@ bool Game::testCampaignMaps(){
    AiTargetRef playerHit{ShotKind::Player,14,0};hold.damageFriendly(detail[0],1000,{7,22},playerHit);hold.updateScripts(0);
    check(!hold.state("receiving_breach")&&hold.enemies().empty(),"One player pick does not start the squad wipeout");
    hold.damageFriendly(detail[2],1000,{7,22},playerHit);hold.updateScripts(0);
-   check(hold.state("receiving_breach")&&hold.enemies().size()==6&&hold.state("receiving_survivor")>0,"Two player picks release real entities and select one living evacuee");
+   check(hold.state("receiving_breach")&&hold.enemies().size()==6&&std::count_if(detail.begin(),detail.end(),[&](size_t i){return hold.state(hold.friendlyKey(i,"evac_level"))==16;})==1,"Two player picks release real entities and select one living evacuee");
    Game resumed;bool loaded=resumed.decodeSave(hold.encodeSave());check(loaded,"Active breach and authored evacuation save cleanly");
    if(loaded){resumed.updateScripts(0);check(resumed.enemies().size()==6,"Reload retains the six breach creatures without duplicating them");hold=std::move(resumed);}
    for(int frame=0;frame<3600;++frame)hold.update({},1.f/60);

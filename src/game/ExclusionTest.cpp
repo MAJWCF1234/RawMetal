@@ -73,7 +73,7 @@ bool Game::testExclusion(){
  check(g.chunkCount()==20,"The zone spans twenty 24 m maps");
  bool grid=true,sky=true,terrain=true;
  for(int level=0;level<g.chunkCount();++level){auto o=g.chunkOffset(level);grid&=o.x==float(level%5)*24&&o.y==float(level/5)*24;
-  sky&=g.chunkWorld(level).zoneSky();terrain&=g.chunkWorld(level).hasTerrain();}
+  sky&=g.chunkWorld(level).driftingClouds()&&g.chunkWorld(level).wildlife();terrain&=g.chunkWorld(level).hasTerrain();}
  check(grid,"Maps form a 5 x 4 grid in zone metres");
  check(sky&&terrain,"Every map uses the open-zone sky over authored terrain");
  check(g.world().sun().intensity>0&&g.world().sun().direction.z>.2f&&g.world().sun().direction.z<.6f,"A low warm sun lights the zone");

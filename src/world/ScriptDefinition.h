@@ -170,10 +170,12 @@ struct ScriptAction {
  // sound near the player (index 0 behind, 1 ahead, 2 at position; amount gain; value metres the AI hears it, 0 not
  // at all), the way a director hints a monster toward someone or scares them; Later sets state id to value after
  // amount seconds (a delay block); Seal sets state id to value and swings shut, at once, every door on the map that
- // waits on that state and is now locked by it (a lockdown behind the player).
+ // waits on that state and is now locked by it (a lockdown behind the player); Retreat sends one living member of
+ // the squad id to position and z, on foot: its engineer if it has one, else whoever is nearest. The spot may lie past
+ // the map's edge, on the map next door.
  enum class Type {SetState,SetObjective,GiveItem,TakeItem,OpenDoor,CloseDoor,ReleaseControl,PlaySound,SpawnEnemy,Shake,Checkpoint,CompleteCampaign,EnterMainCampaign,AddState,ShowMessage,
-  Lights,Noise,Later,Seal};
- static constexpr int LastType=int(Type::Seal);
+  Lights,Noise,Later,Seal,Retreat};
+ static constexpr int LastType=int(Type::Retreat);
  Type type=Type::SetState;StateId id=0;int value=0,index=0;CreatureKind enemyKind=CreatureKind::Huntsman;Vec2 position{};float z=-999,amount=0;Sound sound=Sound::Exit;
  std::string text; // ShowMessage: {name} is replaced by that state's value when it fires.
  std::string voice; // ShowMessage voice=line: the recorded take of that line, from the body the caption names.
@@ -182,7 +184,9 @@ struct ScriptAction {
 };
 // SCRIPT_REQUIRE: one test of a named state or of a live game value.
 struct ScriptCondition {
- enum class Source {State,Kills,Remaining,Health,Map};   // Kills and Remaining count the event's own map.
+ // Kills and Remaining count the event's own map. The Squad ones count the squad id of that map's actors: killed by
+ // the player, still on their feet, and alive but gone to another map.
+ enum class Source {State,Kills,Remaining,Health,Map,SquadKilled,SquadAlive,SquadAway};
  enum class Op {Equal,NotEqual,Less,LessEqual,Greater,GreaterEqual};
  Source source=Source::State;StateId id=0;Op op=Op::Equal;int value=1;
 };

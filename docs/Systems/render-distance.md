@@ -21,9 +21,8 @@ its frame rate. Code: `Game::viewDistance` (Settings.cpp), `SoftwareRenderer::re
 - **VIDEO > VIEW DISTANCE**: NEAR (x0.7), NORMAL (x1, default), FAR (x2), VERY FAR (x3.5). Saved in the
   settings file (appended field; older files load with NORMAL).
 - **The map's own distance**: `TerrainShape::viewDistance` (0 = engine default). The default is 70 m, and
-  110 m under the open-zone sky (`skybox=zone_overcast`). A `VIEW|metres` campaign record to set it is
-  not parsed yet (the loader belongs to the Builder audit); add it in `CustomCampaign.cpp` and
-  `CampaignExport.cpp` next to `HORIZON`.
+  a sky's row in `SkyboxCatalog.h` may name another (`zone_overcast` 110 m). A map sets its own with the
+  MAP `view` field (20 to 1500 m).
 - `Game::setViewDistance(m)` fixes a distance (the lab's `view` key, captures).
 - Final distance = map distance x choice, clamped 20-400 m. It sets the CPU far plane outdoors, the chunk
   ring (`max(48, V - 22)` m to the chunk's nearest point) and the fade.
@@ -91,8 +90,9 @@ it (115 ms). Others coincide with the sun cascades and lamp shadows being redraw
 
 ## How to build a big map
 
-- Use stitched terrain chunks with `skybox=zone_overcast` and a `HORIZON` record so the edge of the world
-  is land, not void.
+- Use stitched terrain chunks, any outdoor sky, and a `HORIZON` record so the edge of the world is land, not void.
+- Underground or between worlds, give the HORIZON a `set=` and a roof, towers or other ground, and name it in MAP `horizon=`
+  (map-format.md, "Past the edge").
 - Trees from the library that have impostors (pines, oaks, aspens, leafy) cost almost nothing far away.
 - Big buildings (6 m+) keep their mesh at every distance: few of them per chunk.
 - Keep props that move (CLUTTER) few; they cost only near the player once they rest.
@@ -101,7 +101,7 @@ it (115 ms). Others coincide with the sun cascades and lamp shadows being redraw
 
 Each frame five rays across the view (custom campaigns) walk the maps' 24 m squares from the eye. A ray that
 leaves the last map through a closed side (a wall) reaches on; through an open side it stops there, plus a
-`HORIZON` strip's depth if the campaign has one. When the nearest such edge is nearer than the view distance,
+`HORIZON` strip's depth if that map has one. When the nearest such edge is nearer than the view distance,
 the fade ends at it (at least 12 m out), eased over about a second as the player turns or crosses maps, and
 pixels with nothing drawn take the haze colour instead of the clear colour (`viewFade.z`, `post.frag`). A
 neighbour map that is resident counts as ground, so a set of maps reads as one.
@@ -140,4 +140,3 @@ after the first frame. The check still fails: about 9 frames run over twice the 
 - Occlusion by enclosure (culling chambers behind rock), instancing of modular pieces, and a 2-5 km
   origin test for the underground city. The edges, the darkness tone, far lamp glow and the stress map are done.
 - The last crossing hitches: the GPU frame after a chunk turns near (about 78 ms worst).
-- A `VIEW` campaign record (loader belongs to the Builder audit).

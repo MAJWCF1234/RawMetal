@@ -428,7 +428,7 @@ void gatherFixed(const World& w,int level,std::vector<Source>& out){
   s.size=e.radius;s.grow=e.growth;s.life=1.f/std::max(.02f,e.rate);s.strength=e.strength;s.rate=float(e.count)/s.life;s.t0=-1e30f;s.floor=floorUnder(s.at);
   s.gate={e.enabledFlag,e.enabledValue,e.invertFlag,e.period,e.onTime,e.phase,(std::uint64_t(level+1)<<40)|std::uint64_t(i),e.enabledFlag||e.period>0};
   switch(e.kind){
-   case ParticleKind::Plume:s.species=w.zoneSky()?Species::Smoke:Species::Steam;s.rate*=3.f;s.strength*=w.zoneSky()?.8f:.75f;out.push_back(s);break;
+   case ParticleKind::Plume:s.species=w.wildlife()?Species::Smoke:Species::Steam;s.rate*=3.f;s.strength*=w.wildlife()?.8f:.75f;out.push_back(s);break;
    case ParticleKind::Smoke:s.species=Species::Smoke;out.push_back(s);break;
    case ParticleKind::Steam:s.species=Species::Steam;out.push_back(s);break;
    case ParticleKind::Dust:{

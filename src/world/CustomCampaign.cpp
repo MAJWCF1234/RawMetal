@@ -182,6 +182,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
  auto campaign=std::make_shared<CustomCampaign>();campaign->sourceFile=std::move(sourceFile);campaign->key=campaignKey(campaign->sourceFile);
  std::vector<std::shared_ptr<AuthoredMapData>> maps;bool sawCampaign=false;std::array<bool,WorldChunkCapacity> declared{};
  std::vector<std::pair<int,int>> guardTargets;std::shared_ptr<TerrainShape> terrain;
+ auto horizons=std::make_shared<std::vector<Horizon>>();std::vector<std::pair<int,std::string>> horizonWanted; // MAP horizon=, resolved once every HORIZON is read
  // Test leads named by panel socket and prop terminal, seated once every fixture and prop is read.
  struct Seat{std::shared_ptr<AuthoredMapData> map;size_t lead;int panel;std::string socket,terminal;};std::vector<Seat> seats;
  // Sign pictures by name, and the signs that wear one (resolved after the last record).
@@ -272,6 +273,20 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     if(map->definition.haze[3]<0||!validHaze(map->definition.haze))throw std::runtime_error("map haze channels must be 0 through 1 and density 0 through 0.1");}
    // |wetness: the floors' sheen and puddles, 0 dry through 1 flooded (empty for the default).
    if(f.size()>=28&&!f[27].empty()){map->definition.wetness=number(f,27,"wetness");if(!(map->definition.wetness>=0&&map->definition.wetness<=1))throw std::runtime_error("map wetness must be 0 through 1");}
+   // sun_turn= sun_height= sun_strength= sun_colour= clouds= wildlife= music=: the sky, changed for this map.
+   auto skyNumber=[&](const char* key,float& value,float lo,float hi){const auto* field=findNamedField(namedFields,key);if(!field)return;
+    float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
+    if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=lo&&v<=hi)){std::ostringstream why;why<<key<<"="<<t<<" is not a number from "<<lo<<" to "<<hi;throw std::runtime_error(why.str());}
+    value=v;};
+   auto skySwitch=[&](const char* key,int& value){const auto* field=findNamedField(namedFields,key);if(!field)return;
+    if(field->value!="0"&&field->value!="1")throw std::runtime_error(std::string(key)+"="+field->value+" is not 1 or 0");value=field->value=="1";};
+   skyNumber("sun_turn",map->definition.sunTurn,-360,360);skyNumber("sun_height",map->definition.sunHeight,1,90);skyNumber("sun_strength",map->definition.sunStrength,0,6);
+   skySwitch("clouds",map->definition.clouds);skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);
+   if(const auto* field=findNamedField(namedFields,"sun_colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
+    unsigned value=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),value,16);
+    if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())throw std::runtime_error("sun_colour="+field->value+" is not a colour; use RRGGBB, like FFD9A0");
+    map->definition.sunColour={float(value>>16)/255.f,float(value>>8&255u)/255.f,float(value&255u)/255.f};}
+   if(const auto* field=findNamedField(namedFields,"horizon"))horizonWanted.emplace_back(integer(f,1,"map index"),decode(field->value));
    // |view: how far the map is seen, metres (empty for the engine's own; 20 through 1500).
    if(f.size()>=29&&!f[28].empty()){map->definition.viewDistance=number(f,28,"view distance");if(!(map->definition.viewDistance>=20&&map->definition.viewDistance<=1500))throw std::runtime_error("map view distance must be 20 through 1500 metres");}
   }else if(tag=="TERRAIN"){
@@ -308,12 +323,34 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(std::hypot(cave.x2-cave.x1,cave.y2-cave.y1)>64)throw std::runtime_error("a CAVE stroke is at most 64 m long");
    if(terrain->caves.size()>=size_t(CaveMaxStrokes))throw std::runtime_error("too many CAVE records");terrain->caves.push_back(cave);
   }else if(tag=="HORIZON"){
-   // HORIZON|depth|spacing|rise|model,model,...: wooded land beyond the zone edge.
-   if(f.size()!=5)throw std::runtime_error("malformed HORIZON record");if(!terrain)terrain=std::make_shared<TerrainShape>();
-   terrain->horizonDepth=number(f,1,"horizon depth");terrain->horizonSpacing=number(f,2,"horizon spacing");terrain->horizonRise=number(f,3,"horizon rise");
-   if(terrain->horizonDepth<0||terrain->horizonDepth>400||terrain->horizonSpacing<2||terrain->horizonSpacing>40||terrain->horizonRise<0||terrain->horizonRise>60)throw std::runtime_error("invalid HORIZON");
-   terrain->horizonModels.clear();std::stringstream list(f[4]);std::string item;
-   while(std::getline(list,item,',')){int model=std::stoi(item);if(model<0||model>=FacilityModelCount)throw std::runtime_error("invalid HORIZON model");terrain->horizonModels.push_back(model);}
+   // HORIZON|depth|spacing|rise|model,model,...: what lies past the edge (Horizon.h). With set= it is for the maps
+   // that ask for it (MAP horizon=); without, for every outdoor map on the land, as it always was.
+   if(f.size()!=5&&f.size()!=4)throw std::runtime_error("malformed HORIZON record"); // no models: the empty last field may be gone
+   Horizon h;h.depth=number(f,1,"horizon depth");h.spacing=number(f,2,"horizon spacing");h.rise=number(f,3,"horizon rise");
+   if(h.depth<0||h.depth>1500)throw std::runtime_error("HORIZON depth must be 0 through 1500 metres");
+   if(h.spacing<2||h.spacing>200)throw std::runtime_error("HORIZON spacing must be 2 through 200 metres");
+   if(h.rise<-400||h.rise>400)throw std::runtime_error("HORIZON rise must be -400 through 400 metres");
+   if(f.size()>4){std::stringstream list(f[4]);std::string item;
+    while(std::getline(list,item,',')){int model=std::stoi(item);if(model<0||model>=FacilityModelCount)throw std::runtime_error("invalid HORIZON model");h.models.push_back(model);}}
+   auto word=[&](const char* key){const auto* field=findNamedField(namedFields,key);return field?decode(field->value):std::string();};
+   auto part=[](const char* key,const std::string& t,float lo,float hi){float v=0;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
+    if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=lo&&v<=hi)){std::ostringstream why;why<<"HORIZON "<<key<<"="<<t<<" is not a number from "<<lo<<" to "<<hi;throw std::runtime_error(why.str());}
+    return v;};
+   auto metres=[&](const char* key,float& value,float lo,float hi){if(findNamedField(namedFields,key))value=part(key,word(key),lo,hi);};
+   auto finish=[&](const char* key,int& value){if(!findNamedField(namedFields,key))return;const float m=part(key,word(key),0,255);
+    if(m!=std::floor(m)||!finishMaterialAllowed(int(m)))throw std::runtime_error(std::string("HORIZON ")+key+"="+word(key)+" is not a structure material");value=int(m);};
+   h.set=word("set");if(findNamedField(namedFields,"set")&&(!validEntityName(h.set)||h.set=="none"))throw std::runtime_error("HORIZON set="+h.set+" is not a name: a letter, then letters, digits, _ or -");
+   metres("floor",h.floor,-400,400);metres("rough",h.rough,0,60);metres("roof",h.roof,-400,800);
+   if(word("ground")=="none")h.ground=Horizon::None;else finish("ground",h.ground);
+   finish("roof_material",h.roofMaterial);finish("tower_material",h.towerMaterial);metres("tower_size",h.towerSize,4,120);metres("lights",h.lights,0,1);metres("gap",h.gap,0,1000);
+   auto span=[&](const char* key,float& low,float& high,float lo,float hi,float alone){if(!findNamedField(namedFields,key))return;const auto t=word(key);const auto comma=t.find(',');
+    high=part(key,comma==std::string::npos?t:t.substr(comma+1),lo,hi);low=comma==std::string::npos?std::max(lo,high*alone):part(key,t.substr(0,comma),lo,hi);if(low>high)std::swap(low,high);};
+   span("towers",h.towerLow,h.towerHigh,0,800,.4f);span("model_size",h.sizeLow,h.sizeHigh,.1f,60,.6f);
+   if(h.set.empty()&&!terrain)terrain=std::make_shared<TerrainShape>(); // the old record alone has always meant land
+   // Two with one name: the last speaks, as it did when there could only be one.
+   const auto same=std::find_if(horizons->begin(),horizons->end(),[&](const Horizon& other){return other.set==h.set;});
+   if(same!=horizons->end()&&!h.set.empty())throw std::runtime_error("two HORIZON records are called set="+h.set);
+   if(same!=horizons->end())*same=std::move(h);else horizons->push_back(std::move(h));
   }else if(tag=="GROUND"){
    // GROUND|x1|y1|x2|y2|kind|edge in world metres: kind 0 short grass, 1 leafy
    // grass, 2 clover, 3 wild, 4 dry dirt, 5 forest litter, 6 gravel, 7 mud, 8 meadow.
@@ -393,6 +430,10 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    auto event=std::find_if(map->scriptEvents.begin(),map->scriptEvents.end(),[&](const ScriptEvent&candidate){return candidate.id==eventId;});if(event==map->scriptEvents.end())throw std::runtime_error("SCRIPT_REQUIRE references an undeclared event");
    ScriptCondition c;using S=ScriptCondition::Source;using O=ScriptCondition::Op;const auto name=decode(f[3]);
    if(name=="@kills")c.source=S::Kills;else if(name=="@remaining")c.source=S::Remaining;else if(name=="@health")c.source=S::Health;else if(name=="@map")c.source=S::Map;
+   // @squad_killed:NAME, @squad_alive:NAME, @squad_away:NAME count a squad of this map's actors (ACTOR_FACTION).
+   else if(name.starts_with("@squad_")&&name.find(':')!=std::string::npos){const auto colon=name.find(':');const auto what=name.substr(0,colon),squad=name.substr(colon+1);
+    c.source=what=="@squad_killed"?S::SquadKilled:what=="@squad_alive"?S::SquadAlive:what=="@squad_away"?S::SquadAway:S::State;
+    if(c.source==S::State||squad.empty())throw std::runtime_error("unknown squad count "+name+"; use @squad_killed:NAME, @squad_alive:NAME or @squad_away:NAME");c.id=stateField(squad);}
    // @entity.key (map format 2): a named record's property, resolved once every name is read.
    else if(propertyRef(name)){c.id=1;propertyRefs.push_back({map,integer(f,1,"map index"),size_t(event-map->scriptEvents.begin()),event->conditions.size(),false,name,lineNumber});}
    else if(!name.empty()&&name[0]=='@')throw std::runtime_error("unknown SCRIPT_REQUIRE value; use a state name, @kills, @remaining, @health or @map");
@@ -457,6 +498,11 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     // SEAL|state|value: sets the state and swings shut every door on the map that waits on it and is locked by it now.
     if(f.size()!=6)throw std::runtime_error("malformed SEAL SCRIPT_ACTION record");action.type=ScriptAction::Type::Seal;action.id=scriptName(f,4,"SEAL state");
     action.value=integer(f,5,"SEAL value");if(action.value< -100000||action.value>100000)throw std::runtime_error("invalid SEAL value");
+   }else if(kind=="RETREAT"){
+    // RETREAT|squad|x|y|z: one living member of the squad leaves for the spot on foot; past the map's edge is the map next door.
+    if(f.size()!=8)throw std::runtime_error("malformed RETREAT SCRIPT_ACTION record");action.type=ScriptAction::Type::Retreat;if(f[4].empty())throw std::runtime_error("RETREAT names a squad");action.id=stateField(f[4]);
+    action.position={number(f,5,"RETREAT x"),number(f,6,"RETREAT y")};action.z=number(f,7,"RETREAT z");
+    if(std::fabs(action.position.x-12)>60||std::fabs(action.position.y-12)>60)throw std::runtime_error("invalid RETREAT spot; at most two maps away (-48 to 72)");
    }else if(kind=="SHAKE"){
     if(f.size()!=5)throw std::runtime_error("malformed SHAKE SCRIPT_ACTION record");action.type=ScriptAction::Type::Shake;action.amount=number(f,4,"shake amount");
     if(action.amount<=0||action.amount>3)throw std::runtime_error("invalid shake amount; use more than 0 up to 3");
@@ -690,6 +736,9 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(given(14))t.taped=boolean(f,14,"terminal taped");
    if(given(15))t.surface=number(f,15,"terminal surface");
    if(given(16))t.reactorAction=integer(f,16,"terminal reactor action");
+   // prompt=: what using it does, after the key. The usual words ("OPERATE LOCAL CONTROL") when absent.
+   if(const auto* prompt=findNamedField(namedFields,"prompt")){t.prompt=decode(prompt->value);
+    if(t.prompt.empty()||t.prompt.size()>40||!std::all_of(t.prompt.begin(),t.prompt.end(),[](unsigned char c){return c>=32&&c<=126;}))throw std::runtime_error("a terminal prompt is 1 to 40 plain characters");}
    map->terminals.push_back(std::move(t));
   }else if(tag=="CARGO_LIFT"){
    if(f.size()<15)throw std::runtime_error("malformed CARGO_LIFT record");auto map=mapAt(maps,f);
@@ -1181,6 +1230,12 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(a.x<b.x+World::Width&&a.x+World::Width>b.x&&a.y<b.y+World::Height&&a.y+World::Height>b.y)throw std::runtime_error("custom map chunk footprints overlap");
   }
   maps[i]->terrain=terrain;armScriptedCleanup(*maps[i]);
+  if(!horizons->empty()){auto& map=*maps[i];map.horizons=horizons;
+   std::string wanted;for(const auto& [index,name]:horizonWanted)if(index==int(i))wanted=name;
+   const bool land=terrain&&map.definition.environment==Environment::Outdoor&&terrainSkybox(map.skybox);
+   for(size_t k=0;k<horizons->size();++k)if((*horizons)[k].set==wanted&&(!wanted.empty()||land))map.horizon=int(k);
+   if(map.horizon<0&&!wanted.empty()&&wanted!="none")throw std::runtime_error("map "+map.name+" asks for horizon="+wanted+", but no HORIZON record has set="+wanted);
+  }else for(const auto& [index,name]:horizonWanted)if(index==int(i)&&name!="none")throw std::runtime_error("map "+maps[i]->name+" asks for horizon="+name+", but there is no HORIZON record");
   // Reject malformed geometry during discovery, while the caller can report
   // a per-file error, rather than crashing when a player selects the pack.
   World validated(int(i),maps[i]);

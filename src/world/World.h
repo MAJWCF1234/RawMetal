@@ -13,7 +13,7 @@
 #include "GlassFracture.h"
 #include "Animation.h"
 #include "ScriptDefinition.h"
-#include "TerrainField.h"
+#include "Horizon.h"
 #include "Footing.h"
 #include "EntityTraits.h"
 #include <map>
@@ -403,7 +403,8 @@ struct Terminal {Vec2 position;const char* title;const char* line1;const char* l
  Readable readable=Readable::Screen;bool taped=false;float surface=-1;
  bool paper()const{return readable!=Readable::Screen;}
  // Paper that brings its own bench (not taped up, not lying on a desk).
- bool paperOnBench()const{return paper()&&!taped&&surface<0;}};
+ bool paperOnBench()const{return paper()&&!taped&&surface<0;}
+ const char* prompt="";};   // what using it does, after the key ("PATCH CAMERAS TO HANDSET"); empty for the usual words
 struct CargoLift {
  float x1=0,y1=0,x2=0,y2=0,lower=0,upper=0,speed=1.f;
  StateId callState=0,releaseState=0,positionState=0,downState=0,arrivedState=0,descendedState=0;
@@ -511,6 +512,7 @@ struct AuthoredTerminalData {
     // Paper only: lying on furniture already there (a desk) whose top is this
     // far above the floor; -1 gives the sheet a bench of its own.
     float surface=-1;
+    std::string prompt; // what using it does (TERMINAL prompt=); empty for the usual words
 };
 // A picture a sign carries (SIGN_ART record): ARGB, at most 256 on a side.
 struct SignPicture {
@@ -627,6 +629,9 @@ struct AuthoredMapData {
     std::string name;
     std::string skybox="industrial_night";
     std::shared_ptr<const TerrainShape> terrain;
+    // Every HORIZON in the file, shared by its maps, and which one is past this map's edge (-1 none).
+    std::shared_ptr<const std::vector<Horizon>> horizons;int horizon=-1;
+    const Horizon* pastTheEdge()const{return horizons&&horizon>=0&&size_t(horizon)<horizons->size()?&(*horizons)[size_t(horizon)]:nullptr;}
     std::vector<ParticleEmitter> emitters;
     ChunkDefinition definition{};
     // Adjacent views can retain another hall without joining its traversal group.
@@ -787,7 +792,7 @@ public:
     // take a freed one's address: a memo kept longer than the World that keyed
     // it keys on `serial` (the map's MapSerial, never reused), not on `map`.
     struct DefinitionIdentity {const AuthoredMapData* map=nullptr;WorldId world=WorldId::Campaign;int level=0;std::uint64_t serial=0;bool operator==(const DefinitionIdentity&)const=default;};
-    DefinitionIdentity definitionIdentity()const{return {m_definitionSource,m_worldId,m_level,m_definitionSource?m_definitionSource->serial.value:0};}
+    DefinitionIdentity definitionIdentity()const{return {m_definitionSource,m_worldId,m_level,m_definitionSerial};}
     const ChunkDefinition& definition()const{return m_mapData?m_mapData->definition:chunkDefinition(m_worldId,m_level);}
     std::span<const int> visibleResidencyGroups()const{return m_mapData?std::span<const int>(m_mapData->visibleResidencyGroups):std::span<const int>{};}
     bool outdoors()const{return definition().environment==Environment::Outdoor;}
@@ -819,13 +824,17 @@ public:
     bool coast()const{return horrorMode()&&m_level>=12;}
     // The open-zone sky: procedural broken overcast, a warm sun with shafts
     // and low steam over the ground, on the same authored terrain.
-    bool zoneSky()const{return m_mapData&&m_mapData->skybox=="zone_overcast";}
+    // What the sky brings with it: the MAP's own word, else its row in SkyboxCatalog.h. This used to be one test
+    // for Ashfall's sky by name, so a map got all of Ashfall or none of it.
+    bool driftingClouds()const;
+    bool wildlife()const;       // ponds have frogs, fires and anomalies are heard
+    float musicLevel()const;    // 1 as mixed
+    float skyViewDistance()const; // metres, 0 the engine's own
     // Painted ground cover at a world position, or -1 for the default terrain look.
     int groundKind(float worldX,float worldY)const;
-    // The authored terrain shape, or null; and its continuation past the zone
-    // edge (`outside` metres beyond it), rising toward the horizon hills.
+    // The authored terrain shape, or null; and what lies past this map's edge (Horizon.h), or null.
     const TerrainShape* terrainShape()const{return m_exclusionTerrain&&m_mapData?m_mapData->terrain.get():nullptr;}
-    float outskirtHeight(float worldX,float worldY,float outside)const;
+    const Horizon* horizon()const{return m_mapData?m_mapData->pastTheEdge():nullptr;}
     const char* skyboxId()const{return m_mapData?m_mapData->skybox.c_str():horrorMode()?"brutal_wasteland":"industrial_night";}
     // Live MAP.skybox edits (tests, builder preview). Terrain settle may have
     // copied the authored map; this updates the world's owned copy only.
@@ -925,13 +934,12 @@ public:
     // How wet the map runs (0 dry .. 1 flooded): the scale on its wetness mask (renderer/Wetness.h:
     // bigger, wetter patches round its water, leaks and drains, more seeps), and outdoors how much
     // rain has fallen on what sees the sky. Carpet never puddles; the Foundry runs hot and dry.
+    float skyWetness()const;
     float wetness()const{
      if(definition().wetness>=0)return definition().wetness;
      if(definition().floorMaterial==FloorMaterial::OfficeCarpet)return 0.f;
-     if(zoneSky())return .38f;
+     if(const float sky=skyWetness();sky>=0)return sky;
      if(outdoors())return .55f;
-     if(campaign()&&level()==0)return .12f;
-     if(campaign()&&level()==1)return .65f;
      return .3f;
     }
     // Low overcast sun for the Ashfall exterior; indoor worlds have none. A catalog sky with its
@@ -1102,7 +1110,7 @@ private:
     int m_level=0;
     WorldId m_worldId=WorldId::Campaign;
     std::shared_ptr<const AuthoredMapData> m_mapData;
-    const AuthoredMapData* m_definitionSource=nullptr;
+    const AuthoredMapData* m_definitionSource=nullptr;std::uint64_t m_definitionSerial=0; // an address to compare, never to follow
     std::vector<ActorPose> m_actorPoses;
     void loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map);
     bool m_openNorthBoundary=false,m_openSouthBoundary=false,m_openWestBoundary=false,m_openEastBoundary=false;
@@ -1145,6 +1153,7 @@ private:
     void buildTerrain();
     void buildTerrainBounds();
     void settleExclusionFacilityOnTerrain();
+    void adoptMapData(std::shared_ptr<const AuthoredMapData> data);
     std::size_t terrainSampleIndex(int sx,int sy,int sz)const;
     float terrainDensity(float x,float y,float z)const;
     float terrainSurfaceBelow(float x,float y,float feet)const;

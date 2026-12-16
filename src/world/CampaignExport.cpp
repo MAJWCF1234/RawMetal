@@ -46,7 +46,6 @@ constexpr District Districts[]={
 // coordinates, which an edit must leave alone.
 struct ChunkBehaviour {int first,last;const char* note;};
 constexpr ChunkBehaviour Behaviours[]={
- {0,1,"C++ supplies this chunk's floor wetness while the map leaves it unset (World::wetness); a custom map gets the default 0.3."},
  {0,2,"C++ picks this chunk's floor and wall textures while the map sets no SURFACE (Scene3D)."},
  {0,0,"Door order matters: chunk 1 pairs its entry door with this chunk's last door (residency group -1 streaming)."},
  {1,2,"Door order matters: residency group -1 pairs the transfer door (last) and entry door (first) with the neighbouring chunks."},
@@ -55,12 +54,9 @@ constexpr ChunkBehaviour Behaviours[]={
  {5,5,"Door order matters: chunk 6 pairs its entry door with this chunk's last door (residency group -1 streaming)."},
  {5,9,"The HUD shows a C++ map label here when no ZONE names the spot."},
  {6,9,"Door order matters: residency group -1 pairs the transfer door (last) and entry door (first) with the neighbouring chunks."},
- {6,6,"Bench-monitor light occlusion uses a fixed yaw of -90 degrees here (World.cpp), whatever the terminal's yaw."},
  {6,9,"C++ gives this chunk the service floor texture while the map sets no SURFACE."},
  {10,10,"Door order matters: chunk 9 pairs its transfer door with this chunk's first door (residency group -1 streaming)."},
- {14,15,"The receiving breach is C++ (Script.cpp updateReceivingBreach): it picks squad receiving_cleanup by chunk, spawns six creatures at fixed spots, sends the survivor to 12,18 in chunk 15 and closes every door at y 23.5."},
  {32,33,"Part of the Reactor Complex: chunk 3's reactor C++ reads this chunk's puzzle state."},
- {57,57,"The terminal that sets cctv_radar gets its handset text from C++ (Movement.cpp, Radar.cpp)."},
  {179,179,"New Game starts here (Settings.cpp); in the campaign this map is itself the embedded prologue file (resource 398)."}};
 
 // ---- Number and text fields ----
@@ -218,10 +214,13 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   for(const auto& flat:t.flats)line(Rec("TERRAIN_FLAT").n(flat.x1).n(flat.y1).n(flat.x2).n(flat.y2).n(flat.height).n(flat.blend));
   for(const auto& sculpt:t.sculpts)line(Rec("TERRAIN_SCULPT").i(sculpt.x).i(sculpt.y).i(sculpt.cols).i(sculpt.rows).f(formatTerrainSculptValues(sculpt.offsets)));
   for(const auto& cave:t.caves){Rec r("CAVE");const auto fields=caveFields(cave);for(size_t k=1;k<fields.size();++k)r.f(fields[k]);line(r);}
-  if(t.horizonDepth>0||!t.horizonModels.empty()){std::string models;for(size_t k=0;k<t.horizonModels.size();++k)models+=(k?",":"")+std::to_string(t.horizonModels[k]);
-   line(Rec("HORIZON").n(t.horizonDepth).n(t.horizonSpacing).n(t.horizonRise).f(models));}
   for(const auto& g:t.ground)line(Rec("GROUND").n(g.x1).n(g.y1).n(g.x2).n(g.y2).i(g.kind).n(g.edge));
   for(const auto& other:sources)if(other.map&&other.map->terrain&&other.map->terrain!=source.map->terrain)notes.push_back("map "+other.map->name+": its own terrain differs from the campaign's; the file carries one terrain for every map");
+  break;}
+ // What lies past the edges; the named fields go back as they were written (recordFields).
+ for(const auto& source:sources)if(source.map&&source.map->horizons){
+  for(const auto& h:*source.map->horizons){std::string models;for(size_t k=0;k<h.models.size();++k)models+=(k?",":"")+std::to_string(h.models[k]);
+   line(Rec("HORIZON").n(h.depth).n(h.spacing).n(h.rise).f(models));}
   break;}
  std::set<StateId> objectives,events;
  for(size_t index=0;index<sources.size();++index){
@@ -398,7 +397,8 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    using S=ScriptCondition::Source;using O=ScriptCondition::Op;
    for(const auto& c:e.conditions){const char* source=c.source==S::Kills?"@kills":c.source==S::Remaining?"@remaining":c.source==S::Health?"@health":c.source==S::Map?"@map":nullptr;
     const char* op=c.op==O::Equal?"=":c.op==O::NotEqual?"!=":c.op==O::Less?"<":c.op==O::LessEqual?"<=":c.op==O::Greater?">":">=";
-    line(Rec("SCRIPT_REQUIRE").i(mi).sth(e.id).f(source?source:stateReference(c.id)).f(op).i(c.value));}
+    const char* squad=c.source==S::SquadKilled?"@squad_killed:":c.source==S::SquadAlive?"@squad_alive:":c.source==S::SquadAway?"@squad_away:":"";
+    line(Rec("SCRIPT_REQUIRE").i(mi).sth(e.id).f(source?source:squad+stateReference(c.id)).f(op).i(c.value));}
    if(e.scope!=ScriptEvent::Scope::Box||e.matchAny||e.rearm||e.once!=!e.rearm||e.allPlayers){Rec r("SCRIPT_TRIGGER");
     r.i(mi).sth(e.id).f(e.scope==ScriptEvent::Scope::Map?"map":e.scope==ScriptEvent::Scope::Campaign?"campaign":"box").f(e.matchAny?"any":"all").b(e.rearm);if(e.once!=!e.rearm)r.b(e.once);
     if(e.allPlayers)r.f("players=all");line(r);}
@@ -420,6 +420,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
      r.f("NOISE").f(bankSound(a.sound)->name).n(a.amount).f(a.index==0?"behind":a.index==1?"ahead":a.index==2?"lead":"haunt").i(a.value);
     else if(a.type==T::Later&&a.id&&a.value>=-100000&&a.value<=100000&&a.amount>=.1f&&a.amount<=3600&&only(true,true,false,true))r.f("LATER").sth(a.id).i(a.value).n(a.amount);
     else if(a.type==T::Seal&&a.id&&a.value>=-100000&&a.value<=100000&&only(true,true,false,false))r.f("SEAL").sth(a.id).i(a.value);
+    else if(a.type==T::Retreat&&a.id&&a.value==plain.value&&a.index==plain.index&&a.enemyKind==plain.enemyKind&&a.amount==plain.amount&&a.sound==plain.sound&&a.text.empty())r.f("RETREAT").st(a.id).n(a.position.x).n(a.position.y).n(a.z);
     else r.f("RAW").i(int(a.type)).st(a.id).i(a.value).i(a.index).i(int(a.enemyKind)).n(a.position.x).n(a.position.y).n(a.z).n(a.amount).i(int(a.sound)).t(a.text);
     line(r);}
   }
@@ -516,11 +517,14 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.count("terrain.flats",x.flats.size(),y.flats.size());for(size_t i=0;i<std::min(x.flats.size(),y.flats.size());++i){const auto&p=x.flats[i];const auto&q=y.flats[i];auto w=at("flat",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".height",p.height,q.height);d.eq(w+".blend",p.blend,q.blend);}
   d.count("terrain.sculpts",x.sculpts.size(),y.sculpts.size());for(size_t i=0;i<std::min(x.sculpts.size(),y.sculpts.size());++i){const auto&p=x.sculpts[i];const auto&q=y.sculpts[i];auto w=at("sculpt",i);d.eq(w+".grid",Point3{float(p.x),float(p.y),float(p.cols)},Point3{float(q.x),float(q.y),float(q.cols)});d.eq(w+".rows",p.rows,q.rows);d.eq(w+".offsets",p.offsets==q.offsets,true);}
   d.count("terrain.ground",x.ground.size(),y.ground.size());for(size_t i=0;i<std::min(x.ground.size(),y.ground.size());++i){const auto&p=x.ground[i];const auto&q=y.ground[i];auto w=at("ground",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".edge",p.edge,q.edge);}
-  d.eq("horizon.depth",x.horizonDepth,y.horizonDepth);d.eq("horizon.spacing",x.horizonSpacing,y.horizonSpacing);d.eq("horizon.rise",x.horizonRise,y.horizonRise);d.eq("horizon.models",x.horizonModels==y.horizonModels,true);}
+  }
+ {const auto* x=a.pastTheEdge();const auto* y=b.pastTheEdge();d.eq("horizon",(!x&&!y)||(x&&y&&*x==*y),true);}
  {const auto& p=a.definition;const auto& q=b.definition;d.eq("origin",p.origin,q.origin);d.eq("playerStart",p.playerStart,q.playerStart);d.eq("spawnHeight",p.spawnHeight,q.spawnHeight);d.eq("environment",p.environment,q.environment);
   d.eq("lift",p.lift,q.lift);d.eq("ceiling",p.ceiling,q.ceiling);d.eq("ambient",p.ambient,q.ambient);d.eq("residencyGroup",p.residencyGroup,q.residencyGroup);d.eq("floorMaterial",p.floorMaterial,q.floorMaterial);
   d.eq("musicCue",p.musicCue,q.musicCue);d.eq("spawnYaw",p.spawnYaw,q.spawnYaw);d.eq("spawnPitch",p.spawnPitch,q.spawnPitch);d.eq("startUnarmed",p.startUnarmed,q.startUnarmed);
-  for(int k=0;k<4;++k)d.eq("haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);d.eq("wetness",p.wetness,q.wetness);d.eq("viewDistance",p.viewDistance,q.viewDistance);}
+  for(int k=0;k<4;++k)d.eq("haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);d.eq("wetness",p.wetness,q.wetness);d.eq("viewDistance",p.viewDistance,q.viewDistance);
+  d.eq("sunTurn",p.sunTurn,q.sunTurn);d.eq("sunHeight",p.sunHeight,q.sunHeight);d.eq("sunStrength",p.sunStrength,q.sunStrength);for(int k=0;k<3;++k)d.eq("sunColour"+std::to_string(k),p.sunColour[size_t(k)],q.sunColour[size_t(k)]);
+  d.eq("clouds",p.clouds,q.clouds);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);}
  d.eq("visibleResidencyGroups",a.visibleResidencyGroups==b.visibleResidencyGroups,true);
  d.eq("openNorth",a.openNorth,b.openNorth);d.eq("openSouth",a.openSouth,b.openSouth);d.eq("openWest",a.openWest,b.openWest);d.eq("openEast",a.openEast,b.openEast);
  d.eq("wallSurface",a.wallSurface,b.wallSurface);d.eq("floorSurface",a.floorSurface,b.floorSurface);d.eq("ceilingSurface",a.ceilingSurface,b.ceilingSurface);
@@ -587,7 +591,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  for(size_t i=0;i<std::min(a.stairs.size(),b.stairs.size());++i){const auto&p=a.stairs[i];const auto&q=b.stairs[i];auto w=at("stair",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);d.eq(w+".steps",p.steps,q.steps);
   d.eq(w+".alongY",p.alongY,q.alongY);d.eq(w+".ascending",p.ascending,q.ascending);d.eq(w+".openUnderside",p.openUnderside,q.openUnderside);d.eq(w+".tread",p.treadThickness,q.treadThickness);d.eq(w+".sideRails",p.sideRails,q.sideRails);}
  d.count("terminals",a.terminals.size(),b.terminals.size());
- for(size_t i=0;i<std::min(a.terminals.size(),b.terminals.size());++i){const auto&p=a.terminals[i];const auto&q=b.terminals[i];auto w=at("terminal",i);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".title",p.title,q.title);d.eq(w+".line1",p.line1,q.line1);d.eq(w+".line2",p.line2,q.line2);
+ for(size_t i=0;i<std::min(a.terminals.size(),b.terminals.size());++i){const auto&p=a.terminals[i];const auto&q=b.terminals[i];auto w=at("terminal",i);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".title",p.title,q.title);d.eq(w+".prompt",p.prompt,q.prompt);d.eq(w+".line1",p.line1,q.line1);d.eq(w+".line2",p.line2,q.line2);
   d.eq(w+".control",p.control,q.control);d.eq(w+".reactorAction",p.reactorAction,q.reactorAction);d.eq(w+".activateState",p.activateState,q.activateState);d.eq(w+".toggleState",p.toggleState,q.toggleState);d.eq(w+".requireState",p.requireState,q.requireState);
   d.eq(w+".yaw",p.yaw,q.yaw);d.eq(w+".readable",p.readable,q.readable);d.eq(w+".taped",p.taped,q.taped);d.eq(w+".surface",p.surface,q.surface);}
  d.count("signs",a.signs.size(),b.signs.size());

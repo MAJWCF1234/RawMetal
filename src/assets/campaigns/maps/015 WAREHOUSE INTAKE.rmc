@@ -8,7 +8,6 @@ META_CAMPAIGN_NAME: WAREHOUSE INTAKE
 # state known only by its id. Edit it in the Campaign Builder like any custom map.
 #
 # What this file cannot carry (custom C++ behaviour or data the format has no field for):
-#  - map 0 (WAREHOUSE INTAKE, campaign chunk 15): The receiving breach is C++ (Script.cpp updateReceivingBreach): it picks squad receiving_cleanup by chunk, spawns six creatures at fixed spots, sends the survivor to 12,18 in chunk 15 and closes every door at y 23.5.
 
 # CAMPAIGN_BASE|chunk=15|version=1.9.5|hash=ea299a920954385d32e37585a03cde1b9fca243e65ba53deb8917b2044bd4b23
 

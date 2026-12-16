@@ -1942,7 +1942,7 @@ void SoftwareRenderer::render(const Game& game){
   m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
   // The air the eye is in: its zone's, its map's or the environment's, eased between them.
   std::array<float,4> atmosphere=game.haze();
-  m_gpu->setSkyStyle(world.zoneSky()?1:0);m_gpu->setStorm(game.stormIntensity());
+  m_gpu->setSkyStyle(world.driftingClouds()?1:0);m_gpu->setStorm(game.stormIntensity());
   if(world.waterSurface(m_view.pos.x,m_view.pos.y)>m_view.z+m_view.eye+.03f)atmosphere={.10f,.20f,.22f,.085f};
   // True darkness: haze goes black (it still swallows distance), the ambient
   // fill and exposure lift go, and a shot lights the room out to 12 m.

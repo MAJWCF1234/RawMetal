@@ -262,6 +262,54 @@ bool Game::testMapFormat(){
    check(refused(room("FORMAT|2\n","STRUCT|0|8|8|14|13|0|0.1|0|50|footing=tower\n"),"footing=tower").empty()&&refused(room("FORMAT|2\n","STRUCT|0|8|8|14|13|0|0.1|0|50|footing=pad|raise=9\n"),"raise=9").empty(),
     "a footing that is not one, or raised past 6 m, is refused");}
 
+  // ---- What used to belong to one map: a sky's parts, a terminal's words, a squad's last man ----
+  {auto yard=[](const std::string& fields,const char* sky="psx_clear_day"){std::string t=std::string("--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|Y|0\nMAP|0|Yard|0|0|2|2|0|1|2.8|0.3|")+sky+"|0|0|0|0|0"+fields+"\nLAYER|0|0|Ground|0|0\n";
+    for(int y=0;y<24;++y)t+="ROW|0|0|"+std::to_string(y)+"|"+std::string(24,'.')+"\n";return t+"--- CUSTOM_CAMPAIGN_DATA_END ---\n";};
+   Game plain(loadCustomCampaignText(yard(""),"y.rmc")),ash(loadCustomCampaignText(yard("","zone_overcast"),"a.rmc")),quiet(loadCustomCampaignText(yard("|clouds=0|wildlife=0|music=1","zone_overcast"),"q.rmc"));
+   auto c=loadCustomCampaignText(yard("|sun_turn=90|sun_height=30|sun_strength=1.5|sun_colour=#FF8000|clouds=1|wildlife=1|music=0.25"),"own.rmc");Game own(c);const auto& w=own.world();const auto s=w.sun();
+   check(!plain.world().driftingClouds()&&!plain.world().wildlife()&&plain.world().musicLevel()==1,"an ordinary sky brings no drifting clouds or frogs");
+   const auto z=ash.world().sun();
+   check(ash.world().driftingClouds()&&ash.world().wildlife()&&std::fabs(ash.world().musicLevel()-.3f)<1e-4f&&std::fabs(z.direction.x+.697f)<.002f&&std::fabs(z.direction.y-.5396f)<.002f&&std::fabs(z.direction.z-.4722f)<.002f&&z.intensity==2.6f&&
+     std::fabs(ash.world().outdoorAmbient()-.26f)<1e-4f&&std::fabs(ash.world().haze({12,12},1)[3]-.0035f)<1e-6f&&ash.world().skyViewDistance()==110&&std::fabs(ash.world().wetness()-.38f)<1e-4f,"Ashfall's sky still brings all it did");
+   check(!quiet.world().driftingClouds()&&!quiet.world().wildlife()&&quiet.world().musicLevel()==1&&quiet.world().sun().intensity==2.6f,"a map under it can turn its parts off");
+   check(std::fabs(s.direction.x)<1e-3f&&std::fabs(s.direction.y-std::cos(kPi/6))<1e-3f&&std::fabs(s.direction.z-.5f)<1e-3f&&s.intensity==1.5f&&s.r==1&&std::fabs(s.g-.502f)<.002f&&s.b==0&&w.driftingClouds()&&w.wildlife()&&w.musicLevel()==.25f,"any sky takes the map's own sun, clouds, wildlife and music");
+   auto again=loadCustomCampaignText(exportRmc("Y",{{c->maps[0],-1}}).text,"own-again.rmc");check(again&&compareAuthoredMaps(*c->maps[0],*again->maps[0],false).empty(),"and the exporter writes them back");
+   check(refused(yard("|sun_colour=teal"),"sun_colour=teal").empty()&&refused(yard("|music=4"),"music=4").empty()&&refused(yard("|clouds=yes"),"clouds=yes").empty(),"a sky field that makes no sense is refused by name");}
+  {auto c=loadCustomCampaignText(room("FORMAT|2\n","TERMINAL|0|12|12|0|1|A|B|C|pump_on|0||0|prompt=START THE PUMP\n"
+     "SCRIPT_EVENT|0|rout|0|0|24|24|-100|100||1|0\nSCRIPT_REQUIRE|0|rout|@squad_killed:night_shift|>=|2\nSCRIPT_REQUIRE|0|rout|@squad_away:night_shift|=|0\nSCRIPT_ACTION|0|rout|RETREAT|night_shift|12|42|0\n"),"rout.rmc");
+   check(c&&c->maps[0]->terminals[0].prompt=="START THE PUMP"&&std::string(Game(c).world().terminals()[0].prompt)=="START THE PUMP","a terminal says what it does");
+   const auto text=exportRmc("R",{{c->maps[0],-1}}).text;auto again=loadCustomCampaignText(text,"rout-again.rmc");
+   check(text.find("@squad_killed:night_shift|>=|2")!=std::string::npos&&text.find("RETREAT|night_shift|12|42|0")!=std::string::npos&&again&&compareAuthoredMaps(*c->maps[0],*again->maps[0],false).empty(),"squad counts and RETREAT export and load back the same");
+   check(refused(room("FORMAT|2\n","SCRIPT_EVENT|0|e|0|0|24|24|-100|100||1|0\nSCRIPT_REQUIRE|0|e|@squad_bored:x|=|1\nSCRIPT_ACTION|0|e|CHECKPOINT\n"),"@squad_bored").empty(),"a squad count that is not one is refused");}
+
+  // ---- What lies past the edge: woods by default, and a cave, a city or another world for the maps that ask ----
+  {auto maps=[](const std::string& records,const std::string& second,const std::string& third=""){std::string t="--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|H|0\n"+records;
+    const char* heads[3]={"MAP|0|Yard|0|0|2|2|0|1|2.8|0.3|brutal_wasteland|0|0|0|0|0","MAP|1|Deep|1200|0|2|2|0|0|12|0.1|industrial_night|0|0|0|0|0","MAP|2|Gate|2400|0|2|2|0|1|2.8|0.3|psx_clear_day|0|0|0|0|0"};
+    for(int m=0;m<3;++m){t+=std::string(heads[m])+(m==1?second:m==2?third:"")+"\nLAYER|"+std::to_string(m)+"|0|Ground|0|0\n";for(int y=0;y<24;++y)t+="ROW|"+std::to_string(m)+"|0|"+std::to_string(y)+"|"+std::string(24,'.')+"\n";}
+    return t+"--- CUSTOM_CAMPAIGN_DATA_END ---\n";};
+   const std::string woods="HORIZON|110|5|9|121,122\n",cave="HORIZON|90|7|12|492|set=cavern|ground=26|floor=-2|rough=3|roof=12|roof_material=26|model_size=1,4\n",city="HORIZON|900|60|-40||set=city|ground=none|towers=40,300|tower_size=24|tower_material=42|lights=0.5|gap=80\n";
+   auto c=loadCustomCampaignText(maps(woods+cave+city,"|horizon=cavern","|horizon=city"),"past.rmc");
+   const auto* a=c->maps[0]->pastTheEdge();const auto* b=c->maps[1]->pastTheEdge();const auto* d=c->maps[2]->pastTheEdge();
+   check(a&&a->set.empty()&&a->depth==110&&a->models.size()==2&&a->ground==Horizon::Woods&&!a->roofed(),"an outdoor map that names no horizon has the woods it always had");
+   check(b&&b->set=="cavern"&&b->ground==26&&b->roofed()&&b->roof==12&&b->floor==-2&&b->sizeHigh==4,"an indoor map may ask for a cavern");
+   check(d&&d->set=="city"&&d->ground==Horizon::None&&d->towerLow==40&&d->towerHigh==300&&d->towerSize==24&&d->gap==80&&d->rise==-40&&d->models.empty(),"and another for towers with no ground under them, 900 m out");
+   if(b){bool shut=true,flush=true;for(int k=0;k<40;++k){const float x=1200+k*7.f,edge=horizonFloor(*b,nullptr,x,0,0);flush=flush&&std::fabs(edge-b->floor)<1e-4f&&std::fabs(horizonRoof(*b,edge,x,0,0)-b->roof)<1e-4f;
+     const float end=horizonFloor(*b,nullptr,x,-84,84);shut=shut&&horizonRoof(*b,end,x,-84,84)<=end;}
+    check(flush,"a cavern's floor and roof start where the map's stop");check(shut,"and its roof has met the floor before the strip ends");}
+   {Game g(c);check(g.chunkHorizon(1)==b&&g.world().horizon()==a,"the game and its world give the same horizon as the file");}
+   auto plain=loadCustomCampaignText(maps(woods,"","|horizon=none"),"plain.rmc");check(!plain->maps[1]->pastTheEdge()&&!plain->maps[2]->pastTheEdge(),"an indoor map has none unless it asks, and horizon=none turns it off");
+   const auto text=exportRmc("H",{{c->maps[0],-1},{c->maps[1],-1},{c->maps[2],-1}}).text;auto again=loadCustomCampaignText(text,"past-again.rmc");std::string lost;
+   for(int m=0;m<3;++m)for(const auto& line:compareAuthoredMaps(*c->maps[size_t(m)],*again->maps[size_t(m)],false))lost+=line+"; ";
+   check(lost.empty(),"every horizon exports and loads back the same"+(lost.empty()?std::string():": "+lost));
+   check(refused(maps(woods,"|horizon=moon"),"horizon=moon").empty()&&refused(maps(cave+cave,""),"set=cavern").empty()&&refused(maps("HORIZON|60|6|6||set=x|ground=999\n",""),"ground=999").empty()&&refused(maps("HORIZON|60|6|6||set=x|towers=tall\n",""),"towers=tall").empty(),
+    "a horizon nobody wrote, one written twice, and values that make no sense are refused by name");}
+
+  // A hole through one wall must leave the footing written after it where it was.
+  {auto c=loadCustomCampaignText(room("FORMAT|2\n","STRUCT|0|3|3|20|3.4|0|3|0|42\nBREACH|0|8|3|12|3.4|0|3|shape=ragged|rubble=6\n"
+     "STRUCT|0|8|8|14|13|0|0.1|0|50|footing=foundation|raise=0.6|base=31\n"),"holed.rmc");Game g(c);const World& w=g.world();
+   size_t raised=0,left=0;for(const auto& st:w.structures())if(st.material==50){raised+=std::fabs(st.top-.7f)<1e-3f;left+=st.top<.2f;}
+   check(raised==1&&left==0,"a footing keeps its own slab when a breach cuts a wall before it ("+std::to_string(raised)+", "+std::to_string(left)+")");}
+
   // ---- Footings on the land: pad, foundation, stilts, steps; a draped path; finishes on a hill ----
   {auto land=[](const std::string& body){std::string t="--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|L|0\nTERRAIN|7|1|5|16|0.45\n"
      "MAP|0|Hill|0|0|2|2|0|1|2.8|0.2|brutal_wasteland|0|0|0|0|0|-1|0|0|0|0|0\nLAYER|0|0|Ground|0|0\n";

@@ -149,7 +149,7 @@ def cpp_float(v: float) -> str:
 def catalog_text() -> str:
     rows = [
         '    {"industrial_night", "Industrial night", 0, false},',
-        '    {"zone_overcast", "Zone overcast", 0, true},',
+        '    {"zone_overcast", "Zone overcast", 0, true, 0.55f, 0.64f, 0.74f, 0.0035f, 142.2532f, 28.1764f, 2.6f, 1.f, 0.86f, 0.66f, -1.f, 1.f, 1.f, 1.f, 1.f,\n     true, true, 0.3f, 110.f, 0.38f},',
         '    {"brutal_wasteland", "Brutal wasteland", 252, true},',
     ]
     rows += [
@@ -175,7 +175,11 @@ def catalog_text() -> str:
         "    float sunAzimuth = 0, sunElevation = 0, sunIntensity = -1, sunR = 1, sunG = 1, sunB = 1;\n"
         "    float ambient = -1, ambientR = 1, ambientG = 1, ambientB = 1;\n"
         "    // How far the eye may open under it (1 = as by day): a night stays dark.\n"
-        "    float exposure = 1;\n};\n"
+        "    float exposure = 1;\n"
+        "    // Clouds that drift (drawn by the sky shader), ponds, fires and anomalies that are heard, how loud the\n"
+        "    // score sits (1 = as mixed), how far the land is seen and how wet it lies (< 0: the engine's own).\n"
+        "    bool clouds = false, wildlife = false;\n"
+        "    float music = 1, viewDistance = -1, wetness = -1;\n};\n"
         f"inline constexpr std::array<SkyboxDef, {len(rows)}> SkyboxCatalog{{{{\n"
         + "\n".join(rows)
         + "\n}};\n"

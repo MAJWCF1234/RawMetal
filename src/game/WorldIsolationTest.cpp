@@ -34,6 +34,19 @@ bool Game::testWorldIsolation(){
  {auto first=std::make_shared<AuthoredMapData>(*authored);const auto* where=first.get();const auto serial=World(0,first).definitionIdentity().serial;const bool shared=World(0,first).definitionIdentity().serial==serial;
   first.reset();auto second=std::make_shared<AuthoredMapData>(*authored);const auto again=World(0,second).definitionIdentity();
   if(!check(serial!=0&&shared&&again.serial!=serial&&authored->serial.value!=serial,(std::string("A map definition keeps one serial across its worlds and a later one never reuses it (")+(second.get()==where?"made at the freed map's address":"made elsewhere")+")").c_str()))return false;}
+ // A map on the land with a breach in it plays its own copy, and settling swaps that copy for another. Everything that only
+ // looks at the record has to look at the one that is left: not "are the rows right", which freed memory can manage for a
+ // while, but "are they the rows of the map we are holding".
+ {auto land=std::make_shared<AuthoredMapData>(*authored);land->definition.environment=Environment::Outdoor;land->skybox="psx_clear_day";land->terrain=std::make_shared<TerrainShape>();
+  Breach hole;hole.x1=4;hole.y1=4;hole.x2=8;hole.y2=4.4f;hole.bottom=0;hole.top=3;land->breaches.push_back(hole);land->structures.push_back({4,4,8,4.4f,0,3});
+  AuthoredTerminalData desk;desk.position={12,12};desk.title="A TITLE TOO LONG TO LIVE INSIDE THE STRING";desk.line1=desk.line2=desk.prompt=desk.title;land->terminals.push_back(desk);
+  auto holds=[](const World& w){const auto& kept=*w.m_mapData;if(!w.hasTerrain()||w.m_layers.size()!=kept.layers.size()||w.m_terminals.size()!=1)return false;
+   for(size_t l=0;l<w.m_layers.size();++l){if(w.m_layers[l].name.data()!=kept.layers[l].name.data())return false;for(size_t r=0;r<24;++r)if(w.m_layers[l].rows[r].data()!=kept.layers[l].rows[r].data())return false;}
+   const auto& t=w.m_terminals[0];const auto& from=kept.terminals[0];return t.title==from.title.c_str()&&t.line1==from.line1.c_str()&&t.line2==from.line2.c_str()&&t.prompt==from.prompt.c_str();};
+  World hills(0,land);if(!check(holds(hills),"A map settled onto the land keeps its tiles and its terminals' words in the record it holds"))return false;
+  if(!check(hills.definitionIdentity().serial==land->serial.value,"A map that plays its own copy is still known by the authored map's serial"))return false;
+  hills.setSkybox("psx_overcast");if(!check(holds(hills),"Changing the sky moves the tiles and the words to the new record"))return false;
+ }
  {
   World flat(0,authored);flat.buildLightOcclusion();
   if(!check(flat.m_lightSolids.size()==2&&flat.lightRayClear({2,2},3.2f,{20,20},3.2f)&&!flat.lightRayClear({2,2},3.6f,{20,20},3.6f),"Constant ceiling merges to one optical solid without changing its shadow"))return false;
@@ -44,7 +57,8 @@ bool Game::testWorldIsolation(){
   openMap->stairs.push_back({3,3,5,11,0,2,12,true,true,true,.12f,true});
   World openStairs(0,openMap);auto solidMap=std::make_shared<AuthoredMapData>(*openMap);solidMap->stairs[0].openUnderside=false;World solidStairs(0,solidMap);
   if(!check(openStairs.fits(4,10,0,1.6f)&&!solidStairs.fits(4,10,0,1.6f)&&openStairs.lightRayClear({4,9},1,{4,10},1)&&!solidStairs.lightRayClear({4,9},1,{4,10},1),"Open steel stairs preserve usable, lit space beneath treads; legacy stairs remain solid"))return false;
-  if(!check(openStairs.railBlocksHull(3.1f,10,.2f,1.833f,1.6f)&&!openStairs.railBlocksHull(4,10,.2f,1.833f,1.6f)&&!openStairs.railBlocksHull(3.1f,10,.2f,0,1.6f),"Stair side rails block falls while leaving the route and underside clear"))return false;
+  // The guard you see is for looking at; an unseen wall two metres deep does the stopping (World.cpp), so ask about the wall.
+  if(!check(openStairs.structureBlocksHull(3.1f,10,.2f,2.f,1.6f)&&!openStairs.structureBlocksHull(4,10,.2f,2.f,1.6f)&&!openStairs.structureBlocksHull(4,10,.2f,0,1.6f),"Stair side guards block falls while leaving the route and the space under the treads clear"))return false;
  }
  authored->stairs.push_back({3,3,5,11,0,2,12,true,true,true,-.1f});if(!check(rejected(),"Invalid stair tread thickness rejected"))return false;authored->stairs.clear();
  authored->fixtures.push_back({FacilityModelCount,{3,3},0,1,1,1,0});if(!check(rejected(),"Invalid fixture model rejected before renderer access"))return false;authored->fixtures.clear();

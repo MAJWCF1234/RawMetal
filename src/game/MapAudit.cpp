@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include "../world/CampaignMaps.h"
 #include "../world/CampaignExport.h"
+#include "../world/CustomCampaign.h"
 #include "../world/ModelIds.h"
 #include <fstream>
 #include <queue>
@@ -32,6 +33,96 @@ struct Reach {
 std::string at(Vec2 p){char text[48];std::snprintf(text,sizeof text,"%.2f,%.2f",p.x,p.y);return text;}
 }
 
+// Where a move from cell (x,y) at height z to the neighbouring cell lands,
+// or NaN. A step rises 45 cm; a jump clears a 1.05 m rail or climbs 1.35 m
+// when the hull fits at the apex; drops of up to 6 m are allowed.
+// With seams, a foot over the edge stands on the next map's ground, which must be loaded.
+float Game::walkLanding(int x,int y,float z,int nx,int ny,float body,bool seams)const{
+ const World& w=m_world;
+ const float nan=std::numeric_limits<float>::quiet_NaN();
+ float cx=(nx+.5f)*Cell,cy=(ny+.5f)*Cell,mx=(x+.5f)*Cell*.5f+cx*.5f,my=(y+.5f)*Cell*.5f+cy*.5f;
+ for(float rise:{Step,Jump}){
+  // Like the player, stand on the highest support under the 40 cm hull.
+  float feet=w.structureSupportBelow(cx,cy,.2f,z+rise);
+  for(float ox:{-.2f,0.f,.2f})for(float oy:{-.2f,0.f,.2f}){Vec2 foot{cx+ox,cy+oy};const World& under=seams?worldAt(foot):w;feet=std::max(feet,under.supportBelow(foot.x,foot.y,z+rise));}
+  if(!std::isfinite(feet)||feet<z-6.f||feet>z+rise)continue;
+  // This is a static geometry audit. A creature is a temporary combat
+  // obstacle and must not seal the flood or make its own spawn unreachable.
+  if(!hullFits({cx,cy},feet+.02f,body,.2f,false))continue;
+  // The move between the two cells must clear the hull: at the higher feet
+  // for a step, at the apex for a jump.
+  float clearAt=rise>Step?std::max(feet,z+Jump-.05f):std::max(feet,z);
+  if(!hullFits({mx,my},clearAt+.02f,body,.2f,false))continue;
+  return feet;
+ }
+ return nan;
+}
+// The same walk over a whole custom campaign: from the campaign's own start, over every edge that is open on both sides, with
+// the doors standing open and the cages riding. Says which named areas (ZONE) and which maps nobody can get to on foot.
+// A map can pass its own audit and still be an island; this is the one that finds islands.
+int Game::walkCampaign(const std::wstring& pack){
+ std::ofstream report("walk-campaign.txt");
+ try{
+  const auto campaign=loadCustomCampaignFile(std::filesystem::path(pack));const int count=int(campaign->maps.size());
+  struct Node{int x,y;float z;};struct Ground{std::vector<std::vector<float>> visited=std::vector<std::vector<float>>(N*N);std::vector<Node> in;int cells=0,doors=0;};
+  std::vector<Ground> ground(static_cast<size_t>(count));std::map<std::pair<int,int>,std::vector<int>> at;
+  for(int i=0;i<count;++i){const auto o=campaign->maps[size_t(i)]->definition.origin;at[{int(std::lround(o.x/24)),int(std::lround(o.y/24))}].push_back(i);}
+  Game game(campaign);
+  const float body=Player::ProneHeight+.02f;std::vector<int> waiting{campaign->startMap};bool first=true;
+  while(!waiting.empty()){
+   const int map=waiting.front();waiting.erase(waiting.begin());auto& g=ground[size_t(map)];
+   game.loadLevel(map,false,false);for(auto&c:game.m_clutter)if(c.model>=0)c.blockedTime=.5f;
+   for(int i=0;i<int(game.m_world.doors().size());++i)game.m_world.openDoor(i);game.m_world.updateDoors(2,true);
+   // A body at the edge has a shoulder in the next map. Leave that map unloaded and every edge is a wall.
+   // (A chunk calls itself resident until somebody says otherwise, blank world and all. So say otherwise.)
+   for(int i=0;i<count;++i)if(i!=map&&game.m_chunks[size_t(i)].resident){game.m_chunks[size_t(i)].world.unloadGeometry();game.m_chunks[size_t(i)].resident=false;}
+   {const auto o=game.chunkOffset(map);for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){if(!dx&&!dy)continue;const auto there=at.find({int(std::lround(o.x/24))+dx,int(std::lround(o.y/24))+dy});if(there==at.end())continue;
+     for(int other:there->second){game.ensureChunk(other);auto& c=game.m_chunks.at(size_t(other));for(int i=0;i<int(c.world.doors().size());++i)c.world.openDoor(i);c.world.updateDoors(2,true);for(auto& item:c.clutter)if(item.model>=0)item.blockedTime=.5f;}}}
+   const World& w=game.world();std::queue<Node> open;std::map<int,std::vector<Node>> out;
+   auto seen=[&](int x,int y,float z){for(float v:g.visited[size_t(y*N+x)])if(std::fabs(v-z)<.3f)return true;return false;};
+   auto seed=[&](Node n){if(!std::isfinite(n.z)||seen(n.x,n.y,n.z))return;g.visited[size_t(n.y*N+n.x)].push_back(n.z);++g.cells;open.push(n);};
+   if(first){const auto p=w.definition().playerStart;seed({int(p.x/Cell),int(p.y/Cell),w.supportBelow(p.x,p.y,w.definition().spawnHeight+1.f)});first=false;}
+   // In over the edge: the step is taken on this side, where this map's walls are.
+   for(const auto& n:g.in)seed({n.x,n.y,game.walkLanding(n.x,n.y,n.z,n.x,n.y,body,true)});
+   g.in.clear();
+   const auto& cage=w.cargoLift();bool ridden=!(cage.upper>cage.lower);if(!ridden)game.m_world.setCargoLiftHeight(cage.upper);
+   for(;;){
+    while(!open.empty()){
+     const auto n=open.front();open.pop();const int dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
+     for(int k=0;k<4;++k){const int nx=n.x+dx[k],ny=n.y+dy[k];
+      if(nx<0||ny<0||nx>=N||ny>=N){const auto o=w.definition().origin;const auto there=at.find({int(std::lround(o.x/24))+dx[k],int(std::lround(o.y/24))+dy[k]});
+       if(there!=at.end())for(int other:there->second)out[other].push_back({(nx+N)%N,(ny+N)%N,n.z});continue;}
+      const float feet=game.walkLanding(n.x,n.y,n.z,nx,ny,body,true);if(std::isfinite(feet))seed({nx,ny,feet});}
+    }
+    // A cage somebody can get into at one landing takes them to the other.
+    if(ridden)break;ridden=true;const int cx=int((cage.x1+cage.x2)*.5f/Cell),cy=int((cage.y1+cage.y2)*.5f/Cell);
+    const bool top=seen(cx,cy,cage.upper);game.m_world.setCargoLiftHeight(cage.lower);
+    if(top)seed({cx,cy,cage.lower});
+    else{// not from above: perhaps from below, and then up
+     const auto before=g.visited;for(int i=0;i<N*N;++i)for(float v:before[size_t(i)])open.push({i%N,i/N,v});
+     while(!open.empty()){const auto n=open.front();open.pop();const int dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
+      for(int k=0;k<4;++k){const int nx=n.x+dx[k],ny=n.y+dy[k];if(nx<0||ny<0||nx>=N||ny>=N)continue;const float feet=game.walkLanding(n.x,n.y,n.z,nx,ny,body,true);if(std::isfinite(feet))seed({nx,ny,feet});}}
+     if(seen(cx,cy,cage.lower)){game.m_world.setCargoLiftHeight(cage.upper);seed({cx,cy,cage.upper});}}
+   }
+   // Only crossings that lead somewhere new are worth loading the next map for.
+   for(auto&[other,list]:out){auto& there=ground[size_t(other)];bool fresh=false;
+    for(const auto& n:list){bool known=false;for(float v:there.visited[size_t(n.y*N+n.x)])known|=std::fabs(v-n.z)<.3f;for(const auto& q:there.in)known|=q.x==n.x&&q.y==n.y&&std::fabs(q.z-n.z)<.3f;
+     if(!known&&std::none_of(there.in.begin(),there.in.end(),[&](const Node& q){return q.x==n.x&&q.y==n.y&&std::fabs(q.z-n.z)<.01f;})){there.in.push_back(n);fresh=true;}}
+    if(fresh&&++there.doors<=40&&std::find(waiting.begin(),waiting.end(),other)==waiting.end())waiting.push_back(other);}
+  }
+  // Standing at an exhibit counts as being at it: plenty of areas are exactly the size of the thing they name.
+  constexpr float At=1.f;int islands=0,lost=0;
+  for(int i=0;i<count;++i){const auto& m=*campaign->maps[size_t(i)];const auto& g=ground[size_t(i)];
+   report<<"MAP "<<i<<' '<<m.name<<" at "<<m.definition.origin.x<<','<<m.definition.origin.y<<": "<<g.cells<<" cells walked\n";
+   if(!g.cells){++islands;report<<"ISLAND map "<<i<<' '<<m.name<<'\n';continue;}
+   for(const auto& zone:m.zones){int in=0;for(int y=0;y<N;++y)for(int x=0;x<N;++x){const float px=(x+.5f)*Cell,py=(y+.5f)*Cell;if(px<zone.x1-At||px>=zone.x2+At||py<zone.y1-At||py>=zone.y2+At)continue;
+     for(float v:g.visited[size_t(y*N+x)])in+=v>=zone.bottom-.1f&&v<zone.top;}
+    if(!in)++lost;report<<(in?"  zone ":"LOST zone ")<<zone.name<<" ("<<zone.x1<<','<<zone.y1<<" to "<<zone.x2<<','<<zone.y2<<"): "<<in<<" cells\n";}
+  }
+  report<<(islands+lost?"FAIL: ":"PASS: ")<<islands<<" maps and "<<lost<<" named areas cannot be reached on foot\n";
+  return islands+lost?21:0;
+ }catch(const std::exception& e){report<<"ERROR: "<<e.what()<<'\n';return 2;}
+}
 // Map audit: what a player can actually reach and what visibly floats.
 // Checks every spawn, pickup, terminal, door and the exit against the walkable
 // flood fill; then that lamps, signs, terminals and props are mounted on
@@ -48,28 +139,7 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
  for(int i=0;i<int(game.m_world.doors().size());++i)game.m_world.openDoor(i);
  game.m_world.updateDoors(2,true);
  const World& w=game.world();
- // Where a move from cell (x,y) at height z to the neighbouring cell lands,
- // or NaN. A step rises 45 cm; a jump clears a 1.05 m rail or climbs 1.35 m
- // when the hull fits at the apex; drops of up to 6 m are allowed.
- auto landing=[&](int x,int y,float z,int nx,int ny,float body){
-  const float nan=std::numeric_limits<float>::quiet_NaN();
-  float cx=(nx+.5f)*Cell,cy=(ny+.5f)*Cell,mx=(x+.5f)*Cell*.5f+cx*.5f,my=(y+.5f)*Cell*.5f+cy*.5f;
-  for(float rise:{Step,Jump}){
-   // Like the player, stand on the highest support under the 40 cm hull.
-   float feet=w.structureSupportBelow(cx,cy,.2f,z+rise);
-   for(float ox:{-.2f,0.f,.2f})for(float oy:{-.2f,0.f,.2f})feet=std::max(feet,w.supportBelow(cx+ox,cy+oy,z+rise));
-   if(!std::isfinite(feet)||feet<z-6.f||feet>z+rise)continue;
-   // This is a static geometry audit. A creature is a temporary combat
-   // obstacle and must not seal the flood or make its own spawn unreachable.
-   if(!game.hullFits({cx,cy},feet+.02f,body,.2f,false))continue;
-   // The move between the two cells must clear the hull: at the higher feet
-   // for a step, at the apex for a jump.
-   float clearAt=rise>Step?std::max(feet,z+Jump-.05f):std::max(feet,z);
-   if(!game.hullFits({mx,my},clearAt+.02f,body,.2f,false))continue;
-   return feet;
-  }
-  return nan;
- };
+ auto landing=[&](int x,int y,float z,int nx,int ny,float body){return game.walkLanding(x,y,z,nx,ny,body);};
  auto flood=[&](float body){
   Reach r;
   auto seen=[&](int x,int y,float z){for(float v:r.visited[size_t(y*N+x)])if(std::fabs(v-z)<.3f)return true;return false;};

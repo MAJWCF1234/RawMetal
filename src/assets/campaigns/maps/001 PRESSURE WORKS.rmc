@@ -8,7 +8,6 @@ META_CAMPAIGN_NAME: PRESSURE WORKS
 # state known only by its id. Edit it in the Campaign Builder like any custom map.
 #
 # What this file cannot carry (custom C++ behaviour or data the format has no field for):
-#  - map 0 (PRESSURE WORKS, campaign chunk 1): C++ supplies this chunk's floor wetness while the map leaves it unset (World::wetness); a custom map gets the default 0.3.
 #  - map 0 (PRESSURE WORKS, campaign chunk 1): C++ picks this chunk's floor and wall textures while the map sets no SURFACE (Scene3D).
 #  - map 0 (PRESSURE WORKS, campaign chunk 1): Door order matters: residency group -1 pairs the transfer door (last) and entry door (first) with the neighbouring chunks.
 
@@ -18,7 +17,7 @@ META_CAMPAIGN_NAME: PRESSURE WORKS
 CAMPAIGN|PRESSURE WORKS|0
 
 # ==== Map 0: PRESSURE WORKS (campaign chunk 1, THE PLANT) ====
-MAP|0|PRESSURE WORKS|18|24|3.5|3.5|0|0|5.5|0.32|industrial_night|0|0|0|0|0|-1|0|0|0.08|0|0
+MAP|0|PRESSURE WORKS|18|24|3.5|3.5|0|0|5.5|0.32|industrial_night|0|0|0|0|0|-1|0|0|0.08|0|0|||||0.65
 LAYER|0|0|Pressure Works / ground|0|0
 ROW|0|0|0|##...###################
 ROW|0|0|1|#................CC....#

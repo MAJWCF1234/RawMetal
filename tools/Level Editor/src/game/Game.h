@@ -698,6 +698,9 @@ public:
     static constexpr int ChunkCount=CampaignChunkCount;
     static constexpr int MaxChunks=WorldChunkCapacity;
     int chunkCount()const{return m_worldId==WorldId::Custom&&m_customCampaign?int(m_customCampaign->maps.size()):worldChunkCount(m_worldId);}
+    bool chunkOutdoors(int level)const{return m_worldId==WorldId::Custom&&m_customCampaign?m_customCampaign->maps.at(size_t(level))->definition.environment!=Environment::Interior:chunkWorld(level).outdoors();}
+    // What lies past a map's edge, from the campaign and not the built World: a neighbour need not be resident to be in the way.
+    const Horizon* chunkHorizon(int level)const{return m_worldId==WorldId::Custom&&m_customCampaign?m_customCampaign->maps.at(size_t(level))->pastTheEdge():chunkWorld(level).horizon();}
     Vec2 chunkOffset(int level)const{return m_worldId==WorldId::Custom&&m_customCampaign?m_customCampaign->maps.at(size_t(level))->definition.origin:chunkDefinition(m_worldId,level).origin;}
     Game chunkView(int level)const;
     // The World ensureChunk would make now, as a copy: the renderer builds geometry ahead from it.
@@ -1117,6 +1120,7 @@ public:
     static bool testCrates();
     // Reachability and placement audit of a campaign map (map-audit-<level>.txt).
     static bool auditMap(int level);
+    static int walkCampaign(const std::wstring& pack);float walkLanding(int x,int y,float z,int nx,int ny,float body,bool seams=false)const;
     static Game prologueInspection(int stage);
     static Game uiInspection(int view);
     static Game bodyInspection();
@@ -1889,7 +1893,8 @@ private:
     // one when the trigger says players=all. who: the first player it is ready for.
     bool scriptEventReadyFor(const ScriptEvent& event,const PlayerView& player)const;
     bool scriptEventReady(const ScriptEvent& event,int* who=nullptr)const;
-    void updateReceivingBreach();
+    int squadCount(int home,StateId squad,ScriptCondition::Source what)const;
+    void retreatSquad(const ScriptAction& action);
     void executeScriptAction(const ScriptAction& action);
     void updateNoclip(const InputState& input,float dt);
     void spawnScriptEnemy(const ScriptAction& action);

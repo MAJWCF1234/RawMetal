@@ -99,16 +99,25 @@ int main(int argc,char** argv){try{
   publish(temporary,destination);
   std::cout<<fs::path(argv[2]).filename().string()<<": "<<original.size()<<" -> "<<record.size()<<" bytes; round-trip PASS\n";return 0;
  }
- if(argc!=4)throw std::runtime_error("Usage: pack_assets source-dir output-dir bundle-path");fs::path source=argv[1],out=argv[2];fs::create_directories(out);
+ if(argc!=4)throw std::runtime_error("Usage: pack_assets source-dir output-dir bundle-path");fs::path source=argv[1],out=argv[2];fs::create_directories(out);const fs::path cache=out/"cache";fs::create_directories(cache);
  struct Entry{uint32_t id;Bytes bytes;};std::vector<Entry> entries;
  std::map<std::array<unsigned char,32>,size_t> canonicalResources;
  std::ifstream manifest(source/"assets.rc");std::ofstream rc(out/"assets-packed.rc.tmp"),report(out/"compression-report.txt.tmp");
  std::regex pattern(R"rc((\d+)\s+\w+\s+"([^"]+)")rc");std::string line;size_t total=0,originalTotal=0;
  while(std::getline(manifest,line)){std::smatch match;if(!std::regex_search(line,match,pattern))continue;
   fs::path path=source/match[2].str();std::ifstream file(path,std::ios::binary);if(!file)throw std::runtime_error("Cannot read asset");Bytes original((std::istreambuf_iterator<char>(file)),{});
+  // Packing is slow and its answer never changes: a file already packed comes out of the cache, by its contents.
+  // One edited map used to recompress two thousand files that nobody had touched. Bump PackVersion when the packing
+  // below changes. (--verify-exe still checks every resource in the EXE against its source, cached or not.)
+  constexpr char PackVersion[]="pack-1";Bytes seed(PackVersion,PackVersion+sizeof(PackVersion)-1);{const auto kind=path.extension().string();seed.insert(seed.end(),kind.begin(),kind.end());}
+  seed.insert(seed.end(),original.begin(),original.end());std::string key;for(unsigned char b:retro::assetHash(seed)){constexpr char hex[]="0123456789abcdef";key+=hex[b>>4];key+=hex[b&15];}
+  const fs::path kept=cache/(key+".rmz");Bytes record;uint32_t size=0,encoding=0;
+  if(std::ifstream old(kept,std::ios::binary);old){record.assign((std::istreambuf_iterator<char>(old)),{});if(record.size()<12||std::memcmp(record.data(),"RMZ1",4))record.clear();}
+  if(!record.empty()){std::memcpy(&size,record.data()+4,4);std::memcpy(&encoding,record.data()+8,4);}
+  else{
   retro::AnimationPredictionLayout grid;const bool gridded=path.extension()==".bin"&&retro::animationPredictionLayout(original,grid);
   if(gridded)original=retro::animationQuantize(original);
-  Bytes chosen=original,packed=compress(original);uint32_t encoding=0;
+  Bytes chosen=original,packed=compress(original);
   if(path.extension()==".ntx"){neuralPixels(source,original);encoding=13;}
   if(path.extension()==".webp"){retro::decodeLossyTexture(original);encoding=15;}
   auto candidate=[&](const Bytes& data,uint32_t method){auto compressed=compress(data);if(compressed.size()<packed.size()){chosen=data;packed=std::move(compressed);encoding=method;}};
@@ -146,8 +155,10 @@ int main(int argc,char** argv){try{
    auto predicted=retro::texturePredict(raw,false);if(retro::texturePredict(predicted,true)!=raw)throw std::runtime_error("Texture predictor round-trip failed");candidate(predicted,3);
    candidate(losslessTexture(raw),4);
   }
-  verify(packed,chosen);uint32_t size=uint32_t(chosen.size());
-  Bytes record(12+packed.size());std::memcpy(record.data(),"RMZ1",4);std::memcpy(record.data()+4,&size,4);std::memcpy(record.data()+8,&encoding,4);std::memcpy(record.data()+12,packed.data(),packed.size());
+  verify(packed,chosen);size=uint32_t(chosen.size());
+  record.resize(12+packed.size());std::memcpy(record.data(),"RMZ1",4);std::memcpy(record.data()+4,&size,4);std::memcpy(record.data()+8,&encoding,4);std::memcpy(record.data()+12,packed.data(),packed.size());
+  {const auto part=fs::path(kept.wstring()+L".tmp");std::ofstream keep(part,std::ios::binary);keep.write(reinterpret_cast<const char*>(record.data()),record.size());keep.close();if(keep)publish(part,kept);}
+  }
   auto hash=retro::assetHash(record);auto existing=canonicalResources.find(hash);
   if(existing!=canonicalResources.end()&&entries[existing->second].bytes==record){
    uint32_t target=entries[existing->second].id;record.resize(8);std::memcpy(record.data(),"RMR1",4);std::memcpy(record.data()+4,&target,4);encoding=11;
