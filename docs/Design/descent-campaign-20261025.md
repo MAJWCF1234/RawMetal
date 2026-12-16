@@ -43,8 +43,8 @@ overview says so.
 - **What they are.** Extra-dimensional beings coming through a gate (a
   portal) from their own dimension, deep in the Dark Below. They are not
   angels. Humans call them that because nothing else they know fits: they are
-  simply very powerful creatures. The gate at the Dark Heart, where LAB 4 goes
-  on alone, is that portal.
+  simply very powerful creatures. The gate at the Dark Heart, in the
+  middle of the City of Angels, is that portal (city-of-angels-20261216.md).
 - **Their order.** A primordial, feudal hierarchy: kill or be killed, and
   become the strongest. To them a human is far less than an insect.
 - **Clairvoyance.** Angels foresee the attacks that might come at them. That
@@ -104,9 +104,10 @@ breadcrumb, paid off in steps, never in one cut-scene:
 7. **The mines (77-98).** Her badge at the Abandoned Heading. Lamps left lit
    along a survey drift no one else used.
 8. **The Dark Below (99-136).** She lives among the transformed in the scrap
-   city, still herself enough to talk through their terminals. At the Dark
-   Heart she goes on through the gate alone and sends the player up. The last
-   line is hers.
+   city, still herself enough to talk through their terminals. She is waiting on
+   the other side of the gate. There she loses the rest of her humanity, Claire
+   fights her and lays her to rest (changed 2026-12-16; the old ending, where she
+   went on alone and sent the player up, is gone).
 
 ### The Cleanup Force
 
@@ -118,9 +119,9 @@ breadcrumb, paid off in steps, never in one cut-scene:
   as anyone.
 - Chapter 3: a last team holds the drill and the mine head. It is dug in, not
   hunting.
-- Chapter 4: the Force raids the scrap city to erase it. The Limitator
-  (kept out of ordinary squads until now) leads the last assault at the Deep
-  Gate.
+- Chapter 4: the Force raids the scrap city to erase it. The Limitator leads
+  their last assault. Its old place, the Deep Gate, is gone: the bridge to the
+  City of Angels is proposed (2026-12-16, not decided).
 
 #### The Investigator (decided 2026-10-29)
 
@@ -565,8 +566,8 @@ Worker actors with zombie-like motion where available, Neutral faction); their
 terminals remember what the player does. LAB 4 talks through their terminals.
 The Cleanup Force raids the city (Guard squads) and the player can defend it.
 Inner City holds the Machine Shrine (a silhouette of scavenged computers and
-drives, an altar of the facility's memory). The Pit District circles the
-opening where the first great entity lives (haven_pit opens the way).
+drives, an altar of the facility's memory). The city stops at a cliff, and the
+bridge to the City of Angels starts there (haven_bridge opens the way).
 
 | Chunk | File | Grid | Name | Floor | Ceiling | Edges |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -580,35 +581,45 @@ opening where the first great entity lives (haven_pit opens the way).
 | 156 | HavenB | -1,55 | FOUNDRY BELOW | -20 | -4 | N 8-16 @-20; E 8-16 @-20 |
 | 157 | HavenB | 0,54 | CENTRAL SPAN / NORTH | -28 | 16 | N 8-16 @-20; E 8-16 @-20; W 8-16 @-20; S 8-16 @-20 |
 | 158 | HavenB | 0,55 | CENTRAL SPAN / SOUTH | -28 | 16 | N 8-16 @-20; W 8-16 @-20; S 8-16 @-20 |
-| 159 | HavenB | 0,56 | INNER CITY | -20 | 4 | N 8-16 @-20; E 8-16 @-20; S 9-15 @-20 door [haven_pit] |
+| 159 | HavenB | 0,56 | INNER CITY | -20 | 4 | N 8-16 @-20; E 8-16 @-20; S 9-15 @-20 door [haven_bridge] |
 | 160 | HavenB | 1,56 | MACHINE SHRINE | -20 | 12 | W 8-16 @-20 |
-| 161 | HavenB | 0,57 | PIT DISTRICT | -26 | 12 | N 9-15 @-20 door; S 8-16 @-20 |
+| 161 | HavenB | 0,57 | CLIFF EDGE | -20 | 28 | N 9-15 @-20 door; S 8-16 @-20 |
 
-### The Deep (chunks 162-178, manifest 123-136)
+### The City Of Angels (chunks 162-175, manifest 123-133)
 
-The three great encounters and the end. Boss Arena I (a giant of the pit), the
-quiet Aftermath, raw cavern ecology, crystal galleries, the Scar, the Hollow
-Forest of calcified columns, human machinery impossibly deep, the Maw's funnel,
-Boss Arena II, non-Euclidean rock, the pre-human Old City, the Deep Gate, the
-Cleanup Force's last assault led by the Limitator, and the Dark Heart, where
-LAB 4 goes on alone and sends the player up (CompleteCampaign).
+Replaces The Deep (user, 2026-12-16). A bridge leaves the Scrap City's cliff and
+lands on an underground megastructure: the city the angels built round the gate
+they arrived through. They are at war in it. Most of it is abandoned and
+infested; the rest is territory, and each territory belongs to one angel and its
+caste, with the dead of every other kind lying where the border is. The player
+fights through all of them to the middle. Full design:
+docs/Design/city-of-angels-20261216.md.
 
 | Chunk | File | Grid | Name | Floor | Ceiling | Edges |
 | --- | --- | --- | --- | --- | --- | --- |
-| 162 | FinaleA | 0,58 | BOSS ARENA I / RIM | -28 | 16 | N 8-16 @-20; S 1-23 @-28 |
-| 163 | FinaleA | 0,59 | BOSS ARENA I / PIT | -28 | 16 | N 1-23 @-28; S 9-15 @-28 door [boss1_dead] |
-| 164 | FinaleA | 0,60 | AFTERMATH | -28 | -8 | N 9-15 @-28 door; S 8-16 @-28 |
-| 165 | FinaleA | 0,61 | DEEP WILDS | -28 | 4 | N 8-16 @-28; E 8-16 @-28; S 8-16 @-28 |
-| 166 | FinaleA | 1,61 | CRYSTAL GALLERIES | -28 | -6 | W 8-16 @-28; S 8-16 @-28 |
-| 167 | FinaleA | 1,62 | THE SCAR | -28 | 20 | N 8-16 @-28; W 8-16 @-24 |
-| 168 | FinaleB | 0,62 | HOLLOW FOREST | -28 | 12 | N 8-16 @-28; E 8-16 @-24; S 8-16 @-28 |
-| 169 | FinaleB | 0,63 | BURIED MACHINERY | -28 | -4 | N 8-16 @-28; S 8-16 @-10 |
-| 170 | FinaleB | 0,64 | THE MAW | -28 | 24 | N 8-16 @-10; S 6-18 @-28 |
-| 171 | FinaleB | 0,65 | BOSS ARENA II / FUNNEL | -28 | 20 | N 6-18 @-28; S 1-23 @-28 |
-| 172 | FinaleB | 0,66 | BOSS ARENA II / FLOOR | -28 | 20 | N 1-23 @-28; S 9-15 @-28 door [boss2_dead] |
-| 173 | FinaleB | 0,67 | LOWER DEPTHS | -28 | 8 | N 9-15 @-28 door; S 8-16 @-24 |
-| 174 | FinaleC | 0,68 | OLD CITY / CAUSEWAY | -28 | 16 | N 8-16 @-24; E 8-16 @-24; S 9-15 @-24 door [oldcity_seal] |
-| 175 | FinaleC | 1,68 | OLD CITY / TEMPLE | -28 | 16 | W 8-16 @-24 |
-| 176 | FinaleC | 0,69 | THE DEEP GATE | -28 | 24 | N 9-15 @-24 door; S 6-18 @-24 |
-| 177 | FinaleC | 0,70 | DEEP GATE / APPROACH | -28 | 12 | N 6-18 @-24; S 9-15 @-24 door [boss3_dead] |
-| 178 | FinaleC | 0,71 | THE DARK HEART | -28 | 24 | N 9-15 @-24 door |
+| 162 | CityA | 0,58 | THE BRIDGE / SCRAP SIDE | -28 | 28 | N 8-16 @-20; S 8-16 @-20 |
+| 163 | CityA | 0,59 | THE BRIDGE / CITY SIDE | -28 | 28 | N 8-16 @-20; S 8-16 @-20 |
+| 164 | CityA | 0,60 | CITY OF ANGELS / THE WALL | -20 | 28 | N 8-16 @-20; S 9-15 @-20 door |
+| 165 | CityA | 0,61 | CITY OF ANGELS / DEAD QUARTER | -20 | 20 | N 9-15 @-20 door; W 8-16 @-20; E 8-16 @-20; S 8-16 @-20 |
+| 166 | CityA | 1,61 | CITY OF ANGELS / THE NEST | -20 | 8 | W 8-16 @-20 |
+| 167 | CityA | -1,61 | CITY OF ANGELS / OUTCAST SHOP | -20 | 4 | E 8-16 @-20 |
+| 168 | CityA | 0,62 | CITY OF ANGELS / THE FRONT | -20 | 24 | N 8-16 @-20; W 8-16 @-20; E 8-16 @-20; S 9-15 @-20 door [city_heart_open] |
+| 169 | CityB | -1,62 | CITY OF ANGELS / STRING STREETS | -20 | 16 | E 8-16 @-20; S 8-16 @-20 |
+| 170 | CityB | -1,63 | CITY OF ANGELS / MARIONETTE STAGE | -20 | 24 | N 8-16 @-20 |
+| 171 | CityB | 1,62 | CITY OF ANGELS / OSSUARY | -20 | 12 | W 8-16 @-20; E 8-16 @-20 |
+| 172 | CityB | 2,62 | CITY OF ANGELS / DEATH HALL | -20 | 24 | W 8-16 @-20; S 9-15 @-20 door [city_death_dead] |
+| 173 | CityB | 2,63 | CITY OF ANGELS / PALE TERRACES | -20 | 28 | N 9-15 @-20 door; W 8-16 @-20 |
+| 174 | CityB | 1,63 | CITY OF ANGELS / CELESTIAL COURT | -20 | 28 | E 8-16 @-20; W 8-16 @-20 |
+| 175 | CityB | 0,63 | CITY OF ANGELS / DARK HEART | -20 | 28 | E 8-16 @-20; N 9-15 @-20 door; S 9-15 @-20 door [city_gate_open] |
+
+### The Other Side (chunks 176-178, manifest 134-136)
+
+Through the gate: the angels' home dimension. LAB 4 is waiting here. She loses
+what is left of her humanity, Claire fights her, and lays her to rest in a place
+nobody will ever dig up (CompleteCampaign).
+
+| Chunk | File | Grid | Name | Floor | Ceiling | Edges |
+| --- | --- | --- | --- | --- | --- | --- |
+| 176 | OtherSide | 0,64 | THE OTHER SIDE / ARRIVAL | -20 | 28 | N 9-15 @-20 door; S 8-16 @-20 |
+| 177 | OtherSide | 0,65 | THE OTHER SIDE / LAST SHIFT | -20 | 28 | N 8-16 @-20; S 9-15 @-20 door [lab4_gone] |
+| 178 | OtherSide | 0,66 | THE OTHER SIDE / HER REST | -20 | 28 | N 9-15 @-20 door |

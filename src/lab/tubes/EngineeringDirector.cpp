@@ -1,6 +1,5 @@
 #include "lab/Lab.h"
 #include "lab/LabAccess.h"
-#include "world/HunterPolicy.h"
 
 namespace retro::lab {
 namespace {
@@ -9,7 +8,7 @@ struct EngineeringResult {
   bool beforeThird = false, power = false, voice = false, clank = false, returnToFight = false;
   int breakers = 0, litRooms = 0;
   bool stalkerRetreated = false;
-  bool stalkerPolicy = false, stalkerAwake = false, torch = false;
+  bool stalkerEarly = false, stalkerCame = false, stalkerAwake = false, stalkerLeft = false, torch = false;
 };
 thread_local EngineeringResult result;
 const Door* door(const Game& game, std::string_view label) {
@@ -48,6 +47,7 @@ const bool registered = add({
     }
     if(frame==58) {auto& player=LabAccess::player(game);player.pos={12.f,16.5f};player.angle=kPi*.5f;}
     if(frame==110) {
+      LabAccess::playerCamera(game);
       auto& player=LabAccess::player(game);
       player.pos={17.8f,17.4f};player.z=game.world().definition().spawnHeight;
       player.angle=kPi*.5f;player.pitch=0;
@@ -55,9 +55,7 @@ const bool registered = add({
     }
     for(int tick=0;tick<19;++tick) {
       game.update({},.05f);
-      for(const auto& enemy:LabAccess::enemies(game))
-        if(enemy.hunter==stateId("eng_skinbot")&&enemy.stalkMode==Enemy::StalkMode::Retreat)
-          result.stalkerRetreated=true;
+      result.stalkerRetreated|=LabAccess::skinbotMode(game)==6;
       for(const auto& sound:LabAccess::sounds(game)){
         result.alarm|=sound.sound==Sound::PaSystemLockdown;
         if(!LabAccess::scriptState(game,stateId("eng_quiet_phase")))continue;
@@ -78,17 +76,24 @@ const bool registered = add({
       for(const auto& lamp:game.world().lights())
         if(lamp.enabledState&&LabAccess::scriptLampPower(game,lamp)>.1f)++result.litRooms;
     }
-    if(frame>=110) {
-      result.stalkerPolicy|=LabAccess::scriptState(game,hunterLightRetreatState(stateId("eng_skinbot")))!=0;
+    const bool there=LabAccess::skinbotMode(game)>=0;
+    if(frame<110)result.stalkerEarly|=there;
+    else {
+      result.stalkerCame|=there&&game.skinbotWalker();
       result.stalkerAwake|=LabAccess::scriptState(game,stateId("eng_stalker_awake"))!=0;
       result.torch|=game.hasFlashlight()&&LabAccess::scriptState(game,stateId("flashlight_on"))!=0;
     }
+    // Sent away while nobody is looking: the far end of the map, behind two walls.
+    if(frame==scene.frames-4){game.setState(stateId("eng_stalker_here"),0);auto& player=LabAccess::player(game);player.pos={2.2f,3.f};player.angle=kPi;}
+    if(scene.last())result.stalkerLeft=!there&&game.skinbotAway(180);
     result.returnToFight|=LabAccess::scriptState(game,stateId("eng_fight_resumed"))!=0;
   },
   .capture = [](Scene& scene,const Frame&) {
     if(scene.frame==6)scene.shoot("01-lockdown");
     if(scene.frame==26)scene.shoot("02-second-cage-row");
     if(scene.frame==58)scene.shoot("03-power-restored");
+    for(int f:{111,113,114,115,116,118,120,123})if(scene.frame==f){const auto* w=scene.g().skinbotWalker();char n[64];
+      std::snprintf(n,sizeof n,"stealer-%d-at-%.0f-%.0f-mode-%d",f,w?w->x:0.f,w?w->y:0.f,LabAccess::skinbotMode(scene.g()));scene.shoot(n);}
   },
   .metrics = [](Scene& scene,Report& report) {
     report.check("campaign map 180 loaded",scene.g().level()==180,"Service Spine");
@@ -99,9 +104,10 @@ const bool registered = add({
     report.check("both fakes sound during quiet, then fight resumes",result.voice&&result.clank&&result.returnToFight,
       std::string("voice=")+(result.voice?"yes":"no")+", clank="+(result.clank?"yes":"no")+
       ", fight resumed="+(result.returnToFight?"yes":"no"));
-    report.check("the sub-bay hunter retreats from a healthy player with the torch on",result.stalkerRetreated,
-      std::string("policy=")+(result.stalkerPolicy?"yes":"no")+", awake="+(result.stalkerAwake?"yes":"no")+
-      ", torch="+(result.torch?"yes":"no"));
+    report.check("nobody is in the bay until its lamp has died, and then the real skin stealer is",!result.stalkerEarly&&result.stalkerCame&&result.stalkerAwake);
+    report.check("it backs off from a healthy player with the torch on",result.stalkerRetreated&&result.torch,
+      std::string("retreated=")+(result.stalkerRetreated?"yes":"no")+", torch="+(result.torch?"yes":"no"));
+    report.check("sent away, it is gone once nobody can see it",result.stalkerLeft);
   }
 });
 }

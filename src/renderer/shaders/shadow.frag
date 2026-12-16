@@ -47,6 +47,25 @@ float bayer4(vec2 pixel){
 
 vec2 projectView(vec3 q){return vec2(q.x*p.camera.z/q.z,-q.y*p.camera.z*p.camera.y/q.z)*0.5+0.5;}
 
+// The last hand's width. The wide kernel (and a lamp's shadow map) steps clean over an eight centimetre table leg, and then
+// the table hovers. Eight taps in a small dome on the surface: what crowds it there shuts out the light, whichever it is.
+// Written out twice (occlusion.frag, shadow.frag), for the fill and for the lamps; change both.
+float contactOpen(vec3 center,vec3 normal,float turn){
+ const float Reach=0.22;float fade=1.0-smoothstep(9.0,15.0,center.z);if(fade<=0.0)return 1.0;
+ vec3 side=normalize(abs(normal.z)<0.8?cross(normal,vec3(0.0,0.0,1.0)):cross(normal,vec3(0.0,1.0,0.0))),other=cross(normal,side);
+ float bias=0.008+center.z*0.0025,shut=0.0,total=0.0;
+ for(int i=0;i<8;++i){
+  float r=(float(i)+0.5)/8.0,angle=turn*6.2831853+float(i)*2.3999632,weight=(1.05-r)*(1.05-r);total+=weight;
+  vec3 q=center+(side*cos(angle)+other*sin(angle))*Reach*r+normal*(bias*1.5+Reach*0.4*r);if(q.z<0.08)continue;
+  vec2 at=vec2(q.x*p.camera.z/q.z,-q.y*p.camera.z*p.camera.y/q.z)*0.5+0.5;if(any(lessThan(at,vec2(0.0)))||any(greaterThan(at,vec2(1.0))))continue;
+  float d=depthAt(at);
+  // Something nearer than the tap, but not so much nearer that it is only passing in front.
+  if(d>0.02&&d<q.z-bias)shut+=weight*(1.0-smoothstep(0.25,0.5,q.z-d));}
+ // One tap in eight is a table leg, four are a wall: the first has to show and the second has to stop somewhere.
+ // Near taps count most, so it fades off the thing instead of ending in a black halo round every fire cabinet.
+ float left=1.0-shut/total;return mix(1.0,left*left,fade);
+}
+
 // Screen-space lamp shadows: march toward each nearby lamp through the depth
 // buffer. Anything in front of the ray (guards, creatures, props, walls the
 // vertex bake missed) removes that lamp's estimated share of the light here.
@@ -146,5 +165,6 @@ void main(){
  vec3 shafts=lampShafts(depth,jitter);
  if(depth<0.02||depth>=min(p.grade.w,60.0)){outColor=vec4(1.0,shafts);return;} // negative: viewmodel
  vec3 center=viewPosition(uv,depth);
- outColor=vec4(lampVisibility(center,viewNormal(uv,center),jitter),shafts);
+ vec3 normal=viewNormal(uv,center);
+ outColor=vec4(lampVisibility(center,normal,jitter)*mix(0.28,1.0,contactOpen(center,normal,jitter)),shafts);
 }

@@ -13,7 +13,7 @@ Game Game::prologueInspection(int stage){
  auto frames=[&](int count){for(int i=0;i<count;++i)g.update({},1.f/60);};
  auto place=[&](Vec2 p,float z,Vec2 target,float pitch){g.m_player.pos=p;g.m_player.z=z;g.m_player.angle=std::atan2(target.y-p.y,target.x-p.x);g.m_player.pitch=pitch;};
  frames(120);
- if(stage>=1){InputState use;use.use=true;g.update(use,1.f/60);frames(stage==1?60*8:60*25);}
+ if(stage>=1){InputState use;use.use=true;g.update(use,1.f/60);frames(stage==1?60*18:60*37);}
  if(stage==2)place({13.f,5.5f},9,{18.f,5.8f},-4);
  if(stage==3)place({17.f,10.5f},9,{17.f,17.f},-8);
  // 5-8: wide from the south-east corner, the doorway, over the shoulder at the desk, west side.
@@ -22,6 +22,11 @@ Game Game::prologueInspection(int stage){
  if(stage==9)place({18.3f,5.6f},9,{20.f,5.6f},-4);
  if(stage==10)place({13.f,5.15f},9,{13.4f,3.f},2);
  if(stage==4){place({17.f,16.8f},9,{17.f,13.f},0);g.update({},1.f/60);g.setState(stateId("office_drop"),1);frames(60*4);place({16.f,17.5f},g.player().z,{18.f,15.2f},10);}
+ // 11-14: the man in the records room (at work, then at the glass), the lobby once the lights have gone, the foot of the shaft.
+ if(stage==11){g=Game();g.startNewGame();frames(120);place({13.6f,6.5f},9,{13.6f,3.f},-3);frames(60);}
+ if(stage==12)place({13.2f,6.5f},9,{13.5f,3.f},-3);
+ if(stage==13)place({13.8f,12.6f},9,{18.f,16.f},-3);
+ if(stage==14){place({17.f,16.8f},9,{17.f,13.f},0);g.update({},1.f/60);g.setState(stateId("office_drop"),1);frames(60*14);place({17.4f,20.6f},0,{12.f,20.8f},-3);frames(60);}
  g.m_logTime=std::min(g.m_logTime,1.f);g.equipWeapon(WeaponId::Fists);g.update({},1.f/60);
  return g;
 }
@@ -58,8 +63,6 @@ bool Game::testPrologue(){
  try{
   {Game menu;menu.showTitleScreen();menu.m_titleSelection=0;InputState accept{};accept.menuAccept=true;menu.update(accept,.01f);menu.update({},.01f);
    check(menu.worldId()==WorldId::Campaign&&menu.level()==PrologueChunk&&!menu.titleScreen(),"New Game from the title opens the Security Office on the campaign grid");}
-  {bool listed=false;for(const auto& pack:retro::loadCustomCampaignDirectory(std::filesystem::path("custom maps")))listed|=pack->sourceFile=="RawMetal-Security-Office-Prologue.txt";
-   check(!listed,"The prologue belongs to the main campaign, not the Custom Maps list");}
   auto saves=std::filesystem::temp_directory_path()/("rawmetal-prologue-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   std::filesystem::create_directories(saves);
   Game g;g.startNewGame();g.m_saveDirectory=saves.wstring();
@@ -71,14 +74,20 @@ bool Game::testPrologue(){
   check(g.state("office_lift_arrived")!=0,"Service lift is waiting at the security level before the alarm");
   InputState use;use.use=true;g.update(use,1.f/60);frames(1);
   check(g.state("office_chat")>0,"E opens the Lab 4 chat");
+  const auto lit=[&](Vec2 at,float reach){int on=0;for(const auto& l:g.world().lights())if(length(l.position-at)<reach&&g.lampSwitchedOn(l))++on;return on;};
+  const auto man=[&]{return g.world().actorPose(0);};
+  check(g.state("office_power")==0&&man().position.y<2.6f,"The lights are on and the man in the records room is at his cabinets");
   frames(60*12);
   {int desk=g.activeLog();check(desk>=0&&g.logTime()>0&&g.terminalMessages(desk).size()>=3&&g.terminalConversationActive(desk),"Workstation stays open past the old 9 s limit while Lab 4 is still messaging");}
-  frames(60*8);
+  frames(60*16);
   check(g.state("office_chat")>0&&!g.state("office_run"),"Chat plays before the alarm without a premature run order");
   check(g.alarmPulse()==0,"No alarm wash during the quiet chat");
+  check(g.state("office_power")==1,"The tremor comes before the alarm, and the lights start to go");
   frames(60*7);
   check(g.state("office_alarm")>0&&g.state("office_run")!=0,"Alarm follows the chat and orders the run");
   check(g.activeObjectiveText()=="Get to the service lift","Run objective replaces the workstation objective");
+  check(g.state("office_power")==2&&lit({17,13.6f},.5f)==1&&lit({12.2f,6},.4f)==0,"The lockdown takes the corridor lights and leaves the lift's");
+  check(length(man().position-Vec2{13.4f,3.5f})<.2f&&man().clip==3,"The man in the records room is at the glass");
   {Game resumed;resumed.m_saveDirectory=saves.wstring();bool loaded=resumed.loadCheckpoint();check(loaded&&resumed.worldId()==WorldId::Campaign&&resumed.level()==PrologueChunk&&resumed.state("office_run")&&resumed.activeObjectiveText()=="Get to the service lift","Run checkpoint reloads the embedded prologue in a fresh session");}
   {float peak=0;for(int i=0;i<120;++i){g.update({},1.f/60);peak=std::max(peak,g.alarmPulse());}check(peak>.8f,"Alarm klaxon drives the red beacon wash");}
   auto walk=[&](Vec2 target){for(int i=0;i<900&&length(g.player().pos-target)>.15f;++i){auto d=target-g.player().pos;g.m_player.angle=std::atan2(d.y,d.x);InputState step;step.forward=true;step.sprint=true;g.update(step,1.f/60);}return length(g.player().pos-target)<=.15f;};

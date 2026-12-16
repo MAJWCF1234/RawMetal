@@ -12,7 +12,7 @@ layout(set=0,binding=4) uniform sampler2D materialImage;
 // The bloom chain's top level (half size): the sum of six glare widths.
 layout(set=0,binding=5) uniform sampler2D bloomImage;
 // The room reflection probes (GpuRenderer captureReflections), the off-screen fallback for SSR.
-layout(set=0,binding=6) uniform sampler2DArray reflectionAtlas;
+layout(set=0,binding=6) uniform samplerCubeArray reflectionAtlas;
 layout(std430,set=0,binding=7) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];} lampGrid;
 // The look's values (LookTuning.h, GpuRenderer writeLook): the screen reflections' strength (LookA.x),
 // the screen march's roughest finish (LookB.x), a debug switch (LookC.y: 2 no screen march).
@@ -93,9 +93,8 @@ float lampScatter(vec3 rayDirection,float rayLength,vec4 lamp){
 float probeLod(float r){float a=r*r;return clamp(log2(max(80.0*a,1e-4))+LookA.w,0.0,lampGrid.probeInfo.z-1.0);}
 // The split-sum table's analytic fit (Karis, mobile), for the weight of the screen march's swap.
 vec2 envBrdfApprox(float NoV,float r){const vec4 c0=vec4(-1.0,-0.0275,-0.572,0.022);const vec4 c1=vec4(1.0,0.0425,1.04,-0.04);vec4 q=r*c0+c1;float a004=min(q.x*q.x,exp2(-9.28*NoV))*q.x+q.y;return vec2(-1.04,1.04)*a004+q.zw;}
-const vec3 CaptureForward[6]=vec3[6](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
-const vec3 CaptureRight[6]=vec3[6](vec3(0,1,0),vec3(0,-1,0),vec3(-1,0,0),vec3(1,0,0),vec3(0,1,0),vec3(0,1,0));
-const vec3 CaptureUp[6]=vec3[6](vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(-1,0,0),vec3(1,0,0));
+// The room's x,y,z as the cube map's own axes (GpuRenderer captureReflections).
+vec3 cubeDirection(vec3 d){return vec3(d.x,d.z,-d.y);}
 // What the room's probe sees along R from p: inside the room's box the ray is carried to the box
 // wall it meets first and that point looked up from the probe (parallax), so a floor reflects the
 // wall across from it, not the one behind the probe. a is the probe's weight (1 inside its box,
@@ -113,12 +112,9 @@ vec4 probeReflection(vec3 p,vec3 R,float roughness,out float sky){
  // Points within half a metre of the box are carried just inside it and always take the parallax.
  vec3 dir=R;
  if(away<0.5&&LookC.y<0.5){vec3 q=clamp(p,lo.xyz+0.02,hi.xyz-0.02);vec3 r=R+vec3(1e-5);vec3 t=max((hi.xyz-q)/r,(lo.xyz-q)/r);dir=q+R*max(min(min(t.x,t.y),t.z),0.0)-c.xyz;}
- vec3 a=abs(dir);int face=a.x>=a.y&&a.x>=a.z?(dir.x>0.0?0:1):a.y>=a.z?(dir.y>0.0?2:3):(dir.z>0.0?4:5);
- float z=max(dot(dir,CaptureForward[face]),1e-5);
- vec2 st=clamp(vec2(0.5+0.5*dot(dir,CaptureRight[face])/z,0.5-0.5*dot(dir,CaptureUp[face])/z),vec2(0.0),vec2(1.0));
  // Blurred down the mips with roughness: a mirror reads the face itself, a brushed or worn finish
  // only the room's broad light and dark.
- vec4 s=textureLod(reflectionAtlas,vec3(st,c.w*6.0+float(face)),probeLod(roughness));
+ vec4 s=textureLod(reflectionAtlas,vec4(cubeDirection(dir),c.w),probeLod(roughness));
  sky=smoothstep(300.0,900.0,s.a);
  return vec4(s.rgb,clamp(1.0-away/6.0,0.0,1.0));
 }

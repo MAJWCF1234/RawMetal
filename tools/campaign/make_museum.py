@@ -125,6 +125,24 @@ class Museum:
             if c - a > .05 and d - b > .05:
                 self.rec(m, 'WATER', m['index'], a - ox, b - oy, c - ox, d - oy, bed, top, 0)
 
+    def wear(self, kind, points, width, amount=1.0):
+        """What the floor remembers, along a walked line: 'dust', 'polish' or 'oil'. Each map gets its own length of it."""
+        number = ('dust', 'polish', 'oil').index(kind)
+        points = points if len(points) > 1 else points * 2
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            for (col, row), m in self.maps.items():
+                ox, oy, t0, t1 = col * 24, row * 24, 0.0, 1.0
+                for a, d, low in ((x1, x2 - x1, ox), (y1, y2 - y1, oy)):
+                    if abs(d) < 1e-9:
+                        t0 = t0 if low <= a <= low + 24 else 2.0
+                        continue
+                    near, far = sorted(((low - a) / d, (low + 24 - a) / d))
+                    t0, t1 = max(t0, near), min(t1, far)
+                if t1 < t0 or (t1 - t0 < 1e-6 and (x1, y1) != (x2, y2)):
+                    continue
+                at = lambda t: (round(x1 + (x2 - x1) * t - ox, 3), round(y1 + (y2 - y1) * t - oy, 3))
+                self.rec(m, 'WEAR', m['index'], number, *at(t0), *at(t1), width, amount)
+
     def stair(self, x1, y1, x2, y2, bottom, top, steps, along_y, ascending, rails=1):
         m = self.at((x1 + x2) / 2, (y1 + y2) / 2)
         ox, oy = m['col'] * 24, m['row'] * 24
@@ -273,6 +291,7 @@ def build():
     wing(s)
     science(s)
     nightwing(s)
+    floors(s)
     halls.glasshouse(s, rng, MODELS)
     catalogue = starter.models()
     big = {n for _, n, w, d, h, _ in catalogue if max(w, d) > 5 or h > 5.5}
@@ -476,7 +495,7 @@ def atrium(s):
     for x, y in ((CX - 4, CY - 4), (CX + 4, CY + 4)):
         s.light(x, y, 9.5, 1.4, 13, 4600)
     s.zone(AX1 + 2, AY1 + 2, AX2 - 2, AY2 - 2, 'THE GREAT ATRIUM', 'THE GREAT ATRIUM')
-    s.sign(CX, AY1 + 1.52, 7.8, 7.0, .7, 'ART AND MATERIALS', 'north wing', PI)
+    s.sign(CX, AY1 + 1.52, 7.8, 7.0, .7, 'ART AND MATERIALS', 'north wing', 0)
     s.sign(AX1 + 1.52, CY, 7.8, 6.0, .7, 'THE GLASSHOUSE', 'west wing', HALF)
 
 
@@ -498,6 +517,10 @@ def wing(s):
     # ribs: concrete arches across the hall every eight metres
     for x in range(x1 + 8, x2, 8):
         for yy in (y1 + 1.3, y2 - 1.3):
+            if x == CX and yy > y2 - 2:
+                # This rib's foot used to stand in the middle of the front door. A beam over the opening takes it now.
+                s.box(CX - 5.6, yy - .35, CX + 5.6, yy + .35, 5.2, 6.1, 'beton')
+                continue
             s.box(x - .35, yy - .35, x + .35, yy + .35, 0, 6.2, 'beton')
         # a flat arch is too shallow for the engine's own, so it is stepped by hand: a curve in twenty pours
         for k in range(20):
@@ -667,6 +690,22 @@ def curator(s, x, y):
     for node, (line, replies) in lines.items():
         for text, nxt in replies:
             s.rec(m, 'DIALOGUE_REPLY', m['index'], node, text, nxt, '', 1, '', '', '')
+
+
+def floors(s):
+    """A public building is worn where the public goes: door to pool, round it, and off down each wing. The carts leak."""
+    s.wear('polish', [(CX, AY2 - .5), (CX, CY + 10.4)], 3.4, .9)
+    for side in (-1, 1):
+        s.wear('polish', [(CX, CY + 10.4), (CX + side * 10.6, CY + 10.4), (CX + side * 10.6, CY), (CX + side * 10.6, CY - 10.4), (CX, CY - 10.4)], 2.2, .7)
+        s.wear('polish', [(CX + side * 10.6, CY), (CX + side * 23.5, CY)], 2.6, .8)
+    s.wear('polish', [(CX, CY - 10.4), (CX, 36), (72, 36), (118.5, 36.5)], 2.8, .85)
+    s.wear('polish', [(CX, 36), (25.5, 36)], 2.2, .6)
+    s.wear('polish', [(72, 72), (95.5, 72)], 3.0, .9)
+    s.wear('polish', [(CX - 6.8, CY + 17.6)], 2.4, .8)                     # whoever minds the desk stands here
+    s.wear('oil', [(CX + 14.5, CY + 12)], 1.5, .8)                         # under the ore cart
+    s.wear('oil', [(CX - 14.5, CY + 12)], 1.7, .7)                         # and the turbine
+    for x, y in ((AX1 + 2, AY1 + 2), (AX2 - 2, AY1 + 2), (AX1 + 2, AY2 - 2), (AX2 - 2, AY2 - 2)):
+        s.wear('dust', [(x, y)], 4.0, .8)
 
 
 def nightwing(s):

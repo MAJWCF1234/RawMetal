@@ -46,6 +46,7 @@ Nothing below Session knows about the game. Nothing in the game knows about EOS.
   ```
 - **MULTIPLAYER** (at most one): `deathmatch`, `coop`, `friendlyfire` 1 or 0; `dmmap` -1 (the start map) or a map of the campaign; `maxplayers` 2-16; `fraglimit` 0-999 (0 none); `timelimit` 0-120 minutes (0 none). A field left out keeps its default.
 - **SPAWN** (at most 64): `map`, `x` and `y` are needed. x and y are metres in that map (0-24), `z` the floor the player stands on (absolute, as the MAP spawn height), `yaw` degrees (0 east, 90 south), `team` 0 (anyone) to 4. z, yaw and team default to 0.
+- **An arena can cover several maps.** A deathmatch takes the SPAWNs of `dmmap`, and of every map with a SPAWN that touches it edge to edge, directly or through others with one. SPAWNs on a map that does not touch are left out.
 - A bad value is refused with the line and the field named (src/world/CustomCampaign.cpp `readMultiplayerRecord`).
 - The fields ride on map 0 like every campaign-wide record's, so `exportRmc` writes them back as they were written, under CAMPAIGN.
 - The Campaign Builder: the **Multiplayer** tab on the right sets the record in plain words and warns when deathmatch is on with fewer than 4 spawns on its map. The **Spawn** tool (People) places spawns: a ghost figure with an arrow follows the pointer on the plan and in 3D, R turns it, a click sets it down. tools/Level Editor/EDITOR.md has the rest.

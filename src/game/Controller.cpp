@@ -70,7 +70,7 @@ Vec2 Game::aimAssist(Vec2 stickLook,float dt)const{
   const float e=std::sqrt(yawError*yawError+pitchError*pitchError)/zone;if(e>=best)return;
   if(!m_world.rayClear(m_player.pos,eye.z,at,z))return;
   best=e;error={yawError,pitchError};};
- for(const auto& e:m_enemies)if(e.alive&&factionsHostile(e.faction,AiFaction::Player))consider(e.pos,(e.bodyBottom()+e.bodyTop())*.5f,.45f);
+ for(const auto& e:m_enemies)if(e.alive&&e.rise<HollowedRise&&factionsHostile(e.faction,AiFaction::Player))consider(e.pos,(e.bodyBottom()+e.bodyTop())*.5f,.45f);
  for(size_t i=0;i<m_friendlyActors.size();++i){const auto& npc=m_friendlyActors[i];if(npc.level!=m_level)continue;const auto& track=npc.track();
   if(track.ai.mode!=ActorAiMode::Guard||!track.ai.armed||!autonomousActor(track)||npcIncapacitated(i)||(track.deadState&&state(track.deadState))||!guardHostileToPlayer(i))continue;
   consider(npc.pose.position,npc.pose.z+track.scale*.62f,.35f);}

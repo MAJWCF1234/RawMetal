@@ -1,7 +1,7 @@
 META_LEVEL_ID: 0
-META_LEVEL_NAME: DEEP GATE / APPROACH
+META_LEVEL_NAME: CLIFF EDGE
 META_DEFAULT_TARGET: CUSTOM
-META_CAMPAIGN_NAME: DEEP GATE / APPROACH
+META_CAMPAIGN_NAME: CLIFF EDGE
 
 # Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
 # is the map's own data. States the map sources spell keep their names; "#1234567" is a
@@ -9,15 +9,15 @@ META_CAMPAIGN_NAME: DEEP GATE / APPROACH
 #
 # Nothing was left out: this file carries every record of its maps.
 
-# CAMPAIGN_BASE|chunk=177|version=1.9.5|hash=a681197d966143e087c07f2ecc38208889b7ad6aac12871e31a5eebdd1867404
+# CAMPAIGN_BASE|chunk=161|version=1.9.5|hash=5cc5b4ea70429c05bf716ab3e33d58ea04e92f9cc02274cf1c396e1fe535d819
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
-CAMPAIGN|DEEP GATE / APPROACH|0
+CAMPAIGN|CLIFF EDGE|0
 
-# ==== Map 0: DEEP GATE / APPROACH (campaign chunk 177, THE DEEP, sealed) ====
-MAP|0|DEEP GATE / APPROACH|169|2376|12|2.2|-24|0|12|0.26|industrial_night|1|0|0|0|0|94|0|8|1.571|0|0
-LAYER|0|0|DEEP GATE / APPROACH|-24|0
-ROW|0|0|0|######............######
+# ==== Map 0: CLIFF EDGE (campaign chunk 161, THE SCRAP CITY, sealed) ====
+MAP|0|CLIFF EDGE|169|2064|12|2.2|-20|0|28|0.26|industrial_night|0|1|0|0|0|82|0|2|1.571|0|0
+LAYER|0|0|CLIFF EDGE|-20|0
+ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#
 ROW|0|0|2|#......................#
 ROW|0|0|3|#......................#
@@ -40,11 +40,11 @@ ROW|0|0|19|#......................#
 ROW|0|0|20|#......................#
 ROW|0|0|21|#......................#
 ROW|0|0|22|#......................#
-ROW|0|0|23|#########......#########
-DOOR|0|9|15|23.5|0|0|1|0|0|-1|boss3_dead|1
-LIGHT|0|6|6|11.6|0|0|1.2|10|4200|0
-LIGHT|0|6|18|11.6|0|0|1.2|10|4200|0
-LIGHT|0|18|6|11.6|0|0|1.2|10|4200|0
-LIGHT|0|18|18|11.6|0|0|1.2|10|4200|0
-ZONE|0|0|0|24|24|DEEP GATE / APPROACH / UNDER CONSTRUCTION|-1000|1000
+ROW|0|0|23|########........########
+DOOR|0|9|15|0.5|0|1|0|0|0|-1||1
+LIGHT|0|6|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|6|18|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|18|-0.4|0|0|1.2|24|4200|0
+ZONE|0|0|0|24|24|CLIFF EDGE / UNDER CONSTRUCTION|-1000|1000
 --- CUSTOM_CAMPAIGN_DATA_END ---

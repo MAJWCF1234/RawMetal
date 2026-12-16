@@ -16,7 +16,7 @@ FORMAT|2
 CAMPAIGN|ENGINEERING / VENT TRUNK|0
 
 # ==== Map 0: ENGINEERING / VENT TRUNK (campaign chunk 203, DEEP RESEARCH SERVICES, sealed) ====
-MAP|0|ENGINEERING / VENT TRUNK|49|1416|18|18|-15|0|-11.2|0.2|industrial_night|0|0|0|1|0|97|0|9|3.1415927|0|0
+MAP|0|ENGINEERING / VENT TRUNK|49|1416|18|18|-15|0|-11.2|0.2|industrial_night|0|0|0|1|0|97|0|9|3.1415927|0|0|0.125|0.12|0.11|0.0125
 SURFACE|0|1|0|6
 LAYER|0|0|ENGINEERING / VENT TRUNK|-15|0
 ROW|0|0|0|########################
@@ -159,9 +159,9 @@ FIXTURE|0|544|8|18|1.1599998|0.6|0.34|0.45|0.6|0
 FIXTURE|0|555|22.94|16|2.3999996|0.36|0.119|0.176|-1.5707964|0
 LIGHT|0|1.02|5.5|-12.5|1|0|0.34|4.2|3000|0|eng_power_restored||1|1.4|0.7|||||||1|0.12|0.06
 LIGHT|0|9|8.5|-11.5|0|0|0.8|8|4200|0
-LIGHT|0|9|17.5|-11.5|0|0|0.8|8|4200|0
+LIGHT|0|9|17.5|-11.5|0|0|0.8|8|4200|0|eng_trunk_dark|1|1
 LIGHT|0|14|8.5|-11.5|0|0|0.8|8|4200|0
-LIGHT|0|14|17.5|-11.5|0|0|0.8|8|4200|0
+LIGHT|0|14|17.5|-11.5|0|0|0.8|8|4200|0|eng_trunk_dark|1|1
 LIGHT|0|19|8|-11.5|0|0|0.8|8|4200|0
 LIGHT|0|19|18|-11.5|0|0|0.8|8|4200|0
 LIGHT|0|13|13|-11.5|0|0|0.8|8|4200|0
@@ -395,4 +395,81 @@ FIXTURE|0|300|22.95|6.27|1.9|0.82|0.06|0.8|-1.571|0
 PIPE|0|22.64|9.45|23.045|9.45|-12.38|0.11|-12.38|4
 PIPE|0|22.64|14.55|23.045|14.55|-12.38|0.11|-12.38|4
 # ENG-PASS end
+# FLOORS begin (tools/campaign/floor_history.py)
+WEAR|0|1|21.25|17.25|10.75|17.25|1.69|0.7
+WEAR|0|1|6.75|16.25|3.75|19.25|1.7|0.7
+WEAR|0|1|9.75|16.25|6.75|16.25|1.23|0.7
+WEAR|0|1|22.25|13.75|22.25|16.25|0.7|0.7
+WEAR|0|1|23.75|12.25|22.25|13.75|1.4|0.7
+WEAR|0|1|22.25|16.25|21.25|17.25|1.02|0.7
+WEAR|0|1|10.75|17.25|9.75|16.25|1.38|0.7
+WEAR|0|2|2.18|20.52|2.23|20.77|0.86|0.75
+WEAR|0|2|19.01|2.11|19.22|2.17|0.94|0.75
+WEAR|0|2|9.41|21.8|9.69|21.78|0.89|0.75
+WEAR|0|0|1.25|1.25|1.25|1.25|5.5|0.7
+WEAR|0|0|14.25|5.25|14.25|5.25|5.5|0.7
+WEAR|0|0|6.75|9.25|6.75|9.25|5.5|0.7
+WEAR|0|0|22.75|2.25|22.75|2.25|5.5|0.7
+WEAR|0|0|22.75|22.75|22.75|22.75|5.5|0.69
+# FLOORS end
+# ---- scene (engineering_scenes.py) ----
+ANIM|0|trunk_dressing|skinbot|8.2|0
+ANIM_KEY|0|trunk_dressing|root|0|1|0|0|0|0|0|0
+ANIM_KEY|0|trunk_dressing|root|1.2|1|0|0.1|0|-4|6|0
+ANIM_KEY|0|trunk_dressing|root|2.4|1|0|0|0.05|5|2|0
+ANIM_KEY|0|trunk_dressing|root|3.6|1|0|0.12|0|-5|7|0
+ANIM_KEY|0|trunk_dressing|root|4.6|1|0|0|0|0|0|0
+ANIM_KEY|0|trunk_dressing|root|6.5|1|0|0|0|0|0|0
+ANIM_KEY|0|trunk_dressing|root|6.75|1|0|0|-0.3|0|0|0
+ANIM_KEY|0|trunk_dressing|root|7.5|1|0|0|4.6|0|-20|0
+ANIM_KEY|0|trunk_dressing|armL|0|1|0.1|0.2|1.1
+ANIM_KEY|0|trunk_dressing|armL|1.2|1|0.2|0.4|1.75
+ANIM_KEY|0|trunk_dressing|armL|2.4|1|0.15|0.3|1.1
+ANIM_KEY|0|trunk_dressing|armL|3.6|1|0.2|0.4|1.7
+ANIM_KEY|0|trunk_dressing|armL|4.6|1|0.1|0.2|1.2
+ANIM_KEY|0|trunk_dressing|armL|6.5|1|0.1|0.2|1.2
+ANIM_KEY|0|trunk_dressing|armL|6.75|1|0|0.1|1.5
+ANIM_KEY|0|trunk_dressing|armL|7.5|1|0|0.1|6.2
+ANIM_KEY|0|trunk_dressing|armR|0|1|-0.1|0.2|1.1
+ANIM_KEY|0|trunk_dressing|armR|1.2|1|-0.2|0.4|1.75
+ANIM_KEY|0|trunk_dressing|armR|2.4|1|-0.15|0.3|1.1
+ANIM_KEY|0|trunk_dressing|armR|3.6|1|-0.2|0.4|1.7
+ANIM_KEY|0|trunk_dressing|armR|4.6|1|-0.1|0.2|1.2
+ANIM_KEY|0|trunk_dressing|armR|6.5|1|-0.1|0.2|1.2
+ANIM_KEY|0|trunk_dressing|armR|6.75|1|0|0.1|1.5
+ANIM_KEY|0|trunk_dressing|armR|7.5|1|0|0.1|6.2
+ANIM_KEY|0|trunk_dressing|legL|0|0|0|0|0
+ANIM_KEY|0|trunk_dressing|legL|6.75|0|0|0|0
+ANIM_KEY|0|trunk_dressing|legL|7.5|0|0|0|4.3
+ANIM_KEY|0|trunk_dressing|legR|0|0|0|0|0
+ANIM_KEY|0|trunk_dressing|legR|6.75|0|0|0|0
+ANIM_KEY|0|trunk_dressing|legR|7.5|0|0|0|4.3
+ANIM_KEY|0|trunk_dressing|head|0|0|0|5|0
+ANIM_KEY|0|trunk_dressing|head|2|1|0|14|10
+ANIM_KEY|0|trunk_dressing|head|4.4|0|0|8|-8
+ANIM_KEY|0|trunk_dressing|head|4.7|0|-120|0|0
+ANIM_KEY|0|trunk_dressing|head|5.4|1|-120|0|28
+ANIM_KEY|0|trunk_dressing|head|6.6|0|-120|0|28
+ANIM_KEY|0|trunk_dressing|sound|0.6|0|105|0.5
+ANIM_KEY|0|trunk_dressing|sound|2.2|0|154|0.5
+ANIM_KEY|0|trunk_dressing|sound|4.65|0|150|0.9
+ANIM_KEY|0|trunk_dressing|sound|6.7|0|153|0.9
+ANIM_KEY|0|trunk_dressing|sound|7.4|0|154|0.8
+ANIM_KEY|0|trunk_dressing|state|5.9|0|1|eng_trunk_dark
+ANIM_KEY|0|trunk_dressing|state|6|0|0|eng_trunk_dark
+ANIM_KEY|0|trunk_dressing|state|6.15|0|1|eng_trunk_dark
+ANIM_KEY|0|trunk_dressing|state|6.25|0|0|eng_trunk_dark
+ANIM_KEY|0|trunk_dressing|state|6.4|0|1|eng_trunk_dark
+ANIM_SPAWN|0|trunk_dressing|trunk_dressing|14.4|17|-15|90|eng_trunk_scene|1|0|0|7.6|1|0|1
+CHAIN|0|14.4|18.6|-11.2|1.35|0.014
+HUNG_SUIT|0|14.4|18.6|-12.6|1.6
+SCRIPT_EVENT|0|eng_trunk_seen|18|8.8|23.9|17.2|-100|100||1|0|editorlabel=Caught dressing
+SCRIPT_REQUIRE|0|eng_trunk_seen|skinroam_room|!=|190
+SCRIPT_ACTION|0|eng_trunk_seen|STATE|eng_trunk_scene|1|editortarget=Skin stealer dresses
+SCRIPT_ACTION|0|eng_trunk_seen|STATE|skinroam_grace|25000|editortarget=Roaming one stays away
+SCRIPT_EVENT|0|eng_trunk_lamps|0|0|24|24|-100|100||1|0|editorlabel=Trunk lamps come back
+SCRIPT_REQUIRE|0|eng_trunk_lamps|eng_trunk_dark|=|1
+SCRIPT_TRIGGER|0|eng_trunk_lamps|map|all|1
+SCRIPT_ACTION|0|eng_trunk_lamps|LATER|eng_trunk_dark|0|4.5
+# ---- end scene ----
 --- CUSTOM_CAMPAIGN_DATA_END ---

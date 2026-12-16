@@ -1792,6 +1792,11 @@ float World::supportBelowUncached(float x,float y,float feet,bool cavities)const
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.top<=feet+.025f&&!paneColumnOpen(index,x,y,s.bottom,s.top-s.bottom))result=std::max(result,s.top);}
  return result;
 }
+float World::planFloor(float x,float y,float feet)const{
+ float floor=hasTerrain()?terrainSurfaceBelow(x,y,feet+.03f):floorHeight(x,y);
+ for(auto index:structureIndices(x,y)){const auto& s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.top<=feet+.025f)floor=std::max(floor,s.top);}
+ return floor;
+}
 float World::structureSupportBelow(float x,float y,float radius,float feet)const{
  float top=-100.f;
  auto support=[&](const Structure&s){if(s.solid&&s.x2>s.x1&&s.y2>s.y1&&s.top<=feet+.025f&&

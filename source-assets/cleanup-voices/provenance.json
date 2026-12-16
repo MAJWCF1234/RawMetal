@@ -6,8 +6,8 @@
     "similarity_boost": 0.75
   },
   "codec": "MP3 22050 Hz mono, LAME VBR q6",
-  "bank_bytes": 7343465,
-  "bank_sha256": "9b73419f89283ea8b62e42e7f59e0d88b8cd6f404f2094bc26d36435e9523a77",
+  "bank_bytes": 7810929,
+  "bank_sha256": "0cb11985e502c4b01d1736b4ad40e15388440858b2e5e42bdd2acd138e4311f3",
   "clips": [
     {
       "id": "assault-patrol-0",
@@ -3691,6 +3691,226 @@
       "model": "eleven_v4",
       "seed": 11,
       "public_address": false
+    },
+    {
+      "id": "md_seated_pa",
+      "master_sha256": "0ed830cd7eed0712f753b68b23fe70f0b505e72617200030aaf60148d86d5d76",
+      "generation_identity": "d440346f594560a7e1a5400d94794656ea8fc039f8d4eb35eb9175afca35ccf2",
+      "seconds": 4.0405,
+      "clip_bytes": 23904,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "medd_release_pa",
+      "master_sha256": "630075261ff46ab69796cb04a06dd766062fea43a1467a92282bc937d0a44786",
+      "generation_identity": "c1734d4f0f675fb1775cad01877df4928d5dd9d34c8826b07b9fc1967a13bbb1",
+      "seconds": 3.3474,
+      "clip_bytes": 18382,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_purge_pa_1",
+      "master_sha256": "c95e2cfbb5024aced2da8e22104efbaee3c79de545126f78fd33f2f52a54e790",
+      "generation_identity": "c7da881c17d6d32ae9e62095799f1ccf62985cb9b8fa9a378a9c5114abf03baa",
+      "seconds": 5.5286,
+      "clip_bytes": 31967,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_purge_pa_2",
+      "master_sha256": "c5a625a8493a0017682d87d026002af7ed28ee27667a1d6029aea8fbab16a1d2",
+      "generation_identity": "51e58d76db70c3683a6d31ee99788d088bebecf0acbefdfdd6e766d1e04b2679",
+      "seconds": 5.5174,
+      "clip_bytes": 31078,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_diag_1",
+      "master_sha256": "f2512a626806de1d980cb24d12a90ed6c17a00e8f818e53927a19c3e74caeb7b",
+      "generation_identity": "c09d22cae33ba813307c7a2411445fdf408878d9aa289160284f316395ffaece",
+      "seconds": 2.1768,
+      "clip_bytes": 14024,
+      "radio": true,
+      "model": "eleven_v3",
+      "seed": 11,
+      "public_address": false
+    },
+    {
+      "id": "anl_diag_2",
+      "master_sha256": "9e8e6f22a7847758b9c8dd095bcaf196aa1397b64d7132b085175a60cce4da1c",
+      "generation_identity": "903b87fb87e278165ca41619093ae5ecb9c41cb0530f892cb933796fab870eea",
+      "seconds": 4.5378,
+      "clip_bytes": 27946,
+      "radio": true,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": false
+    },
+    {
+      "id": "anl_diag_3",
+      "master_sha256": "2160406768f7362648f6eb7dd41ab14f6bf2c2f6b90131bfa1cc399ca02d1809",
+      "generation_identity": "2722e743ebae6c7f7adea84cc4e05a171413fc71e08066eba6b7ff74e96bc857",
+      "seconds": 2.1877,
+      "clip_bytes": 10373,
+      "radio": true,
+      "model": "eleven_v3",
+      "seed": 47,
+      "public_address": false
+    },
+    {
+      "id": "anl_diag_4",
+      "master_sha256": "4f8ea63ad609e8a66670de73837afb3ec91ec85820b2a85526d2db6765392da6",
+      "generation_identity": "a26ddc309c76be7124d6ecddcfd10fba7b48febb268beafcd5ad2c3839d07399",
+      "seconds": 7.6044,
+      "clip_bytes": 43499,
+      "radio": true,
+      "model": "eleven_v4",
+      "seed": 47,
+      "public_address": false
+    },
+    {
+      "id": "anl_diag_5",
+      "master_sha256": "6ffb4ce92c14fec94759fcf63c30bdc2e0d4843f1f7a2620962bd0b3cc6f5994",
+      "generation_identity": "327bc12628a563a3d694cad770c83ac460660cbc084a8000d06c71aafa664536",
+      "seconds": 2.8607,
+      "clip_bytes": 15865,
+      "radio": true,
+      "model": "eleven_v3",
+      "seed": 202,
+      "public_address": false
+    },
+    {
+      "id": "anl_diag_6",
+      "master_sha256": "1e9b442ea09faf0833c0cbc1fa1bae1749f2681f52bfd6b3fa2206befc25f039",
+      "generation_identity": "58926a2f9d572faef49205de8e9af87a5be76480d1f87cc4acb9b4c60e1e2222",
+      "seconds": 1.7642,
+      "clip_bytes": 9487,
+      "radio": true,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": false
+    },
+    {
+      "id": "anl_l4_door_1",
+      "master_sha256": "8be45b7cc1c5a342f1d7a8759d0fbadbfe2465654277f39eb2384e05a610b049",
+      "generation_identity": "d4bf5799ac46d88bb4849dcaa13f1a0974b6dba37246fb163cecae4191c0b0e4",
+      "seconds": 5.0299,
+      "clip_bytes": 27600,
+      "radio": true,
+      "model": "eleven_v3",
+      "seed": 11,
+      "public_address": false
+    },
+    {
+      "id": "anl_l4_door_2",
+      "master_sha256": "11665b8582849366190b05220f3a8c02f27fe12928600e615061bf91ca4c9f1a",
+      "generation_identity": "bd88032a97a3e95c2571127f7dbd91740d8285be6eef43f6bea314cbf47ae34e",
+      "seconds": 6.7193,
+      "clip_bytes": 31621,
+      "radio": true,
+      "model": "eleven_v3",
+      "seed": 11,
+      "public_address": false
+    },
+    {
+      "id": "anl_l4_door_3",
+      "master_sha256": "29ce8ce15d53805db82af1002cae881d302141ddc648caee9799c2abf558fc8b",
+      "generation_identity": "a29f80fbf2bf6c7f42b8147b2b8e2e848cdb71ef765a0772caf0e0119beb215e",
+      "seconds": 4.786,
+      "clip_bytes": 30396,
+      "radio": true,
+      "model": "eleven_v3",
+      "seed": 11,
+      "public_address": false
+    },
+    {
+      "id": "anl_tape_1",
+      "master_sha256": "81aef2586e5780020471c95932363dd669e4c276890b3eb5031e68cc368deee2",
+      "generation_identity": "1cd9bf605c2bc0ebeba89eaffcb92f2a4dec4ec43dfddf1660afdb19d80a1a45",
+      "seconds": 1.6034,
+      "clip_bytes": 10557,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 47,
+      "public_address": true
+    },
+    {
+      "id": "anl_tape_2",
+      "master_sha256": "8b0de4c6bed76b1a43f92ca4bff37d1218484a4e4a78a41fe7491d7ab33d6ec8",
+      "generation_identity": "05afe91db8ee192ab08a27b80e5c6a0c670f1035c8a4ffb64910ed46341099f6",
+      "seconds": 4.2682,
+      "clip_bytes": 23774,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_tape_3",
+      "master_sha256": "c5b5702bbbd88ee8ce159063b47d95dde5464d20e540b3c0913993fcfce480d5",
+      "generation_identity": "e3696bdd5ced0ba330da76b3d4fa40f2c5948d2afd61d7dea884852a6e54c809",
+      "seconds": 4.7145,
+      "clip_bytes": 29137,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_tape_4",
+      "master_sha256": "1d2be980312b639d0899b3d04aa44bf654b86c5726b3a2f722c0918a61cd6704",
+      "generation_identity": "3e458af471a46c13b1b0641f88260e87b241f0a010ce2f8c03faee4d215d7989",
+      "seconds": 3.1095,
+      "clip_bytes": 20111,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_tape_5",
+      "master_sha256": "c68bcab77abc69d7540c3ce6e97eaa4c3fd7c31b5dc74aec40e2b1a434850804",
+      "generation_identity": "816e51d2026041fc2fd2bebe00ce25fd26fbf89852be1f42f4928f7590192af3",
+      "seconds": 1.4555,
+      "clip_bytes": 8498,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_tape_6",
+      "master_sha256": "a807b34fedeae75d12bf6fd252e663f02f6b1a803ff883444f50ffb5a8e6356f",
+      "generation_identity": "06648745cd00d479a5fe551f439ece4a0448f14ce611facc23204179f4876930",
+      "seconds": 3.6153,
+      "clip_bytes": 21740,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
+    },
+    {
+      "id": "anl_tape_7",
+      "master_sha256": "539875bb79795de5853b19d5a2b6263163c7b8855ada20ece312039f74a1ed9f",
+      "generation_identity": "378ca5df4f52489aa7ef94fb176cd09e508c448eb8f2eb399da2fdb09be62a65",
+      "seconds": 6.4639,
+      "clip_bytes": 37425,
+      "radio": false,
+      "model": "eleven_v4",
+      "seed": 11,
+      "public_address": true
     }
   ]
 }

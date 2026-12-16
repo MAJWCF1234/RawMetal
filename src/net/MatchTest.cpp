@@ -104,6 +104,10 @@ bool Match::selfTest(std::ostream& report){
   c->multiplayer.fragLimit=2;c->multiplayer.timeLimitMinutes=0;c->multiplayer.friendlyFire=false;
   c->multiplayer.spawns={{0,4.5f,4.5f,0,45,0},{0,19.5f,4.5f,0,135,0},{0,4.5f,10.5f,0,-45,0},{0,19.5f,10.5f,0,-135,0}};
   return std::shared_ptr<const CustomCampaign>(c);};
+ {auto c=*hostCampaign();auto tile=[&](float x,float y){auto m=std::make_shared<std::remove_cvref_t<decltype(*c.maps[0])>>(*c.maps[0]);m->definition.origin={x,y};return m;};
+  const Vec2 at=c.maps[0]->definition.origin;c.maps.resize(1);c.maps.push_back(tile(at.x+24,at.y));c.maps.push_back(tile(at.x+48,at.y));c.maps.push_back(tile(at.x+24,at.y+24));c.maps.push_back(tile(at.x+96,at.y));c.maps.push_back(tile(at.x-24,at.y-24));
+  c.multiplayer.spawns={{0,4,4,0,0,0},{1,4,4,0,0,0},{2,4,4,0,0,0},{4,4,4,0,0,0},{5,4,4,0,0,0}};
+  check(spawnArena(c,0)==std::vector<char>{1,1,1,0,0,0},"an arena takes the spawns of the maps it touches, and through them; not one with no spawn, one standing apart or one at its corner");}
  auto makeHost=[&]{auto g=std::make_unique<Game>(hostCampaign());g->m_customMapDirectory=hostMaps.wstring();return g;};
  auto makeGuest=[&](const fs::path& folder,bool hasArena){auto g=std::make_unique<Game>(loadCustomCampaignFile(guestMaps/"Lobby.rmc"));g->m_customMapDirectory=folder.wstring();
   if(hasArena)g->m_customCampaigns.push_back(loadCustomCampaignFile(folder/arenaFile));return g;};

@@ -313,6 +313,24 @@ void Game::updateSkinbotRoam(float dt){
    soundAt(away==1?Sound::OneMetalDrag:Sound::OneMetalBang,{edge.x,edge.y,m_player.z+1.5f},away==1?.85f:.45f,away==1?.8f:.7f);}
  }
 }
+// skinbot.wake=state on the fixture: there is nobody there until the state is set, and when it is cleared it leaves the
+// first moment you aren't looking. The state a placed one waits for, or 0. (Yes, it's looked up by name every frame. It's
+// one string on one fixture on two maps. Go and optimise something that shows up in a profile.)
+static StateId skinbotWake(const World& world){
+ const auto* map=world.mapData();if(!map)return 0;
+ const auto& fixtures=world.fixtures();
+ for(size_t i=0;i<fixtures.size();++i){if(fixtures[i].model!=skinbot::Model||!fixtures[i].visible)continue;
+  const auto fields=map->recordFields.find(recordFieldKey("FIXTURE","",int(i)));if(fields==map->recordFields.end())return 0;
+  const auto* wake=findNamedField(fields->second,"skinbot.wake");return wake&&!wake->value.empty()?stateId(wake->value):0;}
+ return 0;
+}
+bool Game::skinbotAway(int level)const{
+ if(skinbotRoaming())return true;
+ if(level<0||level>=chunkCount())return false;
+ if(m_skinbots.count(level))return false;
+ const StateId wake=skinbotWake(level==m_level?m_world:m_chunks[level].world);
+ return wake&&!state(wake);
+}
 const skinbot::Walker* Game::skinbotWalker()const{
  const auto it=m_skinbots.find(m_level);
  return it==m_skinbots.end()?nullptr:&it->second.walker;
@@ -356,7 +374,7 @@ void Game::updateSkinbot(float dt){
  if(found==m_skinbots.end()||found->second.remote){
   if(skinbotRoaming())return;   // one mind, one body: while it travels, no other stands waiting
   for(const auto& fixture:m_world.fixtures())if(fixture.model==skinbot::Model&&fixture.visible){spawn=&fixture;break;}
-  if(!spawn)return;
+  if(!spawn||skinbotAway(m_level))return;
   found=m_skinbots.insert_or_assign(m_level,SkinbotState{}).first;
  }
  auto& bot=found->second;
@@ -376,7 +394,7 @@ void Game::updateSkinbot(float dt){
   return floor;
  };
  if(spawn){
-  bot.home=spawn->position;
+  bot.home=spawn->position;bot.wakeSwitch=skinbotWake(m_world);
   if(const auto* map=m_world.mapData()){
    const auto fields=map->recordFields.find(recordFieldKey("FIXTURE","",int(spawn-m_world.fixtures().data())));
    bot.tune={};
@@ -393,6 +411,9 @@ void Game::updateSkinbot(float dt){
   const float floor=m_world.floorHeight(at.x,at.y)+spawn->base;
   walker.place(at.x,at.y,spawn->yaw,ground,floor+.3f);
  }
+ // Sent away: never in view, and never with somebody on its blade.
+ if(!spawn&&bot.wakeSwitch&&!bot.summoned&&!state(bot.wakeSwitch)&&bot.mode!=SkinbotState::Mode::Hook&&
+    !m_world.rayClear(m_player.pos,m_player.z+m_player.eye,{walker.x,walker.y},walker.z+1.4f)){m_skinbots.erase(found);return;}
  // The service switch parks the chassis so the joints can be moved by hand.
  const bool parked=bot.serviceSwitch&&state(bot.serviceSwitch);
  if(parked){
@@ -453,7 +474,14 @@ void Game::updateSkinbot(float dt){
   if(prop.top<=feet+.06f||prop.bottom>=feet+SkinbotBodyHeight||prop.contact==SkinbotContact::Push)return false;
   return prop.contact==SkinbotContact::Block||prop.top>feet+skinbot::Walker::Climb-.035f;
  };
+ // A pool of light is one more thing in the way: never into it, always out of it. A strike already thrown does not stop for one.
+ const auto pools=bot.huntSwitch&&state(bot.huntSwitch)&&bot.mode!=SkinbotState::Mode::Lunge&&bot.mode!=SkinbotState::Mode::Hook?shunnedPools(feet):std::vector<ShunnedPool>{};
+ auto litClear=[&](Vec2 point,float spare){
+  for(const auto& pool:pools)if(const float depth=pool.depth(point)+spare;depth>0&&depth>=pool.depth(origin)+spare)return false;
+  return true;
+ };
  auto routeClear=[&](Vec2 point){
+  if(!litClear(point,.15f))return false;
   for(const auto& prop:props)if(blocks(prop)){
    const float depth=prop.penetration(point,SkinbotRouteRadius);
    if(depth>0&&depth>=prop.penetration(origin,SkinbotRouteRadius))return false;
@@ -506,6 +534,7 @@ void Game::updateSkinbot(float dt){
  const skinbot::BodyClear clear=[&](skinbot::W next){
   const Vec2 point{next.x,next.y};
   if(lengthSq(point-origin)<1e-9f)return true;
+  if(!litClear(point,0))return false;
   for(const auto& prop:props)if(blocks(prop)){
    const float depth=prop.penetration(point,SkinbotBodyRadius);
    if(depth>0&&depth>=prop.penetration(origin,SkinbotBodyRadius))return false;
@@ -649,6 +678,19 @@ void Game::updateSkinbotGrip(const InputState& input,float dt){
  }
 }
 
+// It has hated the torch since the day it was built. This is the same thing, for a lamp nobody has to hold:
+// hang one on a rope and the safe place swings with it.
+std::vector<Game::ShunnedPool> Game::shunnedPools(float floor)const{
+ std::vector<ShunnedPool> pools;
+ for(const auto& lamp:m_world.lights()){
+  if(lamp.shun<=0||lampPower(lamp)<.2f)continue;
+  Point3 at=lamp.emitter();
+  if(Point3 hung;hungLampAt(lamp,hung))at=hung;
+  if(at.z<floor||at.z>floor+6.f)continue;   // some other storey's lamp
+  pools.push_back({{at.x,at.y},lamp.shun});
+ }
+ return pools;
+}
 void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
  const auto found=m_skinbots.find(m_level);
  if(found==m_skinbots.end()||found->second.remote||found->second.pointed)return;
@@ -825,6 +867,16 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
  }
  if(bot.mode==Mode::Recover&&bot.timer>0)return;
 
+ // The light has come to it: out, by the shortest way, before anything else it had in mind.
+ const auto pools=shunnedPools(walker.z);
+ for(const auto& pool:pools)if(pool.depth(here)>.05f){
+  const Vec2 out=lengthSq(here-pool.at)>.01f?normalized(here-pool.at):facing*-1.f;
+  const Vec2 away=pool.at+out*(pool.radius+1.f);
+  bot.mode=Mode::Retreat;walker.pursuing=false;walker.backing=dot(out,facing)<0;
+  go({std::clamp(away.x,1.5f,22.5f),std::clamp(away.y,1.5f,22.5f)});
+  return;
+ }
+
  const PlayerView* seen=nullptr;
  float nearest=Sight;
  for(const auto& player:players()){
@@ -867,6 +919,10 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
    return;
   }
   if(bot.mode==Mode::Watch&&bot.timer>0)return;
+  // They are standing in the light and it has come as far as it will. It waits at the edge, and looks.
+  for(const auto& pool:pools)if(pool.depth(body.pos)>0&&pool.depth(here)>-.7f&&nearest>WindUpRange*.8f){
+   bot.mode=Mode::Watch;bot.timer=.35f;stop();return;
+  }
   if(nearest<WindUpRange){
    stop();bot.mode=Mode::WindUp;bot.timer=bot.tune.windup;bot.seenPlayer=seen->id;
    // Their view flinches as it rears (silent: the metal is only heard once it moves, at the lunge).

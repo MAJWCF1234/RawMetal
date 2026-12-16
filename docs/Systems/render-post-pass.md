@@ -87,6 +87,23 @@ bake missed.
 - `--performance-test` passes: Foundry 21 ms and Gantry 21 ms per headless
   frame, after the readback memory fix.
 
+## Contact, reflections and desks (2026-12-15)
+
+- **Contact:** the wide kernel steps over anything thin, so a table leg did not darken the floor it stood on. `contactOpen` takes
+  eight taps in a small dome (0.22 m) on the surface and darkens the fill (`occlusion.frag`) and the lamps' light (`shadow.frag`).
+  It fades out between 9 and 15 m. Near taps weigh most, so it fades off the object.
+- **No black frames:** the wide kernel was clamped, and `post.frag` raises it to the fourth power, so anything standing on a wall
+  wore a hard-edged black border. It is an exponential now: dark at the joint, letting go with distance.
+- **Reflection probes are cube maps** (a `samplerCubeArray`). As six separate squares they could not filter across an edge, and a
+  ruled line ran over floors and ceilings wherever two faces met.
+- **One probe hands over to the next** across two metres (`probeBlend`). The table of nearest probes is in one-metre squares,
+  which showed as a chessboard on a polished floor.
+- **Probe slots go to the nearest maps** (`nearestWins`). They used to go in map order, so with more than eight maps loaded the
+  one around the player could be left out.
+- **Desks and terminals cast lamp shadows:** they are baked (cache 42) instead of drawn fresh each frame. They are lit as the room
+  is, so one in the dark is dark apart from its screen.
+- **Rough and smooth at room scale:** a third, slow octave in `scene.frag`, and floor wear (`map-format.md`, WEAR).
+
 ## Next stages
 
 - Screen-space reflections on water and wet floors.

@@ -76,7 +76,7 @@ public:
     const std::uint32_t* pixels() const { return m_pixels.data(); }
     int width() const { return m_width; }
     int height() const { return m_height; }
-    std::string modelReport()const{auto report=m_weaponMesh.description+m_armsMesh.description+m_enemyMesh.description+m_waspMesh.description+m_bruteMesh.description+m_wardenMesh.description+m_mutantMesh.description+m_snatcherMesh.description+m_chimeraMesh.description+m_cursedMesh.description+m_minerMesh.description+m_transformedMesh.description+m_barrelMesh.description+m_crateMesh.description+m_medkitMesh.description+m_shellsMesh.description+m_nineMesh.description+m_pumpMesh.description+m_compressorMesh.description+m_pipeMesh.description+m_gateMesh.description;for(auto&mesh:m_facilityMeshes)report+=mesh.description;return report;}
+    std::string modelReport()const{auto report=m_weaponMesh.description+m_armsMesh.description+m_enemyMesh.description+m_waspMesh.description+m_bruteMesh.description+m_wardenMesh.description+m_mutantMesh.description+m_snatcherMesh.description+m_chimeraMesh.description+m_cursedMesh.description+m_minerMesh.description+m_pointerMesh.description+m_transformedMesh.description+m_barrelMesh.description+m_crateMesh.description+m_medkitMesh.description+m_shellsMesh.description+m_nineMesh.description+m_pumpMesh.description+m_compressorMesh.description+m_pipeMesh.description+m_gateMesh.description;for(auto&mesh:m_facilityMeshes)report+=mesh.description;return report;}
     void previewModel(int model,float angle);
     bool validate3D();
     static bool testPerformance();
@@ -486,7 +486,11 @@ public:
     const MacReport& macReport()const{return m_macReport;}
 private:
     MacReport m_macReport;
-    Mesh m_waspMesh{114},m_bruteMesh{116},m_wardenMesh{242},m_mutantMesh{272,"",274},m_snatcherMesh{2126,"",2128},m_chimeraMesh{2129,"",2131},m_cursedMesh{2441,"",2443},m_minerMesh{3430,"",3432};
+    Mesh m_waspMesh{114},m_bruteMesh{116},m_wardenMesh{242},m_mutantMesh{272,"",274},m_snatcherMesh{2126,"",2128},m_chimeraMesh{2129,"",2131},m_cursedMesh{2441,"",2443},m_minerMesh{3430,"",3432},m_pointerMesh{3510,"",3512};
+    // The Transformed's other bodies, in TransformedBody order.
+    std::array<Mesh,3> m_transformedBodies{Mesh{3513,"",3515},Mesh{3516,"",3518},Mesh{3519,"",3521}};std::array<Texture,3> m_transformedSheets;
+    Mesh& creatureMesh(const Enemy& e){return e.model()>=0?m_transformedBodies[size_t(e.model())]:this->*creatureVisuals[size_t(e.kind)].mesh;}
+    const Texture& creatureSheet(const Enemy& e)const{return e.model()>=0?m_transformedSheets[size_t(e.model())]:this->*creatureVisuals[size_t(e.kind)].texture;}
     // The transformed: the Worker's body (277) on its own six baked clips.
     Mesh m_transformedMesh{277,"",2185};
     Mesh m_workerMesh{277,"",278};
@@ -620,7 +624,7 @@ private:
     Texture m_missingTexture,m_ironTexture,m_darkMetalTexture,m_rubberTexture,m_leatherTexture,m_idFabricTexture,m_medkitCaseTexture,m_medkitLabelTexture;
     Texture m_waspTexture,m_bruteTexture,m_wingTexture,m_wardenTexture,m_mutantTexture,m_snatcherTexture,m_chimeraTexture;
     // The cursed equipment's sheet, and the same with its lamp's bright texels lit (its *_glow material only).
-    Texture m_cursedTexture,m_cursedGlow,m_minerTexture,m_minerGlow;
+    Texture m_cursedTexture,m_cursedGlow,m_minerTexture,m_minerGlow,m_pointerTexture;
     // The Worker's body, gloves and boots, scorched and drained by the zone.
     Texture m_transformedTexture,m_transformedGloves,m_transformedBoots;
     Mesh m_barrelMesh{121},m_crateMesh{123};
@@ -657,7 +661,9 @@ private:
         Mesh{3423},Mesh{3427},Mesh{3428},
         Mesh{7204},Mesh{7206},Mesh{7207},Mesh{7208},Mesh{7210},
         Mesh{7212},Mesh{7214},Mesh{7215},
-        Mesh{7216},Mesh{7218},Mesh{7220}};
+        Mesh{7216},Mesh{7218},Mesh{7220},
+        Mesh{7222},
+        Mesh{7225}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
     static std::string signKey(const AuthoredSign& sign);
     std::future<std::vector<std::pair<std::string,Texture>>> m_signJob;
@@ -814,6 +820,8 @@ private:
     void gradient(int x,int y,int w,int h,std::uint32_t c,float from,float to,bool horizontal);
     void frame(int x,int y,int w,int h,std::uint32_t c,float alpha);
     void uiPanel(int x,int y,int w,int h);
+    void drawMinimap(const Game& game); // Minimap.cpp
+    static int minimapSize(const Game& game); // its width on the HUD canvas, 0 when it is off
     std::uint32_t shade(std::uint32_t c,float s) const;
     int m_width, m_height;
     std::vector<std::uint32_t> m_pixels;
@@ -867,7 +875,8 @@ private:
      CreatureVisual{&SoftwareRenderer::m_chimeraMesh,&SoftwareRenderer::m_chimeraTexture,Fluid::Ichor,.9f},
      CreatureVisual{&SoftwareRenderer::m_transformedMesh,&SoftwareRenderer::m_transformedTexture,Fluid::Blood,.9f},
      CreatureVisual{&SoftwareRenderer::m_cursedMesh,&SoftwareRenderer::m_cursedTexture,Fluid::Oil,.75f,&SoftwareRenderer::m_cursedGlow},
-     CreatureVisual{&SoftwareRenderer::m_minerMesh,&SoftwareRenderer::m_minerTexture,Fluid::Oil,.75f,&SoftwareRenderer::m_minerGlow}};
+     CreatureVisual{&SoftwareRenderer::m_minerMesh,&SoftwareRenderer::m_minerTexture,Fluid::Oil,.75f,&SoftwareRenderer::m_minerGlow},
+     CreatureVisual{&SoftwareRenderer::m_pointerMesh,&SoftwareRenderer::m_pointerTexture,Fluid::Ichor,.9f}};
     static_assert(creatureVisuals.size()==size_t(CreatureKindCount));
     static_assert(creatureVisuals[size_t(CreatureKind::Machine)].fluid==Fluid::Oil,"the cursed equipment bleeds oil");
 };

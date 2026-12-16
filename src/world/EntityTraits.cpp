@@ -116,7 +116,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Finishes, read by the STAIR and LAYER parsers (CustomCampaign.cpp finishField).
   "tread","riser","stringer","deck","edge","railing","trim","trimwidth",
   // Material turns (degrees), read by the STRUCT, PRIM, STAIR, LAYER and SURFACE parsers (CustomCampaign.cpp turnField).
-  "cable","ends","part","parts","talk","orders","wrecked","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn",
+  "cable","ends","part","parts","body","talk","orders","wrecked","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn",
   // Footings (Footing.h), read by the STRUCT parser.
   "footing","snap","raise","base","cap","capwidth","steps","terrace",
   "drape",
@@ -124,6 +124,8 @@ const std::vector<std::string_view>& knownNamedKeys(){
   "hand","rails","thick",
   // Underground (CaveField.h): stands on the carved floor under it, read by World::settleExclusionFacilityOnTerrain.
   "cave",
+  // How near a burning LIGHT a skin stealer will come, read by the LIGHT parser (CustomCampaign.cpp).
+  "shun","lure",
   // The AI and Entity Manager (the Builder): the AI a SCRIPT_EVENT is a rule of, and the rule a wait step belongs to.
   "graph","step",
   // A MAP's own sun and what its sky brings, and what a TERMINAL says using it does (CustomCampaign.cpp).
@@ -171,6 +173,8 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="hp")t.hp=number(f,1,100000);
   else if(k=="weapon"){if(!parseWeaponWord(decodeValue(f.value),t.weapon))bad(f,"use rifle, handgun or none");if(creature)bad(f,"creatures carry no weapon");}
   else if(k=="role"){GuardSquadRole r{};if(!parseRoleWord(decodeValue(f.value),r))bad(f,"use default, assault, engineer, sharpshooter, heavy, medic or rusher");t.role=int(r);}
+  else if(k=="body"){constexpr const char* names[]={"distilled","hollowed","receiver"};const auto v=lower(decodeValue(f.value));
+   if(creature){for(int i=0;i<TransformedBodies;++i)if(v==names[i])t.model=i;if(t.model<0)bad(f,"use distilled, hollowed or receiver");}}
   else if(k=="talk"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"a talk is a dialogue node name");t.talk=stateId(v);}
   else if(k=="wrecked"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"wrecked names a state");t.wrecked=stateId(v);}
   else if(k=="orders"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"orders names a state");t.orders=stateId(v);}

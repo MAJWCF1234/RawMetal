@@ -624,8 +624,8 @@ Worker actors with zombie-like motion where available, Neutral faction); their
 terminals remember what the player does. LAB 4 talks through their terminals.
 The Cleanup Force raids the city (Guard squads) and the player can defend it.
 Inner City holds the Machine Shrine (a silhouette of scavenged computers and
-drives, an altar of the facility's memory). The Pit District circles the
-opening where the first great entity lives (haven_pit opens the way).""")
+drives, an altar of the facility's memory). The city stops at a cliff, and the
+bridge to the City of Angels starts there (haven_bridge opens the way).""")
 part('HavenA')
 chunk(149, 0, 52, 'OUTER SHANTIES / GATE ROW', -20, 6, 76, [E('N', 9, 15, -20, 'door'), E('W', 4, 20, -20), E('S', 6, 18, -20)], """Ramshackle shanties of corrugated paneling inside the gate.""", manifest='112')
 chunk(150, -1, 52, 'OUTER SHANTIES / LAMP STREET', -20, 6, 76, [E('E', 4, 20, -20), E('S', 6, 18, -20)], """A lane of lanterns and doorways; residents.""", manifest='112')
@@ -638,37 +638,43 @@ part('HavenB')
 chunk(156, -1, 55, 'FOUNDRY BELOW', -20, -4, 79, [E('N', 8, 16, -20), E('E', 8, 16, -20)], """Crude metalworking repurposing facility alloys.""", manifest='118')
 chunk(157, 0, 54, 'CENTRAL SPAN / NORTH', -28, 16, 80, [E('N', 8, 16, -20), E('E', 8, 16, -20), E('W', 8, 16, -20), E('S', 8, 16, -20)], """A massive rusted truss bridge over a chasm, north half.""", manifest='119')
 chunk(158, 0, 55, 'CENTRAL SPAN / SOUTH', -28, 16, 80, [E('N', 8, 16, -20), E('W', 8, 16, -20), E('S', 8, 16, -20)], """The span's south half.""", manifest='119')
-chunk(159, 0, 56, 'INNER CITY', -20, 4, 81, [E('N', 8, 16, -20), E('E', 8, 16, -20), E('S', 9, 15, -20, 'door', 'haven_pit')], """The densest concentration of deep structures.""", manifest='120')
+chunk(159, 0, 56, 'INNER CITY', -20, 4, 81, [E('N', 8, 16, -20), E('E', 8, 16, -20), E('S', 9, 15, -20, 'door', 'haven_bridge')], """The densest concentration of deep structures.""", manifest='120')
 chunk(160, 1, 56, 'MACHINE SHRINE', -20, 12, 81, [E('W', 8, 16, -20)], """A monumental silhouette of scavenged computers and drives.""", manifest='121')
-chunk(161, 0, 57, 'PIT DISTRICT', -26, 12, 82, [E('N', 9, 15, -20, 'door'), E('S', 8, 16, -20)], """Industrial shanties circling an enormous descending opening.""", manifest='122')
+chunk(161, 0, 57, 'CLIFF EDGE', -20, 28, 82, [E('N', 9, 15, -20, 'door'), E('S', 8, 16, -20)], """The last shanties, then nothing. The City of Angels fills the dark on the far side.""", manifest='122')
 
-district('Finale', 'THE DEEP', 4, '123-136', 'Depths', """
-The three great encounters and the end. Boss Arena I (a giant of the pit), the
-quiet Aftermath, raw cavern ecology, crystal galleries, the Scar, the Hollow
-Forest of calcified columns, human machinery impossibly deep, the Maw's funnel,
-Boss Arena II, non-Euclidean rock, the pre-human Old City, the Deep Gate, the
-Cleanup Force's last assault led by the Limitator, and the Dark Heart, where
-LAB 4 goes on alone and sends the player up (CompleteCampaign).""")
-part('FinaleA')
-chunk(162, 0, 58, 'BOSS ARENA I / RIM', -28, 16, 83, [E('N', 8, 16, -20), E('S', 1, 23, -28)], """The rim of the pit arena.""", music='Boss', manifest='123')
-chunk(163, 0, 59, 'BOSS ARENA I / PIT', -28, 16, 83, [E('N', 1, 23, -28), E('S', 9, 15, -28, 'door', 'boss1_dead')], """The pit floor: the first great entity.""", music='Boss', manifest='123')
-chunk(164, 0, 60, 'AFTERMATH', -28, -8, 84, [E('N', 9, 15, -28, 'door'), E('S', 8, 16, -28)], """Eerie, quiet traversal after the first boss.""", manifest='124')
-chunk(165, 0, 61, 'DEEP WILDS', -28, 4, 85, [E('N', 8, 16, -28), E('E', 8, 16, -28), E('S', 8, 16, -28)], """Raw cavern ecology resumes.""", manifest='125')
-chunk(166, 1, 61, 'CRYSTAL GALLERIES', -28, -6, 86, [E('W', 8, 16, -28), E('S', 8, 16, -28)], """Non-terrestrial rock formations and strange mineral veins.""", manifest='126')
-chunk(167, 1, 62, 'THE SCAR', -28, 20, 86, [E('N', 8, 16, -28), E('W', 8, 16, -24)], """An enormous fault line splitting the cavern floor.""", manifest='127')
-part('FinaleB')
-chunk(168, 0, 62, 'HOLLOW FOREST', -28, 12, 87, [E('N', 8, 16, -28), E('E', 8, 16, -24), E('S', 8, 16, -28)], """A field of towering calcified columns like petrified trees.""", manifest='128')
-chunk(169, 0, 63, 'BURIED MACHINERY', -28, -4, 88, [E('N', 8, 16, -28), E('S', 8, 16, -10)], """Human relics impossibly deep; climb out through a buried structure.""", manifest='129')
-chunk(170, 0, 64, 'THE MAW', -28, 24, 89, [E('N', 8, 16, -10), E('S', 6, 18, -28)], """A massive funnel-shaped descent.""", manifest='130')
-chunk(171, 0, 65, 'BOSS ARENA II / FUNNEL', -28, 20, 90, [E('N', 6, 18, -28), E('S', 1, 23, -28)], """The funnel's throat.""", music='Boss', manifest='131')
-chunk(172, 0, 66, 'BOSS ARENA II / FLOOR', -28, 20, 90, [E('N', 1, 23, -28), E('S', 9, 15, -28, 'door', 'boss2_dead')], """The second great entity.""", music='Boss', manifest='131')
-chunk(173, 0, 67, 'LOWER DEPTHS', -28, 8, 91, [E('N', 9, 15, -28, 'door'), E('S', 8, 16, -24)], """Increasingly alien, non-Euclidean rock geometry.""", manifest='132')
-part('FinaleC')
-chunk(174, 0, 68, 'OLD CITY / CAUSEWAY', -28, 16, 92, [E('N', 8, 16, -24), E('E', 8, 16, -24), E('S', 9, 15, -24, 'door', 'oldcity_seal')], """Pre-human architecture predating the scrap settlements.""", manifest='133')
-chunk(175, 1, 68, 'OLD CITY / TEMPLE', -28, 16, 92, [E('W', 8, 16, -24)], """The temple holding the Old City's seal (oldcity_seal).""", manifest='133')
-chunk(176, 0, 69, 'THE DEEP GATE', -28, 24, 93, [E('N', 9, 15, -24, 'door'), E('S', 6, 18, -24)], """A monumental threshold sealing the final zone.""", manifest='134')
-chunk(177, 0, 70, 'DEEP GATE / APPROACH', -28, 12, 94, [E('N', 6, 18, -24), E('S', 9, 15, -24, 'door', 'boss3_dead')], """The Cleanup Force's last assault, led by the Limitator.""", music='Boss', manifest='135')
-chunk(178, 0, 71, 'THE DARK HEART', -28, 24, 95, [E('N', 9, 15, -24, 'door')], """Campaign climax: LAB 4 goes on alone; the player is sent up.""", music='LastChapter', manifest='136')
+district('City', 'THE CITY OF ANGELS', 4, '123-133', 'Depths', """
+Replaces The Deep (user, 2026-12-16). A bridge leaves the Scrap City's cliff and
+lands on an underground megastructure: the city the angels built round the gate
+they arrived through. They are at war in it. Most of it is abandoned and
+infested; the rest is territory, and each territory belongs to one angel and its
+caste, with the dead of every other kind lying where the border is. The player
+fights through all of them to the middle. Full design:
+docs/Design/city-of-angels-20261216.md.""")
+part('CityA')
+chunk(162, 0, 58, 'THE BRIDGE / SCRAP SIDE', -28, 28, 83, [E('N', 8, 16, -20), E('S', 8, 16, -20)], """Scrap City's half: welded, patched, lamps on poles. The first full view of the city.""", manifest='123')
+chunk(163, 0, 59, 'THE BRIDGE / CITY SIDE', -28, 28, 83, [E('N', 8, 16, -20), E('S', 8, 16, -20)], """The scrap stops and somebody else's bridge begins.""", manifest='123')
+chunk(164, 0, 60, 'CITY OF ANGELS / THE WALL', -20, 28, 84, [E('N', 8, 16, -20), E('S', 9, 15, -20, 'door')], """The foot of the megastructure and the breach in it.""", manifest='124')
+chunk(165, 0, 61, 'CITY OF ANGELS / DEAD QUARTER', -20, 20, 85, [E('N', 9, 15, -20, 'door'), E('W', 8, 16, -20), E('E', 8, 16, -20), E('S', 8, 16, -20)], """Abandoned streets, infested. No angel wants it.""", manifest='125')
+chunk(166, 1, 61, 'CITY OF ANGELS / THE NEST', -20, 8, 85, [E('W', 8, 16, -20)], """What moved in when the angels moved out: the brood.""", manifest='125')
+chunk(167, -1, 61, 'CITY OF ANGELS / OUTCAST SHOP', -20, 4, 85, [E('E', 8, 16, -20)], """The Outcast, his table and his masks. The only quiet room in the city.""", manifest='126')
+chunk(168, 0, 62, 'CITY OF ANGELS / THE FRONT', -20, 24, 86, [E('N', 8, 16, -20), E('W', 8, 16, -20), E('E', 8, 16, -20), E('S', 9, 15, -20, 'door', 'city_heart_open')], """Where the territories meet: the dead of every caste. The gate shows through the shut south door.""", manifest='127')
+part('CityB')
+chunk(169, -1, 62, 'CITY OF ANGELS / STRING STREETS', -20, 16, 87, [E('E', 8, 16, -20), E('S', 8, 16, -20)], """The Marionette Angel's territory: underlings on lines, the Seamstress and the Knitter at work.""", manifest='128')
+chunk(170, -1, 63, 'CITY OF ANGELS / MARIONETTE STAGE', -20, 24, 87, [E('N', 8, 16, -20)], """The Marionette Angel.""", music='Boss', manifest='128')
+chunk(171, 1, 62, 'CITY OF ANGELS / OSSUARY', -20, 12, 88, [E('W', 8, 16, -20), E('E', 8, 16, -20)], """The Death Angel's territory. It keeps no living caste.""", manifest='129')
+chunk(172, 2, 62, 'CITY OF ANGELS / DEATH HALL', -20, 24, 88, [E('W', 8, 16, -20), E('S', 9, 15, -20, 'door', 'city_death_dead')], """The Death Angel.""", music='Boss', manifest='129')
+chunk(173, 2, 63, 'CITY OF ANGELS / PALE TERRACES', -20, 28, 89, [E('N', 9, 15, -20, 'door'), E('W', 8, 16, -20)], """The Celestial Angel's territory: clean, lit, and defended by soldiers.""", manifest='130')
+chunk(174, 1, 63, 'CITY OF ANGELS / CELESTIAL COURT', -20, 28, 89, [E('E', 8, 16, -20), E('W', 8, 16, -20)], """The Celestial Angel.""", music='Boss', manifest='131')
+chunk(175, 0, 63, 'CITY OF ANGELS / DARK HEART', -20, 28, 90, [E('E', 8, 16, -20), E('N', 9, 15, -20, 'door'), E('S', 9, 15, -20, 'door', 'city_gate_open')], """The middle of the city: the gate the angels arrived through, and the Sovereign Angel who holds it.""", music='Boss', manifest='132')
+
+district('OtherSide', 'THE OTHER SIDE', 4, '134-136', 'Depths', """
+Through the gate: the angels' home dimension. LAB 4 is waiting here. She loses
+what is left of her humanity, Claire fights her, and lays her to rest in a place
+nobody will ever dig up (CompleteCampaign).""")
+part('OtherSide')
+chunk(176, 0, 64, 'THE OTHER SIDE / ARRIVAL', -20, 28, 91, [E('N', 9, 15, -20, 'door'), E('S', 8, 16, -20)], """Her lamps, two by two, and LAB 4 at the end of them.""", music='LastChapter', manifest='134')
+chunk(177, 0, 65, 'THE OTHER SIDE / LAST SHIFT', -20, 28, 92, [E('N', 8, 16, -20), E('S', 9, 15, -20, 'door', 'lab4_gone')], """She loses herself. The fight.""", music='Boss', manifest='135')
+chunk(178, 0, 66, 'THE OTHER SIDE / HER REST', -20, 28, 93, [E('N', 9, 15, -20, 'door')], """Claire lays her to rest. The end.""", music='LastChapter', manifest='136')
 
 # =============================================================================
 CHUNKS = [c for d in DISTRICTS for c in d['chunks']]

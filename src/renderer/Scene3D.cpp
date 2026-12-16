@@ -603,9 +603,12 @@ void SoftwareRenderer::triangle3D(MeshVertex a,MeshVertex b,MeshVertex c,const T
 // deformed here if it is not. For a corpse it is the pose it died in, held still: what its body is cut from.
 SoftwareRenderer::CreatureStance SoftwareRenderer::poseCreatureMesh(const Enemy& e,float elapsed,bool corpse,std::vector<MeshTriangle>& out){
  const bool baked=creatureTraits(e.kind).baked,wasp=e.kind==Enemy::Kind::Wasp,brute=e.kind==Enemy::Kind::Brute||e.kind==Enemy::Kind::Warden;
- auto&mesh=this->*creatureVisuals[size_t(e.kind)].mesh;
+ auto&mesh=creatureMesh(e);
+ // The Hollowed on the floor is a suit with the air out: a third of its height, filling before it stands.
+ const float filled=std::clamp((1-e.rise/HollowedRise)/.35f,0.f,1.f),slack=e.rise>0?.3f+.7f*filled*filled*(3-2*filled):1.f;
  if(baked){
-  if(corpse){int clip=0;float phase=0;
+  if(corpse&&e.rise>0){auto p=e;p.alive=true;const auto s=creatureAnimationSample(p,elapsed);mesh.poseCreature(s.clip,s.phase);}   // shot before it got up
+  else if(corpse){int clip=0;float phase=0;
    // Not its death clip: the clip it was in when it was killed.
    if(e.visualClip==4){if(e.previousVisualClip>=0&&e.previousVisualClip!=4){clip=e.previousVisualClip;phase=e.previousVisualPhase;}}
    else if(e.visualClip>=0){clip=e.visualClip;phase=e.visualPhase;}
@@ -618,7 +621,7 @@ SoftwareRenderer::CreatureStance SoftwareRenderer::poseCreatureMesh(const Enemy&
  float scale=e.scale*(baked?(creatureTraits(e.kind).top-.05f)/std::max(.01f,range.y):(wasp?1.35f:brute?2.25f:1.5f)/std::max({range.x,range.y,range.z}));
  float angle=e.heading,wind=!corpse&&e.windup>0?std::sin(e.windup*5.f)*.12f:0;int surface=corpse?e.deathSurface:e.surfaceMode;
  out=mesh.triangles;
- for(auto&face:out)for(auto&v:face.v){Point3 p=(v.p-center)*scale;float localY=p.z,height=p.y+range.y*scale*.5f;
+ for(auto&face:out)for(auto&v:face.v){Point3 p=(v.p-center)*scale;float localY=p.z,height=(p.y+range.y*scale*.5f)*slack;
   if(!baked){
    if(wasp){height+=.60f;if(!corpse){height+=.065f*std::sin(elapsed*4.f+e.pos.x);if(face.part==1)height+=std::sin(elapsed*36.f)*std::fabs(p.x)*.9f;}}
    else if(!corpse){
@@ -964,7 +967,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // Only actual opaque box draws qualify. Rails, glass, the faceted vessel
  // and collision-only proxies do not fill their collision bounds visually.
  if(m_visibilityCulling)for(const auto&s:w.structures())
-  if(!s.rail&&s.material!=1&&s.material!=6&&s.material!=9&&!seeThroughMaterial(s.material)&&
+  // Material 30 was missing here, so every invisible collider hid whatever stood behind it. A monster
+  // behind a cage was simply not drawn. The comment above had promised otherwise the whole time.
+  if(!s.rail&&!s.drape&&s.shape==ShapeBox&&s.material!=1&&s.material!=6&&s.material!=9&&s.material!=CollisionProxyMaterial&&!seeThroughMaterial(s.material)&&
      s.top-s.bottom>=1.5f&&std::max(s.x2-s.x1,s.y2-s.y1)>=1.5f&&
      s.x2>s.x1&&s.y2>s.y1)occluders.push_back(s);
  Point3 eye{player.pos.x,player.pos.y,player.z+player.eye};
@@ -2977,7 +2982,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const bool was=movingGeometry;movingGeometry=true;posedWalker=&posed;
   facility(skinbot::Model,posed.x,posed.y,posed.z,2.36f,3.10f,2.4f,posed.yaw);posedWalker=nullptr;movingGeometry=was;}
  tracePhase("animations");
- if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&!game.animStandsIn(level,-1)&&!game.skinbotAway())for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
+ if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk&&!game.animStandsIn(level,-1)&&!game.skinbotAway(level))for(const auto&fixture:w.fixtures())if(fixture.visible&&fixture.model==skinbot::Model){const bool was=movingGeometry;movingGeometry=true;facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw);movingGeometry=was;}
  if(!staticFixtures)for(const auto&fixture:w.fixtures())if(fixture.visible&&!w.fixtureHasParts(int(&fixture-w.fixtures().data()))&&!soft::isSoft(fixture.model)){facilityLook=fixture.traits.get();facility(fixture.model,fixture.position.x,fixture.position.y,w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;}
  tracePhase("moving-fixtures");
  // Padded fixtures have their own cache, drawn and lit as the static fixtures are: rebuilt only when a pad
@@ -3873,7 +3878,14 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  }
  movingGeometry=false;
  tracePhase("special");
- for(auto&terminal:w.terminals()){movingGeometry=w.hasLift()&&terminal.control;float x=terminal.position.x,y=terminal.position.y,h=w.floorHeight(x,y)+terminal.z;
+ // A desk with a letter on it does not move. Drawn fresh every frame it was never in a lamp's shadow map, so every desk in
+ // the game has stood in the light for two years without a shadow. Where nothing about them changes they are baked.
+ const int deskSlot=42*Game::MaxChunks+level;const int deskBudget=shadowBudget;
+ const bool restingDesks=m_gpuFrame&&m_pixelLighting&&!w.terminals().empty()&&!w.hasLift()&&std::none_of(w.terminals().begin(),w.terminals().end(),[](const auto&t){return t.reactorAction!=0;});
+ if(m_gpuFrame&&!restingDesks)m_gpu->dropStaticCache(deskSlot);
+ const bool drawDesks=!restingDesks||m_gpu->beginStaticCache(deskSlot,geometryKey);
+ if(restingDesks&&drawDesks){m_staticGeometryBuild=true;shadowBudget=400000;}
+ if(drawDesks)for(auto&terminal:w.terminals()){movingGeometry=w.hasLift()&&terminal.control;float x=terminal.position.x,y=terminal.position.y,h=w.floorHeight(x,y)+terminal.z;
   if(terminal.paper()){
    // Paper is a sheet, not a screen: put down on its bench a little askew, or
    // taped flat to the wall it faces.
@@ -3953,6 +3965,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(terminal.reactorAction==1){box({x-.2f,y-.295f,h+.28f},{x+.2f,y-.24f,h+.39f},m_metal,1.f);box({x-.15f,y-.30f,h+.33f},{x+.11f,y-.296f,h+.345f},iron,1.f);box({x+.15f,y-.302f,h+.32f},{x+.17f,y-.295f,h+.34f},w.reactorStage()>=World::ReactorStage::DiskLoaded?blue:amber,1.8f);}
   }
  }
+ if(restingDesks&&drawDesks){m_gpu->endStaticCache();m_staticGeometryBuild=false;shadowBudget=deskBudget;}
  // Extraction floor remains readable even before its gate unlocks.
  movingGeometry=false;
  if(w.hasLift()&&w.reactorStage()==World::ReactorStage::NoDisk){auto p=World::reactorDiskPosition();prop(m_clutterMeshes[5],m_clutterTextures[5],p.x,p.y,.018f,0,.28f,World::ReactorDiskZ);}
@@ -4742,7 +4755,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(level==game.level()&&game.animStandsIn(level,int(slotIndex)))continue;
   Remains*slot=nullptr;
   if(!e.alive||e.woundCount>0){slot=&m_remains[key];
-   const std::uint64_t signature=(std::uint64_t(std::uint32_t(int(e.kind)+1))<<56)^(std::uint64_t(std::uint32_t(std::lround(e.home.x*64.f)))<<36)^(std::uint64_t(std::uint32_t(std::lround(e.home.y*64.f)))<<16)^std::uint64_t(std::uint32_t(std::lround(e.scale*256.f)));
+   const std::uint64_t signature=(std::uint64_t(std::uint32_t(int(e.kind)+1))<<56)^(std::uint64_t(std::uint32_t(std::lround(e.home.x*64.f)))<<36)^(std::uint64_t(std::uint32_t(std::lround(e.home.y*64.f)))<<16)^std::uint64_t(std::uint32_t(std::lround(e.scale*256.f)))^(std::uint64_t(std::uint32_t(e.model()+1))<<12);
    if(slot->signature!=signature||e.woundCount<slot->woundsSeen||(e.alive&&slot->carcass.built())){*slot=Remains{};slot->signature=signature;}
    slot->seen=goreNow;}
   if(e.bodyTop()<dormantFloor)continue;
@@ -4751,7 +4764,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    for(int i=std::max(slot->woundsSeen,e.woundCount-int(e.wounds.size()));i<e.woundCount;++i){const auto&wound=e.wounds[size_t(i)%e.wounds.size()];pierce(*slot,faces,Point3{e.pos.x,e.pos.y,e.z}+wound.origin,unit3(wound.direction),80.f,woundSize);}
    slot->woundsSeen=e.woundCount;};
   const auto&visual=creatureVisuals[size_t(e.kind)];const bool wasp=e.kind==Enemy::Kind::Wasp;
-  auto&mesh=this->*visual.mesh;auto&texture=this->*visual.texture;
+  auto&mesh=creatureMesh(e);const auto&texture=creatureSheet(e);
   const std::vector<MeshTriangle>*faces=nullptr;Point3 receiver{e.pos.x,e.pos.y,e.z+.85f};float top=e.bodyTop();CreatureStance stance{};bool deferredCarcass=false;
   if(e.alive){
    const bool fresh=slot&&slot->woundsSeen<e.woundCount,seen=sphereVisible(receiver,1.8f);
@@ -4815,7 +4828,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(visual.glow){const bool starting=e.alive&&e.stalkMode==Enemy::StalkMode::Recover&&creatureTraits(e.kind).dormant;
    const bool lit=e.alive&&!e.sleeping()&&!(starting&&std::fmod(goreNow*6.3f+e.home.x*.37f,1.f)<.4f);
    for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part)if(mesh.materialNames[part].ends_with("_glow")){if(lit)parts[part]=&(this->*visual.glow);else partLight[part]=.35f;}}
-  if(e.kind==Enemy::Kind::Transformed)for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part){const auto&name=mesh.materialNames[part];
+  if(e.kind==Enemy::Kind::Transformed&&e.model()<0)for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part){const auto&name=mesh.materialNames[part];
    parts[part]=name.find("pies")!=std::string::npos?&m_transformedBoots:name.find("mano")!=std::string::npos?&m_transformedGloves:&m_transformedTexture;}
   // The map's own paint (CREATURE texture= and tint=), and the pieces it is missing or has had put back (parts=).
   std::array<bool,8> pieceOff{};

@@ -3,7 +3,7 @@
 namespace retro {
 enum class NpcVoiceCue {Patrol,Investigate,Alert,Hurt,Down,Retreat,AllyDown,Support,Deploy,Repair,Treat,Follow,Wait,Danger,Witness,CheckLockers,Found,GiveUp,Warn,Betrayed,Greet,Plead,Talk,LastGasp};
 struct NpcVoiceClip {int role; NpcVoiceCue cue; float seconds; int stance=0; int mood=0; const char* line="";};
-inline constexpr std::array<NpcVoiceClip,397> NpcVoiceClips={{
+inline constexpr std::array<NpcVoiceClip,417> NpcVoiceClips={{
  {1,NpcVoiceCue::Patrol,2.8530f,0,0,""},
  {1,NpcVoiceCue::Patrol,3.2122f,0,0,""},
  {1,NpcVoiceCue::Investigate,1.6479f,0,0,""},
@@ -401,5 +401,25 @@ inline constexpr std::array<NpcVoiceClip,397> NpcVoiceClips={{
  {14,NpcVoiceCue::Talk,4.7457f,0,0,"d4_sub"},
  {14,NpcVoiceCue::Talk,4.0980f,0,0,"d4_gen"},
  {14,NpcVoiceCue::Talk,4.9663f,0,0,"d4_warn"},
+ {13,NpcVoiceCue::Talk,4.0405f,0,0,"md_seated_pa"},
+ {13,NpcVoiceCue::Talk,3.3474f,0,0,"medd_release_pa"},
+ {13,NpcVoiceCue::Talk,5.5286f,0,0,"anl_purge_pa_1"},
+ {13,NpcVoiceCue::Talk,5.5174f,0,0,"anl_purge_pa_2"},
+ {11,NpcVoiceCue::Talk,2.1768f,0,0,"anl_diag_1"},
+ {1,NpcVoiceCue::Talk,4.5378f,0,0,"anl_diag_2"},
+ {11,NpcVoiceCue::Talk,2.1877f,0,0,"anl_diag_3"},
+ {1,NpcVoiceCue::Talk,7.6044f,0,0,"anl_diag_4"},
+ {11,NpcVoiceCue::Talk,2.8607f,0,0,"anl_diag_5"},
+ {1,NpcVoiceCue::Talk,1.7642f,0,0,"anl_diag_6"},
+ {11,NpcVoiceCue::Talk,5.0299f,0,0,"anl_l4_door_1"},
+ {11,NpcVoiceCue::Talk,6.7193f,0,0,"anl_l4_door_2"},
+ {11,NpcVoiceCue::Talk,4.7860f,0,0,"anl_l4_door_3"},
+ {13,NpcVoiceCue::Talk,1.6034f,0,0,"anl_tape_1"},
+ {13,NpcVoiceCue::Talk,4.2682f,0,0,"anl_tape_2"},
+ {13,NpcVoiceCue::Talk,4.7145f,0,0,"anl_tape_3"},
+ {13,NpcVoiceCue::Talk,3.1095f,0,0,"anl_tape_4"},
+ {13,NpcVoiceCue::Talk,1.4555f,0,0,"anl_tape_5"},
+ {13,NpcVoiceCue::Talk,3.6153f,0,0,"anl_tape_6"},
+ {13,NpcVoiceCue::Talk,6.4639f,0,0,"anl_tape_7"},
 }};
 }

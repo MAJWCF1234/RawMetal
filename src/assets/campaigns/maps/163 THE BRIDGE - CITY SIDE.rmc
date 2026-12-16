@@ -1,7 +1,7 @@
 META_LEVEL_ID: 0
-META_LEVEL_NAME: THE DARK HEART
+META_LEVEL_NAME: THE BRIDGE / CITY SIDE
 META_DEFAULT_TARGET: CUSTOM
-META_CAMPAIGN_NAME: THE DARK HEART
+META_CAMPAIGN_NAME: THE BRIDGE / CITY SIDE
 
 # Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
 # is the map's own data. States the map sources spell keep their names; "#1234567" is a
@@ -9,15 +9,15 @@ META_CAMPAIGN_NAME: THE DARK HEART
 #
 # Nothing was left out: this file carries every record of its maps.
 
-# CAMPAIGN_BASE|chunk=178|version=1.9.5|hash=28c38335824845cc7abd058f8baed2803f27e716124a81217f3f09bae447bef0
+# CAMPAIGN_BASE|chunk=163|version=1.9.5|hash=30aced5e11f816d9dbb46676f97e9acb04feef3536140f72f0f456310e5a8941
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
-CAMPAIGN|THE DARK HEART|0
+CAMPAIGN|THE BRIDGE / CITY SIDE|0
 
-# ==== Map 0: THE DARK HEART (campaign chunk 178, THE DEEP, sealed) ====
-MAP|0|THE DARK HEART|169|2400|12|2.2|-24|0|24|0.26|industrial_night|0|0|0|0|0|95|0|7|1.571|0|0
-LAYER|0|0|THE DARK HEART|-24|0
-ROW|0|0|0|#########......#########
+# ==== Map 0: THE BRIDGE / CITY SIDE (campaign chunk 163, THE CITY OF ANGELS, sealed) ====
+MAP|0|THE BRIDGE / CITY SIDE|169|2112|12|2.2|-20|0|28|0.26|industrial_night|1|1|0|0|0|83|0|6|1.571|0|0
+LAYER|0|0|THE BRIDGE / CITY SIDE|-28|0
+ROW|0|0|0|########........########
 ROW|0|0|1|#......................#
 ROW|0|0|2|#......................#
 ROW|0|0|3|#......................#
@@ -40,11 +40,16 @@ ROW|0|0|19|#......................#
 ROW|0|0|20|#......................#
 ROW|0|0|21|#......................#
 ROW|0|0|22|#......................#
-ROW|0|0|23|########################
-DOOR|0|9|15|0.5|0|1|0|0|0|-1||1
-LIGHT|0|6|6|23.6|0|0|1.2|10|4200|0
-LIGHT|0|6|18|23.6|0|0|1.2|10|4200|0
-LIGHT|0|18|6|23.6|0|0|1.2|10|4200|0
-LIGHT|0|18|18|23.6|0|0|1.2|10|4200|0
-ZONE|0|0|0|24|24|THE DARK HEART / UNDER CONSTRUCTION|-1000|1000
+ROW|0|0|23|########........########
+# The deck, its two parapets and the piers. Fall off and it is a long way down; put a real drop here when the chasm is built.
+STRUCT|0|8|0|16|24|-20.6|-20|0|15
+STRUCT|0|8|0|8.4|24|-20|-18.9|0|15
+STRUCT|0|15.6|0|16|24|-20|-18.9|0|15
+STRUCT|0|10|5|14|7|-28|-20.6|0|15
+STRUCT|0|10|17|14|19|-28|-20.6|0|15
+LIGHT|0|6|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|6|18|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|18|-0.4|0|0|1.2|24|4200|0
+ZONE|0|0|0|24|24|THE BRIDGE / CITY SIDE / UNDER CONSTRUCTION|-1000|1000
 --- CUSTOM_CAMPAIGN_DATA_END ---

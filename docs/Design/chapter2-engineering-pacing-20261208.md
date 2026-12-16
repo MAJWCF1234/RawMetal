@@ -43,9 +43,24 @@ Agreed from two expert reviews (a stealth-horror director and a level designer),
 - D4 is rebuilt from head, arm, leg and personality drive (CREATURE parts=); the generator will not start without him; starting it calls the skin stealer; he is wrecked (parts scattered, CREATURE wrecked=) unless he reaches the Chapter 3 passage inside about 50 seconds.
 - 192 is now on the critical path, because D4 hangs there.
 
-## Needs engine or story work (not done)
-- A swinging hoist lamp the skin stealer skirts (the flashlight rule exists; a lamp that is not the player's does not).
-- 180's first sighting still uses the old stand-in creature, which the AI Director drives; moving it to the real skin stealer means teaching the Director to drive that.
-- Running the crusher (noise as the price of the part), a shutter opening 201 on the way back, blocking 201 on the way out.
-- 203 grille view of the stalker dressing; 180 distant crossing.
-- Environment story beats: clawed door in 182, bent restraint in 192, ore seam in 199, Claire's flagged badge in 183.
+## Done since (2026-12-15)
+- 185's hoist lamp hangs on a cord, swings, and the skin stealer keeps out of its light (LIGHT shun=2.2).
+- 185's floor has a history: feet polished door to door, oil under the hook and the cans, drag marks to the exit, loose pages.
+
+## Done since (2026-12-16)
+- Story beats: clawed door in 182, Claire's flagged badge in 183, bent restraint in 192, ore seam and assay tag in 199 (tools/campaign/engineering_beats.py).
+- 199: running the crusher is heard, and the roaming skin stealer comes to look.
+- 201: the tunnel's shutter is down on the way in (go round by the meat hall) and lets go once the crusher gives up the part; 199 says so.
+- 180: the real skin stealer crosses the far end of the spine as you reach the east doorway, stops, looks, and goes. It only happens before the lockdown and never while the roaming one is loose.
+- 203: seen through the cage taking a suit down. It hears you, the lamps die, it goes up through the ceiling, the lamps come back and the suit is still there. It is skipped if the roaming one is busy in 189.
+- All three are tools/campaign/engineering_scenes.py: ordinary ANIM, DOOR, LIGHT and SCRIPT records, so the Builder opens them.
+
+## Done since (2026-12-16)
+- **180, the first attack is the real skin stealer.** FIXTURE `skinbot.wake=<state>`: it is not on the map until the state is set, and when the state is cleared it leaves the first moment nobody can see it. The bay lamp dies, then it is there; the breakers send it away. The stand-in creature is gone.
+- **84 and 83 have their Pointers** (R-46, R-47: `src/game/ai/enemy/Pointer.cpp`, creature kind 10). No eyes. It goes to light that moves (a swung torch, a muzzle flash, a LIGHT with `lure=1`), stops where the light stopped, and grabs what it touches. A still torch, the plant's lamps and a silent player mean nothing to it. `tools/campaign/analysis_scenes.py` writes both scenes.
+  - 84: what Dunne describes on the tape happens behind the glass while he says it.
+  - 83: R-47 stands over Hale and the disk. Her drafts make the desk lamp gutter, and that fetches it to her door. If a hall guard sees it there he opens fire, and it goes for him.
+- **The unvoiced lines are recorded:** 71, 77 and 82 announcements, both radio talks in 83, Dunne's tape in 84. Okafor's first line in 104 was recorded already and is now connected. The tape's title and END are labels and stay silent. LAB 4's drafts are text.
+
+## Not done
+- Nobody has played Chapter 2 from 68 to 109 with Engineering in the middle.

@@ -25,6 +25,17 @@ inline CreatureAnimationSample creatureAnimationSample(const Enemy&e,float elaps
   else if(e.stalkMode==Enemy::StalkMode::Recover)p={3,.2f+.8f*(1-std::clamp(e.stalkTimer/TransformedStumble,0.f,1.f))};
   else if(e.windup>0)p={5,(1-std::clamp(e.windup/t.windup,0.f,1.f))*.55f};
   else if(e.strike>0)p={5,.55f+(1-e.strike)*.45f};
+  // The Hollowed gets up by dying backwards. It fills out first (poseCreatureMesh).
+  if(e.rise>0){const float up=std::clamp((1-e.rise/HollowedRise-.25f)/.75f,0.f,1.f);p={4,1-up*up*(3-2*up)};}
+ }
+ // The Pointer's own clips: 5 crawl, 6 lunge, 7 bite, 8 eating, 9 roar. Asleep it is busy with somebody.
+ if(e.kind==Enemy::Kind::Pointer&&e.alive){
+  if(e.wakeState||e.feeding>0)p={8,std::fmod(elapsed/4.17f,1.f)};
+  else if(e.stalkMode==Enemy::StalkMode::Rush)p={6,1-std::clamp(e.stalkTimer/(PointerCrouch+PointerLunge),0.f,1.f)};
+  else if(e.stalkMode==Enemy::StalkMode::Grab)p={7,std::fmod(2.f*(1-std::clamp(e.stalkTimer/PointerHold,0.f,1.f)),1.f)};
+  else if(e.stalkMode==Enemy::StalkMode::Recover)p={3,1-std::clamp(e.stalkTimer/PointerSprawl,0.f,1.f)};
+  else if(e.windup<=0&&e.strike<=0&&e.stalkMode==Enemy::StalkMode::Watch&&e.stalkTimer>0)p={9,1-std::clamp(e.stalkTimer/PointerTell,0.f,1.f)};
+  else if(p.clip==1&&e.lure)p.clip=5;
  }
  return p;
 }

@@ -342,7 +342,7 @@ inline constexpr int psx_locker_door_r=334; // 0.02 x 0.44 x 2.20
 inline constexpr int clinic_ceiling_lamp_1=335; // 1.05 x 1.04 x 0.16
 inline constexpr int clinic_ceiling_lamp_2=336; // 0.44 x 1.04 x 0.17
 inline constexpr int med_extinguisher=337; // 0.24 x 0.16 x 0.66
-inline constexpr int office_paper_sheet=338; // 0.44 x 0.32 x 0.00
+inline constexpr int office_paper_sheet=338; // 0.44 x 0.32 x 0.03
 inline constexpr int office_paper_stack=339; // 0.33 x 0.44 x 0.03
 inline constexpr int office_file_binder=340; // 0.09 x 0.30 x 0.42
 inline constexpr int office_bookcase=341; // 2.02 x 0.50 x 2.50
@@ -980,7 +980,7 @@ inline constexpr float size[][3]={
  {1.050f,1.040f,0.160f},
  {0.440f,1.040f,0.170f},
  {0.240f,0.160f,0.659f},
- {0.436f,0.319f,0.004f},
+ {0.436f,0.319f,0.030f},
  {0.329f,0.443f,0.030f},
  {0.093f,0.301f,0.424f},
  {2.025f,0.500f,2.500f},
@@ -1622,7 +1622,7 @@ inline constexpr float propSize[][3]={
  {1.050f,1.040f,0.160f},
  {0.440f,1.040f,0.170f},
  {0.240f,0.160f,0.659f},
- {0.436f,0.319f,0.004f},
+ {0.436f,0.319f,0.030f},
  {0.329f,0.443f,0.030f},
  {0.093f,0.301f,0.424f},
  {2.025f,0.500f,2.500f},

@@ -143,6 +143,7 @@ void Game::loadSettings(const std::wstring& path){
      const auto space=line.find(' ');if(space==std::string::npos)continue;
      const std::string tag=line.substr(0,space),value=line.substr(space+1);
      if(tag=="postfx")settings.postEffects=value!="0";
+     else if(tag=="minimap"){int size=1,turns=1;std::istringstream in(value);if(in>>size>>turns){settings.minimap=std::clamp(size,0,2);settings.minimapTurns=turns!=0;}}
      else if(tag=="name")settings.playerName=value.substr(0,24);
      else if(tag=="pad"){int v[12]={3,0,0,0,0,0,0,0,0,1,1,2};std::istringstream in(value);for(int& x:v)if(!(in>>x))break;   // an older file stops at 9: the rest keep their defaults
       settings.pad={std::clamp(v[0],0,6),std::clamp(v[1],0,3),std::clamp(v[2],0,3),std::clamp(v[3],0,3),v[4]!=0,v[5]!=0,v[6]!=0,v[7]!=0,v[8]!=0,std::clamp(v[9],0,2),std::clamp(v[10],0,2),std::clamp(v[11],0,2)};}
@@ -161,6 +162,7 @@ void Game::saveSettings(const std::wstring& path)const{
   <<' '<<m_renderScale<<' '<<int(m_showFps)<<' '<<s.viewDistance<<' '<<s.frameCap<<'\n';
  auto oneLine=[](std::string v){for(auto& c:v)if(c=='\r'||c=='\n')c=' ';return v;};
  file<<"postfx "<<int(s.postEffects)<<'\n';
+ file<<"minimap "<<s.minimap<<' '<<int(s.minimapTurns)<<'\n';
  file<<"pad "<<s.pad.look<<' '<<s.pad.dead<<' '<<s.pad.steady<<' '<<s.pad.filter<<' '<<int(s.pad.toggleAim)<<' '<<int(s.pad.toggleSprint)<<' '<<int(s.pad.toggleCrouch)<<' '<<int(s.pad.bumpers)<<' '<<int(s.pad.swapSticks)<<' '<<s.pad.curve<<' '<<s.pad.assist<<' '<<s.pad.rumble<<'\n';
  if(s.vrHeightCm||s.vrArmLength)file<<"vrbody "<<s.vrHeightCm<<' '<<s.vrArmLength<<'\n';
  if(!s.playerName.empty())file<<"name "<<oneLine(s.playerName)<<'\n';
@@ -276,13 +278,16 @@ bool Game::testSettings(){
  {auto path=std::filesystem::temp_directory_path()/"rawmetal-settings-test.txt";game.saveSettings(path.wstring());Game reloaded;reloaded.loadSettings(path.wstring());
   std::error_code error;std::filesystem::remove(path,error);
   if(std::fabs(reloaded.settings().depthOfField-2*at60)>.001f||std::fabs(reloaded.settings().lensEffects-2*at60)>.001f)return false;}
- // GAMEPLAY: the pull highlight row toggles SUBTLE / NONE on a click, and NONE survives a save and load.
+ // GAMEPLAY: the minimap's size steps NORMAL, LARGE, OFF and its turning is a switch; the pull highlight row toggles
+ // SUBTLE / NONE. All three survive a save and load.
  clickAt(SettingsLayout::TabX+20,SettingsLayout::tabY(int(SettingsTab::Gameplay))+6);
- {clickAt(SettingsLayout::RowX+30,SettingsLayout::rowY(0)+6);
-  if(game.settings().pullHighlight!=0||game.menuSelection()!=0)return false;
+ {auto press=[&](int row){clickAt(SettingsLayout::RowX+30,SettingsLayout::rowY(row)+6);return game.menuSelection()==row;};
+  if(game.settings().minimap!=1||!game.settings().minimapTurns)return false;
+  if(!press(0)||game.settings().minimap!=2||!press(1)||game.settings().minimapTurns||!press(2)||game.settings().pullHighlight!=0)return false;
   auto path=std::filesystem::temp_directory_path()/"rawmetal-settings-highlight.txt";game.saveSettings(path.wstring());Game reloaded;reloaded.loadSettings(path.wstring());
-  std::error_code error;std::filesystem::remove(path,error);if(reloaded.settings().pullHighlight!=0)return false;
-  clickAt(SettingsLayout::RowX+30,SettingsLayout::rowY(0)+6);if(game.settings().pullHighlight!=1)return false;}
+  std::error_code error;std::filesystem::remove(path,error);
+  if(reloaded.settings().pullHighlight!=0||reloaded.settings().minimap!=2||reloaded.settings().minimapTurns)return false;
+  if(!press(0)||game.settings().minimap!=0||!press(0)||game.settings().minimap!=1||!press(1)||!game.settings().minimapTurns||!press(2)||game.settings().pullHighlight!=1)return false;}
  // BACK to PAUSE; RESTART asks twice, then the game starts over.
  clickAt(SettingsLayout::TabX+20,SettingsLayout::tabY(int(SettingsTab::Count))+6);
  if(game.menuPage()!=MenuPage::Pause||!game.paused()||!game.takeSettingsSave())return false;

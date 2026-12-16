@@ -15,6 +15,7 @@ struct FloorsResult {
   int breakersEarly=0;bool refusedWithoutPart=false,part=false,breaker3=false,substationOn=false,shutterBefore=false,shutterAfter=false;
   bool crusherCalls=false,refusedWithoutD4=false,d4Doomed=false,blastBefore=false,generatorRefusedEarly=false,power=false,blastAfter=false,hallShutter=false;
   int ductProne=0,ductProneOf=0,ductStanding=0;
+  bool crossing=false,crossingOver=false,tunnelShut=false,tunnelOpen=false,tunnelTold=false,dressing=false,trunkDark=false,trunkOver=false;
 };
 thread_local FloorsResult result;
 const Door* door(const Game& g,std::string_view label){for(const auto& d:g.world().doors())if(d.label==label)return &d;return nullptr;}
@@ -27,6 +28,7 @@ int use(Game& g,const char* name){
   for(size_t i=0;i<terminals.size();++i)if(terminals[i].activateState==id)return LabAccess::useAuthoredTerminal(g,int(i));
   return -1;
 }
+bool skinbotOnStage(const Game& g){for(const auto& p:g.animPuppets(g.level()))if(p.rig==AnimRig::Skinbot)return true;return false;}
 void run(Game& g,int ticks){for(int i=0;i<ticks;++i)g.update({},.05f);}
 void go(Game& g,int level,Vec2 at,float z,float yaw){
   if(g.level()!=level)LabAccess::loadLevel(g,level);
@@ -59,7 +61,8 @@ const bool registered=add({
   .setup=[](Scene& s){result={};LabAccess::setGod(s.g(),true);go(s.g(),182,{18,21.5f},Ground,North);},
   .step=[](Scene& s,float){
     Game& g=s.g();const int f=s.frame;
-    if(f==1){run(g,30);result.doorOpenBefore=openness(g,"DOOR")>.55f&&!locked(g,"DOOR");}
+    if(f==1){go(g,180,{22.2f,14.5f},Ground,West);run(g,20);result.crossing=skinbotOnStage(g);run(g,100);result.crossingOver=!skinbotOnStage(g)&&state(g,"eng_lockdown")==0;
+      go(g,182,{18,21.5f},Ground,North);run(g,30);result.doorOpenBefore=openness(g,"DOOR")>.55f&&!locked(g,"DOOR");}
     if(f==2){go(g,182,{6,6},Up,North);run(g,30);result.sealed=state(g,"eng_upper_sealed")==1;result.doorShut=locked(g,"DOOR")&&openness(g,"DOOR")<.1f;}
     if(f==3){go(g,187,{22,12},Up,West);run(g,4);result.keyDoorBefore=locked(g,"DOOR");}
     if(f==4){go(g,183,{16.5f,9},Up,North);result.keycard=(use(g,"eng_keycard")&2)&&state(g,"eng_keycard")==1;}
@@ -67,7 +70,9 @@ const bool registered=add({
       result.breakersEarly+=bool(use(g,"eng_substation_1")&2);result.breakersEarly+=bool(use(g,"eng_substation_2")&2);
       use(g,"eng_substation_3");result.refusedWithoutPart=state(g,"eng_substation_3")==0;run(g,4);result.shutterBefore=locked(g,"SHUTTER");}
     if(f==6){go(g,189,{12,18},Ground,North);run(g,4);result.blastBefore=locked(g,"BLAST DOOR");use(g,"eng_generator");result.generatorRefusedEarly=state(g,"eng_generator")==0;}
-    if(f==7){go(g,199,{14,9},Low,West);result.part=(use(g,"eng_breaker_part")&2)&&state(g,"eng_breaker_part")==1;run(g,4);result.crusherCalls=state(g,"skinroam_heard")==200;}
+    if(f==7){go(g,201,{12,5},Low,North);run(g,20);result.tunnelShut=locked(g,"SHUTTER")&&openness(g,"SHUTTER")<.05f;
+      go(g,199,{14,9},Low,West);result.part=(use(g,"eng_breaker_part")&2)&&state(g,"eng_breaker_part")==1;run(g,4);result.crusherCalls=state(g,"skinroam_heard")==200;
+      run(g,150);result.tunnelTold=state(g,"eng_shutter_told")==1;go(g,201,{12,12},Low,North);run(g,60);result.tunnelOpen=!locked(g,"SHUTTER")&&openness(g,"SHUTTER")>.9f;}
     if(f==8){go(g,187,{4,9},Up,West);result.breaker3=bool(use(g,"eng_substation_3")&2);run(g,10);
       result.substationOn=state(g,"eng_substation_on")==1;result.shutterAfter=!locked(g,"SHUTTER");}
     if(f==9){go(g,189,{12,18},Ground,North);run(g,4);use(g,"eng_generator");run(g,4);result.refusedWithoutD4=state(g,"eng_power_restored")==0;
@@ -76,13 +81,23 @@ const bool registered=add({
     if(f==11){
       crawl(g,194,{6,16.5f},{.3f,16.5f},Ground);crawl(g,195,{23.7f,16.5f},{17.5f,16.5f},Ground);crawl(g,195,{17.5f,16.5f},{17.5f,.3f},Ground);
       crawl(g,189,{17.5f,23.7f},{17.5f,18.2f},Ground);crawl(g,186,{16.5f,12.2f},{16.5f,23.7f},Up);crawl(g,188,{16.5f,.3f},{16.5f,9},Up);}
+    // The creature taking a suit down, from the doorway: two panes of cage and their colliders between.
+    if(f==36){go(g,203,{22.6f,12},Ground,2.62f);run(g,40);result.dressing=skinbotOnStage(g);}
+    if(f==38){go(g,203,{22.6f,12},Ground,2.62f);run(g,100);result.trunkDark=state(g,"eng_trunk_dark")==1;run(g,140);result.trunkOver=!skinbotOnStage(g)&&state(g,"eng_trunk_dark")==0;}
     for(const auto& shot:Walk)if(f==shot.frame){
       if(g.level()!=shot.level)LabAccess::loadLevel(g,shot.level);
       LabAccess::setCamera(g,{shot.x,shot.y},shot.z,shot.yaw,shot.pitch);run(g,2);}
   },
-  .capture=[](Scene& s,const Frame&){for(const auto& shot:Walk)if(s.frame==shot.frame)s.shoot(shot.name);},
+  .capture=[](Scene& s,const Frame&){for(const auto& shot:Walk)if(s.frame==shot.frame)s.shoot(shot.name);
+    if(s.frame==36)s.shoot("19-caught-dressing");if(s.frame==38)s.shoot("20-gone-up");},
   .metrics=[](Scene& s,Report& r){
-    (void)s;
+    r.check("the skin stealer crosses the far end of the spine, once, before the doors go",result.crossing&&result.crossingOver);
+    r.check("the tunnel shutter is down until the crusher gives up its part, and then it is up",result.tunnelShut&&result.tunnelTold&&result.tunnelOpen);
+    r.check("it is caught dressing, the lamps go, and they come back without it",result.dressing&&result.trunkDark&&result.trunkOver);
+    // It has to be in the picture too. For a while every monster behind a cage was politely not drawn.
+    const std::vector<std::uint32_t>*with=nullptr,*without=nullptr;for(const auto& shot:s.shots){if(shot.label=="19-caught-dressing")with=&shot.pixels;if(shot.label=="20-gone-up")without=&shot.pixels;}
+    if(with&&without){int changed=0;for(size_t i=0;i<std::min(with->size(),without->size());++i){const auto a=(*with)[i],b=(*without)[i];int d=0;for(int c=0;c<24;c+=8)d+=std::abs(int(a>>c&255)-int(b>>c&255));changed+=d>60;}
+      r.check("and it can be seen through the cage from the doorway",changed*400>int(with->size()),std::to_string(changed)+" pixels are it");}
     r.check("the control-room stair door stands open on the way in",result.doorOpenBefore);
     r.check("the top of the stair seals it behind you (Seal block, eng_upper_sealed)",result.sealed&&result.doorShut);
     r.check("the breaker room is locked until the foreman's keycard is taken",result.keyDoorBefore&&result.keycard&&result.keyDoorAfter);

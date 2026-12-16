@@ -143,6 +143,8 @@ add_executable(RawMetal WIN32
     game/ai/NavGraph.cpp
     game/ai/RouteCache.cpp
     game/ai/enemy/EnemyAI.cpp
+    game/ai/enemy/Pointer.cpp
+    game/ai/enemy/TransformedBodies.cpp
     game/ai/enemy/Schedule.cpp
     game/ai/enemy/ScheduleTest.cpp
     game/ai/enemy/Hunter.cpp
@@ -213,6 +215,7 @@ add_executable(RawMetal WIN32
     game/Stealth.cpp
     game/BodyGrab.cpp
     renderer/BodyGrabView.cpp
+    renderer/Minimap.cpp
     game/LockerDoors.cpp
     game/LockerCapture.cpp
     game/Ambience.cpp

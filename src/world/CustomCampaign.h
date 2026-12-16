@@ -18,9 +18,6 @@ std::shared_ptr<const CustomCampaign> loadEmbeddedExclusionZoneCampaign();
 // The game's own deathmatch map (assets.rc id 3398): first in the Host page's list for deathmatch.
 inline constexpr const char* DeathmatchMapFile="IndustryDeathmatch.rmc";
 std::shared_ptr<const CustomCampaign> loadEmbeddedDeathmatchCampaign();
-// The main campaign's opening (assets.rc id 398). New Game starts here and its
-// ENTER_CAMPAIGN hands off to campaign Map 0. It is not listed in Custom Maps.
-std::shared_ptr<const CustomCampaign> loadEmbeddedPrologueCampaign();
 // An embedded text resource (an authored map file built into the exe), empty when there is none.
 std::string embeddedText(int id);
 // A Cleanup-force man on a keyed (scripted) track with no health could be shot,

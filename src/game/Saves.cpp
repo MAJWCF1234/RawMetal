@@ -559,11 +559,7 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
   else{
    if(checksum(payload)!=hash)return refuse("checksum mismatch (file damaged or truncated)");
    Reader reader(payload);
-   // A save made inside the prologue when it was its own custom world: its map
-   // has since moved onto the campaign grid, so the night shift starts over.
-   auto oldPrologue=[&]{return next.m_worldId==WorldId::Custom&&next.m_customCampaignKey==loadEmbeddedPrologueCampaign()->key;};
-   try{archived=next.archiveSave(reader,version);}catch(const std::exception&){if(!oldPrologue())throw;}
-   if(oldPrologue()){next=Game();next.startNewGame();adoptSession(next);return true;}
+   archived=next.archiveSave(reader,version);
    reader.stream>>std::ws;if(!reader.stream.eof())return refuse("unread data after the version "+std::to_string(version)+" archive");
    next.refitLegacySave(version);
   }

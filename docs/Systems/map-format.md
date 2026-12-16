@@ -24,6 +24,7 @@ A custom map or campaign override (`.rmc`) is a list of pipe-delimited records b
 | Look | `tint scale texture emissive` | CLUTTER, FIXTURE (`scale` also CREATURE, ACTOR) | `SoftwareRenderer::lookFace`/`lookedTexture` (Scene3D.cpp) for fixtures and props; `playedMap` for sizes |
 | Audio | `impact` | CLUTTER | `Clutter::impactSound` |
 | Bodies | `faction ai hp weapon role display` | CREATURE, ACTOR | `spawnCreature` and the summon order loop (`Enemy::ordered`); `playedMap` for actor tracks |
+| Transformed | `body=distilled\|hollowed\|receiver` | CREATURE kind 7 | What it used to be (`TransformedBodies.cpp`). `hollowed` lies flat until somebody is within 2.4 m (1.4 m crouched), a loud noise lands near it, a Receiver calls or it is shot; with a wake state it waits for that instead. `receiver` replays recorded cries for help while the player is 4-18 m off, and on sight sends every awake creature of its side within 16 m. `distilled` is only a look. Left out: the work suit |
 | Fixtures | `solid anchored` | FIXTURE | `playedMap` |
 
 - Authored data stays as written. `playedMap` (EntityTraits.cpp) makes the copy the world plays (sizes, anchoring, a man's side, mind, health and weapon); `World::loadAuthoredMap` loads it. So a size factor is never applied twice, and the exporter and the Builder write back what the author wrote.
@@ -107,6 +108,40 @@ An optional tail follows `size`, all ten or none:
 - The Builder's Material maker (More > Material maker) writes them. Deleting one puts its blocks back on the base finish.
 - A build older than this refuses the map (unknown record), so share such maps only with players on the same release.
 - Tests: `--each-test=map-format`. The Starter Map's Materials Hall shows them.
+
+## Floor wear (WEAR)
+
+The campaign's maps (0-109, 180-203) got theirs from `tools/campaign/floor_history.py`, which works out the walked routes, the
+drips, the neglected corners and the dropped paper of a map and writes them between two `# FLOORS` comments. Run it again and it
+replaces only those. It leaves alone any map with WEAR records of its own outside the comments.
+
+`WEAR|map|kind|x1|y1|x2|y2|width[|amount]`
+
+A stroke `width` metres wide from one point to the other. Both ends the same make a round patch.
+
+| Field | Range | Meaning |
+|---|---|---|
+| `kind` | 0-2 | 0 dust: pale and dull. 1 polish: where feet go every day. 2 oil: dark and slick. |
+| `width` | 0.25-24 | Metres across. The edge is broken up, so it never shows as a line. |
+| `amount` | 0-1 | 1 if left out. |
+
+- Up to 128 in a map.
+- Indoors, every floor already gathers dust within about 0.9 m of whatever stands on it, and a polish at its doors. The foot of a wall is grimy where the floor below it is dusty. Outdoors nothing is added.
+- The marks are baked with the map's light probes (`Wetness.cpp` `bakeWear`) at a quarter of a metre, and drawn by `scene.frag`: colour and roughness both. Only the floor itself takes them, not a desk over it.
+- The software renderer does not draw them.
+- In the Builder: the Water tool's **Dust**, **Polish** and **Oil** choices. Drag a stroke, or click for a patch.
+- Tests: the lab tube `floor-wear`; `--each-test=map-format` for the record. ENGINEERING / HOIST HOUSE (185) shows all three.
+
+## Lamps a Pointer goes to (LIGHT lure=1)
+The Pointer (creature 10) has no eyes: it goes to light that moves. `lure=1` makes a lamp count as one while it burns. It comes as near as it can walk and waits where the lamp went out. Of several it takes the one that lit last, so a row of lamps with stepped phases leads it along. Light reaches it through glass, not through a shut door. Examples: maps 83 and 84.
+
+## A skin stealer that arrives and leaves (FIXTURE skinbot.wake=)
+`skinbot.wake=<state>` on a skin-suit robot (model 622): it is not there until the state is set. Clear the state and it is gone the first moment no player can see it. Use a lamp going out to cover the arrival. Example: map 180.
+
+## Lamps a skin stealer avoids (LIGHT shun=)
+`shun=` (0-8 metres) on a LIGHT: a hunting skin stealer will not come that near the lamp while it is lit. It goes round, or waits at the edge and stares. If the light reaches it, it backs out. A lunge already begun is not stopped.
+- It follows the lamp itself, so a LIGHT riding a swinging prop moves the safe place with it.
+- Tests: the lab tubes `skinbot-lamp`, `skinbot-lamp-out` and `skinbot-lamp-swing`. The hoist lamp in 185 uses it (2.2 m).
 
 ## Prefabs
 - `PREFAB|name` ... `PREFAB_END` holds records in metres from the prefab's origin, with `@` in their map field. A prefab must be defined above its first `PREFAB_PLACE`.
