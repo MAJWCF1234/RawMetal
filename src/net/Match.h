@@ -49,6 +49,7 @@ struct NetPlayerState{
 void writePlayerState(wire::Writer& w,const NetPlayerState& s,Vec2 levelOrigin,bool withHealth);
 bool readPlayerState(wire::Reader& r,NetPlayerState& s,bool withHealth);   // s.world holds level-local x,y after
 
+std::vector<char> spawnArena(const CustomCampaign& campaign,int level);   // which maps a deathmatch takes its SPAWNs from (MatchPlay.cpp)
 class Match{
 public:
  explicit Match(Game& game);
@@ -94,7 +95,7 @@ private:
   std::uint32_t carryId=0;float carryAt=-1;   // the prop their hand carries (the host poses it from their reports)
   float skinbotCarryUntil=-1;
  };
- struct Spawn{int level=0;Point3 world{};float yaw=0;};
+ struct Spawn{int level=0;Point3 world{};float yaw=0;bool settled=true;};   // settled: its map has been in memory and the spot was checked
  struct Upload{PeerId peer;std::size_t offset=0;};
  struct CreatureTarget{bool set=false;Vec2 pos{};float z=0,heading=0;};
 
@@ -142,6 +143,7 @@ private:
  Spawn chooseSpawn(int slot);
  Spawn besideHost(int slot);
  void buildSpawns();
+ bool settleSpawn(Spawn& spawn)const;
  void roundOver();
  void newRound();
  void sendSnapshot();

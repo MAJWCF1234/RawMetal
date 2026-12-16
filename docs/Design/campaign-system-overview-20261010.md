@@ -231,6 +231,9 @@ encounters.
 | **135** | Boss / Approach           | **Encounter 3:** Climactic pre-finale assault and confrontation     |
 | **136** | The Dark Heart            | Campaign climax and transition to the next narrative horizon        |
 
+> Manifest 122-136 changed on 2026-12-16: The Deep is replaced by the City of Angels and the other side of the gate. The table
+> above is the old plan; use [[Design/city-of-angels-20261216|The City of Angels]].
+
 5. Production Notes & Next Steps
 
   - Medical Facilities: Formally positioned in Map 48 (Medical Screening) within

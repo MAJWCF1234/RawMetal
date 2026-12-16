@@ -35,6 +35,7 @@ inline const Transform *transformFor(std::string_view tag) {
       {"HAZARD", {{}, {{3, 4, 5, 6}}, {7, 8}, {}, {}, {}}},   {"WATER", {{}, {{2, 3, 4, 5}}, {6, 7}, {}, {}, {}}},
       {"DARK", {{}, {{2, 3, 4, 5}}, {6, 7}, {}, {}, {}}},     {"ZONE", {{}, {{2, 3, 4, 5}}, {7, 8}, {}, {}, {}}},
       {"SHELTER", {{}, {{2, 3, 4, 5}}, {6, 7}, {}, {}, {}}},  {"COMPACTOR", {{}, {{2, 3, 4, 5}}, {6, 7}, {}, {}, {}}},
+      {"WEAR", {{{3, 4}, {5, 6}}, {}, {}, {}, {}, {}}},
       {"WET", {{}, {}, {}, {}, {}, {}}},                     {"DOOR", {{}, {}, {}, {}, {}, {}}}};   // DOOR: its own rule (placeRecord)
   auto it = table.find(tag);
   return it == table.end() ? nullptr : &it->second;

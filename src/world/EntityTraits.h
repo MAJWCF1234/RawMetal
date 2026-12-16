@@ -56,6 +56,8 @@ bool parseRoleWord(std::string_view word,GuardSquadRole& out);
 // (idle -> civilian, follow -> escort, patrol/guard/hunt/wander -> guard).
 bool parseActorAiWord(std::string_view word,ActorAiMode& out);
 
+// What a Transformed used to be (CREATURE body=): its look, and how you meet it (game/ai/enemy/TransformedBodies.cpp).
+enum TransformedBody {TransformedDistilled,TransformedHollowed,TransformedReceiver,TransformedBodies};
 // One piece a body can be missing (CREATURE parts=name:state[:RRGGBB],...): it is off until the state is set, by
 // carrying the loose prop that names it (CLUTTER part=name) to the body and letting go. The last one listed only
 // seats once the others are on. A piece the mesh has (material miner_piece_<name>) is not drawn while it is off,
@@ -75,6 +77,7 @@ struct EntityTraits {
  // Bodies (CREATURE, ACTOR): the summon traits.
  int faction=-1,order=-1,aiMode=-1,weapon=-1,role=-1;float hp=0;std::string display;
  std::vector<CreaturePart> parts;std::string part; // CREATURE parts=; CLUTTER part=
+ int model=-1; // CREATURE body= on a Transformed: whose body it wears (TransformedBody); -1 the work suit
  // CREATURE talk=node: the player can talk to it (the map's DIALOGUE). orders=state: that state's value commands it,
  // 1 follow, 2 stay where it is, 3 fight what comes near.
  StateId talk=0,orders=0;
@@ -87,7 +90,7 @@ struct EntityTraits {
  StateId frozenState=0;
  bool looks()const{return tinted||emissive>0||texture>=0;}
  bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0;}
- bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||talk||orders||wrecked;}
+ bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||talk||orders||wrecked;}
  bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty();}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;

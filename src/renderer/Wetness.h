@@ -41,6 +41,9 @@ struct FilmShape {
 };
 std::vector<FilmShape> shapeFilms(const World& world);
 WetnessMask bakeWetness(const World& world,float originZ);
+// What its floors remember (WEAR records, and the dust and foot polish every room has), on the same squares:
+// r dust, g polish, b oil. The GPU draws it; the CPU rasteriser has enough to do.
+std::vector<std::uint32_t> bakeWear(const World& world);
 // Rain on what sees the sky, outdoors (0 indoors): the map's wetness, or rainOverride when the lab
 // sets one (0 dry, 1 pouring).
 inline float& rainOverride(){static float v=-1;return v;}

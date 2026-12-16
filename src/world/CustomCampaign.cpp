@@ -230,7 +230,9 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   const bool overrides=traits->looks()||traits->physical()||traits->body()||traits->scale!=1||traits->solid>=0;
   // Things whose systems read overrides carry them; every record keeps its fields and name.
   if(tag=="FIXTURE")map->fixtures.back().traits=traits;else if(tag=="CLUTTER")map->clutterSpawns.back().traits=traits;
-  else if(tag=="CREATURE")map->creatureSpawns.back().traits=traits;else if(tag=="ACTOR")map->actorTracks.back().traits=traits;
+  else if(tag=="CREATURE"){map->creatureSpawns.back().traits=traits;
+   if(traits->model>=0&&map->creatureSpawns.back().kind!=CreatureKind::Transformed)throw std::runtime_error("body= is for the Transformed (creature kind 7)");}
+  else if(tag=="ACTOR")map->actorTracks.back().traits=traits;
   if(overrides&&(tag=="FIXTURE"||tag=="CLUTTER"||tag=="CREATURE"||tag=="ACTOR"))map->entityTraits=true;
  };
  // A finish named on a STAIR or LAYER: a structure material (World.h finishMaterialAllowed); absent, -1.
@@ -692,6 +694,9 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(given(25))light.shadows=boolean(f,25,"light shadows");
    if(given(26)){light.prop=integer(f,26,"light prop");if(light.prop<-1)throw std::runtime_error("invalid light prop");}
    if(light.period<0||light.onTime<0||light.onTime>light.period||light.flicker<0||light.flicker>1)throw std::runtime_error("light switching needs period >= 0, on time within the period and flicker 0 through 1");
+   if(const auto* field=findNamedField(namedFields,"lure"))light.lure=boolean({field->value},0,"light lure")?1.f:0.f;
+   if(const auto* field=findNamedField(namedFields,"shun")){light.shun=number({field->value},0,"light shun");
+    if(light.shun<0||light.shun>8)throw std::runtime_error("light shun is how many metres a skin stealer keeps from the lamp, 0 to 8");}
    map->lights.push_back(light);
   }else if(tag=="DARK"){
    // DARK|map|x1|y1|x2|y2[|bottom|top|state|value|invert|jam]: true darkness while the
@@ -1098,6 +1103,12 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     p={x-r,y-r,x+r,y+r,number(f,5,"wet amount"),given(6)&&boolean(f,6,"wet puddle"),true};}
    if(!(p.amount>=0&&p.amount<=1))throw std::runtime_error("WET amount is 0 to 1");
    if(map->wetPatches.size()>=64)throw std::runtime_error("too many WET records in one map");map->wetPatches.push_back(p);
+  }else if(tag=="WEAR"){
+   // WEAR|map|kind|x1|y1|x2|y2|width[|amount]: what the floor remembers. kind 0 dust, 1 polish, 2 oil.
+   if(f.size()<8||f.size()>9)throw std::runtime_error("malformed WEAR record");auto map=mapAt(maps,f);WearMark w;
+   w.kind=integer(f,2,"wear kind");w.x1=number(f,3,"wear x1");w.y1=number(f,4,"wear y1");w.x2=number(f,5,"wear x2");w.y2=number(f,6,"wear y2");w.width=number(f,7,"wear width");if(given(8))w.amount=number(f,8,"wear amount");
+   if(w.kind<0||w.kind>2||!(w.width>=.25f&&w.width<=24)||!(w.amount>=0&&w.amount<=1))throw std::runtime_error("invalid WEAR; kind 0-2 (dust, polish, oil), width .25-24, amount 0-1");
+   if(map->wearMarks.size()>=128)throw std::runtime_error("too many WEAR records in one map");map->wearMarks.push_back(w);
   }else if(tag=="COMPACTOR"){
    if(f.size()<9)throw std::runtime_error("malformed COMPACTOR record");auto map=mapAt(maps,f);map->compactors.push_back({
     number(f,2,"compactor x1"),number(f,3,"compactor y1"),number(f,4,"compactor x2"),number(f,5,"compactor y2"),number(f,6,"compactor bed"),number(f,7,"compactor raised"),number(f,8,"compactor period"),0});
@@ -1266,13 +1277,7 @@ std::shared_ptr<const CustomCampaign> loadEmbeddedDeathmatchCampaign(){
  auto bytes=loadResource(3398);return loadCustomCampaignText(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),DeathmatchMapFile);
 }
 std::string embeddedText(int id){try{const auto bytes=loadResource(id);return std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size());}catch(...){return {};}}
-std::shared_ptr<const CustomCampaign> loadEmbeddedPrologueCampaign(){
- // Parsed once: New Game, checkpoints and tests share the same payload.
- static const auto prologue=[]{auto bytes=loadResource(398);return loadCustomCampaignText(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),"RawMetal-Security-Office-Prologue.txt");}();
- return prologue;
-}
 std::shared_ptr<const CustomCampaign> builtInCampaignForKey(std::uint64_t key){
- auto prologue=loadEmbeddedPrologueCampaign();if(prologue->key==key)return prologue;
  auto exclusion=loadEmbeddedExclusionZoneCampaign();if(exclusion->key==key)return exclusion;
  auto arena=loadEmbeddedDeathmatchCampaign();if(arena->key==key)return arena;
  return nullptr;

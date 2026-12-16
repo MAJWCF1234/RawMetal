@@ -93,7 +93,7 @@ bool Game::applyEnemyDamage(Enemy&enemy,float amount,bool bloodDecal,bool closeH
  if(!enemy.alive)return false;
  // A Snatcher sprawled after its lunge, or a transformed stumbling from a
  // missed leap, is open: hits land harder.
- if((enemy.kind==Enemy::Kind::Snatcher||enemy.kind==Enemy::Kind::Transformed)&&enemy.stalkMode==Enemy::StalkMode::Recover)amount*=1.5f;
+ if((enemy.kind==Enemy::Kind::Snatcher||enemy.kind==Enemy::Kind::Transformed||enemy.kind==Enemy::Kind::Pointer)&&enemy.stalkMode==Enemy::StalkMode::Recover)amount*=1.5f;
  // The transformed's stagger plays through: a hit in its first half does not
  // start it again, so a stream of fire cannot hold it still.
  const bool staggering=enemy.kind==Enemy::Kind::Transformed&&enemy.painFlash>.5f;

@@ -15,8 +15,7 @@ src/assets/campaigns/maps/NNN NAME.rmc) and compares record hashes:
   both changed     yours moved on since: theirs is installed, yours is kept
                    in campaign-overrides/review/ beside their base, and the report says review.
 Theirs is written over the map file, and any override of that level is removed, so a
-level stays one file. (A level with no map file, the prologue, is installed as an
-override.) Nothing of yours is overwritten without a copy or git's. Each level gets a
+level stays one file. (A level with no map file is installed as an override.) Nothing of yours is overwritten without a copy or git's. Each level gets a
 short record diff (added, removed, moved) against the base. The report is printed and
 written to .build/merge-edits-<date>.txt. Build.cmd puts the maps into the game.
 """

@@ -12,6 +12,7 @@ META_CAMPAIGN_NAME: FIELD MEASUREMENT
 # CAMPAIGN_BASE|chunk=84|version=1.9.5|hash=555fa0326ffb25936ad6d45f6f65271ec15dfc153b46c4ff7da42116fd5bd04a
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
+FORMAT|2
 CAMPAIGN|FIELD MEASUREMENT|0
 
 # ==== Map 0: FIELD MEASUREMENT (campaign chunk 84, ANALYSIS LABORATORIES, sealed) ====
@@ -522,7 +523,7 @@ LIGHT|0|3.4|2.9|-9.3|0|0|0.5|5|4200|0||||||||336|0.44|1.04|0.17
 LIGHT|0|4.5|1.72|-10.75|2|0|0.4|3.6|3000|0||||||||||||||||11
 LIGHT|0|16.5|2.9|-9.3|0|0|0.5|5|4200|0||||||||336|0.44|1.04|0.17
 LIGHT|0|21.2|4.4|-10.55|2|0|0.42|4.2|2800|0||||||||||||||||58
-LIGHT|0|9.98|7.55|-11|2|0|0.7|5|5600|0|anl_fm_desk|||0.16|0.09|||||||||||61
+LIGHT|0|9.98|7.55|-11|2|0|0.7|5|5600|0|anl_fm_desk|||0.16|0.09|||||||||||61|lure=1
 LIGHT|0|5|7|-8.900001|0|0|0.55|5.5|4000|0|||||||0.1|336|0.44|1.04|0.17
 LIGHT|0|19|7|-8.900001|0|0|0.55|5.5|4000|0||||||||336|0.44|1.04|0.17
 LIGHT|0|16|5.5|-10.7|2|0|0.3|2.8|8000|-0.15|||||||0.1||||||||0
@@ -544,10 +545,10 @@ LIGHT|0|6.5|14.599999|-11.86|2|0|0.55|2.8|9500|-0.2|anl_fm_west|||4|1|1.5||||||0
 LIGHT|0|6.5|12.2|-11.86|2|0|0.55|2.8|9500|-0.2|anl_fm_west|||4|1|0.5||||||0.45|1|0.7|0
 LIGHT|0|17.76|12.2|-9.6|1|3.1415927|0.28|5.5|1000|-0.5||||||||||||1|0.12|0.06
 LIGHT|0|17.76|16.2|-9.6|1|3.1415927|0.28|5.5|1000|-0.5||||||||||||1|0.12|0.06
-LIGHT|0|3.2|21.8|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|4
-LIGHT|0|3.2|18.199999|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|3
-LIGHT|0|3.2|14.599999|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|2
-LIGHT|0|3.2|11|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|1
+LIGHT|0|3.2|21.8|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|4|lure=1
+LIGHT|0|3.2|18.199999|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|3|lure=1
+LIGHT|0|3.2|14.599999|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|2|lure=1
+LIGHT|0|3.2|11|-10.14|2|0|0.6|4.5|5200|0|anl_fm_west|||4|1|1|lure=1
 LIGHT|0|17.76|20.9|-9.65|1|3.1415927|0.4|4.6|2600|0
 LIGHT|0|20.5|11.5|-9.3|0|0|0.45|5|3200|0||||||||336|0.44|1.04|0.17|1|0.6|0.2
 LIGHT|0|21.6|15.62|-9.6|1|1.5707964|0.12|3|1000|-0.5||||||||||||1|0.12|0.06
@@ -590,7 +591,7 @@ AMBIENT|0|light_buzz|15.9|5.03|-999|0.26|5|0|8|8
 AMBIENT|0|mechanical|20.3|19.2|-999|0.45|11|0|8|8
 AMBIENT|0|metal_moan|14.5|13.5|-999|0.3|16|1|52|60
 TIMED_SEQUENCE|0|anl_fm_clock|anl_fm_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|anl_fm_tape|anl_fm_desk|0|0|0|0|-100|100|32000|17000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|anl_fm_tape|anl_fm_desk|0|0|0|0|-100|100|37500|18800|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|anl_fm_hum|anl_fm_hum_done|5.4|11.4|14.6|20.8|-12|-9.5|3600000|3600000|10000|3000000|49|0.5|1|0
 ACTOR|0|anl_fm_clock|14|1.7|0|0|0
 ACTOR_KEY|0|0|0|4.5|20.9|-11.38|0.3|4|1|-1
@@ -599,16 +600,17 @@ SEQUENCE_CUE|0|anl_fm_tape|100|70|9.6|7.8|0.5|1||-11
 SEQUENCE_CUE|0|anl_fm_tape|300|96|9.6|7.8|0.16|1||-11
 SEQUENCE_CUE|0|anl_fm_tape|10300|96|9.6|7.8|0.16|1||-11
 SEQUENCE_CUE|0|anl_fm_tape|20300|96|9.6|7.8|0.16|1||-11
+SEQUENCE_CUE|0|anl_fm_tape|30300|96|9.6|7.8|0.16|1||-11
 SEQUENCE_CUE|0|anl_fm_tape|400|96|9.6|7.8|0|1|TAPE 46-11. 02:02. DUNNE, FIELD MEASUREMENT. R-46 IN THE PAN. R-47 IS UP IN LAB 4 FOR HER TEST.|-11
-SEQUENCE_CUE|0|anl_fm_tape|5800|96|9.6|7.8|0|1|DUNNE (TAPE): West lamps walking.|-11
-SEQUENCE_CUE|0|anl_fm_tape|8600|96|9.6|7.8|0|1|DUNNE (TAPE): It's up. It's going with them. Like a dog after a ball.|-11
-SEQUENCE_CUE|0|anl_fm_tape|14000|96|9.6|7.8|0|1|DUNNE (TAPE): Lamps off. It stops where the light stopped. It doesn't look for me.|-11
-SEQUENCE_CUE|0|anl_fm_tape|16400|96|9.6|7.8|0|1|DUNNE (TAPE): Hand lamp on. Two seconds, for the log.|-11
-SEQUENCE_CUE|0|anl_fm_tape|19300|96|9.6|7.8|0|1|DUNNE (TAPE): Off. Off.|-11
-SEQUENCE_CUE|0|anl_fm_tape|21700|110|9.6|7.8|0.3|1||-11
-SEQUENCE_CUE|0|anl_fm_tape|22500|96|9.6|7.8|0|1|DUNNE (TAPE): It came to the glass. It's sitting where my hand was.|-11
-SEQUENCE_CUE|0|anl_fm_tape|27500|96|9.6|7.8|0|1|DUNNE (TAPE): Note for Lab 4. Her rule holds. It doesn't see us. It sees what we carry.|-11
-SEQUENCE_CUE|0|anl_fm_tape|31000|70|9.6|7.8|0.5|1|TAPE 46-11: END.|-11
+SEQUENCE_CUE|0|anl_fm_tape|5800|26|9.6|7.8|0.9|1|DUNNE (TAPE): West lamps walking.|-11|anl_tape_1
+SEQUENCE_CUE|0|anl_fm_tape|8600|26|9.6|7.8|0.9|1|DUNNE (TAPE): It's up. It's going with them. Like a dog after a ball.|-11|anl_tape_2
+SEQUENCE_CUE|0|anl_fm_tape|13200|26|9.6|7.8|0.9|1|DUNNE (TAPE): Lamps off. It stops where the light stopped. It doesn't look for me.|-11|anl_tape_3
+SEQUENCE_CUE|0|anl_fm_tape|18200|26|9.6|7.8|0.9|1|DUNNE (TAPE): Hand lamp on. Two seconds, for the log.|-11|anl_tape_4
+SEQUENCE_CUE|0|anl_fm_tape|21400|26|9.6|7.8|0.9|1|DUNNE (TAPE): Off. Off.|-11|anl_tape_5
+SEQUENCE_CUE|0|anl_fm_tape|23800|110|9.6|7.8|0.3|1||-11
+SEQUENCE_CUE|0|anl_fm_tape|24600|26|9.6|7.8|0.9|1|DUNNE (TAPE): It came to the glass. It's sitting where my hand was.|-11|anl_tape_6
+SEQUENCE_CUE|0|anl_fm_tape|29400|26|9.6|7.8|0.9|1|DUNNE (TAPE): Note for Lab 4. Her rule holds. It doesn't see us. It sees what we carry.|-11|anl_tape_7
+SEQUENCE_CUE|0|anl_fm_tape|36400|70|9.6|7.8|0.5|1|TAPE 46-11: END.|-11
 HAZARD|0|7|5.6|11.6|14.4|20.6|-12.3|-9.8|3
 HAZARD|0|0|22.6|18.45|22.86|19.15|-10.55|-10.1|0|anl_fm_bus|||11|0.35
 EMITTER|0|20.5|11.5|-9.04|0|0|0|0.5|0.008|0|1|6
@@ -654,12 +656,12 @@ CLUTTER|0|7|15.9|2.55|-11.25|-0|28|0.45|0.16|0.03|0|0|#0
 CLUTTER|0|7|16.48|2.3|-11.25|-0|33|0.2|0.2|0.1|0|0|#0
 CLUTTER|0|7|16.42|2.55|-11.25|-0|34|0.09|0.09|0.1|0|0|#0
 CLUTTER|0|7|16.52|2.25|-12|-0|29|0.2|0.45|0.42|0|0|#0
-CLUTTER|0|7|14.248012|3.7699335|-12|-4.3331785|338|0.4|0.293|0.004|0|0|#0
-CLUTTER|0|7|12.009614|3.6599953|-11.999|-1.8919066|338|0.4|0.293|0.004|0|0|#0
-CLUTTER|0|7|19.31065|3.4654977|-11.998|-0.2585756|338|0.4|0.293|0.004|0|0|#0
-CLUTTER|0|7|12.467354|3.2469397|-11.997|-0.027803827|338|0.4|0.293|0.004|0|0|#0
+CLUTTER|0|7|14.248012|3.7699335|-12|-4.3331785|338|0.297|0.21|0.02|0|0|#0
+CLUTTER|0|7|12.009614|3.6599953|-11.999|-1.8919066|338|0.297|0.21|0.02|0|0|#0
+CLUTTER|0|7|19.31065|3.4654977|-11.998|-0.2585756|338|0.297|0.21|0.02|0|0|#0
+CLUTTER|0|7|12.467354|3.2469397|-11.997|-0.027803827|338|0.297|0.21|0.02|0|0|#0
 CLUTTER|0|7|13.81518|4.0054474|-12|-4.4653907|339|0.33|0.44|0.03|0|0|#0
-CLUTTER|0|7|19.242556|3.4106386|-11.999|-0.37851554|338|0.4|0.293|0.004|0|0|#0
+CLUTTER|0|7|19.242556|3.4106386|-11.999|-0.37851554|338|0.297|0.21|0.02|0|0|#0
 CLUTTER|0|7|12|1.18|-10.47|-0|340|0.093|0.301|0.424|0|0|#0
 CLUTTER|0|7|12.105|1.18|-10.47|-0|340|0.093|0.301|0.424|0|0|#0
 CLUTTER|0|7|12.21|1.18|-10.47|-0|340|0.093|0.301|0.424|0|0|#0
@@ -689,10 +691,10 @@ CLUTTER|0|7|10.6|4.4|-12|-0.1|59|0.3|0.3|0.45|0|0|#0
 CLUTTER|0|7|9.98|7.55|-11.25|-0.4|246|0.21|0.2|0.36|0|0|#0
 CLUTTER|0|7|3.2|7.9|-11.49|-0|251|0.279|0.351|0.153|0|0|#0
 CLUTTER|0|7|4.9|7.95|-11.49|-0.2|34|0.09|0.09|0.1|0|0|#0
-CLUTTER|0|7|8.4|6.9|-12|-0.4|338|0.4|0.293|0.004|0|0|#0
-CLUTTER|0|7|8.5|8.3|-12|-2.1|338|0.4|0.293|0.004|0|0|#0
-CLUTTER|0|7|10.8|8.2|-12|-3.7|338|0.4|0.293|0.004|0|0|#0
-CLUTTER|0|7|11.1|6.9|-12|-5|338|0.4|0.293|0.004|0|0|#0
+CLUTTER|0|7|8.4|6.9|-12|-0.4|338|0.297|0.21|0.02|0|0|#0
+CLUTTER|0|7|8.5|8.3|-12|-2.1|338|0.297|0.21|0.02|0|0|#0
+CLUTTER|0|7|10.8|8.2|-12|-3.7|338|0.297|0.21|0.02|0|0|#0
+CLUTTER|0|7|11.1|6.9|-12|-5|338|0.297|0.21|0.02|0|0|#0
 CLUTTER|0|7|15.85|5.26|-11.1|-0|206|0.468|0.345|0.446|0|0|#0
 CLUTTER|0|7|16.6|5.26|-11.1|-0|206|0.468|0.345|0.446|0|0|#0
 CLUTTER|0|7|18.25|5.3|-11.1|-0.4|194|0.25|0.328|0.148|0|0|#0
@@ -953,4 +955,42 @@ CHAIN|0|17.7|20|-11.28|1.5|0.014
 HUNG_SUIT|0|21.3|9.3|-9.8|0.12
 HUNG_SUIT|0|22.5|9.3|-9.8|-0.1
 WATER|0|5.6|11.6|14.4|20.6|-12.2|-12.04|0.85
+# FLOORS begin (tools/campaign/floor_history.py)
+WEAR|0|1|15.25|9.75|3.75|9.75|0.7|0.7
+WEAR|0|1|11.75|6.75|8.25|3.75|1.32|0.85
+WEAR|0|1|17.25|10.25|16.75|14.25|0.79|0.85
+WEAR|0|1|2.25|11.25|2.75|15.75|1.18|0.7
+WEAR|0|1|19.75|8.25|16.25|7.75|0.85|0.85
+WEAR|0|1|16.75|14.25|20.25|14.75|0.7|0.85
+WEAR|0|1|8.25|3.75|8.25|0.25|1.7|0.85
+WEAR|0|1|23.75|11.75|21.75|9.75|1.7|0.85
+WEAR|0|1|14.25|6.75|11.75|6.75|1.7|0.85
+WEAR|0|1|15.75|8.25|14.25|6.75|1.25|0.85
+WEAR|0|1|15.75|8.25|17.25|10.25|0.7|0.7
+WEAR|0|1|20.75|9.75|19.75|8.25|0.77|0.85
+WEAR|0|1|3.75|9.75|2.25|11.25|1.27|0.7
+WEAR|0|1|21.75|9.75|20.75|9.75|1.1|0.85
+WEAR|0|1|16.25|9.25|15.25|9.75|0.7|0.7
+WEAR|0|1|16.25|7.75|15.75|8.25|1.02|0.85
+WEAR|0|0|10.75|22.75|10.75|22.75|5.5|0.7
+WEAR|0|0|22.25|22.25|22.25|22.25|5.5|0.7
+WEAR|0|0|1.25|22.75|1.25|22.75|5.5|0.7
+WEAR|0|0|1.25|2.75|1.25|2.75|5.5|0.7
+WEAR|0|0|21.75|1.25|21.75|1.25|5.5|0.7
+FIXTURE|0|338|11.85|1.85|0.003|0.297|0.21|0.026|1.15|0
+FIXTURE|0|338|15.37|3.76|0.003|0.297|0.21|0.026|0.55|0
+FIXTURE|0|338|17.42|2.8|0.003|0.297|0.21|0.026|0.61|0
+# FLOORS end
+# ---- scene (engineering_scenes.py) ----
+CREATURE|0|10|4.5|20.2|-11.38|||anl_fm_wake|editorlabel=R-46
+SCRIPT_EVENT|0|anl_fm_tape_runs|0|0|24|24|-100|100||1|0|editorlabel=The tape happens again
+SCRIPT_REQUIRE|0|anl_fm_tape_runs|anl_fm_tape|>|0
+SCRIPT_TRIGGER|0|anl_fm_tape_runs|map|all|0
+SCRIPT_ACTION|0|anl_fm_tape_runs|LATER|anl_fm_wake|1|5.6|editortarget=R-46
+SCRIPT_ACTION|0|anl_fm_tape_runs|LATER|anl_fm_west|1|6|editortarget=West walk lamps
+SCRIPT_ACTION|0|anl_fm_tape_runs|LATER|anl_fm_west|0|13|editortarget=West walk lamps
+SCRIPT_ACTION|0|anl_fm_tape_runs|LATER|anl_fm_desk|0|21.7|editortarget=Hand lamp
+SCRIPT_EVENT|0|anl_fm_walked_in|1|9.2|17.6|22.9|-100|100||1|0|editorlabel=Into the pan
+SCRIPT_ACTION|0|anl_fm_walked_in|STATE|anl_fm_wake|1|editortarget=R-46
+# ---- end scene ----
 --- CUSTOM_CAMPAIGN_DATA_END ---

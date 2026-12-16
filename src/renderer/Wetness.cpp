@@ -66,6 +66,28 @@ std::vector<FilmShape> shapeFilms(const World& w){
   out.push_back(std::move(film));}
  return out;
 }
+// What the floor remembers, over the wetness mask's own squares: r dust, g polish, b oil.
+std::vector<std::uint32_t> bakeWear(const World& w){
+ constexpr int N=WetnessMask::Size;constexpr float T=WetnessMask::Texel;
+ std::array<std::vector<float>,3> mark;for(auto& m:mark)m.assign(size_t(N*N),0.f);
+ auto stroke=[&](const WearMark& s){const float r=s.width*.5f,dx=s.x2-s.x1,dy=s.y2-s.y1,l2=dx*dx+dy*dy;auto& to=mark[size_t(s.kind)];
+  const int x0=std::max(0,int((std::min(s.x1,s.x2)-r)/T)),x1=std::min(N-1,int((std::max(s.x1,s.x2)+r)/T)),y0=std::max(0,int((std::min(s.y1,s.y2)-r)/T)),y1=std::min(N-1,int((std::max(s.y1,s.y2)+r)/T));
+  for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const float px=(x+.5f)*T-s.x1,py=(y+.5f)*T-s.y1,t=l2>0?std::clamp((px*dx+py*dy)/l2,0.f,1.f):0.f,d=std::hypot(px-dx*t,py-dy*t);
+   if(d<r){auto& v=to[size_t(y*N+x)];v=std::max(v,s.amount*smooth((1-d/r)*1.6f));}}};
+ // Nobody sweeps under the pipes: indoors, dust lies within a broom's width of whatever stands on the floor, and the
+ // feet that come through a doorway keep it clean. Outdoors the wind does the sweeping.
+ if(!w.outdoors()){
+  std::vector<char> open(size_t(N*N),0);
+  for(int y=0;y<N;++y)for(int x=0;x<N;++x){const float px=(x+.5f)*T,py=(y+.5f)*T;open[size_t(y*N+x)]=w.tile(int(px),int(py))!='#'&&w.fits(px,py,w.floorHeight(px,py)+.12f,.2f,false);}
+  constexpr int R=4;auto& dust=mark[WearMark::Dust];
+  for(int y=0;y<N;++y)for(int x=0;x<N;++x){if(!open[size_t(y*N+x)])continue;float near=1e9f;
+   for(int dy=-R;dy<=R;++dy)for(int dx=-R;dx<=R;++dx){const int a=x+dx,b=y+dy;if(a<0||b<0||a>=N||b>=N||open[size_t(b*N+a)])continue;near=std::min(near,std::hypot(float(dx),float(dy))*T);}
+   dust[size_t(y*N+x)]=.75f*smooth(1.15f-near);}
+  for(const auto& d:w.doors()){const float c=(d.left+d.right)*.5f;stroke(d.alongY?WearMark{WearMark::Polish,d.y,c,d.y,c,3.2f,.6f}:WearMark{WearMark::Polish,c,d.y,c,d.y,3.2f,.6f});}}
+ for(const auto& s:w.wearMarks())stroke(s);
+ std::vector<std::uint32_t> out(size_t(N*N));auto byte=[](float v){return std::uint32_t(std::clamp(int(std::lround(v*255.f)),0,255));};
+ for(size_t i=0;i<out.size();++i)out[i]=byte(mark[0][i]*(1-mark[1][i]))|(byte(mark[1][i])<<8)|(byte(mark[2][i])<<16);
+ return out;}
 WetnessMask bakeWetness(const World& w,float originZ){
  constexpr int N=WetnessMask::Size;constexpr float T=WetnessMask::Texel;
  WetnessMask mask;mask.originZ=originZ;

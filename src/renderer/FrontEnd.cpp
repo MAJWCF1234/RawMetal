@@ -264,7 +264,7 @@ void SoftwareRenderer::drawMatchHud(const Game& game){
   gradient(cx-w/2-34,42,w/2+34,18,black,0.f,.7f,true);gradient(cx,42,w/2+34,18,black,.7f,0.f,true);uiText(cx-w/2,44,s.c_str(),amber,0,12,1,2);}
  const bool board=game.scoreboardHeld()||m.over;
  // The kill feed: newest last, each line full for four seconds and gone by six (the scoreboard covers it).
- if(!board){const int right=m_width-14;int y=70;const size_t first=m.feed.size()>5?m.feed.size()-5:0;
+ if(!board){const int right=m_width-14;int y=std::max(70,18+minimapSize(game));const size_t first=m.feed.size()>5?m.feed.size()-5:0;
   std::string self;for(const auto& r:m.scores)if(r.self)self=r.name;
   for(size_t i=first;i<m.feed.size();++i){const auto& f=m.feed[i];const float a=f.age<4?1.f:std::max(0.f,1.f-(f.age-4)/2);if(a<=0)continue;
    const std::string killer=f.killer.empty()?"THE DARK":upper(f.killer),victim=upper(f.victim),how=f.killer.empty()?"TOOK":weaponWord(f.weapon);

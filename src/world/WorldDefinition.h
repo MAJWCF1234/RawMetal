@@ -30,9 +30,9 @@ enum class Environment { Interior, Outdoor };
 enum class FloorMaterial { Industrial, OfficeCarpet };
 // 24-38: OFFICE pack furniture and computers (assets/office, OFFICE-SOURCE.md).
 // 39-46: Mega Pack industrial set pieces (assets/facility/industrial).
-inline constexpr int FacilityModelCount=637;
-enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine, Miner };
-inline constexpr int CreatureKindCount=int(CreatureKind::Miner)+1;
+inline constexpr int FacilityModelCount=639;
+enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine, Miner, Pointer };
+inline constexpr int CreatureKindCount=int(CreatureKind::Pointer)+1;
 // One record per creature kind: what it is called, how much it takes, the
 // standing height navigation and hits use (hull) against its visible top, its
 // pace, bite, wind-up before a strike and the step it can climb; its call set
@@ -70,7 +70,9 @@ struct CreatureTraits {const char* name;float health,hull,top,speed,damage,windu
  // prey close by (m/s, 0 none); the share of a round's damage that gets through its
  // hide (a blast, a blow or the plant's current is not a round); and whether it
  // stands dead among the plant until something wakes it (Machine.cpp).
- float contact=.4f,radius=.2f,contactRadius=.38f,lurchSpeed=0,armour=1;bool dormant=false;};
+ float contact=.4f,radius=.2f,contactRadius=.38f,lurchSpeed=0,armour=1;bool dormant=false;
+ // Blind to bodies: it goes by light that moves, seen this far off (0: eyes like everybody else). Pointer.cpp.
+ float lightSight=0;};
 inline const CreatureTraits& creatureTraits(CreatureKind kind){
  static constexpr CreatureTraits table[]={
   // Senses: the huntsman sees well enough in the dark; the wasp hunts by eye
@@ -110,12 +112,19 @@ inline const CreatureTraits& creatureTraits(CreatureKind kind){
   // Engineering's mining robot (the XRK line), hung dead on its own frame in its cage: it twitches and spits sparks
   // until its row wakes (Machine.cpp), then comes at a dragging lurch, both arms out. A third of a round gets through
   // its plating; live current stops it like the rest of the plant.
-  {"MINING ROBOT",   170,1.85f,2.05f,1.75f,18,.7f,.34f,2,.62f, true, true, 3.2f,4.76f,1.7f,1.9f,1.5f,0.f,.6f,1.7f,false, 9, -.2f, 800,.7f,1.4f, .5f, .8f, .6f,Sound::Machine,.1f, .9f, 6, 0,0,0,.4f,.28f,.5f,2.6f,.35f,true}};
+  {"MINING ROBOT",   170,1.85f,2.05f,1.75f,18,.7f,.34f,2,.62f, true, true, 3.2f,4.76f,1.7f,1.9f,1.5f,0.f,.6f,1.7f,false, 9, -.2f, 800,.7f,1.4f, .5f, .8f, .6f,Sound::Machine,.1f, .9f, 6, 0,0,0,.4f,.28f,.5f,2.6f,.35f,true},
+  // Field Measurement's dogs, R-46 and R-47: no eyes, so its sight below is a hand's reach all round and the light that
+  // moves is the last number (Pointer.cpp). On all fours it covers 1.4 m a cycle; it roars for a second before it comes.
+  {"POINTER",        240,1.85f,2.f, 1.3f,22,.45f,.34f,2,.78f, false,true, 2.1f,4.5f, 2.f, 1.6f,1.2f, 5.f, .35f,1.8f,false, 1.3f,-1.f, 0, 0,  1.1f, .3f, .9f, 0,  Sound::BruteCall, .08f,1.3f,9, 0,0,0,.45f,.28f,.45f,0,1.f,false,16.f}};
  return table[int(kind)];
 }
 // The transformed's leap (seconds in the air), its pin and the stumble after a
 // miss or being knocked off; the AI and the renderer's clip timing share them.
+// The Pointer's: the roar, the crouch and the lunge after it, the hold and the sprawl.
+inline constexpr float PointerTell=1.f,PointerCrouch=.3f,PointerLunge=.5f,PointerHold=1.4f,PointerSprawl=.9f;
 inline constexpr float TransformedLeap=.4f,TransformedHold=2.f,TransformedStumble=.9f;
+// The Hollowed getting off the floor: filling, then standing.
+inline constexpr float HollowedRise=1.2f;
 // The area score a map plays; stitched maps share one so the loop carries on.
 // Silence: the map plays no score at all (held quiet for effect; its ambience carries it).
 enum class MusicCue { Default, Freight, Undercover, Subliminal, PitchBlack, Heat, Darkness, LastChapter, DeathClose, Research, Clinic, Silence, Count };
@@ -175,7 +184,7 @@ inline constexpr int EngineeringServiceChunk=180,EngineeringIsolationChunk=181;
 // laid west of 181 on the world grid.
 inline constexpr int EngineeringFirstNewChunk=182,EngineeringLastChunk=203;
 // Every campaign map is authored data: chunk c is resource CampaignMapResourceBase + c (src/assets/campaigns/maps/,
-// edited in the Campaign Builder like any map; the prologue is its own file, resource 398).
+// edited in the Campaign Builder like any map).
 inline constexpr int CampaignMapResourceBase=7000;
 static_assert(CampaignChunkCount<=WorldChunkCapacity&&AshfallChunkCount<=WorldChunkCapacity,"World storage must cover every authored chunk");
 inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
@@ -345,26 +354,26 @@ inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     {{169,2016},{12.f,2.2f},-20.f,Environment::Interior,false,16.f,0.26f,80,FloorMaterial::Industrial,MusicCue::Undercover,1.571f},
     {{169,2040},{12.f,2.2f},-20.f,Environment::Interior,false,4.f,0.26f,81,FloorMaterial::Industrial,MusicCue::Undercover,1.571f},
     {{193,2040},{2.2f,12.f},-20.f,Environment::Interior,false,12.f,0.26f,81,FloorMaterial::Industrial,MusicCue::Undercover,0},
-    {{169,2064},{12.f,2.2f},-20.f,Environment::Interior,false,12.f,0.26f,82,FloorMaterial::Industrial,MusicCue::Undercover,1.571f},
-    {{169,2088},{12.f,2.2f},-20.f,Environment::Interior,false,16.f,0.26f,83,FloorMaterial::Industrial,MusicCue::DeathClose,1.571f},
-    {{169,2112},{12.f,2.2f},-28.f,Environment::Interior,false,16.f,0.26f,83,FloorMaterial::Industrial,MusicCue::DeathClose,1.571f},
-    {{169,2136},{12.f,2.2f},-28.f,Environment::Interior,false,-8.f,0.26f,84,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{169,2160},{12.f,2.2f},-28.f,Environment::Interior,false,4.f,0.26f,85,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{193,2160},{2.2f,12.f},-28.f,Environment::Interior,false,-6.f,0.26f,86,FloorMaterial::Industrial,MusicCue::Darkness,0},
-    {{193,2184},{12.f,2.2f},-28.f,Environment::Interior,false,20.f,0.26f,86,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{169,2184},{12.f,2.2f},-28.f,Environment::Interior,false,12.f,0.26f,87,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{169,2208},{12.f,2.2f},-28.f,Environment::Interior,false,-4.f,0.26f,88,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{169,2232},{12.f,2.2f},-10.f,Environment::Interior,false,24.f,0.26f,89,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{169,2256},{12.f,2.2f},-28.f,Environment::Interior,false,20.f,0.26f,90,FloorMaterial::Industrial,MusicCue::DeathClose,1.571f},
-    {{169,2280},{12.f,2.2f},-28.f,Environment::Interior,false,20.f,0.26f,90,FloorMaterial::Industrial,MusicCue::DeathClose,1.571f},
-    {{169,2304},{12.f,2.2f},-28.f,Environment::Interior,false,8.f,0.26f,91,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{169,2328},{12.f,2.2f},-24.f,Environment::Interior,false,16.f,0.26f,92,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{193,2328},{2.2f,12.f},-24.f,Environment::Interior,false,16.f,0.26f,92,FloorMaterial::Industrial,MusicCue::Darkness,0},
-    {{169,2352},{12.f,2.2f},-24.f,Environment::Interior,false,24.f,0.26f,93,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
-    {{169,2376},{12.f,2.2f},-24.f,Environment::Interior,false,12.f,0.26f,94,FloorMaterial::Industrial,MusicCue::DeathClose,1.571f},
-    {{169,2400},{12.f,2.2f},-24.f,Environment::Interior,false,24.f,0.26f,95,FloorMaterial::Industrial,MusicCue::LastChapter,1.571f},
+    {{169,2064},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,82,FloorMaterial::Industrial,MusicCue::Undercover,1.571f},
+    {{169,2088},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,83,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
+    {{169,2112},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,83,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
+    {{169,2136},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,84,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
+    {{169,2160},{12.f,2.2f},-20.f,Environment::Interior,false,20.f,0.26f,85,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
+    {{193,2160},{2.2f,12.f},-20.f,Environment::Interior,false,8.f,0.26f,85,FloorMaterial::Industrial,MusicCue::Darkness,0},
+    {{145,2160},{21.8f,12.f},-20.f,Environment::Interior,false,4.f,0.26f,85,FloorMaterial::Industrial,MusicCue::Darkness,3.142f},
+    {{169,2184},{12.f,2.2f},-20.f,Environment::Interior,false,24.f,0.26f,86,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
+    {{145,2184},{21.8f,12.f},-20.f,Environment::Interior,false,16.f,0.26f,87,FloorMaterial::Industrial,MusicCue::Darkness,3.142f},
+    {{145,2208},{12.f,2.2f},-20.f,Environment::Interior,false,24.f,0.26f,87,FloorMaterial::Industrial,MusicCue::DeathClose,1.571f},
+    {{193,2184},{2.2f,12.f},-20.f,Environment::Interior,false,12.f,0.26f,88,FloorMaterial::Industrial,MusicCue::Darkness,0},
+    {{217,2184},{2.2f,12.f},-20.f,Environment::Interior,false,24.f,0.26f,88,FloorMaterial::Industrial,MusicCue::DeathClose,0},
+    {{217,2208},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,89,FloorMaterial::Industrial,MusicCue::Darkness,1.571f},
+    {{193,2208},{21.8f,12.f},-20.f,Environment::Interior,false,28.f,0.26f,89,FloorMaterial::Industrial,MusicCue::DeathClose,3.142f},
+    {{169,2208},{21.8f,12.f},-20.f,Environment::Interior,false,28.f,0.26f,90,FloorMaterial::Industrial,MusicCue::DeathClose,3.142f},
+    {{169,2232},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,91,FloorMaterial::Industrial,MusicCue::LastChapter,1.571f},
+    {{169,2256},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,92,FloorMaterial::Industrial,MusicCue::DeathClose,1.571f},
+    {{169,2280},{12.f,2.2f},-20.f,Environment::Interior,false,28.f,0.26f,93,FloorMaterial::Industrial,MusicCue::LastChapter,1.571f},
     // PLAN:CHUNKS END
-    // 179: the Security Office (authored as a custom-format map, resource 398).
+    // 179: the Security Office, where New Game starts.
     {{0,-24},{4.6f,5.75f},9,Environment::Interior,false,12.f,.3f,96,FloorMaterial::OfficeCarpet,MusicCue::Default,-1.5707963f,-14.f,true},
     // 180-181: the optional Chapter 2 service branch, immediately west of 108.
     {{169,1416},{21.5f,14.5f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
@@ -422,10 +431,10 @@ inline constexpr std::array<const char*,CampaignChunkCount> CampaignMapNames{{
  "BONE PASSAGE","SINK","IRON FALL","SCRAP FIELDS","WRECK HOLLOW","THE TANGLE",
  "SCRAP GATE","OUTER SHANTIES / GATE ROW","OUTER SHANTIES / LAMP STREET","LOWER MARKET","FURNACE ROW","CABLE DISTRICT",
  "FLOODED QUARTER","SCRAP TOWERS","FOUNDRY BELOW","CENTRAL SPAN / NORTH","CENTRAL SPAN / SOUTH","INNER CITY",
- "MACHINE SHRINE","PIT DISTRICT","BOSS ARENA I / RIM","BOSS ARENA I / PIT","AFTERMATH","DEEP WILDS",
- "CRYSTAL GALLERIES","THE SCAR","HOLLOW FOREST","BURIED MACHINERY","THE MAW","BOSS ARENA II / FUNNEL",
- "BOSS ARENA II / FLOOR","LOWER DEPTHS","OLD CITY / CAUSEWAY","OLD CITY / TEMPLE","THE DEEP GATE","DEEP GATE / APPROACH",
- "THE DARK HEART",
+ "MACHINE SHRINE","CLIFF EDGE","THE BRIDGE / SCRAP SIDE","THE BRIDGE / CITY SIDE","CITY OF ANGELS / THE WALL","CITY OF ANGELS / DEAD QUARTER",
+ "CITY OF ANGELS / THE NEST","CITY OF ANGELS / OUTCAST SHOP","CITY OF ANGELS / THE FRONT","CITY OF ANGELS / STRING STREETS","CITY OF ANGELS / MARIONETTE STAGE","CITY OF ANGELS / OSSUARY",
+ "CITY OF ANGELS / DEATH HALL","CITY OF ANGELS / PALE TERRACES","CITY OF ANGELS / CELESTIAL COURT","CITY OF ANGELS / DARK HEART","THE OTHER SIDE / ARRIVAL","THE OTHER SIDE / LAST SHIFT",
+ "THE OTHER SIDE / HER REST",
     // PLAN:NAMES END
  "SECURITY OFFICE","ENGINEERING / SERVICE SPINE","ENGINEERING / FEED ISOLATION",
  "ENGINEERING / CONTROL ROOM","ENGINEERING / FOREMAN OFFICE",

@@ -1,0 +1,78 @@
+META_LEVEL_ID: 0
+META_LEVEL_NAME: THE OTHER SIDE / ARRIVAL
+META_DEFAULT_TARGET: CUSTOM
+META_CAMPAIGN_NAME: THE OTHER SIDE / ARRIVAL
+
+# Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
+# is the map's own data. States the map sources spell keep their names; "#1234567" is a
+# state known only by its id. Edit it in the Campaign Builder like any custom map.
+#
+# Nothing was left out: this file carries every record of its maps.
+
+# CAMPAIGN_BASE|chunk=176|version=1.9.5|hash=d4963d51a3c50a9ac9d752a00bdfcffdde9c1046d6b3f3e346b62fae7e200005
+
+--- CUSTOM_CAMPAIGN_DATA_START ---
+CAMPAIGN|THE OTHER SIDE / ARRIVAL|0
+
+# ==== Map 0: THE OTHER SIDE / ARRIVAL (campaign chunk 176, THE OTHER SIDE, sealed) ====
+MAP|0|THE OTHER SIDE / ARRIVAL|169|2232|12|2.2|-20|0|28|0.26|industrial_night|0|1|0|0|0|91|0|7|1.571|0|0
+LAYER|0|0|THE OTHER SIDE / ARRIVAL|-20|0
+ROW|0|0|0|#########......#########
+ROW|0|0|1|#......................#
+ROW|0|0|2|#......................#
+ROW|0|0|3|#......................#
+ROW|0|0|4|#......................#
+ROW|0|0|5|#......................#
+ROW|0|0|6|#......................#
+ROW|0|0|7|#......................#
+ROW|0|0|8|#......................#
+ROW|0|0|9|#......................#
+ROW|0|0|10|#......................#
+ROW|0|0|11|#......................#
+ROW|0|0|12|#......................#
+ROW|0|0|13|#......................#
+ROW|0|0|14|#......................#
+ROW|0|0|15|#......................#
+ROW|0|0|16|#......................#
+ROW|0|0|17|#......................#
+ROW|0|0|18|#......................#
+ROW|0|0|19|#......................#
+ROW|0|0|20|#......................#
+ROW|0|0|21|#......................#
+ROW|0|0|22|#......................#
+ROW|0|0|23|########........########
+DOOR|0|9|15|0.5|0|1|0|0|0|-1||1
+# The lamps she left lit, two by two, all the way to her. Nothing else down here is on.
+FIXTURE|0|479|9.6|2.8|0|0.215|0.21|0.428|-1.0|0
+LIGHT|0|9.60|2.8|-19.1|2|0|0.2|6|2200|0|||||||0.12||||||||0
+FIXTURE|0|479|14.25|2.6|0|0.215|0.21|0.428|1.0|0
+FIXTURE|0|479|9.9|5.4|0|0.215|0.21|0.428|-0.3|0
+FIXTURE|0|479|14.4|5.2|0|0.215|0.21|0.428|1.7|0
+LIGHT|0|14.40|5.2|-19.1|2|0|0.2|6|2200|0|||||||0.12||||||||0
+FIXTURE|0|479|9.75|8.0|0|0.215|0.21|0.428|0.4|0
+LIGHT|0|9.75|8.0|-19.1|2|0|0.2|6|2200|0|||||||0.12||||||||0
+FIXTURE|0|479|14.1|8.4|0|0.215|0.21|0.428|2.4|0
+FIXTURE|0|479|9.6|11.2|0|0.215|0.21|0.428|1.1|0
+LIGHT|0|9.60|11.2|-19.1|2|0|0.2|6|2200|0|||||||0.12||||||||0
+FIXTURE|0|479|14.25|11.0|0|0.215|0.21|0.428|3.1|0
+LIGHT|0|14.25|11.0|-19.1|2|0|0.2|6|2200|0|||||||0.12||||||||0
+FIXTURE|0|479|9.9|13.8|0|0.215|0.21|0.428|1.8|0
+LIGHT|0|9.90|13.8|-19.1|2|0|0.2|6|2200|0|||||||0.12||||||||0
+FIXTURE|0|479|14.4|13.6|0|0.215|0.21|0.428|3.8|0
+LIGHT|0|14.40|13.6|-19.1|2|0|0.2|6|2200|0|||||||0.12||||||||0
+# LAB 4, at the end of her shift: the first time anyone sees her. One hand is still typing. The other one is hers.
+# Her rooted form (lab4_boss) is for the fight; keep it out of here until there is one.
+FIXTURE|0|638|12|17.5|0|0.658|0.82|1.772|3.1415927|1
+LIGHT|0|12|16.5|-18.35|2|0|0.55|4.5|1900|0|||||||0.35
+LIGHT|0|12|16.75|-19.2|2|0|0.25|3|1800|0|||||||0.2||||||||0
+LIGHT|0|12|19.6|-15.8|2|0|0.5|8|8500|0||||||||||||||0
+# She types. It takes her a while; there is a lot of building between her and the keys.
+TIMED_SEQUENCE|0|heart_her|heart_her_done|5|9.5|19|23|-100|100|34000|33500|0|0|27|0.4|1.4
+SEQUENCE_CUE|0|heart_her|1200|27|12|16.8|0.5|1.4|LAB 4: you still on shift?|-18.4
+SEQUENCE_CUE|0|heart_her|5600|27|12|16.8|0|1.1|YOU: always.|-18.4
+SEQUENCE_CUE|0|heart_her|9600|27|12|16.8|0.5|1.3|LAB 4: i told you to go up.|-18.4
+SEQUENCE_CUE|0|heart_her|13400|27|12|16.8|0|1.1|YOU: i know.|-18.4
+SEQUENCE_CUE|0|heart_her|18000|27|12|16.8|0.5|1.2|LAB 4: it doesn't hurt. i can see every lamp in the building. i watched yours come down the whole way.|-18.4
+SEQUENCE_CUE|0|heart_her|26000|27|12|16.8|0.5|1.1|LAB 4: hold it still. i want to look at you.|-18.4
+ZONE|0|0|0|24|24|THE OTHER SIDE / ARRIVAL|-1000|1000
+--- CUSTOM_CAMPAIGN_DATA_END ---

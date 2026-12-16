@@ -26,7 +26,7 @@
 #include "../world/CustomCampaign.h"
 namespace retro {
 namespace {
-struct SummonKind {const char* word;bool creature;CreatureKind creatureKind;ActorVisual visual;GuardSquadRole role;ActorAiMode mode;bool hunter;const char* label;bool babyHuntsman=false;};
+struct SummonKind {const char* word;bool creature;CreatureKind creatureKind;ActorVisual visual;GuardSquadRole role;ActorAiMode mode;bool hunter;const char* label;bool babyHuntsman=false;int body=-1;};
 constexpr SummonKind SummonKinds[]={
  {"huntsman",true,CreatureKind::Huntsman,{},{},{},false,"HUNTSMAN"},
  {"baby_huntsman",true,CreatureKind::Huntsman,{},{},{},false,"BABY HUNTSMAN",true},
@@ -37,7 +37,9 @@ constexpr SummonKind SummonKinds[]={
  {"snatcher",true,CreatureKind::Snatcher,{},{},{},false,"SNATCHER"},
  {"chimera",true,CreatureKind::Chimera,{},{},{},false,"CHIMERA"},
  {"transformed",true,CreatureKind::Transformed,{},{},{},false,"TRANSFORMED"},
- {"miner",true,CreatureKind::Miner,{},{},{},false,"MINING ROBOT"},{"machine",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},{"equipment",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},
+ {"distilled",true,CreatureKind::Transformed,{},{},{},false,"DISTILLED",false,TransformedDistilled},{"hollowed",true,CreatureKind::Transformed,{},{},{},false,"HOLLOWED",false,TransformedHollowed},
+ {"receiver",true,CreatureKind::Transformed,{},{},{},false,"RECEIVER",false,TransformedReceiver},
+ {"pointer",true,CreatureKind::Pointer,{},{},{},false,"POINTER"},{"miner",true,CreatureKind::Miner,{},{},{},false,"MINING ROBOT"},{"machine",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},{"equipment",true,CreatureKind::Machine,{},{},{},false,"CURSED EQUIPMENT"},
  // R-117's kind: a recurring hunter that cannot be finished, runs when badly hurt and is gone.
  {"hunter",true,CreatureKind::Chimera,{},{},{},true,"HUNTER"},{"r117",true,CreatureKind::Chimera,{},{},{},true,"HUNTER"},{"r-117",true,CreatureKind::Chimera,{},{},{},true,"HUNTER"},
  {"guard",false,{},ActorVisual::Cleanup,GuardSquadRole::Default,ActorAiMode::Guard,false,"GUARD"},
@@ -151,6 +153,7 @@ int Game::summon(const std::string& word,int count,const std::string& options,st
    if(kind->babyHuntsman){
     auto traits=std::make_shared<EntityTraits>();traits->display=kind->label;s.traits=traits;
    }
+   if(kind->body>=0){auto traits=std::make_shared<EntityTraits>();traits->model=kind->body;s.traits=traits;}
    spawnCreature(s,0,true);auto&e=m_enemies.back();e.babyHuntsman=kind->babyHuntsman;
    e.summon=serial;e.faction=faction;e.order=std::uint8_t(order);e.anchor=at;e.anchorZ=z;e.patrolTo=record.patrolTo;e.patrolToZ=record.patrolToZ;
    e.wakeState=0; // the cursed equipment comes up awake

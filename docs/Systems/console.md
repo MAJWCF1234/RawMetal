@@ -35,7 +35,7 @@ summon <kind> [count] [ally|enemy|neutral|faction=NAME] [ai=ORDER] [hp=N] [scale
 
 | Kind | Notes |
 |---|---|
-| `huntsman`, `wasp`, `brute` (also `fiend`), `warden` (also `stalker`), `mutant`, `snatcher`, `chimera`, `transformed`, `machine` (also `equipment`) | Every creature kind. The cursed equipment comes up awake. |
+| `huntsman`, `wasp`, `brute` (also `fiend`), `warden` (also `stalker`), `mutant`, `snatcher`, `chimera`, `transformed` (and its bodies `distilled`, `hollowed`, `receiver`), `machine` (also `equipment`) | Every creature kind. The cursed equipment comes up awake. |
 | `hunter` (also `r117`) | R-117's kind: a Chimera that is a recurring hunter. It cannot be finished. When badly hurt it runs, and once out of sight it is gone. Its default order is `hunt`. |
 | `guard`, `soldier`, `engineer`, `sharpshooter`, `heavy`, `medic`, `rusher` | Cleanup men on the guard AI, with the matching squad role. Summoned men on the same side form one squad, so they cover and flank together. Engineers and medics carry handguns. Their default order is `guard`. |
 | `civilian` (also `worker`), `scientist`, `doctor`, `labtech` | Civilians on the civilian AI. They are neutral by default. |

@@ -10,7 +10,7 @@ layout(set=1,binding=0) uniform StereoProjection {mat4 clip;vec4 enabled;vec4 fo
 // scatter.w is 1 when the shadow stage carries the lamp shafts this frame.
 layout(std430,set=1,binding=2) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
 layout(set=1,binding=5) uniform sampler3D probeAtlas;
-layout(set=1,binding=6) uniform sampler2DArray reflectionAtlas;
+layout(set=1,binding=6) uniform samplerCubeArray reflectionAtlas;
 // Soft particles: the room's planar depth (the scene target's alpha) once the room is drawn.
 layout(set=1,binding=7) uniform sampler2D sceneDepth;
 // The split-sum environment BRDF (Materials.h envBrdfTable): scale and bias of F0, by NoV (u) and
@@ -168,10 +168,13 @@ vec4 probeIrradiance(vec3 p,vec3 n){
 }
 // The wetness mask at p (map-local metres through the probe volume's origin): wet, puddle, streak and
 // the wet floor's height; dry (and no floor) where no resident map's mask covers p.
-vec4 wetMask(vec3 p){
+// wear: the same squares' dust, polish and oil, in the atlas's second half.
+vec4 wetMask(vec3 p,out vec3 wear){
+ wear=vec3(0.0);
  int count=int(lampGrid.probeInfo.x);
  for(int i=0;i<count;++i){vec4 a=lampGrid.probeVolumes[2*i],b=lampGrid.probeVolumes[2*i+1];vec2 local=p.xy-a.xy;
   if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0)continue;
+  wear=texture(wetAtlas,vec3(local/24.0,b.x+float(textureSize(wetAtlas,0).z/2))).rgb;
   vec4 t=texture(wetAtlas,vec3(local/24.0,b.x));return vec4(t.rgb,a.z+t.a*25.5);}
  return vec4(0.0,0.0,0.0,-1e9);
 }
@@ -182,9 +185,8 @@ vec4 wetMask(vec3 p){
 // core shows (a lamp in a floor) and its tail blurs; LookA.w shifts it for a capture's A/B.
 // The same in post.frag, so the screen march replaces exactly what this pass took from the probe.
 float probeLod(float r){float a=r*r;return clamp(log2(max(80.0*a,1e-4))+LookA.w,0.0,lampGrid.probeInfo.z-1.0);}
-const vec3 CaptureForward[6]=vec3[6](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
-const vec3 CaptureRight[6]=vec3[6](vec3(0,1,0),vec3(0,-1,0),vec3(-1,0,0),vec3(1,0,0),vec3(0,1,0),vec3(0,1,0));
-const vec3 CaptureUp[6]=vec3[6](vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(-1,0,0),vec3(1,0,0));
+// The room's x,y,z as the cube map's own axes (GpuRenderer captureReflections).
+vec3 cubeDirection(vec3 d){return vec3(d.x,d.z,-d.y);}
 // What the room's probe sees along R from p: inside the room's box the ray is carried to the box
 // wall it meets first and that point looked up from the probe (parallax), so a floor reflects the
 // wall across from it, not the one behind the probe. a is the probe's weight (1 inside its box,
@@ -203,10 +205,7 @@ vec4 probeSample(int best,vec3 p,vec3 R,float lod,out float sky){
  // As post.frag: a point on (or a hair outside) the box's face is carried just inside it.
  vec3 dir=R;
  if(away<0.5){vec3 q=clamp(p,lo.xyz+0.02,hi.xyz-0.02);vec3 r=R+vec3(1e-5);vec3 t=max((hi.xyz-q)/r,(lo.xyz-q)/r);dir=q+R*max(min(min(t.x,t.y),t.z),0.0)-c.xyz;}
- vec3 a=abs(dir);int face=a.x>=a.y&&a.x>=a.z?(dir.x>0.0?0:1):a.y>=a.z?(dir.y>0.0?2:3):(dir.z>0.0?4:5);
- float z=max(dot(dir,CaptureForward[face]),1e-5);
- vec2 st=clamp(vec2(0.5+0.5*dot(dir,CaptureRight[face])/z,0.5-0.5*dot(dir,CaptureUp[face])/z),vec2(0.0),vec2(1.0));
- vec4 s=textureLod(reflectionAtlas,vec3(st,c.w*6.0+float(face)),lod);
+ vec4 s=textureLod(reflectionAtlas,vec4(cubeDirection(dir),c.w),lod);
  sky=smoothstep(300.0,900.0,s.a);
  return vec4(s.rgb,clamp(1.0-away/6.0,0.0,1.0));
 }
@@ -219,6 +218,27 @@ int probeAt(vec3 p){
  return -1;
 }
 vec4 probeSampleAt(int best,vec3 p,vec3 R,float lod,out float sky){sky=0.0;return best<0?vec4(0.0):probeSample(best,p,R,lod,sky);}
+// One probe hands over to the next across two metres, not at the edge of a floor tile: on a polished floor the table's
+// one-metre squares showed as a chessboard. The table is read a metre out from the face (a wall asks about the room it
+// faces), and a probe whose room stops short of p counts for less the further short it stops, so next door does not
+// shine through the wall.
+vec4 probeBlend(vec3 p,vec3 N,vec3 R,float lod,out float sky){
+ sky=0.0;vec3 ask=p+N;vec2 g=ask.xy*0.5-0.5,corner=floor(g),f=g-corner;f=f*f*(3.0-2.0*f);
+ ivec4 id;vec4 w=vec4((1.0-f.x)*(1.0-f.y),f.x*(1.0-f.y),(1.0-f.x)*f.y,f.x*f.y);
+ for(int k=0;k<4;++k)id[k]=probeAt(vec3((corner+vec2(float(k&1),float(k>>1))+0.5)*2.0,ask.z));
+ if(id.x==id.y&&id.x==id.z&&id.x==id.w)return probeSampleAt(id.x,p,R,lod,sky);
+ vec4 sum=vec4(0.0);float total=0.0,open=0.0;
+ for(int k=0;k<4;++k){if(id[k]<0)continue;bool done=false;
+  for(int j=0;j<k;++j)done=done||id[j]==id[k];
+  if(done)continue;
+  float share=0.0;for(int j=k;j<4;++j)if(id[j]==id[k])share+=w[j];
+  vec3 lo=lampGrid.reflections[3*id[k]+1].xyz,hi=lampGrid.reflections[3*id[k]+2].xyz;
+  share*=max(1.0-2.0*length(max(max(lo-p,p-hi),vec3(0.0))),0.002);
+  if(share<0.0005)continue;
+  float s;vec4 one=probeSample(id[k],p,R,lod,s);sum+=one*share;open+=s*share;total+=share;}
+ if(total<=0.0)return probeSampleAt(probeAt(p),p,R,lod,sky);
+ sky=open/total;return sum/total;
+}
 vec4 probeReflection(vec3 p,vec3 R,float roughness,out float sky){sky=0.0;int best=probeBest(p);return best<0?vec4(0.0):probeSample(best,p,R,probeLod(roughness),sky);}
 
 vec3 toLinear(vec3 c){return pow(max(c,vec3(0.0)),vec3(2.2));}
@@ -501,7 +521,9 @@ void main(){
   float g=detailNoise(gp*1.7)*0.65+detailNoise(gp*6.1+vec2(3.7,1.3))*0.35;materialRoughness=clamp(materialRoughness*(1.0+0.4*(g-0.5)),0.02,1.0);
   // Smudges and dust dull the sheen in patches: the whole specular, lamps' and room's alike.
   // A texture with no surface map of its own (a flat paint, a palette) takes it the harder.
-  smudge=mix(surfaceMapped?0.85:0.5,1.0,smoothstep(0.25,0.75,detailNoise(gp*3.3+vec2(9.1,4.7))));}
+  smudge=mix(surfaceMapped?0.85:0.5,1.0,smoothstep(0.25,0.75,detailNoise(gp*3.3+vec2(9.1,4.7))));
+  // And one at the size of a room: where a wall was scrubbed once and where nobody bothered.
+  float broad=detailNoise(gp*0.43+vec2(5.3,8.9))*0.7+detailNoise(gp*1.1+vec2(1.9,6.1))*0.3;materialRoughness=clamp(materialRoughness*mix(0.72,1.22,smoothstep(0.25,0.75,broad)),0.02,1.0);}
  // Resonance crystal reads as mineral: the body's flat cyan pulled toward a deep cold grey-teal and
  // lit like polished stone; the glow is added below, concentrated in the cores.
  if(crystal){float l=dot(color.rgb,vec3(0.2126,0.7152,0.0722));color.rgb=mix(vec3(l),color.rgb,0.45)*vec3(0.5,0.7,0.8);}
@@ -516,15 +538,32 @@ void main(){
  float wetDebug=0.0;
  if(surface.z<0.5&&surface.w>0.5&&surface.w<1.5){
   vec3 Nw=normalize(cross(dx,dy));if(dot(Nw,view.eyeYaw.xyz-worldPos)<0.0)Nw=-Nw;
-  vec4 wm=wetMask(worldPos);float rain=lampGrid.sunColor.w;
+  vec3 wear;vec4 wm=wetMask(worldPos,wear);float rain=lampGrid.sunColor.w;
   if(Nw.z>0.8){
+   // What the floor remembers (Wetness.cpp bakeWear), broken up so that no edge of it is the mask's.
+   float here=1.0-smoothstep(0.35,0.6,abs(worldPos.z-wm.a));
+   if(here>0.0&&dot(wear,vec3(1.0))>0.01){
+    float coarse=detailNoise(worldPos.xy*1.3+vec2(2.7,9.4)),fine=detailNoise(worldPos.xy*7.0+vec2(4.4,0.8)),grit=detailNoise(worldPos.xy*31.0);
+    vec3 cover=smoothstep(vec3(0.0),vec3(0.45),wear*1.45-vec3(coarse*0.55+fine*0.3,(1.0-coarse)*0.55+fine*0.2,coarse*0.6+fine*0.15))*here;
+    float dust=cover.r*(0.75+0.25*grit)*(1.0-cover.b);
+    // Dust is paler than what it lies on, or it is not dust, it is a stain.
+    float under=dot(color.rgb,vec3(0.2126,0.7152,0.0722));color.rgb=mix(color.rgb,vec3(1.06,1.0,0.9)*(under*0.88+0.022),dust*0.6);
+    color.rgb*=mix(1.0,0.86,cover.g);color.rgb*=mix(vec3(1.0),vec3(0.26,0.24,0.22),cover.b*(0.8+0.2*fine));
+    materialRoughness=mix(mix(mix(materialRoughness,max(materialRoughness*0.62,min(materialRoughness,0.3)),cover.g*(1.0-metalness)),0.97,dust),0.2,cover.b*0.85);
+    smudge*=1.0-0.7*dust;}
    float wet=wm.r*(1.0-smoothstep(0.35,0.6,abs(worldPos.z-wm.a))),pool=wm.g;
    if(rain>0.0){vec4 sky=probeIrradiance(worldPos,vec3(0.0,0.0,1.0));float open=sky.w>=0.0?sky.a:1.0;
     float patches=smoothstep(0.35,0.6,puddleField(worldPos.xy*0.6+vec2(3.1,1.7)));
     wet=max(wet,rain*smoothstep(0.55,0.85,open)*mix(0.45,1.0,patches));pool=max(pool,rain*open*0.5);}
    float puddle=smoothstep(0.7,0.78,puddleField(worldPos.xy)*0.7+pool*0.5)*smoothstep(0.35,0.7,wet);
    wetness=max(wet*0.4,puddle);wetDebug=wet;
-  }else if(abs(Nw.z)<0.3&&wm.b>0.0){
+  }
+  // The bottom of a wall is the colour of the mop water.
+  if(abs(Nw.z)<0.3){vec3 footWear;vec4 foot=wetMask(worldPos+Nw*0.35,footWear);float up=worldPos.z-foot.a;
+   if(up>-0.1&&up<1.2){float ragged=detailNoise(vec2(dot(worldPos.xy,vec2(-Nw.y,Nw.x))*2.3,worldPos.z*1.1))*0.6+detailNoise(vec2(dot(worldPos.xy,vec2(-Nw.y,Nw.x))*9.0,worldPos.z*5.0))*0.4;
+    float grime=smoothstep(0.0,0.5,footWear.r*1.2)*(1.0-smoothstep(0.1,0.35+0.75*ragged,up));
+    color.rgb*=mix(vec3(1.0),vec3(0.56,0.52,0.47),grime*0.8);materialRoughness=mix(materialRoughness,0.95,grime*0.7);smudge*=1.0-0.5*grime;}}
+  if(abs(Nw.z)<0.3&&wm.b>0.0){
    // Streaks: thin vertical runs, densest low on the wall, under the source.
    float along=dot(worldPos.xy,normalize(vec2(-Nw.y,Nw.x)));
    float run=smoothstep(0.45,0.8,detailNoise(vec2(along*9.0,worldPos.z*0.6)));
@@ -768,7 +807,7 @@ void main(){
   // covers a point the lobe sees the room's ambient times a room's mean albedo (LookA.z): the ambient
   // is light arriving, what a lobe sees is light leaving the room's surfaces.
   // (A probe's first capture reads none; its second, CaptureBounce, reads the first round.)
-  {float sky=0.0;vec4 refl=(view.effects.z>-1.0e5||view.effects.z<-1.5e6)&&LookC.w>0.0?probeSampleAt(probeAt(worldPos),worldPos,R,probeLod(iblRoughness),sky):vec4(0.0);
+  {float sky=0.0;vec4 refl=(view.effects.z>-1.0e5||view.effects.z<-1.5e6)&&LookC.w>0.0?probeBlend(worldPos,Ng,R,probeLod(iblRoughness),sky):vec4(0.0);
    vec3 fill=ambientEnv*LookA.z;
    env=mix(fill,mix(refl.rgb,fill,sky),refl.a);}
   specIBL=env*weight*LookC.w;

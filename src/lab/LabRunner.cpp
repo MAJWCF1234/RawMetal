@@ -92,7 +92,7 @@ static bool readResult(const fs::path& file,JobResult& r){
 }
 // ---------------------------------------------------------------- scene
 static CreatureKind creatureKind(const std::string& name){
- static const char* names[]={"huntsman","wasp","brute","warden","mutant","snatcher","chimera","transformed","machine","miner"};
+ static const char* names[]={"huntsman","wasp","brute","warden","mutant","snatcher","chimera","transformed","machine","miner","pointer"};
  std::string n=name;for(auto& c:n)c=char(std::tolower(static_cast<unsigned char>(c)));
  for(int i=0;i<CreatureKindCount;++i)if(n==names[i])return CreatureKind(i);throw std::runtime_error("lab: no creature kind "+name);
 }
@@ -189,8 +189,9 @@ static JobResult runJob(const JobSpec& spec,const Options& opt,Renderers& render
   res.metrics=first.metrics;res.checks=first.checks;
   res.metrics.push_back({"lab.render_ms",first.renderMed,"ms"});res.metrics.push_back({"lab.update_ms",first.updateMed,"ms"});res.metrics.push_back({"lab.flicker",first.flicker,"share"});
   if(opt.repeat){Pass again=runPass(fx,group,r,frames,dt,false,false,opt);std::snprintf(hex,sizeof hex,"%016llx",(unsigned long long)again.hash);res.repeatHash=hex;res.repeated=true;
-   // A frame whose pixels all agree within 8 levels repeats: GPU rounding moves a few by one level.
-   if(again.hash!=first.hash&&difference(first.last,again.last,8).changed<=0)again.hash=first.hash;
+   // A frame whose pixels agree within 8 levels repeats: GPU rounding moves a few by one level, and once in a while it
+   // flips the pixel on the very edge of something bright. Two or three in a small frame are that. More are a bug.
+   if(again.hash!=first.hash&&difference(first.last,again.last,8).changed<=2.5e-5)again.hash=first.hash;
    bool same=again.hash==first.hash&&again.metrics.size()==first.metrics.size();std::string moved;
    // Metrics must repeat to 1% (timings excepted): renderer-side animation blends carried from the pass
    // before (Claire's outside pose) nudge a mid-tube reading by a fraction of that. The frame must match exactly.

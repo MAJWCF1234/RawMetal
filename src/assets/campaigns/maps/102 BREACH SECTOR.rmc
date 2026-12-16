@@ -15,7 +15,7 @@ META_CAMPAIGN_NAME: BREACH SECTOR
 CAMPAIGN|BREACH SECTOR|0
 
 # ==== Map 0: BREACH SECTOR (campaign chunk 102, CONTAINMENT, sealed) ====
-MAP|0|BREACH SECTOR|193|1296|22|11.5|-15|0|-4|0.15|industrial_night|0|1|0|1|0|47|0|11|3.1415927|0|0
+MAP|0|BREACH SECTOR|193|1296|22|11.5|-15|0|-4|0.15|industrial_night|0|1|0|1|0|47|0|11|3.1415927|0|0|0.1|0.13|0.13|0.0105
 SURFACE|0|0|5|0
 LAYER|0|0|BREACH SECTOR|-18|0
 ROW|0|0|0|########################
@@ -1166,4 +1166,7 @@ SCRIPT_ACTION|0|conb_br_descent|SHAKE|0.35
 SCRIPT_ACTION|0|conb_br_descent|RAW|7||0|0|0|0|0|-999|0.7|118|
 SCRIPT_EVENT|0|conb_br_out|9.5|20.6|14.5|23.6|-100|100|conb_br_dark|1|0
 SCRIPT_ACTION|0|conb_br_out|CHECKPOINT
+# FLOORS begin (tools/campaign/floor_history.py)
+WEAR|0|2|17.34|5.74|17.55|6.46|1.19|0.87
+# FLOORS end
 --- CUSTOM_CAMPAIGN_DATA_END ---

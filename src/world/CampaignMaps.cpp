@@ -15,10 +15,6 @@ std::shared_ptr<const AuthoredMapData> campaignMap(int level){
  static std::array<std::shared_ptr<const AuthoredMapData>,CampaignChunkCount> maps;
  static std::array<std::once_flag,CampaignChunkCount> read;
  std::call_once(read[size_t(level)],[level]{
-  if(level==PrologueChunk){
-   // The Security Office prologue: on the grid it takes the campaign's own definition for its chunk.
-   auto office=std::make_shared<AuthoredMapData>(*loadEmbeddedPrologueCampaign()->maps.front());
-   office->definition=CampaignChunks[PrologueChunk];office->name=CampaignMapNames[PrologueChunk];maps[size_t(level)]=std::move(office);return;}
   auto text=embeddedText(CampaignMapResourceBase+level);
   if(text.empty())throw std::runtime_error("campaign map "+std::to_string(level)+" is not built into this copy");
   maps[size_t(level)]=campaignOverrideFromText(level,std::move(text),CampaignMapNames[size_t(level)]);

@@ -18,7 +18,7 @@ META_CAMPAIGN_NAME: PUMP ANNEX
 CAMPAIGN|PUMP ANNEX|0
 
 # ==== Map 0: PUMP ANNEX (campaign chunk 7, THE PLANT) ====
-MAP|0|PUMP ANNEX|92|168|3.5|2|-9|0|-1|0.38|industrial_night|0|0|0|0|0|-1|0|4|0.08|0|0
+MAP|0|PUMP ANNEX|92|168|3.5|2|-9|0|-1|0.38|industrial_night|0|0|0|0|0|-1|0|4|0.08|0|0|0.1|0.135|0.145|0.0125
 LAYER|0|0|Pump Annex / pump pit|-12|0
 ROW|0|0|0|##...###################
 ROW|0|0|1|#......................#
@@ -394,4 +394,15 @@ SCRIPT_EVENT|0|annex_pump_restart|1|1|23|23|-12.1|-2|annex_running|1|0
 SCRIPT_ACTION|0|annex_pump_restart|SHAKE|0.18
 SCRIPT_ACTION|0|annex_pump_restart|RAW|7||0|0|0|0|0|-999|0.75|35|
 SCRIPT_ACTION|0|annex_pump_restart|CHECKPOINT
+# FLOORS begin (tools/campaign/floor_history.py)
+WEAR|0|1|12.25|7.25|16.75|7.25|1.65|0.7
+WEAR|0|1|6.75|12.75|10.75|11.75|0.97|0.7
+WEAR|0|1|10.75|11.75|10.75|8.75|0.7|0.7
+WEAR|0|1|10.75|8.75|12.25|7.25|1.27|0.7
+WEAR|0|0|16.75|15.75|16.75|15.75|5.5|0.7
+WEAR|0|0|12.75|13.75|12.75|13.75|4.23|0.54
+WEAR|0|0|8.25|6.25|8.25|6.25|5.3|0.58
+WEAR|0|0|17.75|10.75|17.75|10.75|5.17|0.57
+WEAR|0|0|6.25|15.75|6.25|15.75|4.56|0.55
+# FLOORS end
 --- CUSTOM_CAMPAIGN_DATA_END ---

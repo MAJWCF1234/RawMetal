@@ -342,12 +342,12 @@ const Game::PlayerView& Game::creaturePrey(const Enemy& e)const{const auto* p=pl
 void Game::updateEnemies(float dt){
  perf::Scope frameProfile(perf::Enemies);
  // A co-op guest: the host's creatures think; here they are only posed from its snapshots (Match).
- if(m_netCreaturesRemote){for(auto&e:m_enemies)advanceCreatureAnimation(e,m_elapsed,dt);return;}
+ if(m_netCreaturesRemote){for(auto&e:m_enemies){if(e.rise>0&&e.rise<HollowedRise)e.rise=std::max(0.f,e.rise-dt);advanceCreatureAnimation(e,m_elapsed,dt);}return;}
  // Nobody left alive to hunt (single player: the player is dead): the creatures stand.
  if(m_won)return;
  {bool anyone=false;for(const auto& p:players())anyone|=p.alive();if(!anyone)return;}
  ai::RouteCache::Owner routeOwner(m_world,m_world.m_mapData);
- auto stimuli=aiStimuli();hearPlayerNoise(stimuli);
+ auto stimuli=aiStimuli();hearPlayerNoise(stimuli);updateLightTrails(dt);
  if(!m_netScriptsOff)updateSkinbotHunt(dt,stimuli);
  const int dx[]={1,-1,0,0},dy[]={0,0,1,-1};
  for(auto&e:m_enemies){
@@ -390,9 +390,14 @@ void Game::updateEnemies(float dt){
   if(traits.dormant&&machineUpdate(e,stimuli,dt))continue;
   // A dormant creature does nothing until its state is set or it is hurt; then
   // it knows where the player is (has them made out) and calls out.
-  if(e.wakeState){if(!state(e.wakeState)&&e.hp>=e.maxHp){e.moving=false;continue;}
+  if(e.wakeState){if(!state(e.wakeState)&&e.hp>=e.maxHp&&!(e.rise>0&&hollowStirs(e,stimuli))){e.moving=false;continue;}
+   // Waking tells one with no eyes nothing at all. Being shot does.
+   if(traits.lightSight>0&&e.hp>=e.maxHp){e.wakeState=0;e.awareness=0;e.state=Enemy::State::Idle;enemySound(e,0,.8f);continue;}
    // A stalker woken by distant noise keeps coming as long as one that saw the player.
    e.wakeState=0;e.awareness=std::max(e.awareness,traits.rushSpeed>0?12.f:6.f);e.recognition=1;{const Player& near=*nearestPlayer(e.pos,e.z).body;e.lastKnown=near.pos;e.lastKnownZ=near.z;}e.state=Enemy::State::Investigate;enemySound(e,0,.9f);if(e.hunter||e.prey>=0)wakeHunter(e);}
+  // The Hollowed filling out and standing up. It can be shot while it does, and should be.
+  if(e.rise>0){if(e.rise>=HollowedRise)m_sounds.push_back({Sound::OneMonsterBreath,e.pos,.9f,1.25f,true,16,e.z+.4f});
+   e.rise=std::max(0.f,e.rise-dt);e.moving=false;e.windup=0;const Vec2 to=e.lastKnown-e.pos;if(lengthSq(to)>.01f)e.heading+=wrapAngle(std::atan2(to.y,to.x)-e.heading)*std::min(1.f,dt*2.5f);continue;}
   // Down on a kill it sees and hears little: Hunter.cpp ends the meal.
   if(e.feeding>0&&updateFeeding(e,dt))continue;
   bool hadAwareness=e.awareness>0;e.repathTimer-=dt;e.moving=false;e.strike=std::max(0.f,e.strike-dt*(1.f/traits.strikeSeconds));e.attackCooldown=std::max(0.f,e.attackCooldown-dt);e.painFlash=std::max(0.f,e.painFlash-dt*traits.painDecay);
@@ -408,7 +413,9 @@ void Game::updateEnemies(float dt){
   auto leashed=[&](Vec2 p){return !posted||lengthSq(p-e.anchor)<64.f;};
   auto to=target-e.pos;float dist=length(to);Vec2 facing{std::cos(e.heading),std::sin(e.heading)};
   // Shut in a locker the player is out of sight of anything that hunts by eye.
-  const bool seen=huntsPlayer&&leashed(P.pos)&&!playerHidden(prey)&&aiCanSee(m_world,e.pos,e.z+senseHeight,facing,target,targetFeet+targetEye,traits.sightRange,traits.sightDot,2.5f);
+  // One that goes by light has that for a sight, and a hand's reach for a body in front of it.
+  const bool byLight=traits.lightSight>0;
+  const bool seen=huntsPlayer&&leashed(P.pos)&&!playerHidden(prey)&&((byLight&&seesMovingLight(e,prey))||aiCanSee(m_world,e.pos,e.z+senseHeight,facing,target,targetFeet+targetEye,traits.sightRange,traits.sightDot,2.5f));
   // Making the player out, as a guard does (aiRecognitionRate) at its own
   // notice time and need of light. Inside 2.5 m it knows them at once, and a
   // wound the player dealt fills it where it was dealt (Hitscan, the punch, a
@@ -442,6 +449,7 @@ void Game::updateEnemies(float dt){
   }
   // Whatever it is striking now: the player, a man (friendly) or a creature (rival).
   const bool atPlayer=friendly<0&&rival<0;
+  if(e.model()==TransformedReceiver)updateReceiver(e,prey,visible&&atPlayer,dt);
   auto strikeRival=[&](float amount){auto&o=m_enemies[size_t(rival)];const float flash=m_hitFlash;
    const Point3 at{o.pos.x,o.pos.y,(o.bodyBottom()+o.bodyTop())*.5f};const Vec2 push=normalized(o.pos-e.pos);
    applyEnemyDamage(o,amount,true,false);m_hitFlash=flash; // the player's hit marker is the player's
@@ -457,6 +465,7 @@ void Game::updateEnemies(float dt){
   // Its kind's hearing scales how far each sound carries to it.
   if(!visible)for(const auto&stimulus:stimuli){
    if(stimulus.npc==-2-int(&e-m_enemies.data()))continue;   // its own blows on a door (DoorPlay.cpp)
+   if(byLight&&stimulus.npc>=0&&stimulus.step&&!stimulus.loud)continue;   // the detail has tramped past that glass all night; it has given up caring
    // Nor the door it stands beating: the leaf's rattle and slam come from where the quarry is not.
    if(battersDoors(e.kind)){bool atDoor=false;for(const auto&d:m_world.doors()){if(!d.breakable()||d.broken||!d.spans(e.pos,-.1f)||std::fabs(d.across(e.pos)-d.y)>1.6f)continue;
      const Vec2 c=d.centre();if(lengthSq(stimulus.source-c)<2.25f){atDoor=true;break;}}if(atDoor)continue;}
@@ -470,7 +479,12 @@ void Game::updateEnemies(float dt){
   if(visible){e.lastKnown=target;e.lastKnownZ=targetFeet;e.awareness=std::max(e.awareness,traits.rushSpeed>0?12.f:6.f);e.state=Enemy::State::Chase;}
   // It has seen something there: it goes to look, as it would at a noise.
   else if(glimpsed){e.lastKnown=target;e.lastKnownZ=targetFeet;e.awareness=std::max(e.awareness,5.f);e.state=Enemy::State::Investigate;}
-  else if(heard){e.lastKnown=heard->source;auto local=heard->source;const auto&sourceWorld=worldAt(local);e.lastKnownZ=sourceWorld.supportBelow(local.x,local.y,heard->z);e.awareness=std::max(e.awareness,5.f);e.state=Enemy::State::Investigate;}
+  else if(heard){e.lastKnown=heard->source;auto local=heard->source;const auto&sourceWorld=worldAt(local);e.lastKnownZ=sourceWorld.supportBelow(local.x,local.y,heard->z);e.awareness=std::max(e.awareness,5.f);e.state=Enemy::State::Investigate;
+   // A shot is a light as much as a noise; boots are only a noise.
+   // And a noise behind glass is gone to the way a light behind glass is: up to the glass.
+   if(byLight){if(length(e.lureAt-heard->source)>.2f){standNear(e,heard->source);e.lureClock=0;}
+    e.lure=(heard->categories&ai::SoundWeapon)!=0;e.lureAt=heard->source;e.lastKnown=e.lureStand;e.lastKnownZ=e.lureStandZ;}}
+  else if(Vec2 at;byLight&&lightLure(e,at,e.lastKnownZ,dt)){e.lastKnown=at;e.lure=true;e.awareness=std::max(e.awareness,5.f);if(length(at-e.pos)>.35f)e.state=Enemy::State::Investigate;else e.state=Enemy::State::Search;}
   else {e.awareness=std::max(0.f,e.awareness-dt);if(e.awareness==0)e.state=Enemy::State::Idle;else if(length(e.lastKnown-e.pos)<.6f)e.state=Enemy::State::Search;}
   // A recurring hunter goes by ear between sightings: to the player's last
   // loud noise, however far, each time there is a new one.
@@ -599,6 +613,7 @@ void Game::updateEnemies(float dt){
   }
   // Close-range committed swing: the player can backstep or circle behind it.
    if(stalker&&!snatcher&&scheduleStrike&&visible&&sameLevel&&dist<range&&e.attackCooldown<=0&&e.strike<=0&&
+      (!byLight||e.stalkMode<=Enemy::StalkMode::Flank)&&
       (e.kind!=Enemy::Kind::Chimera||dot(normalized(to),facing)>.55f)){
    e.heading=std::atan2(to.y,to.x);e.windup=traits.windup;enemySound(e,1,.9f);continue;
   }
@@ -732,7 +747,53 @@ void Game::updateEnemies(float dt){
     stalkSpeed=fading?2.2f:traits.speed;
    }else stalkSpeed=traits.speed;
   }
-  if(stalker&&!snatcher&&atPlayer&&!fleeing){
+  if(byLight){
+   // It roars at the first light on it, then comes straight down the beam on all fours. Put the light out and it goes to
+   // where the light was, and sits there. It is not being clever. It is not thinking about you at all.
+   constexpr float Bite=11.f;const Vec2 aim{std::cos(e.heading),std::sin(e.heading)};const bool struck=e.painFlash>.85f;
+   e.stalkTimer=std::max(0.f,e.stalkTimer-dt);e.litMemory=std::max(0.f,e.litMemory-dt);
+   auto release=[&](float seconds){e.windup=0;e.strike=0;e.stalkMode=Enemy::StalkMode::Recover;e.stalkTimer=seconds;e.attackCooldown=std::max(e.attackCooldown,traits.cooldown);if(atPlayer&&prey.local)m_grabbed=0;};
+   if(e.stalkMode==Enemy::StalkMode::Recover){if(e.stalkTimer<=0)e.stalkMode=Enemy::StalkMode::Watch;continue;}
+   if(e.stalkMode==Enemy::StalkMode::Rush){
+    if(e.stalkTimer>PointerLunge){if(lengthSq(to)>.01f&&visible)e.heading+=wrapAngle(std::atan2(to.y,to.x)-e.heading)*std::min(1.f,dt*8.f);continue;}   // the crouch
+    const int samples=std::max(1,int(std::ceil(traits.rushSpeed*dt/.08f)));bool blocked=false,caught=false;
+    for(int i=0;i<samples&&!blocked&&!caught;++i){
+     const Vec2 next=e.pos+aim*(traits.rushSpeed*dt/samples);float feet=e.z;
+     if(length(target-next)>=.65f){
+      if(aiWalkSegment(m_world,e.pos,e.z,next,e.hull(),&feet)&&std::fabs(feet-e.z)<=traits.step+.025f){e.pos=next;e.z=feet;e.moving=true;}else blocked=true;}
+     const Vec2 reach=target-e.pos;
+     caught=sameLevel&&length(reach)<range&&dot(normalized(reach),aim)>.7f&&m_world.rayClear(e.pos,e.z+.6f,target,targetFeet+.5f);
+    }
+    if(caught){e.stalkMode=Enemy::StalkMode::Grab;e.stalkTimer=PointerHold;e.attackCooldown=traits.cooldown;enemySound(e,1,.95f,1.1f);}
+    else if(blocked||e.stalkTimer<=0)release(PointerSprawl);
+    continue;
+   }
+   if(e.stalkMode==Enemy::StalkMode::Grab){
+    if(struck){release(PointerSprawl);continue;}                                    // shoot or punch it off
+    const float before=e.stalkTimer+dt;const bool holding=sameLevel&&dist<range+.35f;bool bite=false;
+    for(float at:{PointerHold-.15f,PointerHold*.45f})bite=bite||(before>at&&e.stalkTimer<=at);
+    if(bite&&holding){if(friendly>=0)damageFriendly(size_t(friendly),Bite,e.pos,{ShotKind::Enemy,m_level,int(&e-m_enemies.data())});else if(rival>=0)strikeRival(Bite);else hurtPlayer(prey,Bite,e.pos);}
+    if(atPlayer&&prey.local&&holding)m_grabbed=std::max(m_grabbed,std::min(e.stalkTimer,.25f));
+    if(lengthSq(to)>.01f)e.heading=std::atan2(to.y,to.x);
+    if(e.stalkTimer<=0||!holding){e.stalkMode=Enemy::StalkMode::Watch;e.attackCooldown=std::max(e.attackCooldown,traits.cooldown);}
+    continue;
+   }
+   if(visible){
+    if(e.litMemory<=0&&dist>range){e.stalkMode=Enemy::StalkMode::Watch;e.stalkTimer=PointerTell;enemySound(e,1,1.f,.8f);}
+    e.litMemory=6.f;e.lure=true;e.lureAt=target;e.lureClock=0;
+   }
+   if(e.stalkMode==Enemy::StalkMode::Watch&&e.stalkTimer>0){
+    const Vec2 look=e.lureAt-e.pos;if(lengthSq(look)>.01f)e.heading+=wrapAngle(std::atan2(look.y,look.x)-e.heading)*std::min(1.f,dt*6.f);continue;}
+   if(visible&&sameLevel&&dist>=range&&dist<3.5f*e.scale&&e.attackCooldown<=0&&dot(normalized(to),aim)>.8f&&m_world.rayClear(e.pos,e.z+.6f,target,targetFeet+.5f)){
+    e.stalkMode=Enemy::StalkMode::Rush;e.stalkTimer=PointerCrouch+PointerLunge;enemySound(e,1,.9f,1.2f);continue;}
+   e.stalkMode=e.litMemory>0&&e.awareness>0?Enemy::StalkMode::Flank:Enemy::StalkMode::Watch;
+   stalkSpeed=e.stalkMode==Enemy::StalkMode::Flank?3.4f:e.lure?1.6f:traits.speed;
+   // Arrived: this is where it lives now.
+   if(!visible&&e.awareness>0&&(e.state==Enemy::State::Search||length(goal-e.pos)<.35f)){
+    e.home=e.pos;e.homeZ=e.z;const Vec2 look=e.lureAt-e.pos;if(e.lure&&lengthSq(look)>.04f)e.heading+=wrapAngle(std::atan2(look.y,look.x)-e.heading)*std::min(1.f,dt*5.f);continue;}
+   if(e.awareness<=0)e.lure=false;
+  }
+  if(stalker&&!snatcher&&!byLight&&atPlayer&&!fleeing){
    e.stalkTimer=std::max(0.f,e.stalkTimer-dt);
    bool flat=std::fabs(e.z-P.z)<.23f;
    if(m_world.hasTerrain()&&playerToWardenDistance>.001f){Vec2 probe=e.pos+(P.pos-e.pos)*std::min(1.f,1.6f/playerToWardenDistance);flat=roughSegment(m_world,e.pos,e.z,probe,e.hull(),roughStep(e.kind),nullptr,true,e.radius());}
@@ -934,7 +995,8 @@ void Game::migrateEnemiesAcrossChunks(){
  // The open zone hands every creature on; elsewhere only a recurring hunter
  // follows its quarry through a seam, as does anything else in full chase (one still walking in is not handed back).
  const bool open=m_worldId==WorldId::Ashfall;
- const auto follows=[](const Enemy&e){return e.alive&&(e.hunter||e.state==Enemy::State::Chase);};
+ // The Pointers stay on their own ground, wherever the light goes.
+ const auto follows=[](const Enemy&e){return e.alive&&creatureTraits(e.kind).lightSight<=0&&(e.hunter||e.state==Enemy::State::Chase);};
  if(!open&&std::none_of(m_enemies.begin(),m_enemies.end(),follows))return;
  auto sourceOrigin=chunkOffset(m_level);
  for(auto it=m_enemies.begin();it!=m_enemies.end();){

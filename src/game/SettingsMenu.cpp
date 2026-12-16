@@ -26,7 +26,7 @@ namespace {
 enum Row:int{RMaster=1,RMusic,REffects,RVoiceVolume,RRenderScale,RDepth,RLens,RFrameTime,RSensitivity,RInvert,RPull,RCharacter,
  RTextChat,RChatFilter,RVoiceMode,RTalkKey,ROpenMic,RMic,RSpeakers,RMicVolume,RProximity,RMuted,RMicTest,
  RVrTurn,RVrVignette,RVrSeated,RVrHeight,RVrBodyHeight,RVrArms,RVrLefty,RVrScale,RVrRate,RViewDistance,
- RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RFrameCap,RMutedName=200};
+ RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RFrameCap,RMinimap,RMinimapTurns,RMutedName=200};
 constexpr int TabCount=int(SettingsTab::Count);   // the page column's rows; BACK is row TabCount
 struct TalkKey{int code;const char* name;};
 constexpr TalkKey TalkKeys[]={{0x56,"V"},{0x42,"B"},{0x58,"X"},{0x48,"H"},{0x14,"CAPS LOCK"},{0xA4,"LEFT ALT"},{0x05,"MOUSE 4"},{0x06,"MOUSE 5"}};
@@ -67,7 +67,7 @@ std::vector<int> Game::settingsRows()const{
   case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RFrameTime,RViewDistance,RPostEffects,RFrameCap,RLowVideo,RReset};
   case SettingsTab::Controls:return {RSensitivity,RInvert,RReset};
   case SettingsTab::Controller:return {RPadLook,RPadCurve,RPadDead,RPadSteady,RPadFilter,RPadAssist,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadRumble,RReset};
-  case SettingsTab::Gameplay:return {RPull,RCharacter,RReset};
+  case SettingsTab::Gameplay:return {RMinimap,RMinimapTurns,RPull,RCharacter,RReset};
   case SettingsTab::Communication:return {RTextChat,RChatFilter,RVoiceMode,RTalkKey,ROpenMic,RMic,RSpeakers,RMicVolume,RVoiceVolume,RProximity,RMuted,RMicTest,RReset};
   case SettingsTab::Vr:return {RVrTurn,RVrVignette,RVrSeated,RVrHeight,RVrBodyHeight,RVrArms,RVrLefty,RVrScale,RVrRate,RReset};
   default:return {RReset};
@@ -122,6 +122,8 @@ std::vector<MenuItem> Game::settingsItems()const{
    case RPadAssist:{static constexpr const char* n[]={"OFF","LIGHT","STRONG"};m.kind=MenuItem::Choice;m.label="AIM ASSIST";m.value=n[std::clamp(s.pad.assist,0,2)];m.help="On the controller only: the view slows over an enemy and drifts with it while you steer. It never aims on its own.";break;}
    case RPadRumble:{static constexpr const char* n[]={"OFF","LIGHT","STANDARD"};m.kind=MenuItem::Choice;m.label="RUMBLE";m.value=n[std::clamp(s.pad.rumble,0,2)];m.help="The controller shakes when you fire and when you are hurt.";break;}
    case RPadSwap:m.label="STICKS";m.value=s.pad.swapSticks?"SWAPPED":"STANDARD";m.help="Swapped: the left stick looks and the right stick walks, for the other hand.";break;
+   case RMinimap:{static constexpr const char* n[]={"OFF","NORMAL","LARGE"};m.kind=MenuItem::Choice;m.label="MINIMAP";m.value=n[std::clamp(s.minimap,0,2)];m.help="The floor you are on, at the top right. Doors are amber, locked ones red.";break;}
+   case RMinimapTurns:m.label="MINIMAP TURNS WITH YOU";m.value=onOff(s.minimapTurns);m.enabled=s.minimap!=0;m.help="On: up is the way you face. Off: up is always north.";break;
    case RPull:m.kind=MenuItem::Choice;m.label="PULL HIGHLIGHT";m.value=s.pullHighlight?"SUBTLE":"NONE";m.help="The outline on what the Physgloves would pull. The reticle tightens either way.";break;
    case RCharacter:m.kind=MenuItem::Choice;m.label="CHARACTER";m.value=s.character==3?"KIT":s.character==2?"LEON":s.character==1?"THE LIMITATOR":"CLAIRE";m.help="Who the others see in multiplayer. It takes hold the next time you join.";break;
    case RTextChat:m.label="TEXT CHAT";m.value=onOff(s.textChat);m.help="Press T in a match to type. Off hides the others' lines and keeps the notices.";break;
@@ -188,7 +190,7 @@ void Game::settingsReset(SettingsTab tab){
   case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.viewDistance=d.viewDistance;s.postEffects=d.postEffects;s.frameCap=d.frameCap;m_renderScale=1;m_showFps=false;break;
   case SettingsTab::Controls:s.sensitivity=d.sensitivity;s.invertMouse=d.invertMouse;break;
   case SettingsTab::Controller:s.pad=d.pad;break;
-  case SettingsTab::Gameplay:s.pullHighlight=d.pullHighlight;s.character=d.character;break;
+  case SettingsTab::Gameplay:s.minimap=d.minimap;s.minimapTurns=d.minimapTurns;s.pullHighlight=d.pullHighlight;s.character=d.character;break;
   case SettingsTab::Communication:s.textChat=d.textChat;s.chatFilter=d.chatFilter;s.voiceMode=d.voiceMode;s.pushToTalkKey=d.pushToTalkKey;s.openMicThreshold=d.openMicThreshold;
    s.micDevice=d.micDevice;s.speakerDevice=d.speakerDevice;s.micVolume=d.micVolume;s.voiceVolume=d.voiceVolume;s.proximityVoice=d.proximityVoice;break;
   case SettingsTab::Vr:s.vrHeightCm=d.vrHeightCm;s.vrArmLength=d.vrArmLength;s.vrTurnSpeed=d.vrTurnSpeed;s.vrVignette=d.vrVignette;s.vrSeated=d.vrSeated;s.vrLeftHanded=d.vrLeftHanded;s.vrRenderScale=d.vrRenderScale;s.vrFrameRate=d.vrFrameRate;break;
@@ -246,6 +248,8 @@ void Game::settingsChange(int id,int direction,bool activate){
   case RPadCurve:s.pad.curve=cycle(std::clamp(s.pad.curve,0,2),3);break;
   case RPadAssist:s.pad.assist=cycle(std::clamp(s.pad.assist,0,2),3);break;
   case RPadRumble:s.pad.rumble=cycle(std::clamp(s.pad.rumble,0,2),3);break;
+  case RMinimap:s.minimap=cycle(std::clamp(s.minimap,0,2),3);break;
+  case RMinimapTurns:s.minimapTurns=!s.minimapTurns;break;
   case RPull:s.pullHighlight=s.pullHighlight?0:1;break;
   case RCharacter:s.character=cycle(std::clamp(s.character,0,3),4);break;
   case RTextChat:s.textChat=!s.textChat;break;

@@ -1,0 +1,7 @@
+# A skin stealer, a lamp it will not walk under (LIGHT shun=), and somebody standing in the light. Tubes: skinbot-lamp*.
+world custom "lab/fixtures/lamp-room.rmc"
+map 0
+camera 12.0 14.0 0 -90 0
+size 960 540
+frames 1500
+hud off

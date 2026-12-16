@@ -1,7 +1,7 @@
 META_LEVEL_ID: 0
-META_LEVEL_NAME: PIT DISTRICT
+META_LEVEL_NAME: CITY OF ANGELS / THE WALL
 META_DEFAULT_TARGET: CUSTOM
-META_CAMPAIGN_NAME: PIT DISTRICT
+META_CAMPAIGN_NAME: CITY OF ANGELS / THE WALL
 
 # Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
 # is the map's own data. States the map sources spell keep their names; "#1234567" is a
@@ -9,15 +9,15 @@ META_CAMPAIGN_NAME: PIT DISTRICT
 #
 # Nothing was left out: this file carries every record of its maps.
 
-# CAMPAIGN_BASE|chunk=161|version=1.9.5|hash=5cc5b4ea70429c05bf716ab3e33d58ea04e92f9cc02274cf1c396e1fe535d819
+# CAMPAIGN_BASE|chunk=164|version=1.9.5|hash=01abb549b873975418c30bad90705e6abca11c37f84bce4052f5388b923fbdd2
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
-CAMPAIGN|PIT DISTRICT|0
+CAMPAIGN|CITY OF ANGELS / THE WALL|0
 
-# ==== Map 0: PIT DISTRICT (campaign chunk 161, THE SCRAP CITY, sealed) ====
-MAP|0|PIT DISTRICT|169|2064|12|2.2|-20|0|12|0.26|industrial_night|0|1|0|0|0|82|0|2|1.571|0|0
-LAYER|0|0|PIT DISTRICT|-20|0
-ROW|0|0|0|#########......#########
+# ==== Map 0: CITY OF ANGELS / THE WALL (campaign chunk 164, THE CITY OF ANGELS, sealed) ====
+MAP|0|CITY OF ANGELS / THE WALL|169|2136|12|2.2|-20|0|28|0.26|industrial_night|1|0|0|0|0|84|0|6|1.571|0|0
+LAYER|0|0|CITY OF ANGELS / THE WALL|-20|0
+ROW|0|0|0|########........########
 ROW|0|0|1|#......................#
 ROW|0|0|2|#......................#
 ROW|0|0|3|#......................#
@@ -40,11 +40,11 @@ ROW|0|0|19|#......................#
 ROW|0|0|20|#......................#
 ROW|0|0|21|#......................#
 ROW|0|0|22|#......................#
-ROW|0|0|23|########........########
-DOOR|0|9|15|0.5|0|1|0|0|0|-1||1
-LIGHT|0|6|6|11.6|0|0|1.2|10|4200|0
-LIGHT|0|6|18|11.6|0|0|1.2|10|4200|0
-LIGHT|0|18|6|11.6|0|0|1.2|10|4200|0
-LIGHT|0|18|18|11.6|0|0|1.2|10|4200|0
-ZONE|0|0|0|24|24|PIT DISTRICT / UNDER CONSTRUCTION|-1000|1000
+ROW|0|0|23|#########......#########
+DOOR|0|9|15|23.5|0|0|1|0|0|-1||1
+LIGHT|0|6|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|6|18|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|18|-0.4|0|0|1.2|24|4200|0
+ZONE|0|0|0|24|24|CITY OF ANGELS / THE WALL / UNDER CONSTRUCTION|-1000|1000
 --- CUSTOM_CAMPAIGN_DATA_END ---

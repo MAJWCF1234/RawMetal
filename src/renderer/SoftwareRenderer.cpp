@@ -10,7 +10,6 @@
 #include "GpuRenderer.h"
 #include "../vr/VrRuntime.h"
 #include "FrameWorker.h"
-#include "MinimapCache.h"
 #include "../world/ModelIds.h"
 #include "../world/SkyboxCatalog.h"
 #include "SignArt.h"
@@ -129,7 +128,7 @@ std::uint32_t sampleBilinear(const std::vector<std::uint32_t>& pixels,int width,
 }
 }
 
-const std::array<std::array<unsigned char,5>, 46> glyphs = {{
+const std::array<std::array<unsigned char,5>, 53> glyphs = {{
 {{0x7,0x5,0x5,0x5,0x7}},{{0x2,0x6,0x2,0x2,0x7}},{{0x7,0x1,0x7,0x4,0x7}},{{0x7,0x1,0x7,0x1,0x7}},{{0x5,0x5,0x7,0x1,0x1}},
 {{0x7,0x4,0x7,0x1,0x7}},{{0x7,0x4,0x7,0x5,0x7}},{{0x7,0x1,0x2,0x2,0x2}},{{0x7,0x5,0x7,0x5,0x7}},{{0x7,0x5,0x7,0x1,0x7}},
 {{0x2,0x5,0x7,0x5,0x5}},{{0x6,0x5,0x6,0x5,0x6}},{{0x3,0x4,0x4,0x4,0x3}},{{0x6,0x5,0x5,0x5,0x6}},{{0x7,0x4,0x6,0x4,0x7}},{{0x7,0x4,0x6,0x4,0x4}},
@@ -138,9 +137,11 @@ const std::array<std::array<unsigned char,5>, 46> glyphs = {{
 {{0x3,0x4,0x2,0x1,0x6}},{{0x7,0x2,0x2,0x2,0x2}},{{0x5,0x5,0x5,0x5,0x7}},{{0x5,0x5,0x5,0x5,0x2}},{{0x5,0x5,0x7,0x7,0x5}},{{0x5,0x5,0x2,0x5,0x5}},
 {{0x5,0x5,0x2,0x2,0x2}},{{0x7,0x1,0x2,0x4,0x7}},{{0x0,0x0,0x0,0x0}},{{0x0,0x2,0x0,0x2,0x0}},
 {{0x1,0x1,0x2,0x4,0x4}},{{0x0,0x0,0x7,0x0,0x0}},{{0x0,0x0,0x0,0x0,0x2}},{{0x4,0x2,0x1,0x2,0x4}},
-{{0x1,0x2,0x4,0x2,0x1}},{{0x5,0x1,0x2,0x4,0x5}},{{0x1,0x2,0x2,0x2,0x1}},{{0x4,0x2,0x2,0x2,0x4}}
+{{0x1,0x2,0x4,0x2,0x1}},{{0x5,0x1,0x2,0x4,0x5}},{{0x1,0x2,0x2,0x2,0x1}},{{0x4,0x2,0x2,0x2,0x4}},
+// ? ' , " + _ !   For a year every question on every green screen in the building ended in a colon.
+{{0x7,0x1,0x2,0x0,0x2}},{{0x2,0x2,0x0,0x0,0x0}},{{0x0,0x0,0x0,0x2,0x4}},{{0x5,0x5,0x0,0x0,0x0}},{{0x0,0x2,0x7,0x2,0x0}},{{0x0,0x0,0x0,0x0,0x7}},{{0x2,0x2,0x2,0x0,0x2}}
 }};
-int gi(char c){if(c>='0'&&c<='9')return c-'0'; if(c>='A'&&c<='Z')return 10+c-'A'; if(c==' ')return 36;const char* extra="/-.><%()";auto found=std::strchr(extra,c);return found?38+int(found-extra):37; }
+int gi(char c){if(c>='0'&&c<='9')return c-'0'; if(c>='A'&&c<='Z')return 10+c-'A'; if(c==' ')return 36;const char* extra="/-.><%()?',\"+_!";auto found=std::strchr(extra,c);return found?38+int(found-extra):37; }
 
 extern std::atomic<long long> g_meshLoadMicros;
 namespace {
@@ -347,7 +348,7 @@ bool SoftwareRenderer::enableHardware(void* window){
   // Every atlas the engine holds, in this order, worked on all cores and uploaded in turn.
   std::vector<GpuRenderer::PrepareItem> queued;auto queue=[&](const Texture& texture){queued.push_back({&texture,nullptr});};
   for(const auto*texture:{&m_ashfallSky,&m_coastSky,&m_coastWater,&m_murkWater,&m_muzzleFlash,&m_pumpTexture,&m_compressorTexture,&m_pipeTexture,&m_gateTexture,&m_pressureWall,&m_pressureFloor,&m_pressureMetal,&m_transferSign,&m_pumpSign,&m_controlSign,&m_surfaceSign,  &m_liftSign,&m_liftDispatch,&m_wall,&m_floor,&m_metal,&m_serviceFloor,&m_serviceCeiling,&m_officeCarpet,&m_arms,&m_weaponTexture,&m_enemyTexture,&m_waspTexture,&m_bruteTexture,&m_wingTexture,&m_medkitTexture,&m_shellsTexture,&m_nineTexture,&m_barrelTexture,&m_crateTexture,&m_concrete,&m_concreteFloor,&m_bulkhead,    &m_hazard,&m_chemicalSign,  &m_signRust,&m_panelMetal,&m_routePaint,&m_redPaint,&m_terminalTexture,&m_cautionSign})queue(*texture);
-  for(const auto*texture:{&m_blood,&m_wardenTexture,&m_mutantTexture,&m_snatcherTexture,&m_chimeraTexture,&m_cursedTexture,&m_cursedGlow,&m_minerTexture,&m_minerGlow,&m_consoleTexture,&m_feedSign,&m_returnSign,  &m_terrainDirt,&m_terrainRock,&m_coastSand,&m_coastRock,&m_framePaint,&m_yellowSteel,&m_redSteel,&m_paleSteel,&m_panelSteel})queue(*texture);for(const auto&texture:m_bloodVariants)queue(texture);
+  for(const auto*texture:{&m_blood,&m_wardenTexture,&m_mutantTexture,&m_snatcherTexture,&m_chimeraTexture,&m_cursedTexture,&m_cursedGlow,&m_minerTexture,&m_minerGlow,&m_pointerTexture,&m_consoleTexture,&m_feedSign,&m_returnSign,  &m_terrainDirt,&m_terrainRock,&m_coastSand,&m_coastRock,&m_framePaint,&m_yellowSteel,&m_redSteel,&m_paleSteel,&m_panelSteel})queue(*texture);for(const auto&texture:m_bloodVariants)queue(texture);
   for(const auto&texture:m_hazmatTextures)queue(texture);
   // Worker/Witness materials are large too. Deferring their mip construction
   // until the first visible limb caused quarter-second gameplay stalls.
@@ -357,6 +358,7 @@ bool SoftwareRenderer::enableHardware(void* window){
   if(m_leonTexturesReady)for(const auto&texture:m_leonTextures)queue(texture);
   if(m_kitTexturesReady){for(const auto&texture:m_kitTextures)queue(texture);for(const auto&texture:m_kitFpTextures)queue(texture);}
   for(const auto*texture:{&m_transformedTexture,&m_transformedGloves,&m_transformedBoots})queue(*texture);
+  for(const auto&texture:m_transformedSheets)queue(texture);
   for(const auto&texture:m_staffTextures)queue(texture);
   if(!m_logo.pixels.empty())queue(m_logo);
   queue(m_droneTexture);queue(m_handgunTexture);queue(m_macTexture);queue(m_sniperTexture);queue(m_macAmmoTexture);queue(m_rifleAmmoTexture);queue(m_brassTexture);
@@ -384,7 +386,8 @@ SoftwareRenderer::SoftwareRenderer(int w,int h):m_width(w),m_height(h),m_pixels(
  m_consoleTexture=loadTexture(241);m_wardenTexture=loadTexture(243);m_mutantTexture=loadTexture(273);m_snatcherTexture=loadTexture(2127);m_chimeraTexture=loadTexture(2130);
  // The cursed equipment: rusted steel with a little sheen; its lamp's lens (the *_glow material) lights
  // itself from its bright texels as a library *_glow finish does, and nothing else on the sheet glows.
- m_cursedTexture=loadTexture(2442);m_cursedTexture.glossStrength=.22f;m_minerTexture=loadTexture(3431);m_minerTexture.glossStrength=.3f;
+ m_cursedTexture=loadTexture(2442);m_cursedTexture.glossStrength=.22f;m_minerTexture=loadTexture(3431);m_minerTexture.glossStrength=.3f;m_pointerTexture=loadTexture(3511);m_pointerTexture.glossStrength=.3f;
+ for(int i=0;i<3;++i){auto& t=m_transformedSheets[size_t(i)];t=loadTexture(3514+i*3);deriveSurfaceNormal(t,.35f);t.glossStrength=i==1?.22f:.12f;}
  for(auto [sheet,lit]:{std::pair{&m_cursedTexture,&m_cursedGlow},std::pair{&m_minerTexture,&m_minerGlow}}){auto& glow=*lit;glow=*sheet;glow.emission.resize(glow.pixels.size());
  for(size_t i=0;i<glow.pixels.size();++i){auto p=glow.pixels[i];float y=(((p>>16)&255)*.3f+((p>>8)&255)*.59f+(p&255)*.11f)/255.f;
   float k=std::clamp((y-.28f)/.4f,0.f,1.f);unsigned r=unsigned(((p>>16)&255)*k),g=unsigned(((p>>8)&255)*k),b=unsigned((p&255)*k);glow.emission[i]=0xff000000u|(r<<16)|(g<<8)|b;}}
@@ -757,6 +760,7 @@ startupMark("engine textures"); m_concreteFloor=m_concrete;
   for(auto [t,m]:named)apply(*t,m,"engine");
   for(auto& t:m_workerTextures)apply(t,M::Clothing,"worker");for(auto& t:m_claireTextures)apply(t,M::Clothing,"claire");for(auto& t:m_staffTextures)apply(t,M::Clothing,"staff");if(m_limitatorTexturesReady)for(auto& t:m_limitatorTextures)apply(t,M::Clothing,"limitator");if(m_leonTexturesReady)for(auto& t:m_leonTextures)apply(t,M::Clothing,"leon");if(m_kitTexturesReady)for(auto& t:m_kitTextures)apply(t,M::Clothing,"kit");
   for(auto* t:{&m_transformedTexture,&m_transformedGloves,&m_transformedBoots})apply(*t,M::Clothing,"transformed");
+  for(auto& t:m_transformedSheets)apply(t,M::Clothing,"transformed");
   for(auto& role:m_cleanupTextures)for(auto& t:role)apply(t,M::Clothing,"cleanup");
   for(auto* water:{&m_water,&m_murkWater,&m_coastWater})apply(*water,M::Water,"water");
   apply(m_glassTexture,M::Glass,"glass");
@@ -1217,27 +1221,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  std::string place(mapLabel);for(auto&c:place)c=char(std::toupper((unsigned char)c));fill(14,13,3,13,red,hud);uiText(22,10,place.c_str(),bone,0,15,hud,2);
  std::snprintf(b,sizeof(b),"%d CONTACTS REMAIN",game.enemiesRemaining());if(!game.enemies().empty())uiText(22,28,b,muted,0,10,hud,1);
  if(game.world().hasLift()&&game.world().liftPhase()!=World::LiftPhase::Crashed)uiText(22,41,game.world().liftStatus(),amber,0,10,hud,1);}
- // Compact map reveals nearby contacts and a fixed extraction marker.
- const int mx=m_width-57,my=8;
- fill(mx-4,my-4,56,56,rgb(6,5,5),.7f);frame(mx-4,my-4,56,56,bone,.14f);fill(mx-4,my-4,5,1,red,1);fill(mx-4,my-4,1,5,red,1);
- static thread_local MinimapCache minimap;const auto&occupancy=minimap.cells(game.world());
- for(int y=0;y<24;++y)for(int x=0;x<24;++x)if(occupancy[size_t(y*24+x)])fill(mx+x*2,my+y*2,2,2,bone,game.world().tile(x,y)=='#'?.32f:.14f);
- for(auto&e:game.enemies())if(e.alive&&lengthSq(e.pos-p.pos)<36)rect(mx+int(e.pos.x*2),my+int(e.pos.y*2),2,2,red);
- // Once the CCTV patch is made, the Cleanup detail in this chunk: a dot by
- // what each man makes of you (the yellow of the "?" over his head, so it
- // does not read as your own marker), a faint wedge as far and wide as he sees.
- // The headset draws no minimap yet, so in VR the patch shows nothing.
- for(const auto&c:game.radarContacts()){const auto tone=c.state==GuardState::Alert?red:c.state==GuardState::Patrol?paper:rgb(255,208,64);
-  const int dx=mx+int(c.position.x*2),dy=my+int(c.position.y*2);const float ox=float(dx)+1,oy=float(dy)+1,reach=c.range*2;
-  auto line=[&](float x0,float y0,float x1,float y1){int steps=std::max(1,int(std::ceil(std::max(std::fabs(x1-x0),std::fabs(y1-y0)))));
-   for(int i=1;i<=steps;++i){int x=int(std::floor(x0+(x1-x0)*i/steps)),y=int(std::floor(y0+(y1-y0)*i/steps));if(x>=mx-3&&y>=my-3&&x<=mx+50&&y<=my+50)blend(x,y,tone,.35f);}};
-  auto arc=[&](float from,float a){line(ox+std::sin(from)*reach,oy+std::cos(from)*reach,ox+std::sin(a)*reach,oy+std::cos(a)*reach);};
-  line(ox,oy,ox+std::sin(c.yaw-c.cone)*reach,oy+std::cos(c.yaw-c.cone)*reach);line(ox,oy,ox+std::sin(c.yaw+c.cone)*reach,oy+std::cos(c.yaw+c.cone)*reach);
-  for(int i=0;i<6;++i)arc(c.yaw-c.cone+c.cone*float(i)/3,c.yaw-c.cone+c.cone*float(i+1)/3);
-  rect(dx,dy,2,2,tone);}
- auto exit=game.world().exitPoint();rect(mx+int(exit.x*2),my+int(exit.y*2),2,2,game.enemiesRemaining()==0?rgb(225,183,70):muted);
- rect(mx+int(p.pos.x*2)-1,my+int(p.pos.y*2)-1,3,3,amber);
- rect(mx+int((p.pos.x+std::cos(p.angle)*2)*2),my+int((p.pos.y+std::sin(p.angle)*2)*2),1,1,paper);
+ drawMinimap(game);
  // Status: type over a floor shadow, no slab. Vitals left, weapon right.
  if(hud>0){gradient(0,m_height-74,m_width,74,black,0.f,.8f*hud,false);
  const bool critical=p.health<30;const auto vital=critical?red:bone;
@@ -1386,11 +1370,12 @@ SoftwareRenderer::Texture SoftwareRenderer::makePaperProp(Readable kind){
  const bool sticky=kind==Readable::Sticky,letter=kind==Readable::Letter;
  const int W=sticky?32:64,H=sticky?32:88;
  Texture sheet{W,H,std::vector<std::uint32_t>(size_t(W)*H)};
- const std::uint32_t stock=sticky?rgb(233,208,92):letter?rgb(232,228,214):rgb(226,222,204);
+ // Handled, not new: clean white read as a hole in the desk.
+ const std::uint32_t stock=sticky?rgb(176,156,74):letter?rgb(156,149,132):rgb(150,144,125);
  const std::uint32_t ink=sticky?rgb(30,30,30):letter?rgb(70,70,74):rgb(52,66,120);
  for(int y=0;y<H;++y)for(int x=0;x<W;++x){
   std::uint32_t c=stock;
-  if(!letter&&!sticky&&y>8&&(y-10)%6==0)c=rgb(170,186,210);
+  if(!letter&&!sticky&&y>8&&(y-10)%6==0)c=rgb(118,128,140);
   const int pitch=sticky?7:6,first=sticky?6:8,line=(y-first)/pitch,lineTop=first+line*pitch;
   const bool writing=y>=first&&y-lineTop<2&&line<(sticky?3:12);
   const unsigned h=unsigned(line+1)*2654435761u;const int end=W-6-int((h>>8)%unsigned(W/3));
@@ -1414,14 +1399,9 @@ void SoftwareRenderer::drawPaper(const Game& game,int index){
  // A printout was folded to fit a pocket; every sheet darkens toward its edges.
  if(letter)fill(left,top+sheetH/3,sheetW,1,rgb(180,176,160),.8f);
  for(int ring=0;ring<6;++ring)frame(left+ring,top+ring,sheetW-ring*2,sheetH-ring*2,rgb(120,110,90),.05f*(6-ring));
- const int face=letter?3:sticky?0:1,size=letter?15:sticky?24:19,lineH=letter?20:sticky?30:26;
+ const int face=letter?3:sticky?0:1;int size=letter?15:sticky?24:19,lineH=letter?20:sticky?30:26;
  const int margin=sticky?22:letter?32:54,width=sheetW-margin-(sticky?22:28);
  const std::uint32_t ink=letter?rgb(38,38,42):sticky?rgb(24,24,24):rgb(30,44,104);
- int row=top+(sticky?24:letter?36:38);
- if(!letter&&!sticky){ // ruled notepad: a red margin and blue rules under each line
-  fill(left+margin-12,top,2,sheetH,rgb(200,120,120),.8f);
-  for(int y=row+size+4;y<top+sheetH-8;y+=lineH)fill(left+6,y,sheetW-12,1,rgb(150,170,200),.7f);
- }
  auto wrap=[&](const std::string& text,int textSize){
   std::vector<std::string> rows;std::string line,word;
   auto place=[&]{if(word.empty())return;const std::string next=line.empty()?word:line+' '+word;
@@ -1429,6 +1409,17 @@ void SoftwareRenderer::drawPaper(const Game& game,int index){
   for(char c:text){if(c==' ')place();else word+=c;}
   place();if(!line.empty())rows.push_back(line);return rows;
  };
+ // Whoever wrote this had to fit it on the page, so a long one is written smaller. It used to run off the bottom
+ // and take the point of the note with it.
+ const int firstRow=sticky?24:letter?36:38,fullSize=size,fullLine=lineH;
+ for(;size>9;--size){lineH=std::max(size+2,fullLine*size/fullSize);
+  const int rows=int(wrap(paper.title,size+4).size()+wrap(paper.line1,size).size()+wrap(paper.line2,size).size());
+  if(firstRow+rows*lineH+lineH/2+lineH/3<=sheetH-8)break;}
+ int row=top+firstRow;
+ if(!letter&&!sticky){ // ruled notepad: a red margin and blue rules under each line
+  fill(left+margin-12,top,2,sheetH,rgb(200,120,120),.8f);
+  for(int y=row+size+4;y<top+sheetH-8;y+=lineH)fill(left+6,y,sheetW-12,1,rgb(150,170,200),.7f);
+ }
  // Pen does not keep a straight margin; type and marker do.
  auto write=[&](const std::string& text,int textSize){for(const auto& line:wrap(text,textSize)){if(row>top+sheetH-lineH)return;
    const int drift=letter||sticky?0:(row*7)%5-2;uiText(left+margin+drift,row,line.c_str(),ink,face,textSize);row+=lineH;}};
@@ -1496,7 +1487,7 @@ void SoftwareRenderer::drawComputer(const Game& game,int index){
   bool own=cue->caption.rfind("YOU:",0)==0;bool first=true;
   for(auto& line:wrapUiText(cue->caption,columns-(own?3:0),4)){body.push_back({line,first?(own?dim:bright):(own?dim:green),own?12:0});first=false;}
  }
- // The HUD font has no underscore: the remote end's typing cursor is a block.
+ // The remote end's typing cursor is a block.
  bool typing=game.terminalConversationActive(index);if(typing)body.push_back({"",bright,0});
  int start=std::max(0,int(body.size())-bodyRows),row=0;
  for(int i=start;i<int(body.size());++i,++row)text(wx+5+body[size_t(i)].indent,bodyTop+row*lineH,body[size_t(i)].text.c_str(),body[size_t(i)].color);
@@ -1733,7 +1724,9 @@ void SoftwareRenderer::render(const Game& game){
  // bakes taken in during a frame change the next one, so it is drawn again until a frame changes
  // none of them (a few at most). Play is never held up: each catches up over its own frames.
  if(m_environmentInspection&&m_gpu&&!m_settlingFrame&&!m_vrRendering){m_settlingFrame=true;
-  try{for(int pass=0;pass<6;++pass){const auto faces=m_gpu->shadowFacesDrawn(),captures=m_gpu->reflectionCaptures(),bakes=m_probeBakesTaken;render(game);
+  try{for(int pass=0;pass<60;++pass){const auto faces=m_gpu->shadowFacesDrawn(),captures=m_gpu->reflectionCaptures(),bakes=m_probeBakesTaken;
+    // Three lamps a frame is for play. A map with 200 of them used up all sixty passes and had its picture taken before the reflections went in.
+    m_gpu->drawAllShadowsNext();render(game);
     if(!m_gpu||(faces==m_gpu->shadowFacesDrawn()&&captures==m_gpu->reflectionCaptures()&&bakes==m_probeBakesTaken&&!m_gpu->shadowsPending()&&!m_gpu->reflectionsPending()))break;}}
   catch(...){m_settlingFrame=false;throw;}
   m_settlingFrame=false;return;}

@@ -1,7 +1,7 @@
 META_LEVEL_ID: 0
-META_LEVEL_NAME: CRYSTAL GALLERIES
+META_LEVEL_NAME: CITY OF ANGELS / DEATH HALL
 META_DEFAULT_TARGET: CUSTOM
-META_CAMPAIGN_NAME: CRYSTAL GALLERIES
+META_CAMPAIGN_NAME: CITY OF ANGELS / DEATH HALL
 
 # Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
 # is the map's own data. States the map sources spell keep their names; "#1234567" is a
@@ -9,14 +9,14 @@ META_CAMPAIGN_NAME: CRYSTAL GALLERIES
 #
 # Nothing was left out: this file carries every record of its maps.
 
-# CAMPAIGN_BASE|chunk=166|version=1.9.5|hash=b584bba236321a1334edc526a525fd560feacb8a32b48775bf18f5441e28ff8b
+# CAMPAIGN_BASE|chunk=172|version=1.9.5|hash=a7c9b10c8b771cd5d440a9fcd006779ae3f07ce34affe8ce5557c4c82f3b8d99
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
-CAMPAIGN|CRYSTAL GALLERIES|0
+CAMPAIGN|CITY OF ANGELS / DEATH HALL|0
 
-# ==== Map 0: CRYSTAL GALLERIES (campaign chunk 166, THE DEEP, sealed) ====
-MAP|0|CRYSTAL GALLERIES|193|2160|2.2|12|-28|0|-6|0.26|industrial_night|0|1|1|0|0|86|0|6|0|0|0
-LAYER|0|0|CRYSTAL GALLERIES|-28|0
+# ==== Map 0: CITY OF ANGELS / DEATH HALL (campaign chunk 172, THE CITY OF ANGELS, sealed) ====
+MAP|0|CITY OF ANGELS / DEATH HALL|217|2184|2.2|12|-20|0|24|0.26|industrial_night|0|0|1|0|0|88|0|8|0|0|0
+LAYER|0|0|CITY OF ANGELS / DEATH HALL|-20|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#
 ROW|0|0|2|#......................#
@@ -40,10 +40,11 @@ ROW|0|0|19|#......................#
 ROW|0|0|20|#......................#
 ROW|0|0|21|#......................#
 ROW|0|0|22|#......................#
-ROW|0|0|23|########........########
-LIGHT|0|6|6|-6.4|0|0|1.2|10|4200|0
-LIGHT|0|6|18|-6.4|0|0|1.2|10|4200|0
-LIGHT|0|18|6|-6.4|0|0|1.2|10|4200|0
-LIGHT|0|18|18|-6.4|0|0|1.2|10|4200|0
-ZONE|0|0|0|24|24|CRYSTAL GALLERIES / UNDER CONSTRUCTION|-1000|1000
+ROW|0|0|23|#########......#########
+DOOR|0|9|15|23.5|0|0|1|0|0|-1|city_death_dead|1
+LIGHT|0|6|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|6|18|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|6|-0.4|0|0|1.2|24|4200|0
+LIGHT|0|18|18|-0.4|0|0|1.2|24|4200|0
+ZONE|0|0|0|24|24|CITY OF ANGELS / DEATH HALL / UNDER CONSTRUCTION|-1000|1000
 --- CUSTOM_CAMPAIGN_DATA_END ---

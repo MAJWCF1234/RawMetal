@@ -2,7 +2,7 @@
 
 Everything the flat city cannot show, each in use: sculpted land, a mine you walk in one side of the hill and out the
 other, a pit cage up the shaft to the lookout, a lake to wade, a cafe with a real shopfront, a pump house somebody has
-knocked through, a yard with a crate and a plate, and a range with every gun on the bench.
+knocked through, a yard with a crate and a plate, and a range with every gun on the bench. Deathmatch is played here.
 
 Heights: the land is walked half a metre above its whole-metre height, so flat ground is .5. CAVE, CARGO_LIFT and WATER
 are absolute; the rest is measured from the ground under it.
@@ -81,6 +81,7 @@ def build(s, rng):
     crate_yard(s)
     shooting_range(s)
     planting(s, rng)
+    arena(s)
     s.zone(264, 100, 288, 112, 'THE HILLS', 'THE HILLS')
 
 
@@ -232,6 +233,7 @@ def cafe(s):
         s.model('wooden_chair', x + .9, y, 0, .9, yaw=HALF)
     for x in (x1 + 2.3, x1 + 6.5, x1 + 10.7):
         s.light(x, y1 + 3.6, h - .1, 1.2, 7, 2900)
+    s.wear('polish', [(303, y2 - .5), (303, y1 + 3.2), (x1 + 1.6, y1 + 3.0)], 1.5, .9)          # door to counter, and along it
     s.sign(303, y2 + 1.42, h - .02, 5.0, .34, 'THE LAKE ROOM', 'coffee, and a window', 0)
     s.zone(x1, y1, x2, y2, 'THE HILLS / the lake cafe', 'THE LAKE ROOM')
 
@@ -254,6 +256,8 @@ def pump_house(s):
     s.light(x1 + 4.5, y1 + 2.6, h - .1, 1.3, 8, 3300)
     m, i, a, b = local(s, x1 + 4, y2 + 1.6)
     s.rec(m, 'WET', i, a, b, 2.2, .9, 1)
+    s.wear('oil', [(x1 + 6.4, y1 + 2.4)], 2.2)
+    s.wear('dust', [(x1 + 1.2, y1 + 3.2), (x1 + 1.2, y2 - 1.2)], 2.0, .9)
     s.zone(x1, y1, x2, y2, 'THE HILLS / the pump house')
 
 
@@ -302,6 +306,7 @@ def crate_yard(s):
     for x, kind in ((252.2, 0), (253.2, 0)):
         m, i, a, b = local(s, x, 141.6)
         s.rec(m, 'PICKUP', i, kind, a, b)
+    s.wear('dust', [(253.6, 138.6), (253.6, 142.2)], 2.6, .9)
     s.light(252.8, 140.4, h - .1, 1.1, 6, 3400)
     s.light(246.5, 140.0, 4.0, 1.0, 8, 3200)
     s.zone(242.6, 135.4, 255.4, 143.4, 'THE HILLS / the crate yard', 'THE CRATE YARD')
@@ -337,8 +342,21 @@ def shooting_range(s):
     s.zone(299, 133.6, 311.9, 143.4, 'THE HILLS / the range', 'THE RANGE')
 
 
+def arena(s):
+    """Deathmatch over all eight tiles: a spawn in every place worth holding, and the guns on the range for whoever gets there.
+    Nobody starts in sight of the bench. The engine takes the SPAWNs of every tile that touches (docs/Systems/multiplayer.md)."""
+    ground = lambda x, y: land(x, y) + .5
+    start = s.at(303, 102)['index']
+    s.world.append('MULTIPLAYER|deathmatch=1|coop=1|dmmap=%d|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0' % start)
+    for x, y, z, yaw in ((303, 103, .6, 90), (327, 102.6, .6, 90), (315, 108, .7, 90), (270, 117, .5, 0), (268.6, 117.6, TOP, -90),
+                         (242.2, 121, .5, 0), (245, 137, .5, 60), (280, 135, None, 0), (296.5, 110.5, None, 45), (326, 127, None, 135),
+                         (246, 101, None, 45), (292, 140, None, -60)):
+        m, i, a, b = local(s, x, y)
+        s.world.append('SPAWN|map=%d|x=%g|y=%g|z=%g|yaw=%g|team=0' % (i, a, b, ground(x, y) if z is None else z, yaw))
+
+
 def planting(s, rng):
-    keep = [(240, 117, 254, 125), (242, 134, 256, 144), (295, 97, 311, 108), (320, 97, 332, 108), (287, 106, 302, 114), (298, 132, 336, 144),
+    keep = [(240, 117, 254, 125), (244.5, 99.5, 247.5, 102.5), (324.5, 125.5, 327.5, 128.5), (290.5, 138.5, 293.5, 141.5), (242, 134, 256, 144), (295, 97, 311, 108), (320, 97, 332, 108), (287, 106, 302, 114), (298, 132, 336, 144),
             (301, 104, 333, 130), (297, 108, 303, 134), (262, 111, 277, 129)]
     placed = []
     for names, count, gap, scale, solid in ((('pine_a', 'pine_b', 'pine_a', 'oak_a', 'oak_c'), 46, 2.3, (.7, 1.15), 1),

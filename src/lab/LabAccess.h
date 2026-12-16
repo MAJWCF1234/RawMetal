@@ -97,6 +97,8 @@ struct LabAccess {
  static const auto& summons(const Game& g){return g.m_summons;}
  // The travelling skin stealer: make the noise it hunts by, and where its body is (-1: only in the walls).
  static void playerNoise(Game& g){g.m_playerNoise={g.m_player.pos,g.m_player.z,g.m_elapsed};}
+ // What the skin stealer on this map has in mind: 6 is backing off (SkinbotState::Mode::Retreat), -1 nobody there.
+ static int skinbotMode(const Game& g){const auto it=g.m_skinbots.find(g.m_level);return it==g.m_skinbots.end()?-1:int(it->second.mode);}
  static int skinbotBodies(const Game& g){return int(g.m_skinbots.size());}
  // Hold a loose part beside the given spot and let it go: true when it went on to a body (CreaturePart).
  static bool offerPart(Game& g,const std::string& name,Vec2 at,float z){

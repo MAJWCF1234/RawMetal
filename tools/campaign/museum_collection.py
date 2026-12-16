@@ -295,5 +295,5 @@ def glasshouse(s, rng, sizes):
         s.zone(bx1, by1, bx2, by2, 'GARDEN / %s' % title)
     for y in (56, 66, 78, 88):
         s.light(mid, y, 5.4, .6, 9, 5200)
-    s.sign(23.0, 66.5, 3.0, 4.0, .6, 'THE GLASSHOUSE', 'eight beds under glass', -HALF)
+    s.sign(23.0, 66.5, 3.0, 4.0, .6, 'THE GLASSHOUSE', 'eight beds under glass', HALF)
     s.zone(x1, y1, x2, y2, 'THE GLASSHOUSE', 'THE GLASSHOUSE')

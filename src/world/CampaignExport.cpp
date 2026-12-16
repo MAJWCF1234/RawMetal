@@ -38,7 +38,7 @@ constexpr District Districts[]={
  {EngineeringServiceChunk,EngineeringLastChunk,2,"DEEP RESEARCH SERVICES",CampaignEngineeringSection},
  {109,109,2,"DEEP RESEARCH"},
  {110,112,3,"MINEHEAD"},{113,120,3,"UPPER MINE"},{121,127,3,"LOWER MINE"},{128,133,3,"DEEP BORE"},
- {134,143,4,"THE WILD CAVERNS"},{144,148,4,"THE SCRAP FIELDS"},{149,161,4,"THE SCRAP CITY"},{162,178,4,"THE DEEP"}};
+ {134,143,4,"THE WILD CAVERNS"},{144,148,4,"THE SCRAP FIELDS"},{149,161,4,"THE SCRAP CITY"},{162,175,4,"THE CITY OF ANGELS"},{176,178,4,"THE OTHER SIDE"}};
 
 // ---- Behaviour written in C++ outside a map's records, by chunk ----
 // It stays with the chunk index (so a campaign override keeps it) but does not
@@ -57,7 +57,7 @@ constexpr ChunkBehaviour Behaviours[]={
  {6,9,"C++ gives this chunk the service floor texture while the map sets no SURFACE."},
  {10,10,"Door order matters: chunk 9 pairs its transfer door with this chunk's first door (residency group -1 streaming)."},
  {32,33,"Part of the Reactor Complex: chunk 3's reactor C++ reads this chunk's puzzle state."},
- {179,179,"New Game starts here (Settings.cpp); in the campaign this map is itself the embedded prologue file (resource 398)."}};
+ {179,179,"New Game starts here (Settings.cpp)."}};
 
 // ---- Number and text fields ----
 std::string num(float v){
@@ -375,6 +375,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   for(const auto& p:m.wetPatches){Rec r("WET");r.i(mi);
    if(p.round&&std::fabs((p.x2-p.x1)-(p.y2-p.y1))<1e-4f)r.n((p.x1+p.x2)*.5f).n((p.y1+p.y2)*.5f).n((p.x2-p.x1)*.5f).n(p.amount).i(p.puddle?1:0);
    else r.n(p.x1).n(p.y1).n(p.x2).n(p.y2).n(p.amount).i(p.puddle?1:0);line(r);}
+  for(const auto& w:m.wearMarks)line(Rec("WEAR").i(mi).i(w.kind).n(w.x1).n(w.y1).n(w.x2).n(w.y2).n(w.width).n(w.amount));
   for(const auto& c:m.compactors)line(Rec("COMPACTOR").i(mi).n(c.x1).n(c.y1).n(c.x2).n(c.y2).n(c.bed).n(c.raised).n(c.period).st(c.stopState),9);
   for(const auto& h:m.navHints)line(Rec("NAV_HINT").i(mi).n(h.position.x).n(h.position.y).n(h.z).i(h.hint));
   for(const auto& s:m.shelters)line(Rec("SHELTER").i(mi).n(s.x1).n(s.y1).n(s.x2).n(s.y2).n(s.bottom).n(s.top));
@@ -573,6 +574,8 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  for(size_t i=0;i<std::min(a.breakables.size(),b.breakables.size());++i){const auto&p=a.breakables[i];const auto&q=b.breakables[i];auto w=at("breakable",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);
   d.eq(w+".material",p.material,q.material);d.eq(w+".health",p.health,q.health);d.eq(w+".holds",p.holds,q.holds);d.eq(w+".state",p.state,q.state);d.eq(w+".trigger",p.trigger,q.trigger);d.eq(w+".fixture",p.fixture,q.fixture);d.eq(w+".part",p.part,q.part);}
  d.count("water",a.waterVolumes.size(),b.waterVolumes.size());
+ d.count("wear marks",a.wearMarks.size(),b.wearMarks.size());
+ for(size_t i=0;i<std::min(a.wearMarks.size(),b.wearMarks.size());++i){const auto&p=a.wearMarks[i];const auto&q=b.wearMarks[i];auto w=at("wear",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".from",Point3{p.x1,p.y1,p.width},Point3{q.x1,q.y1,q.width});d.eq(w+".to",Point3{p.x2,p.y2,p.amount},Point3{q.x2,q.y2,q.amount});}
  d.count("wet patches",a.wetPatches.size(),b.wetPatches.size());
  for(size_t i=0;i<std::min(a.wetPatches.size(),b.wetPatches.size());++i){const auto&p=a.wetPatches[i];const auto&q=b.wetPatches[i];auto w=at("wet",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".amount",p.amount,q.amount);}
  for(size_t i=0;i<std::min(a.waterVolumes.size(),b.waterVolumes.size());++i){const auto&p=a.waterVolumes[i];const auto&q=b.waterVolumes[i];auto w=at("water",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bed",p.bed,q.bed);d.eq(w+".surface",p.surface,q.surface);}

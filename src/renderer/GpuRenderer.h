@@ -54,6 +54,8 @@ public:
  // Lamp shadow maps still queued: a changed lamp set redraws a bounded
  // number per frame, so a new view settles over several frames.
  bool shadowsPending()const;
+ // The next frame draws every lamp shadow that is waiting, not its few a frame. For still pictures, which have no frame rate to spoil.
+ void drawAllShadowsNext();
  // Static lamps (world x, y, z, range, intensity, kelvin, tint, shadows, fitting
  // half width, half depth, fitting top, clearance, yaw, gel r, g, b) lit per pixel
  // with cube shadow maps on static-cache geometry. Disabled: lamps stay in the CPU bake.

@@ -347,6 +347,7 @@ Match::Spawn Match::chooseSpawn(int slot){
  if(m_spawns.empty()){const Vec2 o=origin(m_game.m_level);return {m_game.m_level,{m_game.m_player.pos.x+o.x,m_game.m_player.pos.y+o.y,m_game.m_player.z},m_game.m_player.angle};}
  std::vector<Point3> rivals;
  for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i!=slot&&s.used&&s.spawned&&s.alive&&s.haveState)rivals.push_back(s.latest.world);}
+ for(auto& sp:m_spawns)settleSpawn(sp);
  if(rivals.empty())return m_spawns[size_t(m_spawnTurn++)%m_spawns.size()];
  size_t best=0;float bestDistance=-1;
  for(size_t k=0;k<m_spawns.size();++k){float nearest=1e9f;for(const auto& r:rivals){const float dz=m_spawns[k].world.z-r.z;nearest=std::min(nearest,std::sqrt(distance2(m_spawns[k].world,r)*distance2(m_spawns[k].world,r)+dz*dz));}
@@ -390,17 +391,36 @@ Match::Spawn Match::besideHost(int slot){
   if(w->fits(to.x,to.y,c.z,Player::StandingHeight,false)&&std::fabs(w->floorHeight(to.x,to.y)-c.z)<.4f&&w->rayClear(from,at.world.z+.9f,to,c.z+.9f,true,false))return {level,c,at.angle};}
  return {at.level,at.world,at.angle};
 }
-// The map's SPAWN records, else open floor of the match's map, spread out: the cell nearest its start, then
+// An authored spawn stands on the floor there is, and one in a wall moves to the open floor beside it. Its map may not
+// be in memory yet: until it is, the record is taken at its word.
+bool Match::settleSpawn(Spawn& sp)const{
+ if(sp.settled)return true;const World* w=worldOf(sp.level);if(!w)return false;
+ const Vec2 o=origin(sp.level);const float x=sp.world.x-o.x,y=sp.world.y-o.y;
+ float z=w->supportBelow(x,y,sp.world.z+1.f);if(!std::isfinite(z)||z<sp.world.z-2.f)z=w->floorHeight(x,y);
+ sp.world.z=z;freeSpot(sp.level,sp.world);return sp.settled=true;
+}
+// The maps one arena covers: the match's own, and every map with a SPAWN that it reaches edge to edge through others
+// with one. (It was the one map, and a spawn on the tile next door was dropped without a word.)
+std::vector<char> spawnArena(const CustomCampaign& c,int level){
+ std::vector<char> has(c.maps.size()),in(c.maps.size());
+ for(const auto& sp:c.multiplayer.spawns)if(sp.map>=0&&size_t(sp.map)<has.size())has[size_t(sp.map)]=1;
+ std::vector<int> open;if(level>=0&&size_t(level)<in.size()){in[size_t(level)]=1;open.push_back(level);}
+ while(!open.empty()){const Vec2 a=c.maps[size_t(open.back())]->definition.origin;open.pop_back();
+  for(size_t k=0;k<in.size();++k){if(in[k]||!has[k])continue;const Vec2 b=c.maps[k]->definition.origin;
+   const float dx=std::fabs(a.x-b.x),dy=std::fabs(a.y-b.y);constexpr float W=float(World::Width),H=float(World::Height);
+   if((std::fabs(dx-W)<.01f&&dy<H-.01f)||(std::fabs(dy-H)<.01f&&dx<W-.01f)){in[k]=1;open.push_back(int(k));}}}
+ return in;
+}
+// The arena's SPAWN records, else open floor of the match's map, spread out: the cell nearest its start, then
 // each next the farthest from those chosen.
 void Match::buildSpawns(){
  m_spawns.clear();if(!m_campaign&&m_mode!=Mode::Coop)return;
  // The main campaign has no SPAWN records: open floor of the map it starts on, as for a custom map without any.
  const int level=m_mode==Mode::Deathmatch||!m_campaign?m_mapLevel:std::clamp(m_campaign->startMap,0,int(m_campaign->maps.size())-1);
  static const std::vector<MultiplayerSpawn> none;
- for(const auto& sp:m_campaign?m_campaign->multiplayer.spawns:none){if(sp.map!=level)continue;const World* w=worldOf(sp.map);if(!w)continue;
-  float z=w->supportBelow(sp.x,sp.y,sp.z+1.f);if(!std::isfinite(z)||z<sp.z-2.f)z=w->floorHeight(sp.x,sp.y);
-  const Vec2 o=origin(sp.map);Point3 at{sp.x+o.x,sp.y+o.y,z};freeSpot(sp.map,at);   // an authored spawn in a wall moves to the open floor beside it
-  m_spawns.push_back({sp.map,at,sp.yaw*kPi/180.f});}
+ const auto arena=m_campaign?spawnArena(*m_campaign,level):std::vector<char>{};
+ for(const auto& sp:m_campaign?m_campaign->multiplayer.spawns:none){if(sp.map<0||size_t(sp.map)>=arena.size()||!arena[size_t(sp.map)])continue;
+  const Vec2 o=origin(sp.map);m_spawns.push_back({sp.map,{sp.x+o.x,sp.y+o.y,sp.z},sp.yaw*kPi/180.f,false});settleSpawn(m_spawns.back());}
  if(!m_spawns.empty())return;
  const World* w=worldOf(level);if(!w)return;
  std::vector<Point3> cells;
@@ -483,7 +503,7 @@ void Match::sendCreatures(){
   do{wire::Writer w;w.u8(Creatures).u32(millis(m_clock)).u8(unsigned(level)).u16(unsigned(std::min<size_t>(list.size(),1024)));const size_t countAt=w.b.size();w.u16(0);unsigned n=0;
   for(;at<alive.size()&&n<50;++at,++n){const auto& e=list[size_t(alive[at])];const auto& t=creatureTraits(e.kind);
    w.u16(unsigned(alive[at])).u8(unsigned(e.kind)).q16(e.pos.x,256).q16(e.pos.y,256).q16(e.z,256).u8(unsigned(std::lround((e.heading/kTwoPi-std::floor(e.heading/kTwoPi))*256))&255u)
-    .u8((e.alive?1u:0u)|(e.moving?2u:0u)|(unsigned(std::clamp(e.surfaceMode,0,3))<<2)).u8(unsigned(std::lround(std::fmod(std::fabs(e.gait),kTwoPi)/kTwoPi*255)))
+    .u8((e.alive?1u:0u)|(e.moving?2u:0u)|(unsigned(std::clamp(e.surfaceMode,0,3))<<2)|(e.rise>=HollowedRise?16u:0u)).u8(unsigned(std::lround(std::fmod(std::fabs(e.gait),kTwoPi)/kTwoPi*255)))
     .unit8(t.windup>0?e.windup/t.windup:0).unit8(e.strike).unit8(e.painFlash).u16(unsigned(std::clamp(int(std::ceil(e.hp)),0,65535)))
     .u8(unsigned(std::clamp(int(e.deathTime*10),0,255))).u8(unsigned(e.stalkMode)).u8(unsigned(std::clamp(int(e.stalkTimer*50),0,255)));}
   w.b[countAt]=std::uint8_t(n&255);w.b[countAt+1]=std::uint8_t(n>>8);for(int i:recipients)send(m_slots[size_t(i)].peer,State,w,false);
@@ -772,6 +792,8 @@ void Match::handleState(const Packet& p){
    if(here){if(m_creatureTargets.size()<=size_t(index))m_creatureTargets.resize(size_t(index)+1);m_creatureTargets[size_t(index)]={true,pos,z,heading};
     if(std::hypot(e.pos.x-pos.x,e.pos.y-pos.y)>3.f){e.pos=pos;e.z=z;e.heading=heading;}}
    else{e.pos=pos;e.z=z;e.heading=heading;}
+   // A Hollowed on the floor; when the bit goes it is getting up, which this side can do on its own.
+   if(flags&16)e.rise=HollowedRise;else if(e.rise>=HollowedRise)e.rise=HollowedRise*.99f;
    e.alive=flags&1;e.moving=flags&2;e.surfaceMode=int(flags>>2&3);e.gait=gait;e.windup=windup*t.windup;e.strike=strike;e.painFlash=pain;e.hp=hp;e.maxHp=std::max(e.maxHp,hp);
    e.stalkMode=Enemy::StalkMode(std::clamp(stalk,0,int(Enemy::StalkMode::Recover)));e.stalkTimer=stalkTimer;
    if(!e.alive){if(wasAlive){++e.deathSerial;e.deathSurface=e.surfaceMode;e.deathTime=deathTime;}else if(std::fabs(e.deathTime-deathTime)>.5f&&deathTime<25.f)e.deathTime=deathTime;}

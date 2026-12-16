@@ -3362,6 +3362,206 @@
    "model": "eleven_v4",
    "seed": 11,
    "curse": 2.88
+  },
+  {
+   "id": "md_seated_pa",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "XrExE9yKIg1WjnnlVkGX",
+   "text": "[calm, clipped public-address announcement] Tier two, remain seated. [pleasant] Your shift pay continues.",
+   "line": "md_seated_pa",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "medd_release_pa",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "XrExE9yKIg1WjnnlVkGX",
+   "text": "[calm, automated announcement] Mortuary two. Quarantine door released.",
+   "line": "medd_release_pa",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_purge_pa_1",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "XrExE9yKIg1WjnnlVkGX",
+   "text": "[calm, automated announcement] Purge running. Extract fans one to three to boost. Make-up air open.",
+   "line": "anl_purge_pa_1",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_purge_pa_2",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "XrExE9yKIg1WjnnlVkGX",
+   "text": "[calm, automated announcement] Chemistry reads clean. South door released. Zone three airlock released.",
+   "line": "anl_purge_pa_2",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_diag_1",
+   "role": 11,
+   "cue": "Talk",
+   "voice_id": "onwK4e9ZLuTAKqWW03F9",
+   "text": "[calm, quiet, precise] Diagnostics detail. Report.",
+   "line": "anl_diag_1",
+   "model": "eleven_v3",
+   "seed": 11
+  },
+  {
+   "id": "anl_diag_2",
+   "role": 1,
+   "cue": "Talk",
+   "voice_id": "SOYHLrjzK2X1ezoPC6cr",
+   "text": "[flat, reporting] Her drives are boxed. Paper's bagged. [uneasy] Nobody's been in the hall.",
+   "line": "anl_diag_2",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_diag_3",
+   "role": 11,
+   "cue": "Talk",
+   "voice_id": "onwK4e9ZLuTAKqWW03F9",
+   "text": "[mild, unhurried] And the orderly's disk.",
+   "line": "anl_diag_3",
+   "model": "eleven_v3",
+   "seed": 47
+  },
+  {
+   "id": "anl_diag_4",
+   "role": 1,
+   "cue": "Talk",
+   "voice_id": "SOYHLrjzK2X1ezoPC6cr",
+   "text": "[uneasy, low] Hale's on the floor in Lab four, by the service door. [swallowing] So's what put him there. [hushed] It's standing over him, sir.",
+   "line": "anl_diag_4",
+   "model": "eleven_v4",
+   "seed": 47
+  },
+  {
+   "id": "anl_diag_5",
+   "role": 11,
+   "cue": "Talk",
+   "voice_id": "onwK4e9ZLuTAKqWW03F9",
+   "text": "[calm, final] Then the disk stays with him. Hold the hall.",
+   "line": "anl_diag_5",
+   "model": "eleven_v3",
+   "seed": 202
+  },
+  {
+   "id": "anl_diag_6",
+   "role": 1,
+   "cue": "Talk",
+   "voice_id": "SOYHLrjzK2X1ezoPC6cr",
+   "text": "[long pause, resigned] ...Copy.",
+   "line": "anl_diag_6",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_l4_door_1",
+   "role": 11,
+   "cue": "Talk",
+   "voice_id": "onwK4e9ZLuTAKqWW03F9",
+   "text": "[quiet, reading it off] Lab four service door. Opened on the Ward C disk.",
+   "line": "anl_l4_door_1",
+   "model": "eleven_v3",
+   "seed": 11
+  },
+  {
+   "id": "anl_l4_door_2",
+   "role": 11,
+   "cue": "Talk",
+   "voice_id": "onwK4e9ZLuTAKqWW03F9",
+   "text": "[thoughtful, unhurried] Detail four is lost. [pause] So it is not Detail four.",
+   "line": "anl_l4_door_2",
+   "model": "eleven_v3",
+   "seed": 11
+  },
+  {
+   "id": "anl_l4_door_3",
+   "role": 11,
+   "cue": "Talk",
+   "voice_id": "onwK4e9ZLuTAKqWW03F9",
+   "text": "[calm, colder] Diagnostics detail. Whoever carries that disk is not one of ours. Find them.",
+   "line": "anl_l4_door_3",
+   "model": "eleven_v3",
+   "seed": 11
+  },
+  {
+   "id": "anl_tape_1",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "cjVigY5qzO86Huf0OWal",
+   "text": "[hushed, dictating to a recorder] West lamps walking.",
+   "line": "anl_tape_1",
+   "model": "eleven_v4",
+   "seed": 47
+  },
+  {
+   "id": "anl_tape_2",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "cjVigY5qzO86Huf0OWal",
+   "text": "[hushed, pleased] It's up. It's going with them. [quiet wonder] Like a dog after a ball.",
+   "line": "anl_tape_2",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_tape_3",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "cjVigY5qzO86Huf0OWal",
+   "text": "[hushed, dictating] Lamps off. It stops where the light stopped. [relieved] It doesn't look for me.",
+   "line": "anl_tape_3",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_tape_4",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "cjVigY5qzO86Huf0OWal",
+   "text": "[hushed, steadying himself] Hand lamp on. Two seconds, for the log.",
+   "line": "anl_tape_4",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_tape_5",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "cjVigY5qzO86Huf0OWal",
+   "text": "[urgent whisper, frightened] Off. Off.",
+   "line": "anl_tape_5",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_tape_6",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "cjVigY5qzO86Huf0OWal",
+   "text": "[barely breathing, whispered] It came to the glass. It's sitting where my hand was.",
+   "line": "anl_tape_6",
+   "model": "eleven_v4",
+   "seed": 11
+  },
+  {
+   "id": "anl_tape_7",
+   "role": 13,
+   "cue": "Talk",
+   "voice_id": "cjVigY5qzO86Huf0OWal",
+   "text": "[shaken, dictating carefully] Note for Lab four. Her rule holds. It doesn't see us. [quietly] It sees what we carry.",
+   "line": "anl_tape_7",
+   "model": "eleven_v4",
+   "seed": 11
   }
  ]
 }

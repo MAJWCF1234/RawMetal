@@ -70,13 +70,18 @@ void Game::spawnCreature(const CreatureSpawn& spawn,float awareness,bool announc
  Enemy e{};e.kind=spawn.kind;e.pos=spawn.position;e.home=e.pos;e.lastKnown=e.pos;
  e.hp=e.maxHp=spawn.health>0?spawn.health:creatureTraits(e.kind).health;e.wakeState=spawn.wakeState;e.hunter=spawn.hunter;e.prey=spawn.prey;
  if(creatureTraits(e.kind).dormant&&!e.wakeState)e.wakeState=machineAsleepState(); // it sleeps among the plant until something wakes it
- e.z=spawn.z==-999?m_world.floorHeight(e.pos.x,e.pos.y):spawn.z;e.lastKnownZ=e.homeZ=e.z;e.heading=kPi;e.scale=spawn.scale>0?spawn.scale:1;
+ e.z=spawn.z==-999?m_world.floorHeight(e.pos.x,e.pos.y):spawn.z;e.lastKnownZ=e.homeZ=e.z;e.heading=kPi;
+ // One that goes by light is found looking at the nearest one.
+ if(creatureTraits(e.kind).lightSight>0){float best=16.f;for(const auto& lamp:m_world.lights()){const Point3 l=lamp.emitter();const Vec2 to=Vec2{l.x,l.y}-e.pos;if(lengthSq(to)<best&&lengthSq(to)>.04f&&lampPower(lamp)>.3f){best=lengthSq(to);e.heading=std::atan2(to.y,to.x);}}}
+ e.scale=spawn.scale>0?spawn.scale:1;
  e.awareness=std::max(0.f,awareness);e.state=e.awareness>0?Enemy::State::Investigate:Enemy::State::Idle;
  // Map format 2 (CREATURE faction= ai= display= tint=): the summon traits on an authored creature.
  if(spawn.traits){const auto& t=*spawn.traits;e.traits=spawn.traits;if(t.faction>=0)e.faction=AiFaction(t.faction);
   if(t.order>=0){e.ordered=true;e.order=std::uint8_t(t.order);e.anchor=e.pos;e.anchorZ=e.z;
    const Vec2 ahead{std::clamp(e.pos.x+4*std::cos(e.heading),1.f,float(World::Width)-1),std::clamp(e.pos.y+4*std::sin(e.heading),1.f,float(World::Height)-1)};
    e.patrolTo=ahead;e.patrolToZ=e.z;if((t.order==int(SummonOrder::Hunt)||t.order==int(SummonOrder::Follow))&&!spawn.wakeState)e.wakeState=0;}} // an authored wake state holds
+ // An empty suit is laid on the floor. One sent in by a script has already heard you.
+ if(e.model()==TransformedHollowed){e.rise=HollowedRise;e.heading=hollowLies(e);if(!announce&&!e.ordered&&!e.wakeState)e.wakeState=machineAsleepState();}
  e.voiceTimer=announce?.25f:.8f+float(m_enemies.size())*.9f;e.idleTimer=e.voiceTimer;m_enemies.push_back(e);
  if(announce){if(e.kind==Enemy::Kind::Brute)sound(Sound::Land,.8f,.7f);else enemySound(m_enemies.back(),0,.55f,.9f);}
 }
