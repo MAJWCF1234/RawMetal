@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit c2514903ddd3ebfd2b982bb3cd39a5fa2de58686
-# 2026-12-16 13:59, release: v1.9.13, the night shift
+commit 7e052e40ca71425048a6a18f121748db281f3d0f
+# 2026-12-17 02:27, fix: a bench off the lift test's line in map 32; a riser into a wall box is not a header
