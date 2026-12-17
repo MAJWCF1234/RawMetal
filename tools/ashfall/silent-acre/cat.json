@@ -1,0 +1,4034 @@
+{
+ "barrier": {
+  "slot": 63,
+  "width": 1.6,
+  "depth": 0.8,
+  "height": 0.88,
+  "triangles": 196
+ },
+ "billboard": {
+  "slot": 64,
+  "width": 2.12,
+  "depth": 0.1,
+  "height": 3.4,
+  "triangles": 876
+ },
+ "brick_pile": {
+  "slot": 65,
+  "width": 2.0,
+  "depth": 2.0,
+  "height": 1.8,
+  "triangles": 312
+ },
+ "bus_shelter": {
+  "slot": 66,
+  "width": 4.17,
+  "depth": 1.356,
+  "height": 3.188,
+  "triangles": 382
+ },
+ "bus_wreck": {
+  "slot": 67,
+  "width": 11.208,
+  "depth": 3.375,
+  "height": 3.142,
+  "triangles": 5874
+ },
+ "cable_reel": {
+  "slot": 68,
+  "width": 1.0,
+  "depth": 2.0,
+  "height": 2.0,
+  "triangles": 320
+ },
+ "car_a": {
+  "slot": 69,
+  "width": 2.558,
+  "depth": 6.15,
+  "height": 2.174,
+  "triangles": 438
+ },
+ "car_b": {
+  "slot": 70,
+  "width": 2.898,
+  "depth": 6.533,
+  "height": 2.199,
+  "triangles": 312
+ },
+ "car_c": {
+  "slot": 71,
+  "width": 2.648,
+  "depth": 5.611,
+  "height": 2.144,
+  "triangles": 448
+ },
+ "cottage": {
+  "slot": 72,
+  "width": 15.904,
+  "depth": 14.702,
+  "height": 5.429,
+  "triangles": 308
+ },
+ "dead_tree_a": {
+  "slot": 73,
+  "width": 2.971,
+  "depth": 3.343,
+  "height": 7.907,
+  "triangles": 385
+ },
+ "dead_tree_b": {
+  "slot": 74,
+  "width": 1.751,
+  "depth": 1.956,
+  "height": 4.474,
+  "triangles": 344
+ },
+ "dumpster": {
+  "slot": 75,
+  "width": 1.962,
+  "depth": 1.271,
+  "height": 1.173,
+  "triangles": 94
+ },
+ "fence_wood": {
+  "slot": 76,
+  "width": 2.0,
+  "depth": 0.06,
+  "height": 1.27,
+  "triangles": 144
+ },
+ "fern_a": {
+  "slot": 77,
+  "width": 0.973,
+  "depth": 1.038,
+  "height": 1.147,
+  "triangles": 12
+ },
+ "fern_big": {
+  "slot": 78,
+  "width": 2.005,
+  "depth": 2.176,
+  "height": 2.619,
+  "triangles": 6
+ },
+ "fuel_pump": {
+  "slot": 79,
+  "width": 0.828,
+  "depth": 1.287,
+  "height": 2.808,
+  "triangles": 924
+ },
+ "gas_canopy": {
+  "slot": 80,
+  "width": 21.675,
+  "depth": 16.727,
+  "height": 1.06,
+  "triangles": 12
+ },
+ "gas_sign": {
+  "slot": 81,
+  "width": 3.007,
+  "depth": 0.386,
+  "height": 10.511,
+  "triangles": 44
+ },
+ "gas_store": {
+  "slot": 82,
+  "width": 14.307,
+  "depth": 16.211,
+  "height": 5.213,
+  "triangles": 424
+ },
+ "grass_a": {
+  "slot": 83,
+  "width": 0.756,
+  "depth": 0.673,
+  "height": 1.0,
+  "triangles": 24
+ },
+ "grass_b": {
+  "slot": 84,
+  "width": 1.405,
+  "depth": 1.21,
+  "height": 1.038,
+  "triangles": 30
+ },
+ "grass_c": {
+  "slot": 85,
+  "width": 1.119,
+  "depth": 0.919,
+  "height": 0.559,
+  "triangles": 12
+ },
+ "ind_annex": {
+  "slot": 86,
+  "width": 26.588,
+  "depth": 13.23,
+  "height": 10.777,
+  "triangles": 494
+ },
+ "ind_barrel": {
+  "slot": 87,
+  "width": 0.53,
+  "depth": 0.557,
+  "height": 0.955,
+  "triangles": 36
+ },
+ "ind_barrier_wall": {
+  "slot": 88,
+  "width": 0.343,
+  "depth": 10.0,
+  "height": 1.671,
+  "triangles": 10
+ },
+ "ind_block": {
+  "slot": 89,
+  "width": 10.856,
+  "depth": 13.503,
+  "height": 9.359,
+  "triangles": 628
+ },
+ "ind_cargo_full": {
+  "slot": 90,
+  "width": 4.937,
+  "depth": 1.763,
+  "height": 1.757,
+  "triangles": 106
+ },
+ "ind_cargo_open": {
+  "slot": 91,
+  "width": 8.0,
+  "depth": 3.0,
+  "height": 3.0,
+  "triangles": 42
+ },
+ "ind_cooling": {
+  "slot": 92,
+  "width": 4.516,
+  "depth": 4.402,
+  "height": 11.289,
+  "triangles": 252
+ },
+ "ind_crate": {
+  "slot": 93,
+  "width": 0.81,
+  "depth": 0.81,
+  "height": 0.812,
+  "triangles": 12
+ },
+ "ind_fence": {
+  "slot": 94,
+  "width": 0.073,
+  "depth": 5.672,
+  "height": 1.55,
+  "triangles": 52
+ },
+ "ind_generator": {
+  "slot": 95,
+  "width": 3.648,
+  "depth": 1.305,
+  "height": 1.747,
+  "triangles": 30
+ },
+ "ind_hall": {
+  "slot": 96,
+  "width": 19.876,
+  "depth": 13.858,
+  "height": 8.141,
+  "triangles": 680
+ },
+ "ind_hut": {
+  "slot": 97,
+  "width": 7.683,
+  "depth": 3.551,
+  "height": 4.272,
+  "triangles": 42
+ },
+ "ind_long": {
+  "slot": 98,
+  "width": 30.578,
+  "depth": 16.835,
+  "height": 10.546,
+  "triangles": 824
+ },
+ "ind_pallets": {
+  "slot": 99,
+  "width": 2.213,
+  "depth": 1.773,
+  "height": 1.082,
+  "triangles": 780
+ },
+ "ind_pipe_arch": {
+  "slot": 100,
+  "width": 1.03,
+  "depth": 7.609,
+  "height": 7.109,
+  "triangles": 700
+ },
+ "ind_reservoir": {
+  "slot": 101,
+  "width": 10.647,
+  "depth": 10.647,
+  "height": 6.418,
+  "triangles": 196
+ },
+ "ind_roadblock": {
+  "slot": 102,
+  "width": 2.348,
+  "depth": 0.894,
+  "height": 1.073,
+  "triangles": 54
+ },
+ "ind_sandbags": {
+  "slot": 103,
+  "width": 2.498,
+  "depth": 1.603,
+  "height": 2.535,
+  "triangles": 12
+ },
+ "ind_shed": {
+  "slot": 104,
+  "width": 8.71,
+  "depth": 5.209,
+  "height": 5.461,
+  "triangles": 308
+ },
+ "ind_silo": {
+  "slot": 105,
+  "width": 1.714,
+  "depth": 1.741,
+  "height": 5.184,
+  "triangles": 317
+ },
+ "ind_stack": {
+  "slot": 106,
+  "width": 8.456,
+  "depth": 15.688,
+  "height": 6.274,
+  "triangles": 420
+ },
+ "ind_tower": {
+  "slot": 107,
+  "width": 11.67,
+  "depth": 22.616,
+  "height": 12.882,
+  "triangles": 550
+ },
+ "ind_wall": {
+  "slot": 108,
+  "width": 4.03,
+  "depth": 0.462,
+  "height": 2.994,
+  "triangles": 26
+ },
+ "ind_wall_corner": {
+  "slot": 109,
+  "width": 2.429,
+  "depth": 2.429,
+  "height": 2.994,
+  "triangles": 84
+ },
+ "ind_warehouse": {
+  "slot": 110,
+  "width": 37.534,
+  "depth": 14.711,
+  "height": 12.417,
+  "triangles": 778
+ },
+ "ind_works": {
+  "slot": 111,
+  "width": 22.909,
+  "depth": 13.858,
+  "height": 11.47,
+  "triangles": 1104
+ },
+ "lamppost": {
+  "slot": 112,
+  "width": 1.047,
+  "depth": 3.469,
+  "height": 10.516,
+  "triangles": 188
+ },
+ "log": {
+  "slot": 113,
+  "width": 3.301,
+  "depth": 1.927,
+  "height": 0.557,
+  "triangles": 172
+ },
+ "mine_entrance": {
+  "slot": 114,
+  "width": 3.86,
+  "depth": 8.276,
+  "height": 4.816,
+  "triangles": 148
+ },
+ "mine_headframe": {
+  "slot": 115,
+  "width": 2.722,
+  "depth": 2.687,
+  "height": 9.717,
+  "triangles": 312
+ },
+ "mine_lift": {
+  "slot": 116,
+  "width": 2.073,
+  "depth": 2.302,
+  "height": 3.899,
+  "triangles": 354
+ },
+ "mushrooms": {
+  "slot": 117,
+  "width": 0.409,
+  "depth": 0.409,
+  "height": 0.432,
+  "triangles": 218
+ },
+ "oak_a": {
+  "slot": 118,
+  "width": 3.716,
+  "depth": 3.633,
+  "height": 6.907,
+  "triangles": 569
+ },
+ "oak_b": {
+  "slot": 119,
+  "width": 3.198,
+  "depth": 3.29,
+  "height": 6.059,
+  "triangles": 569
+ },
+ "oak_c": {
+  "slot": 120,
+  "width": 4.274,
+  "depth": 4.429,
+  "height": 8.289,
+  "triangles": 569
+ },
+ "pine_a": {
+  "slot": 121,
+  "width": 3.663,
+  "depth": 3.362,
+  "height": 10.114,
+  "triangles": 1250
+ },
+ "pine_b": {
+  "slot": 122,
+  "width": 3.663,
+  "depth": 3.362,
+  "height": 10.114,
+  "triangles": 1250
+ },
+ "pole_light": {
+  "slot": 123,
+  "width": 0.52,
+  "depth": 3.12,
+  "height": 10.15,
+  "triangles": 790
+ },
+ "rock_big": {
+  "slot": 124,
+  "width": 3.623,
+  "depth": 3.3,
+  "height": 2.007,
+  "triangles": 92
+ },
+ "rock_mid": {
+  "slot": 125,
+  "width": 2.519,
+  "depth": 2.666,
+  "height": 2.12,
+  "triangles": 152
+ },
+ "rock_small": {
+  "slot": 126,
+  "width": 1.519,
+  "depth": 1.363,
+  "height": 0.814,
+  "triangles": 94
+ },
+ "sapling": {
+  "slot": 127,
+  "width": 1.974,
+  "depth": 2.5,
+  "height": 4.305,
+  "triangles": 80
+ },
+ "stump": {
+  "slot": 128,
+  "width": 0.879,
+  "depth": 0.929,
+  "height": 0.524,
+  "triangles": 111
+ },
+ "tire": {
+  "slot": 129,
+  "width": 0.967,
+  "depth": 0.376,
+  "height": 0.967,
+  "triangles": 76
+ },
+ "transformer": {
+  "slot": 130,
+  "width": 4.4,
+  "depth": 2.4,
+  "height": 2.6,
+  "triangles": 322
+ },
+ "wheat": {
+  "slot": 131,
+  "width": 1.705,
+  "depth": 1.47,
+  "height": 1.245,
+  "triangles": 30
+ },
+ "tall_grass_l": {
+  "slot": 132,
+  "width": 1.083,
+  "depth": 1.427,
+  "height": 0.907,
+  "triangles": 136
+ },
+ "tall_grass_m": {
+  "slot": 133,
+  "width": 1.171,
+  "depth": 0.904,
+  "height": 0.76,
+  "triangles": 76
+ },
+ "grass_l": {
+  "slot": 134,
+  "width": 0.885,
+  "depth": 0.851,
+  "height": 0.55,
+  "triangles": 143
+ },
+ "goldenrod": {
+  "slot": 135,
+  "width": 0.934,
+  "depth": 1.091,
+  "height": 1.173,
+  "triangles": 112
+ },
+ "aster": {
+  "slot": 136,
+  "width": 0.762,
+  "depth": 0.774,
+  "height": 0.887,
+  "triangles": 79
+ },
+ "bracken": {
+  "slot": 137,
+  "width": 1.336,
+  "depth": 1.623,
+  "height": 0.417,
+  "triangles": 96
+ },
+ "sumac": {
+  "slot": 138,
+  "width": 0.841,
+  "depth": 0.936,
+  "height": 0.917,
+  "triangles": 194
+ },
+ "dogbane": {
+  "slot": 139,
+  "width": 0.859,
+  "depth": 0.721,
+  "height": 0.741,
+  "triangles": 164
+ },
+ "clover_patch": {
+  "slot": 140,
+  "width": 1.998,
+  "depth": 1.609,
+  "height": 0.301,
+  "triangles": 608
+ },
+ "creeper": {
+  "slot": 141,
+  "width": 1.893,
+  "depth": 0.413,
+  "height": 3.677,
+  "triangles": 574
+ },
+ "bush_a": {
+  "slot": 142,
+  "width": 0.7,
+  "depth": 0.7,
+  "height": 1.0,
+  "triangles": 160
+ },
+ "bush_b": {
+  "slot": 143,
+  "width": 1.02,
+  "depth": 1.02,
+  "height": 0.7,
+  "triangles": 246
+ },
+ "bush_c": {
+  "slot": 144,
+  "width": 1.02,
+  "depth": 1.02,
+  "height": 1.0,
+  "triangles": 291
+ },
+ "bush_d": {
+  "slot": 145,
+  "width": 0.44,
+  "depth": 0.44,
+  "height": 1.0,
+  "triangles": 256
+ },
+ "grass_patch": {
+  "slot": 146,
+  "width": 2.1,
+  "depth": 2.1,
+  "height": 0.5,
+  "triangles": 280
+ },
+ "grass_bush": {
+  "slot": 147,
+  "width": 1.002,
+  "depth": 1.0,
+  "height": 0.5,
+  "triangles": 48
+ },
+ "leafy_a": {
+  "slot": 148,
+  "width": 3.36,
+  "depth": 3.36,
+  "height": 4.037,
+  "triangles": 360
+ },
+ "leafy_b": {
+  "slot": 149,
+  "width": 3.36,
+  "depth": 3.36,
+  "height": 3.936,
+  "triangles": 366
+ },
+ "aspen_a": {
+  "slot": 150,
+  "width": 3.911,
+  "depth": 4.468,
+  "height": 9.955,
+  "triangles": 2562
+ },
+ "aspen_b": {
+  "slot": 151,
+  "width": 3.836,
+  "depth": 3.552,
+  "height": 5.704,
+  "triangles": 945
+ },
+ "fallen_pine": {
+  "slot": 152,
+  "width": 0.706,
+  "depth": 4.977,
+  "height": 1.607,
+  "triangles": 847
+ },
+ "rock_mossy": {
+  "slot": 153,
+  "width": 1.583,
+  "depth": 1.159,
+  "height": 0.478,
+  "triangles": 144
+ },
+ "cave_boulder_a": {
+  "slot": 154,
+  "width": 3.604,
+  "depth": 2.673,
+  "height": 2.097,
+  "triangles": 782
+ },
+ "cave_boulder_round": {
+  "slot": 155,
+  "width": 3.147,
+  "depth": 2.166,
+  "height": 2.981,
+  "triangles": 782
+ },
+ "cave_calcified_tree": {
+  "slot": 156,
+  "width": 2.971,
+  "depth": 3.343,
+  "height": 7.907,
+  "triangles": 385
+ },
+ "cave_ceiling_rock": {
+  "slot": 157,
+  "width": 3.147,
+  "depth": 2.166,
+  "height": 2.981,
+  "triangles": 782
+ },
+ "cave_crystal_bed_blue": {
+  "slot": 158,
+  "width": 1.219,
+  "depth": 1.219,
+  "height": 0.209,
+  "triangles": 128
+ },
+ "cave_fish_skeleton": {
+  "slot": 159,
+  "width": 0.52,
+  "depth": 0.166,
+  "height": 0.023,
+  "triangles": 140
+ },
+ "cave_fungus_bulbs": {
+  "slot": 160,
+  "width": 1.219,
+  "depth": 0.953,
+  "height": 1.786,
+  "triangles": 324
+ },
+ "cave_fungus_funnel": {
+  "slot": 161,
+  "width": 1.982,
+  "depth": 1.841,
+  "height": 1.753,
+  "triangles": 336
+ },
+ "cave_fungus_giant": {
+  "slot": 162,
+  "width": 3.648,
+  "depth": 3.649,
+  "height": 3.344,
+  "triangles": 528
+ },
+ "cave_fungus_shelf": {
+  "slot": 163,
+  "width": 3.241,
+  "depth": 2.318,
+  "height": 0.675,
+  "triangles": 242
+ },
+ "cave_fungus_spire": {
+  "slot": 164,
+  "width": 1.964,
+  "depth": 1.97,
+  "height": 3.404,
+  "triangles": 504
+ },
+ "cave_nest_pod": {
+  "slot": 165,
+  "width": 0.699,
+  "depth": 0.699,
+  "height": 0.559,
+  "triangles": 1870
+ },
+ "cave_oldcity_arch": {
+  "slot": 166,
+  "width": 3.003,
+  "depth": 0.6,
+  "height": 1.8,
+  "triangles": 84
+ },
+ "cave_oldcity_dais": {
+  "slot": 167,
+  "width": 5.196,
+  "depth": 6.0,
+  "height": 1.2,
+  "triangles": 32
+ },
+ "cave_oldcity_gateway": {
+  "slot": 168,
+  "width": 3.0,
+  "depth": 1.11,
+  "height": 3.0,
+  "triangles": 236
+ },
+ "cave_oldcity_pillar": {
+  "slot": 169,
+  "width": 0.847,
+  "depth": 0.847,
+  "height": 4.53,
+  "triangles": 204
+ },
+ "cave_oldcity_pillar_broken": {
+  "slot": 170,
+  "width": 0.847,
+  "depth": 0.847,
+  "height": 1.455,
+  "triangles": 130
+ },
+ "cave_oldcity_pillar_fallen": {
+  "slot": 171,
+  "width": 2.13,
+  "depth": 0.6,
+  "height": 0.52,
+  "triangles": 36
+ },
+ "cave_oldcity_relic": {
+  "slot": 172,
+  "width": 0.5,
+  "depth": 0.4,
+  "height": 0.4,
+  "triangles": 16
+ },
+ "cave_oldcity_rubble": {
+  "slot": 173,
+  "width": 1.71,
+  "depth": 1.71,
+  "height": 0.303,
+  "triangles": 148
+ },
+ "cave_oldcity_wall_ruin": {
+  "slot": 174,
+  "width": 2.85,
+  "depth": 0.75,
+  "height": 3.0,
+  "triangles": 32
+ },
+ "cave_ossuary_wall": {
+  "slot": 175,
+  "width": 3.0,
+  "depth": 0.75,
+  "height": 3.0,
+  "triangles": 56
+ },
+ "cave_rock_block": {
+  "slot": 176,
+  "width": 3.138,
+  "depth": 2.019,
+  "height": 2.885,
+  "triangles": 782
+ },
+ "cave_rock_column": {
+  "slot": 177,
+  "width": 2.097,
+  "depth": 2.673,
+  "height": 3.604,
+  "triangles": 782
+ },
+ "cave_rock_slab": {
+  "slot": 178,
+  "width": 3.474,
+  "depth": 2.356,
+  "height": 1.82,
+  "triangles": 778
+ },
+ "cave_stalactite": {
+  "slot": 179,
+  "width": 1.97,
+  "depth": 2.743,
+  "height": 3.723,
+  "triangles": 782
+ },
+ "cave_stalactite_cluster": {
+  "slot": 180,
+  "width": 3.5,
+  "depth": 4.5,
+  "height": 2.0,
+  "triangles": 78
+ },
+ "cave_stalagmite": {
+  "slot": 181,
+  "width": 1.97,
+  "depth": 2.743,
+  "height": 3.723,
+  "triangles": 782
+ },
+ "cave_stalagmite_cluster": {
+  "slot": 182,
+  "width": 3.5,
+  "depth": 4.5,
+  "height": 2.0,
+  "triangles": 78
+ },
+ "cave_web_corner": {
+  "slot": 183,
+  "width": 1.363,
+  "depth": 0.002,
+  "height": 0.8,
+  "triangles": 4
+ },
+ "lab_analyzer_cabinet": {
+  "slot": 184,
+  "width": 1.834,
+  "depth": 2.223,
+  "height": 3.107,
+  "triangles": 612
+ },
+ "lab_anomaly_relic": {
+  "slot": 185,
+  "width": 0.5,
+  "depth": 0.4,
+  "height": 0.4,
+  "triangles": 16
+ },
+ "lab_boardroom_chair": {
+  "slot": 186,
+  "width": 0.988,
+  "depth": 0.933,
+  "height": 1.156,
+  "triangles": 624
+ },
+ "lab_cell_gate": {
+  "slot": 187,
+  "width": 3.5,
+  "depth": 0.194,
+  "height": 2.716,
+  "triangles": 2924
+ },
+ "lab_clean_bench": {
+  "slot": 188,
+  "width": 1.179,
+  "depth": 0.562,
+  "height": 0.808,
+  "triangles": 324
+ },
+ "lab_control_board": {
+  "slot": 189,
+  "width": 1.32,
+  "depth": 0.187,
+  "height": 0.6,
+  "triangles": 1555
+ },
+ "lab_data_terminal": {
+  "slot": 190,
+  "width": 0.889,
+  "depth": 0.812,
+  "height": 0.478,
+  "triangles": 184
+ },
+ "lab_desk_lamp": {
+  "slot": 191,
+  "width": 0.18,
+  "depth": 0.398,
+  "height": 0.521,
+  "triangles": 952
+ },
+ "lab_door_reader": {
+  "slot": 192,
+  "width": 0.848,
+  "depth": 0.517,
+  "height": 2.388,
+  "triangles": 236
+ },
+ "lab_exec_desk": {
+  "slot": 193,
+  "width": 2.205,
+  "depth": 1.097,
+  "height": 0.891,
+  "triangles": 104
+ },
+ "lab_field_meter": {
+  "slot": 194,
+  "width": 0.25,
+  "depth": 0.328,
+  "height": 0.148,
+  "triangles": 1054
+ },
+ "lab_id_scanner": {
+  "slot": 195,
+  "width": 0.3,
+  "depth": 0.06,
+  "height": 0.41,
+  "triangles": 185
+ },
+ "lab_instrument_terminal": {
+  "slot": 196,
+  "width": 0.918,
+  "depth": 0.468,
+  "height": 0.684,
+  "triangles": 896
+ },
+ "lab_knife_switch": {
+  "slot": 197,
+  "width": 0.306,
+  "depth": 0.203,
+  "height": 0.324,
+  "triangles": 622
+ },
+ "lab_mainframe": {
+  "slot": 198,
+  "width": 2.197,
+  "depth": 2.282,
+  "height": 3.183,
+  "triangles": 1208
+ },
+ "lab_microscope": {
+  "slot": 199,
+  "width": 0.176,
+  "depth": 0.224,
+  "height": 0.288,
+  "triangles": 568
+ },
+ "lab_notice_board": {
+  "slot": 200,
+  "width": 1.2,
+  "depth": 0.07,
+  "height": 0.9,
+  "triangles": 28
+ },
+ "lab_pa_horn": {
+  "slot": 201,
+  "width": 0.495,
+  "depth": 0.564,
+  "height": 0.433,
+  "triangles": 854
+ },
+ "lab_photocopier": {
+  "slot": 202,
+  "width": 0.826,
+  "depth": 0.752,
+  "height": 0.967,
+  "triangles": 757
+ },
+ "lab_potted_plant": {
+  "slot": 203,
+  "width": 0.369,
+  "depth": 0.428,
+  "height": 0.687,
+  "triangles": 896
+ },
+ "lab_pressure_gauge": {
+  "slot": 204,
+  "width": 0.288,
+  "depth": 0.112,
+  "height": 0.41,
+  "triangles": 440
+ },
+ "lab_sample_fridge": {
+  "slot": 205,
+  "width": 0.7,
+  "depth": 0.85,
+  "height": 1.0,
+  "triangles": 86
+ },
+ "lab_scope_monitor": {
+  "slot": 206,
+  "width": 0.468,
+  "depth": 0.345,
+  "height": 0.446,
+  "triangles": 766
+ },
+ "lab_specimen_cabinet": {
+  "slot": 207,
+  "width": 1.34,
+  "depth": 0.74,
+  "height": 2.19,
+  "triangles": 1432
+ },
+ "lab_specimen_crate": {
+  "slot": 208,
+  "width": 1.12,
+  "depth": 1.12,
+  "height": 1.12,
+  "triangles": 2796
+ },
+ "lab_status_display": {
+  "slot": 209,
+  "width": 0.693,
+  "depth": 0.058,
+  "height": 0.2,
+  "triangles": 312
+ },
+ "lab_test_chamber": {
+  "slot": 210,
+  "width": 1.14,
+  "depth": 0.68,
+  "height": 0.64,
+  "triangles": 1020
+ },
+ "lab_wall_clock": {
+  "slot": 211,
+  "width": 0.402,
+  "depth": 0.032,
+  "height": 0.4,
+  "triangles": 526
+ },
+ "med_autopsy_table": {
+  "slot": 212,
+  "width": 2.202,
+  "depth": 0.901,
+  "height": 1.051,
+  "triangles": 124
+ },
+ "med_bed_frame_wrecked": {
+  "slot": 213,
+  "width": 1.984,
+  "depth": 0.944,
+  "height": 0.842,
+  "triangles": 280
+ },
+ "med_blood_bag": {
+  "slot": 214,
+  "width": 0.11,
+  "depth": 0.021,
+  "height": 0.143,
+  "triangles": 200
+ },
+ "med_cell_bars": {
+  "slot": 215,
+  "width": 2.5,
+  "depth": 0.04,
+  "height": 2.4,
+  "triangles": 180
+ },
+ "med_cell_bars_doorway": {
+  "slot": 216,
+  "width": 2.5,
+  "depth": 0.04,
+  "height": 2.4,
+  "triangles": 216
+ },
+ "med_crash_cart": {
+  "slot": 217,
+  "width": 0.736,
+  "depth": 0.483,
+  "height": 0.999,
+  "triangles": 380
+ },
+ "med_crutches": {
+  "slot": 218,
+  "width": 0.17,
+  "depth": 0.057,
+  "height": 1.196,
+  "triangles": 292
+ },
+ "med_first_aid_box": {
+  "slot": 219,
+  "width": 0.367,
+  "depth": 0.12,
+  "height": 0.349,
+  "triangles": 100
+ },
+ "med_floor_drain": {
+  "slot": 220,
+  "width": 0.5,
+  "depth": 0.5,
+  "height": 0.01,
+  "triangles": 28
+ },
+ "med_fluoro_light": {
+  "slot": 221,
+  "width": 0.11,
+  "depth": 1.2,
+  "height": 0.127,
+  "triangles": 288
+ },
+ "med_holding_cage": {
+  "slot": 222,
+  "width": 4.485,
+  "depth": 2.026,
+  "height": 2.013,
+  "triangles": 1962
+ },
+ "med_mattress_stained": {
+  "slot": 223,
+  "width": 1.9,
+  "depth": 0.9,
+  "height": 0.118,
+  "triangles": 12
+ },
+ "med_microscope": {
+  "slot": 224,
+  "width": 0.176,
+  "depth": 0.224,
+  "height": 0.288,
+  "triangles": 568
+ },
+ "med_notice_board": {
+  "slot": 225,
+  "width": 1.2,
+  "depth": 0.07,
+  "height": 0.9,
+  "triangles": 28
+ },
+ "med_nurse_desk": {
+  "slot": 226,
+  "width": 1.179,
+  "depth": 0.562,
+  "height": 0.808,
+  "triangles": 324
+ },
+ "med_pill_bottle": {
+  "slot": 227,
+  "width": 0.07,
+  "depth": 0.03,
+  "height": 0.13,
+  "triangles": 126
+ },
+ "med_records_cabinet": {
+  "slot": 228,
+  "width": 0.9,
+  "depth": 0.493,
+  "height": 1.0,
+  "triangles": 128
+ },
+ "med_scrub_sink": {
+  "slot": 229,
+  "width": 0.488,
+  "depth": 0.536,
+  "height": 1.127,
+  "triangles": 372
+ },
+ "med_specimen_jar": {
+  "slot": 230,
+  "width": 0.146,
+  "depth": 0.146,
+  "height": 0.245,
+  "triangles": 344
+ },
+ "med_supply_cabinet": {
+  "slot": 231,
+  "width": 1.1,
+  "depth": 0.444,
+  "height": 1.7,
+  "triangles": 136
+ },
+ "med_vitals_monitor": {
+  "slot": 232,
+  "width": 0.38,
+  "depth": 0.181,
+  "height": 0.28,
+  "triangles": 86
+ },
+ "med_wall_clock": {
+  "slot": 233,
+  "width": 0.236,
+  "depth": 0.02,
+  "height": 0.233,
+  "triangles": 72
+ },
+ "med_ward_bed": {
+  "slot": 234,
+  "width": 1.984,
+  "depth": 0.944,
+  "height": 0.842,
+  "triangles": 364
+ },
+ "med_ward_bed_tossed": {
+  "slot": 235,
+  "width": 2.097,
+  "depth": 1.525,
+  "height": 0.842,
+  "triangles": 308
+ },
+ "med_ward_toilet": {
+  "slot": 236,
+  "width": 0.403,
+  "depth": 0.703,
+  "height": 0.823,
+  "triangles": 270
+ },
+ "med_washroom_mirror": {
+  "slot": 237,
+  "width": 1.5,
+  "depth": 0.04,
+  "height": 1.0,
+  "triangles": 216
+ },
+ "med_washroom_stall": {
+  "slot": 238,
+  "width": 2.13,
+  "depth": 1.542,
+  "height": 2.4,
+  "triangles": 562
+ },
+ "med_wheelchair": {
+  "slot": 239,
+  "width": 0.482,
+  "depth": 0.9,
+  "height": 0.787,
+  "triangles": 1164
+ },
+ "med_xray_viewer_chest": {
+  "slot": 240,
+  "width": 0.408,
+  "depth": 0.1,
+  "height": 0.5,
+  "triangles": 38
+ },
+ "med_xray_viewer_skull": {
+  "slot": 241,
+  "width": 0.408,
+  "depth": 0.1,
+  "height": 0.5,
+  "triangles": 38
+ },
+ "mine_bent_grate": {
+  "slot": 242,
+  "width": 3.143,
+  "depth": 0.114,
+  "height": 3.383,
+  "triangles": 192
+ },
+ "mine_blast_plunger": {
+  "slot": 243,
+  "width": 0.512,
+  "depth": 0.427,
+  "height": 1.092,
+  "triangles": 261
+ },
+ "mine_board_barricade": {
+  "slot": 244,
+  "width": 3.305,
+  "depth": 0.152,
+  "height": 3.301,
+  "triangles": 96
+ },
+ "mine_cage_gate": {
+  "slot": 245,
+  "width": 2.1,
+  "depth": 0.066,
+  "height": 2.547,
+  "triangles": 36
+ },
+ "mine_cage_lamp": {
+  "slot": 246,
+  "width": 0.206,
+  "depth": 0.201,
+  "height": 0.362,
+  "triangles": 294
+ },
+ "mine_depot_forklift": {
+  "slot": 247,
+  "width": 1.2,
+  "depth": 3.731,
+  "height": 2.267,
+  "triangles": 373
+ },
+ "mine_dewatering_pump": {
+  "slot": 248,
+  "width": 3.06,
+  "depth": 0.94,
+  "height": 1.751,
+  "triangles": 4730
+ },
+ "mine_dynamite_bundle": {
+  "slot": 249,
+  "width": 0.223,
+  "depth": 0.208,
+  "height": 0.581,
+  "triangles": 220
+ },
+ "mine_first_aid_box": {
+  "slot": 250,
+  "width": 0.255,
+  "depth": 0.418,
+  "height": 0.592,
+  "triangles": 52
+ },
+ "mine_hard_hat": {
+  "slot": 251,
+  "width": 0.279,
+  "depth": 0.351,
+  "height": 0.153,
+  "triangles": 177
+ },
+ "mine_mesh_doorway": {
+  "slot": 252,
+  "width": 3.194,
+  "depth": 0.062,
+  "height": 2.779,
+  "triangles": 148
+ },
+ "mine_mesh_fence": {
+  "slot": 253,
+  "width": 3.194,
+  "depth": 0.062,
+  "height": 2.779,
+  "triangles": 68
+ },
+ "mine_muck_pile": {
+  "slot": 254,
+  "width": 1.588,
+  "depth": 1.164,
+  "height": 0.302,
+  "triangles": 207
+ },
+ "mine_ore_cart": {
+  "slot": 255,
+  "width": 1.767,
+  "depth": 1.339,
+  "height": 1.532,
+  "triangles": 608
+ },
+ "mine_pick": {
+  "slot": 256,
+  "width": 0.098,
+  "depth": 0.656,
+  "height": 1.155,
+  "triangles": 98
+ },
+ "mine_portable_generator": {
+  "slot": 257,
+  "width": 0.87,
+  "depth": 1.044,
+  "height": 0.824,
+  "triangles": 943
+ },
+ "mine_prop_post": {
+  "slot": 258,
+  "width": 0.336,
+  "depth": 0.262,
+  "height": 2.889,
+  "triangles": 44
+ },
+ "mine_rail_curve": {
+  "slot": 259,
+  "width": 5.023,
+  "depth": 5.064,
+  "height": 0.143,
+  "triangles": 220
+ },
+ "mine_rail_straight": {
+  "slot": 260,
+  "width": 1.799,
+  "depth": 8.276,
+  "height": 0.133,
+  "triangles": 132
+ },
+ "mine_rail_switch": {
+  "slot": 261,
+  "width": 9.01,
+  "depth": 8.283,
+  "height": 0.133,
+  "triangles": 428
+ },
+ "mine_shaft_ladder": {
+  "slot": 262,
+  "width": 0.784,
+  "depth": 0.901,
+  "height": 7.457,
+  "triangles": 356
+ },
+ "mine_shield_ring": {
+  "slot": 263,
+  "width": 5.334,
+  "depth": 3.146,
+  "height": 3.789,
+  "triangles": 4848
+ },
+ "mine_shoring_bay": {
+  "slot": 264,
+  "width": 3.29,
+  "depth": 2.727,
+  "height": 3.106,
+  "triangles": 436
+ },
+ "mine_shovel": {
+  "slot": 265,
+  "width": 0.114,
+  "depth": 0.313,
+  "height": 1.514,
+  "triangles": 190
+ },
+ "mine_timber_lining": {
+  "slot": 266,
+  "width": 3.213,
+  "depth": 7.686,
+  "height": 3.162,
+  "triangles": 1420
+ },
+ "mine_timber_set": {
+  "slot": 267,
+  "width": 3.191,
+  "depth": 0.274,
+  "height": 3.093,
+  "triangles": 132
+ },
+ "mine_tool_chest": {
+  "slot": 268,
+  "width": 3.734,
+  "depth": 2.231,
+  "height": 4.848,
+  "triangles": 314
+ },
+ "mine_tunnel_straight": {
+  "slot": 269,
+  "width": 3.86,
+  "depth": 8.276,
+  "height": 3.374,
+  "triangles": 148
+ },
+ "mine_tunnel_tee": {
+  "slot": 270,
+  "width": 8.276,
+  "depth": 6.012,
+  "height": 3.351,
+  "triangles": 204
+ },
+ "mine_water_main": {
+  "slot": 271,
+  "width": 0.398,
+  "depth": 2.044,
+  "height": 0.398,
+  "triangles": 364
+ },
+ "pwr_air_handler": {
+  "slot": 272,
+  "width": 0.815,
+  "depth": 1.642,
+  "height": 2.618,
+  "triangles": 12
+ },
+ "pwr_ammeter_box": {
+  "slot": 273,
+  "width": 0.229,
+  "depth": 0.102,
+  "height": 0.366,
+  "triangles": 12
+ },
+ "pwr_breaker_lever": {
+  "slot": 274,
+  "width": 0.306,
+  "depth": 0.203,
+  "height": 0.324,
+  "triangles": 622
+ },
+ "pwr_breaker_panel": {
+  "slot": 275,
+  "width": 0.183,
+  "depth": 0.102,
+  "height": 0.457,
+  "triangles": 12
+ },
+ "pwr_breaker_panel_open": {
+  "slot": 276,
+  "width": 0.318,
+  "depth": 0.225,
+  "height": 0.457,
+  "triangles": 40
+ },
+ "pwr_cable_bundle": {
+  "slot": 277,
+  "width": 4.0,
+  "depth": 0.14,
+  "height": 0.222,
+  "triangles": 1728
+ },
+ "pwr_catwalk_section": {
+  "slot": 278,
+  "width": 4.0,
+  "depth": 2.0,
+  "height": 1.311,
+  "triangles": 240
+ },
+ "pwr_circulation_pump": {
+  "slot": 279,
+  "width": 0.84,
+  "depth": 0.5,
+  "height": 0.394,
+  "triangles": 108
+ },
+ "pwr_control_cabinet": {
+  "slot": 280,
+  "width": 0.8,
+  "depth": 0.4,
+  "height": 1.6,
+  "triangles": 12
+ },
+ "pwr_coolant_main": {
+  "slot": 281,
+  "width": 0.5,
+  "depth": 7.262,
+  "height": 0.5,
+  "triangles": 96
+ },
+ "pwr_diesel_genset": {
+  "slot": 282,
+  "width": 2.286,
+  "depth": 1.067,
+  "height": 1.218,
+  "triangles": 26
+ },
+ "pwr_disconnect_switch": {
+  "slot": 283,
+  "width": 0.429,
+  "depth": 0.353,
+  "height": 0.853,
+  "triangles": 108
+ },
+ "pwr_duct_fan_unit": {
+  "slot": 284,
+  "width": 0.794,
+  "depth": 1.494,
+  "height": 1.95,
+  "triangles": 64
+ },
+ "pwr_fire_cabinet": {
+  "slot": 285,
+  "width": 0.252,
+  "depth": 0.203,
+  "height": 0.559,
+  "triangles": 12
+ },
+ "pwr_gate_valve": {
+  "slot": 286,
+  "width": 0.494,
+  "depth": 0.285,
+  "height": 0.334,
+  "triangles": 66
+ },
+ "pwr_generator_unit": {
+  "slot": 287,
+  "width": 1.132,
+  "depth": 2.608,
+  "height": 1.673,
+  "triangles": 24
+ },
+ "pwr_handrail": {
+  "slot": 288,
+  "width": 0.08,
+  "depth": 4.0,
+  "height": 1.2,
+  "triangles": 60
+ },
+ "pwr_lift_station": {
+  "slot": 289,
+  "width": 2.035,
+  "depth": 2.0,
+  "height": 2.144,
+  "triangles": 874
+ },
+ "pwr_locker_bank": {
+  "slot": 290,
+  "width": 0.872,
+  "depth": 0.847,
+  "height": 2.421,
+  "triangles": 54
+ },
+ "pwr_pipe_elbow": {
+  "slot": 291,
+  "width": 0.416,
+  "depth": 0.285,
+  "height": 0.4,
+  "triangles": 58
+ },
+ "pwr_pipe_straight": {
+  "slot": 292,
+  "width": 0.994,
+  "depth": 0.285,
+  "height": 0.271,
+  "triangles": 36
+ },
+ "pwr_safety_bollard": {
+  "slot": 293,
+  "width": 0.203,
+  "depth": 0.203,
+  "height": 1.465,
+  "triangles": 196
+ },
+ "pwr_sheet_steel_stack": {
+  "slot": 294,
+  "width": 1.792,
+  "depth": 3.399,
+  "height": 0.129,
+  "triangles": 60
+ },
+ "pwr_step_transformer": {
+  "slot": 295,
+  "width": 0.64,
+  "depth": 0.886,
+  "height": 1.673,
+  "triangles": 20
+ },
+ "pwr_switchgear_cabinet": {
+  "slot": 296,
+  "width": 1.5,
+  "depth": 0.82,
+  "height": 2.7,
+  "triangles": 24
+ },
+ "pwr_tall_switch_cabinet": {
+  "slot": 297,
+  "width": 0.948,
+  "depth": 1.539,
+  "height": 3.017,
+  "triangles": 12
+ },
+ "pwr_tool_chest": {
+  "slot": 298,
+  "width": 3.734,
+  "depth": 2.231,
+  "height": 4.848,
+  "triangles": 314
+ },
+ "pwr_turbine_housing": {
+  "slot": 299,
+  "width": 2.5,
+  "depth": 2.5,
+  "height": 1.823,
+  "triangles": 86
+ },
+ "pwr_vent_grille": {
+  "slot": 300,
+  "width": 0.819,
+  "depth": 0.04,
+  "height": 0.8,
+  "triangles": 42
+ },
+ "pwr_wall_ladder": {
+  "slot": 301,
+  "width": 0.08,
+  "depth": 0.84,
+  "height": 2.7,
+  "triangles": 336
+ },
+ "scrap_aerial": {
+  "slot": 302,
+  "width": 0.905,
+  "depth": 1.397,
+  "height": 1.95,
+  "triangles": 256
+ },
+ "scrap_barrier_wall": {
+  "slot": 303,
+  "width": 2.963,
+  "depth": 0.4,
+  "height": 2.049,
+  "triangles": 398
+ },
+ "scrap_bedroll": {
+  "slot": 304,
+  "width": 0.92,
+  "depth": 1.957,
+  "height": 0.181,
+  "triangles": 76
+ },
+ "scrap_brazier": {
+  "slot": 305,
+  "width": 0.654,
+  "depth": 0.75,
+  "height": 0.52,
+  "triangles": 1780
+ },
+ "scrap_bridge_plank": {
+  "slot": 306,
+  "width": 0.2,
+  "depth": 2.0,
+  "height": 0.03,
+  "triangles": 12
+ },
+ "scrap_burn_barrel": {
+  "slot": 307,
+  "width": 0.781,
+  "depth": 0.842,
+  "height": 0.887,
+  "triangles": 74
+ },
+ "scrap_cable_pole": {
+  "slot": 308,
+  "width": 2.269,
+  "depth": 0.301,
+  "height": 6.726,
+  "triangles": 161
+ },
+ "scrap_catwalk_grate": {
+  "slot": 309,
+  "width": 1.0,
+  "depth": 1.0,
+  "height": 0.05,
+  "triangles": 40
+ },
+ "scrap_chair": {
+  "slot": 310,
+  "width": 0.559,
+  "depth": 0.548,
+  "height": 1.205,
+  "triangles": 400
+ },
+ "scrap_couch": {
+  "slot": 311,
+  "width": 0.828,
+  "depth": 2.554,
+  "height": 1.064,
+  "triangles": 186
+ },
+ "scrap_drum": {
+  "slot": 312,
+  "width": 0.8,
+  "depth": 0.693,
+  "height": 0.9,
+  "triangles": 20
+ },
+ "scrap_foundry_shed": {
+  "slot": 313,
+  "width": 8.8,
+  "depth": 14.322,
+  "height": 5.501,
+  "triangles": 252
+ },
+ "scrap_lantern": {
+  "slot": 314,
+  "width": 0.262,
+  "depth": 0.31,
+  "height": 0.772,
+  "triangles": 577
+ },
+ "scrap_leanto": {
+  "slot": 315,
+  "width": 3.57,
+  "depth": 2.125,
+  "height": 3.062,
+  "triangles": 24
+ },
+ "scrap_mattress": {
+  "slot": 316,
+  "width": 2.62,
+  "depth": 1.35,
+  "height": 0.2,
+  "triangles": 328
+ },
+ "scrap_notice_board": {
+  "slot": 317,
+  "width": 2.0,
+  "depth": 0.4,
+  "height": 3.3,
+  "triangles": 164
+ },
+ "scrap_patched_wall": {
+  "slot": 318,
+  "width": 3.05,
+  "depth": 0.2,
+  "height": 2.5,
+  "triangles": 176
+ },
+ "scrap_plank_pile": {
+  "slot": 319,
+  "width": 2.14,
+  "depth": 4.08,
+  "height": 0.453,
+  "triangles": 408
+ },
+ "scrap_sat_dish": {
+  "slot": 320,
+  "width": 1.034,
+  "depth": 1.096,
+  "height": 1.727,
+  "triangles": 157
+ },
+ "scrap_server_cabinet": {
+  "slot": 321,
+  "width": 0.58,
+  "depth": 0.7,
+  "height": 1.125,
+  "triangles": 572
+ },
+ "scrap_shack": {
+  "slot": 322,
+  "width": 3.57,
+  "depth": 6.249,
+  "height": 3.062,
+  "triangles": 36
+ },
+ "scrap_shade_lamp": {
+  "slot": 323,
+  "width": 0.357,
+  "depth": 0.478,
+  "height": 0.368,
+  "triangles": 782
+ },
+ "scrap_shrine_candle": {
+  "slot": 324,
+  "width": 0.3,
+  "depth": 0.3,
+  "height": 0.104,
+  "triangles": 616
+ },
+ "scrap_shrine_terminal": {
+  "slot": 325,
+  "width": 0.918,
+  "depth": 0.468,
+  "height": 0.684,
+  "triangles": 896
+ },
+ "scrap_shrine_tv": {
+  "slot": 326,
+  "width": 0.6,
+  "depth": 0.334,
+  "height": 0.4,
+  "triangles": 182
+ },
+ "scrap_still": {
+  "slot": 327,
+  "width": 2.219,
+  "depth": 2.224,
+  "height": 3.523,
+  "triangles": 2680
+ },
+ "scrap_stovepipe": {
+  "slot": 328,
+  "width": 0.5,
+  "depth": 0.4,
+  "height": 1.41,
+  "triangles": 428
+ },
+ "scrap_train_car": {
+  "slot": 329,
+  "width": 3.831,
+  "depth": 23.39,
+  "height": 5.328,
+  "triangles": 3106
+ },
+ "scrap_trash_heap": {
+  "slot": 330,
+  "width": 1.854,
+  "depth": 3.2,
+  "height": 1.18,
+  "triangles": 230
+ },
+ "scrap_van_husk": {
+  "slot": 331,
+  "width": 2.844,
+  "depth": 6.34,
+  "height": 2.715,
+  "triangles": 1482
+ },
+ "psx_locker": {
+  "slot": 332,
+  "width": 0.64,
+  "depth": 0.9,
+  "height": 2.297,
+  "triangles": 36
+ },
+ "psx_locker_door_l": {
+  "slot": 333,
+  "width": 0.02,
+  "depth": 0.43,
+  "height": 2.2,
+  "triangles": 12
+ },
+ "psx_locker_door_r": {
+  "slot": 334,
+  "width": 0.02,
+  "depth": 0.443,
+  "height": 2.2,
+  "triangles": 12
+ },
+ "clinic_ceiling_lamp_1": {
+  "slot": 335,
+  "width": 1.05,
+  "depth": 1.04,
+  "height": 0.16,
+  "triangles": 1132
+ },
+ "clinic_ceiling_lamp_2": {
+  "slot": 336,
+  "width": 0.44,
+  "depth": 1.04,
+  "height": 0.17,
+  "triangles": 716
+ },
+ "med_extinguisher": {
+  "slot": 337,
+  "width": 0.24,
+  "depth": 0.16,
+  "height": 0.659,
+  "triangles": 272
+ },
+ "office_paper_sheet": {
+  "slot": 338,
+  "width": 0.436,
+  "depth": 0.319,
+  "height": 0.03,
+  "triangles": 96
+ },
+ "office_paper_stack": {
+  "slot": 339,
+  "width": 0.329,
+  "depth": 0.443,
+  "height": 0.03,
+  "triangles": 72
+ },
+ "office_file_binder": {
+  "slot": 340,
+  "width": 0.093,
+  "depth": 0.301,
+  "height": 0.424,
+  "triangles": 28
+ },
+ "office_bookcase": {
+  "slot": 341,
+  "width": 2.025,
+  "depth": 0.5,
+  "height": 2.5,
+  "triangles": 64
+ },
+ "office_couch_green": {
+  "slot": 342,
+  "width": 2.242,
+  "depth": 1.364,
+  "height": 1.192,
+  "triangles": 406
+ },
+ "office_armchair_green": {
+  "slot": 343,
+  "width": 1.399,
+  "depth": 1.364,
+  "height": 1.192,
+  "triangles": 318
+ },
+ "office_file_cabinet_open": {
+  "slot": 344,
+  "width": 1.451,
+  "depth": 0.699,
+  "height": 1.054,
+  "triangles": 44
+ },
+ "office_pc_tower": {
+  "slot": 345,
+  "width": 0.262,
+  "depth": 0.609,
+  "height": 0.609,
+  "triangles": 20
+ },
+ "prop_cardboard_box": {
+  "slot": 346,
+  "width": 0.727,
+  "depth": 0.72,
+  "height": 0.367,
+  "triangles": 56
+ },
+ "prop_cardboard_box_open": {
+  "slot": 347,
+  "width": 0.73,
+  "depth": 0.725,
+  "height": 0.726,
+  "triangles": 70
+ },
+ "item_id_card": {
+  "slot": 348,
+  "width": 0.132,
+  "depth": 0.085,
+  "height": 0.002,
+  "triangles": 28
+ },
+ "item_dosimeter": {
+  "slot": 349,
+  "width": 0.31,
+  "depth": 0.146,
+  "height": 0.066,
+  "triangles": 559
+ },
+ "item_walkie": {
+  "slot": 350,
+  "width": 0.114,
+  "depth": 0.376,
+  "height": 0.046,
+  "triangles": 238
+ },
+ "item_bandage": {
+  "slot": 351,
+  "width": 0.075,
+  "depth": 0.148,
+  "height": 0.061,
+  "triangles": 140
+ },
+ "art_painting_4": {
+  "slot": 352,
+  "width": 1.089,
+  "depth": 0.038,
+  "height": 0.9,
+  "triangles": 66
+ },
+ "art_painting_5": {
+  "slot": 353,
+  "width": 1.156,
+  "depth": 0.08,
+  "height": 0.983,
+  "triangles": 50
+ },
+ "art_painting_6": {
+  "slot": 354,
+  "width": 0.689,
+  "depth": 0.03,
+  "height": 0.8,
+  "triangles": 34
+ },
+ "office_display_cabinet": {
+  "slot": 355,
+  "width": 0.968,
+  "depth": 0.54,
+  "height": 2.1,
+  "triangles": 636
+ },
+ "med_corpse_supine": {
+  "slot": 356,
+  "width": 0.744,
+  "depth": 1.753,
+  "height": 0.411,
+  "triangles": 900
+ },
+ "med_vitals_monitor_dead": {
+  "slot": 357,
+  "width": 0.38,
+  "depth": 0.181,
+  "height": 0.28,
+  "triangles": 86
+ },
+ "anl_cell_charged": {
+  "slot": 358,
+  "width": 0.216,
+  "depth": 0.201,
+  "height": 0.406,
+  "triangles": 1818
+ },
+ "anl_cell_spent": {
+  "slot": 359,
+  "width": 0.216,
+  "depth": 0.201,
+  "height": 0.406,
+  "triangles": 1530
+ },
+ "anl_cell_cap": {
+  "slot": 360,
+  "width": 0.216,
+  "depth": 0.2,
+  "height": 0.141,
+  "triangles": 1030
+ },
+ "anl_cell_core": {
+  "slot": 361,
+  "width": 0.201,
+  "depth": 0.201,
+  "height": 0.305,
+  "triangles": 800
+ },
+ "anl_switch_cabinet_1": {
+  "slot": 362,
+  "width": 1.2,
+  "depth": 0.656,
+  "height": 2.912,
+  "triangles": 38
+ },
+ "anl_switch_cabinet_2": {
+  "slot": 363,
+  "width": 1.5,
+  "depth": 0.82,
+  "height": 2.7,
+  "triangles": 24
+ },
+ "ivy_wall_a": {
+  "slot": 364,
+  "width": 2.518,
+  "depth": 0.35,
+  "height": 1.655,
+  "triangles": 209
+ },
+ "ivy_wall_b": {
+  "slot": 365,
+  "width": 2.422,
+  "depth": 0.35,
+  "height": 1.19,
+  "triangles": 292
+ },
+ "ivy_strand": {
+  "slot": 366,
+  "width": 0.896,
+  "depth": 0.216,
+  "height": 2.07,
+  "triangles": 12
+ },
+ "urb_cone": {
+  "slot": 367,
+  "width": 0.63,
+  "depth": 0.728,
+  "height": 0.761,
+  "triangles": 68
+ },
+ "urb_cone_square": {
+  "slot": 368,
+  "width": 0.4,
+  "depth": 0.4,
+  "height": 0.566,
+  "triangles": 60
+ },
+ "urb_jersey_barrier": {
+  "slot": 369,
+  "width": 2.479,
+  "depth": 0.814,
+  "height": 1.136,
+  "triangles": 44
+ },
+ "urb_jersey_broken": {
+  "slot": 370,
+  "width": 2.479,
+  "depth": 0.814,
+  "height": 1.136,
+  "triangles": 126
+ },
+ "urb_bollard": {
+  "slot": 371,
+  "width": 0.429,
+  "depth": 0.429,
+  "height": 1.297,
+  "triangles": 226
+ },
+ "radiator_panel": {
+  "slot": 372,
+  "width": 1.23,
+  "depth": 0.24,
+  "height": 0.91,
+  "triangles": 616
+ },
+ "sign_road_ends": {
+  "slot": 373,
+  "width": 0.94,
+  "depth": 0.08,
+  "height": 2.86,
+  "triangles": 278
+ },
+ "res_crystal_l": {
+  "slot": 374,
+  "width": 1.835,
+  "depth": 1.657,
+  "height": 2.906,
+  "triangles": 474
+ },
+ "res_crystal_m": {
+  "slot": 375,
+  "width": 1.038,
+  "depth": 0.957,
+  "height": 1.583,
+  "triangles": 420
+ },
+ "res_crystal_s": {
+  "slot": 376,
+  "width": 0.555,
+  "depth": 0.597,
+  "height": 0.709,
+  "triangles": 384
+ },
+ "res_crystal_wall": {
+  "slot": 377,
+  "width": 1.057,
+  "depth": 1.251,
+  "height": 1.009,
+  "triangles": 242
+ },
+ "res_rock_crag": {
+  "slot": 378,
+  "width": 1.694,
+  "depth": 1.543,
+  "height": 1.231,
+  "triangles": 114
+ },
+ "res_rock_spire": {
+  "slot": 379,
+  "width": 0.844,
+  "depth": 0.854,
+  "height": 2.142,
+  "triangles": 114
+ },
+ "res_rock_low": {
+  "slot": 380,
+  "width": 1.828,
+  "depth": 1.787,
+  "height": 0.769,
+  "triangles": 114
+ },
+ "market_basket": {
+  "slot": 381,
+  "width": 0.784,
+  "depth": 0.905,
+  "height": 0.732,
+  "triangles": 146
+ },
+ "market_crate": {
+  "slot": 382,
+  "width": 0.468,
+  "depth": 0.735,
+  "height": 0.244,
+  "triangles": 28
+ },
+ "market_pumpkin": {
+  "slot": 383,
+  "width": 0.424,
+  "depth": 0.49,
+  "height": 0.362,
+  "triangles": 88
+ },
+ "glass_bottle": {
+  "slot": 384,
+  "width": 0.097,
+  "depth": 0.097,
+  "height": 0.364,
+  "triangles": 392
+ },
+ "growth_vine_sheet": {
+  "slot": 385,
+  "width": 1.35,
+  "depth": 0.012,
+  "height": 1.6,
+  "triangles": 12
+ },
+ "growth_moss_wall": {
+  "slot": 386,
+  "width": 0.77,
+  "depth": 0.01,
+  "height": 0.558,
+  "triangles": 44
+ },
+ "growth_moss_floor": {
+  "slot": 387,
+  "width": 0.812,
+  "depth": 0.665,
+  "height": 0.01,
+  "triangles": 44
+ },
+ "growth_hanging_vine": {
+  "slot": 388,
+  "width": 0.32,
+  "depth": 0.32,
+  "height": 1.92,
+  "triangles": 48
+ },
+ "growth_ivy_creeper": {
+  "slot": 389,
+  "width": 0.896,
+  "depth": 0.896,
+  "height": 2.07,
+  "triangles": 24
+ },
+ "growth_ivy_curtain": {
+  "slot": 390,
+  "width": 1.764,
+  "depth": 0.249,
+  "height": 2.07,
+  "triangles": 84
+ },
+ "growth_ivy_single": {
+  "slot": 391,
+  "width": 0.493,
+  "depth": 0.216,
+  "height": 2.07,
+  "triangles": 12
+ },
+ "gib_crt_monitor_casing": {
+  "slot": 392,
+  "width": 0.6006,
+  "depth": 0.4263,
+  "height": 0.4642,
+  "triangles": 40
+ },
+ "gib_crt_monitor_screen_1": {
+  "slot": 393,
+  "width": 0.6022,
+  "depth": 0.1066,
+  "height": 0.3783,
+  "triangles": 28
+ },
+ "gib_crt_monitor_screen_2": {
+  "slot": 394,
+  "width": 0.3033,
+  "depth": 0.1066,
+  "height": 0.2524,
+  "triangles": 26
+ },
+ "gib_crt_monitor_screen_3": {
+  "slot": 395,
+  "width": 0.4985,
+  "depth": 0.1066,
+  "height": 0.3771,
+  "triangles": 26
+ },
+ "gib_crt_monitor_stand": {
+  "slot": 396,
+  "width": 0.2864,
+  "depth": 0.3307,
+  "height": 0.0847,
+  "triangles": 56
+ },
+ "gib_glass_bottle_neck": {
+  "slot": 397,
+  "width": 0.0604,
+  "depth": 0.0604,
+  "height": 0.1383,
+  "triangles": 238
+ },
+ "gib_glass_bottle_shard_1": {
+  "slot": 398,
+  "width": 0.0731,
+  "depth": 0.097,
+  "height": 0.2216,
+  "triangles": 130
+ },
+ "gib_glass_bottle_shard_2": {
+  "slot": 399,
+  "width": 0.0643,
+  "depth": 0.09,
+  "height": 0.1675,
+  "triangles": 55
+ },
+ "gib_glass_bottle_shard_3": {
+  "slot": 400,
+  "width": 0.0543,
+  "depth": 0.0949,
+  "height": 0.1733,
+  "triangles": 68
+ },
+ "gib_glass_bottle_shard_4": {
+  "slot": 401,
+  "width": 0.0706,
+  "depth": 0.097,
+  "height": 0.1211,
+  "triangles": 85
+ },
+ "gib_packing_crate_end_a": {
+  "slot": 402,
+  "width": 0.1681,
+  "depth": 1.064,
+  "height": 0.76,
+  "triangles": 28
+ },
+ "gib_packing_crate_end_b": {
+  "slot": 403,
+  "width": 0.1681,
+  "depth": 1.064,
+  "height": 0.76,
+  "triangles": 28
+ },
+ "gib_packing_crate_floor": {
+  "slot": 404,
+  "width": 1.401,
+  "depth": 1.4,
+  "height": 0.12,
+  "triangles": 44
+ },
+ "gib_packing_crate_lid": {
+  "slot": 405,
+  "width": 1.401,
+  "depth": 1.4,
+  "height": 0.12,
+  "triangles": 60
+ },
+ "gib_packing_crate_side_a": {
+  "slot": 406,
+  "width": 1.401,
+  "depth": 0.168,
+  "height": 0.76,
+  "triangles": 88
+ },
+ "gib_packing_crate_side_b": {
+  "slot": 407,
+  "width": 1.401,
+  "depth": 0.168,
+  "height": 0.76,
+  "triangles": 88
+ },
+ "gib_scrap_chair_back": {
+  "slot": 408,
+  "width": 0.5002,
+  "depth": 0.0416,
+  "height": 0.4622,
+  "triangles": 44
+ },
+ "gib_scrap_chair_frame": {
+  "slot": 409,
+  "width": 0.5592,
+  "depth": 0.5477,
+  "height": 1.2051,
+  "triangles": 264
+ },
+ "gib_scrap_chair_seat": {
+  "slot": 410,
+  "width": 0.5346,
+  "depth": 0.462,
+  "height": 0.0711,
+  "triangles": 92
+ },
+ "gib_wooden_chair_back": {
+  "slot": 411,
+  "width": 0.5,
+  "depth": 0.1017,
+  "height": 0.2951,
+  "triangles": 140
+ },
+ "gib_wooden_chair_leg_a": {
+  "slot": 412,
+  "width": 0.1072,
+  "depth": 0.1072,
+  "height": 0.62,
+  "triangles": 22
+ },
+ "gib_wooden_chair_leg_b": {
+  "slot": 413,
+  "width": 0.1072,
+  "depth": 0.1072,
+  "height": 0.62,
+  "triangles": 22
+ },
+ "gib_wooden_chair_leg_c": {
+  "slot": 414,
+  "width": 0.1072,
+  "depth": 0.1477,
+  "height": 1.14,
+  "triangles": 60
+ },
+ "gib_wooden_chair_leg_d": {
+  "slot": 415,
+  "width": 0.1072,
+  "depth": 0.1477,
+  "height": 1.14,
+  "triangles": 60
+ },
+ "gib_wooden_chair_seat": {
+  "slot": 416,
+  "width": 0.5,
+  "depth": 0.55,
+  "height": 0.1,
+  "triangles": 186
+ },
+ "gib_wooden_crate_end_a": {
+  "slot": 417,
+  "width": 0.09,
+  "depth": 0.88,
+  "height": 0.88,
+  "triangles": 12
+ },
+ "gib_wooden_crate_end_b": {
+  "slot": 418,
+  "width": 0.09,
+  "depth": 0.88,
+  "height": 0.88,
+  "triangles": 12
+ },
+ "gib_wooden_crate_floor": {
+  "slot": 419,
+  "width": 1.1,
+  "depth": 1.1,
+  "height": 0.11,
+  "triangles": 156
+ },
+ "gib_wooden_crate_lid": {
+  "slot": 420,
+  "width": 1.1,
+  "depth": 1.1,
+  "height": 0.11,
+  "triangles": 156
+ },
+ "gib_wooden_crate_side_a": {
+  "slot": 421,
+  "width": 1.1,
+  "depth": 0.11,
+  "height": 0.44,
+  "triangles": 60
+ },
+ "gib_wooden_crate_side_b": {
+  "slot": 422,
+  "width": 1.1,
+  "depth": 0.11,
+  "height": 0.44,
+  "triangles": 60
+ },
+ "gib_wooden_crate_side_c": {
+  "slot": 423,
+  "width": 1.1,
+  "depth": 0.11,
+  "height": 0.44,
+  "triangles": 60
+ },
+ "gib_wooden_crate_side_d": {
+  "slot": 424,
+  "width": 1.1,
+  "depth": 0.11,
+  "height": 0.44,
+  "triangles": 60
+ },
+ "bld_wall_a": {
+  "slot": 425,
+  "width": 4.0,
+  "depth": 0.4,
+  "height": 3.0,
+  "triangles": 6
+ },
+ "bld_wall_b": {
+  "slot": 426,
+  "width": 4.0,
+  "depth": 0.4,
+  "height": 3.0,
+  "triangles": 6
+ },
+ "bld_wall_c": {
+  "slot": 427,
+  "width": 4.0,
+  "depth": 0.4,
+  "height": 3.0,
+  "triangles": 6
+ },
+ "bld_wall_d": {
+  "slot": 428,
+  "width": 4.0,
+  "depth": 0.4,
+  "height": 3.0,
+  "triangles": 6
+ },
+ "bld_wall_house": {
+  "slot": 429,
+  "width": 4.09,
+  "depth": 0.18,
+  "height": 3.0,
+  "triangles": 48
+ },
+ "bld_wall_breach": {
+  "slot": 430,
+  "width": 4.0,
+  "depth": 4.3,
+  "height": 3.0,
+  "triangles": 1662
+ },
+ "bld_wall_tunnel_mouth": {
+  "slot": 431,
+  "width": 4.06,
+  "depth": 0.17,
+  "height": 3.0,
+  "triangles": 650
+ },
+ "bld_wall_window": {
+  "slot": 432,
+  "width": 4.06,
+  "depth": 0.52,
+  "height": 3.0,
+  "triangles": 298
+ },
+ "bld_wall_doorway": {
+  "slot": 433,
+  "width": 4.0,
+  "depth": 0.42,
+  "height": 3.0,
+  "triangles": 42
+ },
+ "bld_pillar_a": {
+  "slot": 434,
+  "width": 0.6,
+  "depth": 0.6,
+  "height": 3.0,
+  "triangles": 10
+ },
+ "bld_pillar_broken": {
+  "slot": 435,
+  "width": 0.6,
+  "depth": 0.6,
+  "height": 1.605,
+  "triangles": 126
+ },
+ "bld_pillar_tall": {
+  "slot": 436,
+  "width": 0.6,
+  "depth": 0.6,
+  "height": 6.0,
+  "triangles": 10
+ },
+ "bld_pillar_wide": {
+  "slot": 437,
+  "width": 1.0,
+  "depth": 1.0,
+  "height": 3.0,
+  "triangles": 22
+ },
+ "bld_beam_concrete": {
+  "slot": 438,
+  "width": 4.0,
+  "depth": 0.26,
+  "height": 0.46,
+  "triangles": 16
+ },
+ "bld_beam_steel_post": {
+  "slot": 439,
+  "width": 0.6,
+  "depth": 0.5,
+  "height": 3.0,
+  "triangles": 256
+ },
+ "bld_beam_pipes": {
+  "slot": 440,
+  "width": 0.74,
+  "depth": 4.0,
+  "height": 0.515,
+  "triangles": 1536
+ },
+ "bld_beam_lintel": {
+  "slot": 441,
+  "width": 4.0,
+  "depth": 0.3,
+  "height": 0.258,
+  "triangles": 26
+ },
+ "bld_stairs_short": {
+  "slot": 442,
+  "width": 4.0,
+  "depth": 2.077,
+  "height": 1.7,
+  "triangles": 68
+ },
+ "bld_stairs_concrete": {
+  "slot": 443,
+  "width": 2.0,
+  "depth": 4.077,
+  "height": 3.2,
+  "triangles": 132
+ },
+ "bld_stairs_wood": {
+  "slot": 444,
+  "width": 2.0,
+  "depth": 4.045,
+  "height": 3.2,
+  "triangles": 172
+ },
+ "bld_stairs_landing": {
+  "slot": 445,
+  "width": 4.0,
+  "depth": 6.0,
+  "height": 3.2,
+  "triangles": 130
+ },
+ "bld_catwalk": {
+  "slot": 446,
+  "width": 4.0,
+  "depth": 2.076,
+  "height": 1.31,
+  "triangles": 240
+ },
+ "bld_railing": {
+  "slot": 447,
+  "width": 0.08,
+  "depth": 4.0,
+  "height": 1.2,
+  "triangles": 60
+ },
+ "bld_scaffold_deck": {
+  "slot": 448,
+  "width": 2.028,
+  "depth": 4.0,
+  "height": 1.0,
+  "triangles": 254
+ },
+ "bld_ramp": {
+  "slot": 449,
+  "width": 1.4,
+  "depth": 4.0,
+  "height": 1.0,
+  "triangles": 10
+ },
+ "bld_pipe_run": {
+  "slot": 450,
+  "width": 0.676,
+  "depth": 4.0,
+  "height": 0.676,
+  "triangles": 796
+ },
+ "bld_pipe_riser": {
+  "slot": 451,
+  "width": 0.94,
+  "depth": 4.0,
+  "height": 2.988,
+  "triangles": 1378
+ },
+ "bld_pipe_riser_tall": {
+  "slot": 452,
+  "width": 0.94,
+  "depth": 4.0,
+  "height": 5.588,
+  "triangles": 1482
+ },
+ "bld_pipe_bracket": {
+  "slot": 453,
+  "width": 0.6,
+  "depth": 0.06,
+  "height": 0.52,
+  "triangles": 76
+ },
+ "bld_culvert": {
+  "slot": 454,
+  "width": 2.0,
+  "depth": 4.1,
+  "height": 2.0,
+  "triangles": 512
+ },
+ "bld_culvert_grate": {
+  "slot": 455,
+  "width": 2.02,
+  "depth": 0.18,
+  "height": 2.02,
+  "triangles": 820
+ },
+ "bld_service_tunnel": {
+  "slot": 456,
+  "width": 2.0,
+  "depth": 4.0,
+  "height": 2.9,
+  "triangles": 12
+ },
+ "bld_window_bars": {
+  "slot": 457,
+  "width": 1.12,
+  "depth": 0.141,
+  "height": 1.6,
+  "triangles": 996
+ },
+ "bld_door_wood": {
+  "slot": 458,
+  "width": 1.0,
+  "depth": 0.178,
+  "height": 2.1,
+  "triangles": 712
+ },
+ "bld_door_metal": {
+  "slot": 459,
+  "width": 1.0,
+  "depth": 0.178,
+  "height": 2.1,
+  "triangles": 264
+ },
+ "bld_door_heavy": {
+  "slot": 460,
+  "width": 1.0,
+  "depth": 0.05,
+  "height": 2.1,
+  "triangles": 12
+ },
+ "bld_gate": {
+  "slot": 461,
+  "width": 5.0,
+  "depth": 0.065,
+  "height": 1.6,
+  "triangles": 116
+ },
+ "bld_tank_rig": {
+  "slot": 462,
+  "width": 2.612,
+  "depth": 2.874,
+  "height": 2.39,
+  "triangles": 4966
+ },
+ "bld_pipe_stack": {
+  "slot": 463,
+  "width": 0.4,
+  "depth": 0.1,
+  "height": 3.0,
+  "triangles": 126
+ },
+ "bld_pipe_stack_elbow": {
+  "slot": 464,
+  "width": 0.44,
+  "depth": 0.08,
+  "height": 0.44,
+  "triangles": 576
+ },
+ "bld_cage": {
+  "slot": 465,
+  "width": 4.485,
+  "depth": 2.026,
+  "height": 2.013,
+  "triangles": 1962
+ },
+ "bld_switch_box": {
+  "slot": 466,
+  "width": 1.2,
+  "depth": 0.656,
+  "height": 2.912,
+  "triangles": 38
+ },
+ "bld_cable_run": {
+  "slot": 467,
+  "width": 4.1,
+  "depth": 0.08,
+  "height": 0.447,
+  "triangles": 1788
+ },
+ "bld_ladder": {
+  "slot": 468,
+  "width": 0.84,
+  "depth": 0.21,
+  "height": 8.1,
+  "triangles": 1208
+ },
+ "bld_metal_fence": {
+  "slot": 469,
+  "width": 3.6,
+  "depth": 0.1,
+  "height": 2.5,
+  "triangles": 74
+ },
+ "bld_barricade": {
+  "slot": 470,
+  "width": 2.94,
+  "depth": 0.4,
+  "height": 0.847,
+  "triangles": 140
+ },
+ "bld_brick_rubble": {
+  "slot": 471,
+  "width": 2.307,
+  "depth": 2.158,
+  "height": 0.065,
+  "triangles": 189
+ },
+ "bld_gravel_pile": {
+  "slot": 472,
+  "width": 1.175,
+  "depth": 1.904,
+  "height": 0.257,
+  "triangles": 56
+ },
+ "bld_brick_stack": {
+  "slot": 473,
+  "width": 0.503,
+  "depth": 0.354,
+  "height": 0.18,
+  "triangles": 68
+ },
+ "bld_air_unit": {
+  "slot": 474,
+  "width": 1.397,
+  "depth": 0.854,
+  "height": 0.504,
+  "triangles": 12
+ },
+ "bld_vent_unit": {
+  "slot": 475,
+  "width": 1.685,
+  "depth": 1.925,
+  "height": 0.523,
+  "triangles": 68
+ },
+ "bld_lamp_cage": {
+  "slot": 476,
+  "width": 0.188,
+  "depth": 0.252,
+  "height": 0.235,
+  "triangles": 1548
+ },
+ "bld_lamp_hood": {
+  "slot": 477,
+  "width": 0.357,
+  "depth": 0.478,
+  "height": 0.368,
+  "triangles": 782
+ },
+ "bld_ceiling_lamp": {
+  "slot": 478,
+  "width": 0.215,
+  "depth": 0.457,
+  "height": 0.183,
+  "triangles": 472
+ },
+ "mine_lantern": {
+  "slot": 479,
+  "width": 0.215,
+  "depth": 0.21,
+  "height": 0.428,
+  "triangles": 371
+ },
+ "mine_barrel": {
+  "slot": 480,
+  "width": 0.808,
+  "depth": 0.808,
+  "height": 1.142,
+  "triangles": 60
+ },
+ "mine_barrel_wide": {
+  "slot": 481,
+  "width": 0.901,
+  "depth": 0.901,
+  "height": 1.167,
+  "triangles": 60
+ },
+ "mine_crate": {
+  "slot": 482,
+  "width": 1.127,
+  "depth": 1.127,
+  "height": 1.157,
+  "triangles": 12
+ },
+ "mine_crate_long": {
+  "slot": 483,
+  "width": 1.272,
+  "depth": 1.786,
+  "height": 0.697,
+  "triangles": 12
+ },
+ "mine_petrol_can": {
+  "slot": 484,
+  "width": 0.136,
+  "depth": 0.414,
+  "height": 0.579,
+  "triangles": 99
+ },
+ "mine_locker": {
+  "slot": 485,
+  "width": 0.641,
+  "depth": 0.649,
+  "height": 2.363,
+  "triangles": 86
+ },
+ "mine_shelving": {
+  "slot": 486,
+  "width": 1.975,
+  "depth": 0.542,
+  "height": 1.999,
+  "triangles": 88
+ },
+ "mine_tray": {
+  "slot": 487,
+  "width": 0.589,
+  "depth": 0.597,
+  "height": 0.519,
+  "triangles": 89
+ },
+ "mine_gravel_heap": {
+  "slot": 488,
+  "width": 1.558,
+  "depth": 1.19,
+  "height": 0.304,
+  "triangles": 19
+ },
+ "cave_rock_boulder_b": {
+  "slot": 489,
+  "width": 1.315,
+  "depth": 1.913,
+  "height": 1.04,
+  "triangles": 30
+ },
+ "cave_rock_lump": {
+  "slot": 490,
+  "width": 1.122,
+  "depth": 1.615,
+  "height": 0.983,
+  "triangles": 38
+ },
+ "cave_rock_pillar": {
+  "slot": 491,
+  "width": 1.492,
+  "depth": 1.741,
+  "height": 3.428,
+  "triangles": 91
+ },
+ "cave_rock_tall": {
+  "slot": 492,
+  "width": 1.561,
+  "depth": 1.724,
+  "height": 1.973,
+  "triangles": 40
+ },
+ "cave_rock_wall": {
+  "slot": 493,
+  "width": 4.253,
+  "depth": 1.148,
+  "height": 3.664,
+  "triangles": 140
+ },
+ "cave_rock_chunk": {
+  "slot": 494,
+  "width": 1.088,
+  "depth": 1.009,
+  "height": 0.705,
+  "triangles": 33
+ },
+ "cave_rock_2m_a": {
+  "slot": 495,
+  "width": 3.474,
+  "depth": 2.356,
+  "height": 1.82,
+  "triangles": 778
+ },
+ "cave_rock_2m_b": {
+  "slot": 496,
+  "width": 3.186,
+  "depth": 2.697,
+  "height": 2.314,
+  "triangles": 780
+ },
+ "cave_rock_4m_a": {
+  "slot": 497,
+  "width": 6.369,
+  "depth": 5.771,
+  "height": 4.002,
+  "triangles": 782
+ },
+ "cave_rock_4m_b": {
+  "slot": 498,
+  "width": 7.269,
+  "depth": 5.351,
+  "height": 4.018,
+  "triangles": 782
+ },
+ "cave_gem_pile_blue": {
+  "slot": 499,
+  "width": 1.219,
+  "depth": 1.219,
+  "height": 0.209,
+  "triangles": 128
+ },
+ "cave_gem_pile_red": {
+  "slot": 500,
+  "width": 1.219,
+  "depth": 1.219,
+  "height": 0.209,
+  "triangles": 128
+ },
+ "fur_desk_worn": {
+  "slot": 501,
+  "width": 2.205,
+  "depth": 1.092,
+  "height": 0.891,
+  "triangles": 236
+ },
+ "fur_cubicle_wall": {
+  "slot": 502,
+  "width": 3.06,
+  "depth": 0.523,
+  "height": 2.5,
+  "triangles": 98
+ },
+ "fur_cubicle_desk": {
+  "slot": 503,
+  "width": 2.986,
+  "depth": 3.0,
+  "height": 1.502,
+  "triangles": 88
+ },
+ "fur_books": {
+  "slot": 504,
+  "width": 0.746,
+  "depth": 0.225,
+  "height": 0.362,
+  "triangles": 296
+ },
+ "fur_armchair": {
+  "slot": 505,
+  "width": 1.495,
+  "depth": 0.99,
+  "height": 1.067,
+  "triangles": 592
+ },
+ "fur_sofa": {
+  "slot": 506,
+  "width": 2.12,
+  "depth": 0.935,
+  "height": 0.977,
+  "triangles": 508
+ },
+ "fur_bed": {
+  "slot": 507,
+  "width": 2.7,
+  "depth": 1.4,
+  "height": 1.27,
+  "triangles": 744
+ },
+ "fur_bedside_table": {
+  "slot": 508,
+  "width": 0.56,
+  "depth": 0.518,
+  "height": 0.64,
+  "triangles": 478
+ },
+ "fur_dining_table": {
+  "slot": 509,
+  "width": 1.7,
+  "depth": 1.1,
+  "height": 0.86,
+  "triangles": 92
+ },
+ "fur_stool_square": {
+  "slot": 510,
+  "width": 0.471,
+  "depth": 0.47,
+  "height": 0.594,
+  "triangles": 212
+ },
+ "fur_wardrobe": {
+  "slot": 511,
+  "width": 1.34,
+  "depth": 0.64,
+  "height": 2.1,
+  "triangles": 1426
+ },
+ "fur_tv": {
+  "slot": 512,
+  "width": 0.51,
+  "depth": 0.418,
+  "height": 0.789,
+  "triangles": 670
+ },
+ "fur_bench_low": {
+  "slot": 513,
+  "width": 0.667,
+  "depth": 0.32,
+  "height": 0.33,
+  "triangles": 144
+ },
+ "home_stove": {
+  "slot": 514,
+  "width": 0.676,
+  "depth": 0.615,
+  "height": 1.203,
+  "triangles": 32
+ },
+ "home_fridge": {
+  "slot": 515,
+  "width": 0.731,
+  "depth": 0.827,
+  "height": 2.116,
+  "triangles": 374
+ },
+ "home_kitchen_counter": {
+  "slot": 516,
+  "width": 1.603,
+  "depth": 2.489,
+  "height": 1.175,
+  "triangles": 186
+ },
+ "home_cupboard": {
+  "slot": 517,
+  "width": 1.496,
+  "depth": 2.466,
+  "height": 0.71,
+  "triangles": 36
+ },
+ "home_microwave": {
+  "slot": 518,
+  "width": 0.363,
+  "depth": 0.549,
+  "height": 0.314,
+  "triangles": 12
+ },
+ "home_trash_can": {
+  "slot": 519,
+  "width": 0.819,
+  "depth": 0.842,
+  "height": 1.022,
+  "triangles": 150
+ },
+ "dress_plant": {
+  "slot": 520,
+  "width": 1.013,
+  "depth": 0.811,
+  "height": 1.003,
+  "triangles": 434
+ },
+ "dress_radio": {
+  "slot": 521,
+  "width": 0.361,
+  "depth": 0.617,
+  "height": 0.612,
+  "triangles": 90
+ },
+ "lamp_street": {
+  "slot": 522,
+  "width": 0.486,
+  "depth": 1.135,
+  "height": 6.454,
+  "triangles": 228
+ },
+ "home_fryer": {
+  "slot": 523,
+  "width": 0.852,
+  "depth": 0.708,
+  "height": 1.093,
+  "triangles": 492
+ },
+ "home_range": {
+  "slot": 524,
+  "width": 1.846,
+  "depth": 0.841,
+  "height": 0.99,
+  "triangles": 292
+ },
+ "home_cooker_hood": {
+  "slot": 525,
+  "width": 2.015,
+  "depth": 0.861,
+  "height": 0.697,
+  "triangles": 34
+ },
+ "home_prep_table": {
+  "slot": 526,
+  "width": 1.65,
+  "depth": 0.853,
+  "height": 0.92,
+  "triangles": 80
+ },
+ "home_hand_dryer": {
+  "slot": 527,
+  "width": 0.46,
+  "depth": 0.344,
+  "height": 0.366,
+  "triangles": 214
+ },
+ "home_soap_dispenser": {
+  "slot": 528,
+  "width": 0.2,
+  "depth": 0.151,
+  "height": 0.333,
+  "triangles": 136
+ },
+ "store_box_stack": {
+  "slot": 529,
+  "width": 0.677,
+  "depth": 0.905,
+  "height": 1.109,
+  "triangles": 160
+ },
+ "dress_garbage_bag": {
+  "slot": 530,
+  "width": 0.665,
+  "depth": 0.8,
+  "height": 0.79,
+  "triangles": 83
+ },
+ "lamp_strip": {
+  "slot": 531,
+  "width": 0.214,
+  "depth": 1.386,
+  "height": 0.11,
+  "triangles": 144
+ },
+ "home_toilet": {
+  "slot": 532,
+  "width": 0.956,
+  "depth": 0.648,
+  "height": 0.965,
+  "triangles": 504
+ },
+ "home_sink": {
+  "slot": 533,
+  "width": 0.451,
+  "depth": 0.6,
+  "height": 0.47,
+  "triangles": 432
+ },
+ "home_toilet_roll": {
+  "slot": 534,
+  "width": 0.124,
+  "depth": 0.174,
+  "height": 0.11,
+  "triangles": 262
+ },
+ "store_shelf_metal": {
+  "slot": 535,
+  "width": 1.6,
+  "depth": 0.55,
+  "height": 1.8,
+  "triangles": 1120
+ },
+ "store_shelf_wood": {
+  "slot": 536,
+  "width": 0.74,
+  "depth": 0.44,
+  "height": 1.4,
+  "triangles": 168
+ },
+ "store_shelf_tall": {
+  "slot": 537,
+  "width": 1.22,
+  "depth": 0.32,
+  "height": 1.69,
+  "triangles": 46
+ },
+ "store_hanging_shelf": {
+  "slot": 538,
+  "width": 1.0,
+  "depth": 0.31,
+  "height": 0.25,
+  "triangles": 564
+ },
+ "store_supply_crate_open": {
+  "slot": 539,
+  "width": 0.668,
+  "depth": 0.426,
+  "height": 0.2,
+  "triangles": 260
+ },
+ "store_wooden_crate": {
+  "slot": 540,
+  "width": 0.72,
+  "depth": 0.504,
+  "height": 0.36,
+  "triangles": 184
+ },
+ "store_barrel_rusty": {
+  "slot": 541,
+  "width": 0.674,
+  "depth": 0.674,
+  "height": 1.0,
+  "triangles": 380
+ },
+ "store_cement_pallet": {
+  "slot": 542,
+  "width": 1.226,
+  "depth": 1.226,
+  "height": 1.099,
+  "triangles": 3604
+ },
+ "store_jerrycan": {
+  "slot": 543,
+  "width": 0.452,
+  "depth": 0.24,
+  "height": 0.617,
+  "triangles": 414
+ },
+ "store_toolbox": {
+  "slot": 544,
+  "width": 0.6,
+  "depth": 0.34,
+  "height": 0.45,
+  "triangles": 172
+ },
+ "mach_generator": {
+  "slot": 545,
+  "width": 3.4,
+  "depth": 1.0,
+  "height": 1.8,
+  "triangles": 172
+ },
+ "mach_control_panel": {
+  "slot": 546,
+  "width": 0.711,
+  "depth": 0.448,
+  "height": 1.188,
+  "triangles": 1142
+ },
+ "mach_wall_box": {
+  "slot": 547,
+  "width": 0.491,
+  "depth": 0.245,
+  "height": 0.666,
+  "triangles": 384
+ },
+ "mach_pipe_valve": {
+  "slot": 548,
+  "width": 0.281,
+  "depth": 0.177,
+  "height": 0.283,
+  "triangles": 294
+ },
+ "lab_monitoring_screen": {
+  "slot": 549,
+  "width": 0.527,
+  "depth": 0.501,
+  "height": 0.366,
+  "triangles": 494
+ },
+ "med_syringe": {
+  "slot": 550,
+  "width": 0.055,
+  "depth": 0.202,
+  "height": 0.024,
+  "triangles": 254
+ },
+ "med_pills": {
+  "slot": 551,
+  "width": 0.075,
+  "depth": 0.075,
+  "height": 0.114,
+  "triangles": 80
+ },
+ "med_first_aid_kit": {
+  "slot": 552,
+  "width": 0.4,
+  "depth": 0.22,
+  "height": 0.08,
+  "triangles": 12
+ },
+ "lamp_ceiling_tube": {
+  "slot": 553,
+  "width": 1.2,
+  "depth": 0.3,
+  "height": 0.1,
+  "triangles": 36
+ },
+ "lamp_ceiling_bar": {
+  "slot": 554,
+  "width": 0.753,
+  "depth": 0.132,
+  "height": 0.343,
+  "triangles": 778
+ },
+ "lamp_bulkhead": {
+  "slot": 555,
+  "width": 0.36,
+  "depth": 0.119,
+  "height": 0.176,
+  "triangles": 522
+ },
+ "lamp_wall": {
+  "slot": 556,
+  "width": 0.51,
+  "depth": 0.71,
+  "height": 0.418,
+  "triangles": 854
+ },
+ "lamp_gooseneck": {
+  "slot": 557,
+  "width": 0.51,
+  "depth": 0.84,
+  "height": 0.556,
+  "triangles": 1064
+ },
+ "lamp_pendant": {
+  "slot": 558,
+  "width": 0.179,
+  "depth": 0.179,
+  "height": 0.597,
+  "triangles": 728
+ },
+ "bld_doorway_frame": {
+  "slot": 559,
+  "width": 4.09,
+  "depth": 0.2,
+  "height": 3.0,
+  "triangles": 456
+ },
+ "bld_doorway_wide": {
+  "slot": 560,
+  "width": 4.0,
+  "depth": 0.42,
+  "height": 3.0,
+  "triangles": 54
+ },
+ "bld_doorway_double": {
+  "slot": 561,
+  "width": 4.09,
+  "depth": 0.2,
+  "height": 3.0,
+  "triangles": 208
+ },
+ "bld_door_panel": {
+  "slot": 562,
+  "width": 1.0,
+  "depth": 0.178,
+  "height": 2.1,
+  "triangles": 712
+ },
+ "bld_door_steel": {
+  "slot": 563,
+  "width": 1.0,
+  "depth": 0.19,
+  "height": 2.1,
+  "triangles": 184
+ },
+ "bld_lift_doors": {
+  "slot": 564,
+  "width": 4.09,
+  "depth": 0.29,
+  "height": 3.0,
+  "triangles": 682
+ },
+ "bld_lift_car": {
+  "slot": 565,
+  "width": 2.6,
+  "depth": 2.91,
+  "height": 3.0,
+  "triangles": 926
+ },
+ "bld_window_double": {
+  "slot": 566,
+  "width": 4.09,
+  "depth": 0.52,
+  "height": 3.0,
+  "triangles": 502
+ },
+ "bld_window_broken": {
+  "slot": 567,
+  "width": 4.09,
+  "depth": 0.2,
+  "height": 3.0,
+  "triangles": 268
+ },
+ "bld_garage_frame": {
+  "slot": 568,
+  "width": 8.0,
+  "depth": 0.4,
+  "height": 6.0,
+  "triangles": 44
+ },
+ "bld_tunnel_tee": {
+  "slot": 569,
+  "width": 6.0,
+  "depth": 4.0,
+  "height": 2.9,
+  "triangles": 32
+ },
+ "bld_tunnel_cross": {
+  "slot": 570,
+  "width": 6.0,
+  "depth": 6.0,
+  "height": 2.9,
+  "triangles": 52
+ },
+ "bld_tunnel_elbow": {
+  "slot": 571,
+  "width": 4.0,
+  "depth": 4.0,
+  "height": 2.9,
+  "triangles": 24
+ },
+ "bld_lift_button": {
+  "slot": 572,
+  "width": 0.12,
+  "depth": 0.029,
+  "height": 0.44,
+  "triangles": 232
+ },
+ "dress_bucket": {
+  "slot": 573,
+  "width": 0.43,
+  "depth": 0.436,
+  "height": 0.465,
+  "triangles": 732
+ },
+ "dress_paint_can": {
+  "slot": 574,
+  "width": 0.18,
+  "depth": 0.18,
+  "height": 0.25,
+  "triangles": 188
+ },
+ "dress_scrap_metal": {
+  "slot": 575,
+  "width": 0.317,
+  "depth": 0.359,
+  "height": 0.106,
+  "triangles": 1020
+ },
+ "dress_carpet": {
+  "slot": 576,
+  "width": 3.228,
+  "depth": 2.04,
+  "height": 0.01,
+  "triangles": 18
+ },
+ "dress_cactus": {
+  "slot": 577,
+  "width": 0.176,
+  "depth": 0.176,
+  "height": 0.268,
+  "triangles": 398
+ },
+ "dress_planter": {
+  "slot": 578,
+  "width": 0.229,
+  "depth": 0.229,
+  "height": 0.208,
+  "triangles": 252
+ },
+ "out_minivan": {
+  "slot": 579,
+  "width": 2.377,
+  "depth": 4.409,
+  "height": 1.92,
+  "triangles": 476
+ },
+ "out_concrete_fence": {
+  "slot": 580,
+  "width": 3.6,
+  "depth": 0.2,
+  "height": 2.5,
+  "triangles": 74
+ },
+ "out_metal_fence_tall": {
+  "slot": 581,
+  "width": 3.6,
+  "depth": 0.1,
+  "height": 5.0,
+  "triangles": 146
+ },
+ "out_fence_post": {
+  "slot": 582,
+  "width": 0.4,
+  "depth": 0.2,
+  "height": 2.5,
+  "triangles": 10
+ },
+ "out_wood_fence": {
+  "slot": 583,
+  "width": 2.212,
+  "depth": 0.199,
+  "height": 1.199,
+  "triangles": 144
+ },
+ "out_wood_fence_broken": {
+  "slot": 584,
+  "width": 2.106,
+  "depth": 0.292,
+  "height": 1.275,
+  "triangles": 108
+ },
+ "out_brick_wall": {
+  "slot": 585,
+  "width": 4.0,
+  "depth": 0.3,
+  "height": 2.081,
+  "triangles": 44
+ },
+ "out_fence_gate": {
+  "slot": 586,
+  "width": 1.189,
+  "depth": 0.04,
+  "height": 1.667,
+  "triangles": 56
+ },
+ "out_bench": {
+  "slot": 587,
+  "width": 0.4,
+  "depth": 2.0,
+  "height": 0.762,
+  "triangles": 98
+ },
+ "out_drain_cover": {
+  "slot": 588,
+  "width": 0.6,
+  "depth": 0.6,
+  "height": 0.009,
+  "triangles": 222
+ },
+ "out_debris_bricks": {
+  "slot": 589,
+  "width": 2.333,
+  "depth": 2.002,
+  "height": 0.065,
+  "triangles": 189
+ },
+ "out_concrete_block": {
+  "slot": 590,
+  "width": 0.6,
+  "depth": 2.2,
+  "height": 1.101,
+  "triangles": 130
+ },
+ "out_water_barrel": {
+  "slot": 591,
+  "width": 0.727,
+  "depth": 0.727,
+  "height": 1.124,
+  "triangles": 1180
+ },
+ "nat_stone_round": {
+  "slot": 592,
+  "width": 0.267,
+  "depth": 0.295,
+  "height": 0.178,
+  "triangles": 188
+ },
+ "nat_mushroom": {
+  "slot": 593,
+  "width": 0.138,
+  "depth": 0.139,
+  "height": 0.146,
+  "triangles": 206
+ },
+ "hor_cobweb": {
+  "slot": 594,
+  "width": 1.171,
+  "depth": 0.002,
+  "height": 0.8,
+  "triangles": 4
+ },
+ "hor_cobweb_wide": {
+  "slot": 595,
+  "width": 0.875,
+  "depth": 0.002,
+  "height": 0.8,
+  "triangles": 4
+ },
+ "hor_mask": {
+  "slot": 596,
+  "width": 0.232,
+  "depth": 0.32,
+  "height": 0.055,
+  "triangles": 232
+ },
+ "hor_cross": {
+  "slot": 597,
+  "width": 0.263,
+  "depth": 0.389,
+  "height": 0.043,
+  "triangles": 26
+ },
+ "hor_butcher_knife": {
+  "slot": 598,
+  "width": 0.175,
+  "depth": 0.509,
+  "height": 0.033,
+  "triangles": 112
+ },
+ "hor_meat": {
+  "slot": 599,
+  "width": 0.342,
+  "depth": 0.262,
+  "height": 0.077,
+  "triangles": 272
+ },
+ "hor_bed_frame": {
+  "slot": 600,
+  "width": 2.7,
+  "depth": 1.4,
+  "height": 1.27,
+  "triangles": 416
+ },
+ "hor_saw_blade": {
+  "slot": 601,
+  "width": 0.593,
+  "depth": 0.593,
+  "height": 0.024,
+  "triangles": 968
+ },
+ "out_tent": {
+  "slot": 602,
+  "width": 2.275,
+  "depth": 2.275,
+  "height": 1.23,
+  "triangles": 822
+ },
+ "out_campfire": {
+  "slot": 603,
+  "width": 1.38,
+  "depth": 1.299,
+  "height": 0.191,
+  "triangles": 1131
+ },
+ "out_sawbuck": {
+  "slot": 604,
+  "width": 1.4,
+  "depth": 1.4,
+  "height": 1.0,
+  "triangles": 120
+ },
+ "lamp_suspended_twin_tube": {
+  "slot": 605,
+  "width": 1.2,
+  "depth": 0.3,
+  "height": 0.21,
+  "triangles": 256
+ },
+ "slab_broken": {
+  "slot": 606,
+  "width": 2.901,
+  "depth": 0.1,
+  "height": 0.8,
+  "triangles": 68
+ },
+ "slab_chipped": {
+  "slot": 607,
+  "width": 2.9,
+  "depth": 0.1,
+  "height": 0.8,
+  "triangles": 44
+ },
+ "slab_full": {
+  "slot": 608,
+  "width": 2.9,
+  "depth": 0.1,
+  "height": 2.433,
+  "triangles": 36
+ },
+ "concrete_block_cracked": {
+  "slot": 609,
+  "width": 0.6,
+  "depth": 2.2,
+  "height": 1.101,
+  "triangles": 130
+ },
+ "rebar_bars_a": {
+  "slot": 610,
+  "width": 2.5,
+  "depth": 0.04,
+  "height": 2.4,
+  "triangles": 216
+ },
+ "rebar_bars_b": {
+  "slot": 611,
+  "width": 2.5,
+  "depth": 0.04,
+  "height": 2.4,
+  "triangles": 180
+ },
+ "blast_door_frame": {
+  "slot": 612,
+  "width": 2.997,
+  "depth": 0.56,
+  "height": 2.469,
+  "triangles": 7742
+ },
+ "bath_stall_open": {
+  "slot": 613,
+  "width": 2.13,
+  "depth": 1.542,
+  "height": 2.4,
+  "triangles": 546
+ },
+ "bath_drain": {
+  "slot": 614,
+  "width": 0.5,
+  "depth": 0.5,
+  "height": 0.01,
+  "triangles": 28
+ },
+ "bath_pipe": {
+  "slot": 615,
+  "width": 0.124,
+  "depth": 0.5,
+  "height": 0.124,
+  "triangles": 76
+ },
+ "bath_wall_tile": {
+  "slot": 616,
+  "width": 0.0,
+  "depth": 2.0,
+  "height": 2.5,
+  "triangles": 4
+ },
+ "bath_floor_tile": {
+  "slot": 617,
+  "width": 2.0,
+  "depth": 2.0,
+  "height": 0.0,
+  "triangles": 32
+ },
+ "facade_stucco_window": {
+  "slot": 618,
+  "width": 0.0,
+  "depth": 3.0,
+  "height": 3.0,
+  "triangles": 16
+ },
+ "facade_concrete": {
+  "slot": 619,
+  "width": 0.0,
+  "depth": 3.0,
+  "height": 1.0,
+  "triangles": 2
+ },
+ "facade_brick_window": {
+  "slot": 620,
+  "width": 0.0,
+  "depth": 3.0,
+  "height": 3.0,
+  "triangles": 16
+ },
+ "airlock_bulkhead": {
+  "slot": 621,
+  "width": 4.0,
+  "depth": 0.56,
+  "height": 3.2,
+  "triangles": 156
+ },
+ "skinbot": {
+  "slot": 622,
+  "width": 1.451,
+  "depth": 1.903,
+  "height": 1.474,
+  "triangles": 7500
+ },
+ "xrk_stand": {
+  "slot": 623,
+  "width": 1.084,
+  "depth": 0.705,
+  "height": 2.078,
+  "triangles": 7112
+ },
+ "xrk_hung": {
+  "slot": 624,
+  "width": 1.219,
+  "depth": 0.785,
+  "height": 2.095,
+  "triangles": 7111
+ },
+ "xrk_drone": {
+  "slot": 625,
+  "width": 0.726,
+  "depth": 3.083,
+  "height": 2.553,
+  "triangles": 4085
+ },
+ "bot_walker": {
+  "slot": 626,
+  "width": 2.2,
+  "depth": 1.723,
+  "height": 1.734,
+  "triangles": 1262
+ },
+ "bot_leg": {
+  "slot": 627,
+  "width": 0.759,
+  "depth": 1.2,
+  "height": 0.98,
+  "triangles": 1166
+ },
+ "bot_post": {
+  "slot": 628,
+  "width": 0.523,
+  "depth": 0.582,
+  "height": 1.3,
+  "triangles": 730
+ },
+ "bot_head": {
+  "slot": 629,
+  "width": 0.189,
+  "depth": 0.55,
+  "height": 0.354,
+  "triangles": 3064
+ },
+ "bot_hand": {
+  "slot": 630,
+  "width": 0.75,
+  "depth": 0.424,
+  "height": 0.175,
+  "triangles": 2880
+ },
+ "d4_head": {
+  "slot": 631,
+  "width": 0.146,
+  "depth": 0.441,
+  "height": 0.229,
+  "triangles": 444
+ },
+ "d4_arm": {
+  "slot": 632,
+  "width": 1.171,
+  "depth": 0.161,
+  "height": 0.112,
+  "triangles": 1116
+ },
+ "d4_leg": {
+  "slot": 633,
+  "width": 0.155,
+  "depth": 0.383,
+  "height": 1.232,
+  "triangles": 354
+ },
+ "decal_claws": {
+  "slot": 634,
+  "width": 1.0,
+  "depth": 0.01,
+  "height": 1.0,
+  "triangles": 2
+ },
+ "decal_scrape": {
+  "slot": 635,
+  "width": 1.0,
+  "depth": 1.0,
+  "height": 0.01,
+  "triangles": 2
+ },
+ "decal_burn": {
+  "slot": 636,
+  "width": 1.0,
+  "depth": 0.01,
+  "height": 1.0,
+  "triangles": 2
+ },
+ "lab4_boss": {
+  "slot": 637,
+  "width": 1.183,
+  "depth": 1.056,
+  "height": 2.004,
+  "triangles": 5525
+ },
+ "lab4_changed": {
+  "slot": 638,
+  "width": 0.658,
+  "depth": 0.82,
+  "height": 1.772,
+  "triangles": 3493
+ }
+}

@@ -1799,6 +1799,55 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   for(float side:{-.132f,.132f})for(float height:{-.239f,.239f})guard(side-.015f,.076f,height-.015f,side+.015f,.088f,height+.015f);
   guard(-.032f,.015f,.278f,.032f,.068f,.335f);
  };
+ // The far terrain pass returns after drawing its land cache. Submit the
+ // water separately before that pass, also during an LOD cache handover.
+ // Keep puddles and indoor basins in their usual late pass.
+ auto drawBasins=[&]{
+  const auto&water=w.coast()?m_coastWater:m_water;
+  // One continuous quad per basin avoids cracks between individually rasterized
+  // ripples. Moving normal-mapped UVs still gives the surface visible motion.
+  // Where something met the water (game.waterSplashes()) its rings run out over it (WaterRipples.cpp):
+  // there the surface is cut fine, lifted by the rings' height and tilted by their slope.
+  const auto rings=ripples::gather(game.waterSplashes(),level,game.elapsed());const float ringTilt=tune("water.ripple_tilt",2.5f),ringShade=tune("water.ripple_shade",22.f);
+  for(const auto& basin:w.waterVolumes()){
+   float bank=w.layers().front().elevation;
+   if(waterFilm(basin,bank))continue;   // a puddle: the floor's wetness shows it (Wetness.cpp)
+   float inset=(w.hasTerrain()||w.coast())?0.f:.85f*std::clamp((bank-basin.surface)/std::max(.001f,bank-basin.bed),0.f,1.f);
+   // A side that runs into more water at the same level has no bank there: the two are one sheet.
+   auto joins=[&](float x,float y){for(const auto& o:w.waterVolumes())if(&o!=&basin&&std::fabs(o.surface-basin.surface)<.01f&&x>=o.x1&&x<=o.x2&&y>=o.y1&&y<=o.y2)return true;return false;};
+   const float mx=(basin.x1+basin.x2)*.5f,my=(basin.y1+basin.y2)*.5f,over=.02f;
+   float left=basin.x1+(joins(basin.x1-over,my)?0.f:inset),right=basin.x2-(joins(basin.x2+over,my)?0.f:inset),near=basin.y1+(joins(mx,basin.y1-over)?0.f:inset),far=basin.y2-(joins(mx,basin.y2+over)?0.f:inset);
+   float z=basin.surface+.004f;
+   // Standing water darkens and greys with its murk; the ripples still move on it.
+   const auto&sheet=basin.murk>0?m_murkWater:water;const float shade=1.05f*(1-.55f*basin.murk),now=game.elapsed();
+   // All sectors of a terrain basin share one world-space wave phase.
+   const auto origin=w.definition().origin;
+   auto U=[&](float x){return (w.hasTerrain()?(origin.x+x)*.45f:(x-left)*.45f+left)+now*.014f;};
+   auto V=[&](float y){return (w.hasTerrain()?-(origin.y+y)*.45f:(far-y)*.45f+near)-now*.008f;};
+   if(m_farChunk||rings.empty()||basin.surface<dormantFloor){quad({left,near,z},{right,near,z},{right,far,z},{left,far,z},sheet,shade,{(right-left)*.45f,(far-near)*.45f},{U(left),V(far)});continue;}
+   const auto cells=ripples::cut(rings,left,near,right,far);
+   for(const auto&c:cells.still)quad({c.x1,c.y1,z},{c.x2,c.y1,z},{c.x2,c.y2,z},{c.x1,c.y2,z},sheet,shade,{(c.x2-c.x1)*.45f,(c.y2-c.y1)*.45f},{U(c.x1),V(c.y2)});
+   const int n=std::clamp(cells.fine,1,16);std::array<MeshVertex,17*17> grid;const Point3 up{0,0,1};
+   for(const auto&c:cells.moving){
+    if(outside(cameraPoint({c.x1,c.y1,z},game))&outside(cameraPoint({c.x2,c.y1,z},game))&outside(cameraPoint({c.x2,c.y2,z},game))&outside(cameraPoint({c.x1,c.y2,z},game)))continue;
+    if(hidden({c.x1,c.y1,z-.03f},{c.x2,c.y2,z+.05f}))continue;
+    // Lit as emitQuad lights its grid: at the cell's corners, across it bilinearly; its two lamps once.
+    float lit[4];{int k=0;for(Point3 p:{Point3{c.x1,c.y1,z},Point3{c.x2,c.y1,z},Point3{c.x1,c.y2,z},Point3{c.x2,c.y2,z}})lit[k++]=illumination(p,up)+probeSheen(p,up,sheet);}
+    const NormalLighting lamps=normalLightingAt({(c.x1+c.x2)*.5f,(c.y1+c.y2)*.5f,z});
+    // A crest catches more of the room's light and a trough less (the CPU path has no reflection to
+    // show the tilt; on the GPU it adds to it).
+    for(int j=0;j<=n;++j)for(int i=0;i<=n;++i){const float u=float(i)/n,v=float(j)/n,x=c.x1+(c.x2-c.x1)*u,y=c.y1+(c.y2-c.y1)*v,h=rings.height(x,y);
+     grid[size_t(j*(n+1)+i)]={cameraPoint({x,y,z+h},game),U(x),V(y),((lit[0]*(1-u)+lit[1]*u)*(1-v)+(lit[2]*(1-u)+lit[3]*u)*v)*(1+std::clamp(h*ringShade,-.35f,.45f))};}
+    for(int j=0;j<n;++j)for(int i=0;i<n;++i){const auto&A=grid[size_t(j*(n+1)+i)],&B=grid[size_t(j*(n+1)+i+1)],&C=grid[size_t((j+1)*(n+1)+i+1)],&D=grid[size_t((j+1)*(n+1)+i)];
+     if(outside(A.p)&outside(B.p)&outside(C.p)&outside(D.p))continue;
+     const float x=c.x1+(c.x2-c.x1)*(i+.5f)/n,y=c.y1+(c.y2-c.y1)*(j+.5f)/n;const Vec2 g=rings.slope(x,y)*ringTilt;
+     const float l=std::sqrt(g.x*g.x+g.y*g.y+1);const Point3 at{x,y,z},normal{-g.x/l,-g.y/l,1/l};
+     NormalLighting cell=lamps;cell.surfaceNormal=cameraPoint(at+normal,game)-cameraPoint(at,game);
+     triangle3D(A,B,C,sheet,shade,&cell);triangle3D(A,C,D,sheet,shade,&cell);}
+   }
+  }
+ };
+ if(!m_ahead&&w.hasTerrain()&&!w.waterVolumes().empty())drawBasins();
  bool buildStaticGeometry=!m_gpuFrame;
  auto mainBakeStart=std::chrono::steady_clock::now();
  auto spendBake=[&]{const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-mainBakeStart).count();m_buildSpentMs+=ms;m_bakeWorst[m_farChunk?1:0]=std::max(m_bakeWorst[m_farChunk?1:0],ms);};
@@ -5415,12 +5464,6 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // Water mesh uses the same authored basins as floor collision and buoyancy.
  tracePhase("pickups");
  if(!w.waterVolumes().empty()){
-  const auto&water=w.coast()?m_coastWater:m_water;
-  // One continuous quad per basin avoids cracks between individually rasterized
-  // ripples. Moving normal-mapped UVs still gives the surface visible motion.
-  // Where something met the water (game.waterSplashes()) its rings run out over it (WaterRipples.cpp):
-  // there the surface is cut fine, lifted by the rings' height and tilted by their slope.
-  const auto rings=ripples::gather(game.waterSplashes(),level,game.elapsed());const float ringTilt=tune("water.ripple_tilt",2.5f),ringShade=tune("water.ripple_shade",22.f);
   // Films of water on the floor: the water's own surface, cut to the one outline they share (Wetness.h shapeFilms).
   // Rows of whole cells are drawn as one strip each; a cell the waterline crosses is cut along it.
   {static std::map<std::uint64_t,std::vector<FilmShape>> shaped;
@@ -5455,40 +5498,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
       for(int k=0;k<4;++k){const int m=(k+1)&3;if(s[k]>0)cut[n++]=corner[k];if((s[k]>0)!=(s[m]>0)){const float t=s[k]/(s[k]-s[m]);cut[n++]=corner[k]+(corner[m]-corner[k])*t;}}
       piece(cut,n);}
      flush(film.width-1);}}}
-  for(const auto& basin:w.waterVolumes()){
-   float bank=w.layers().front().elevation;
-   if(waterFilm(basin,bank))continue;   // a puddle: the floor's wetness shows it (Wetness.cpp)
-   float inset=w.coast()?0.f:.85f*std::clamp((bank-basin.surface)/std::max(.001f,bank-basin.bed),0.f,1.f);
-   // A side that runs into more water at the same level has no bank there: the two are one sheet.
-   auto joins=[&](float x,float y){for(const auto& o:w.waterVolumes())if(&o!=&basin&&std::fabs(o.surface-basin.surface)<.01f&&x>=o.x1&&x<=o.x2&&y>=o.y1&&y<=o.y2)return true;return false;};
-   const float mx=(basin.x1+basin.x2)*.5f,my=(basin.y1+basin.y2)*.5f,over=.02f;
-   float left=basin.x1+(joins(basin.x1-over,my)?0.f:inset),right=basin.x2-(joins(basin.x2+over,my)?0.f:inset),near=basin.y1+(joins(mx,basin.y1-over)?0.f:inset),far=basin.y2-(joins(mx,basin.y2+over)?0.f:inset);
-   float z=basin.surface+.004f;
-   // Standing water darkens and greys with its murk; the ripples still move on it.
-   const auto&sheet=basin.murk>0?m_murkWater:water;const float shade=1.05f*(1-.55f*basin.murk),now=game.elapsed();
-   auto U=[&](float x){return (x-left)*.45f+left+now*.014f;};auto V=[&](float y){return (far-y)*.45f+near-now*.008f;};
-   if(rings.empty()||basin.surface<dormantFloor){quad({left,near,z},{right,near,z},{right,far,z},{left,far,z},sheet,shade,{(right-left)*.45f,(far-near)*.45f},{U(left),V(far)});continue;}
-   const auto cells=ripples::cut(rings,left,near,right,far);
-   for(const auto&c:cells.still)quad({c.x1,c.y1,z},{c.x2,c.y1,z},{c.x2,c.y2,z},{c.x1,c.y2,z},sheet,shade,{(c.x2-c.x1)*.45f,(c.y2-c.y1)*.45f},{U(c.x1),V(c.y2)});
-   const int n=std::clamp(cells.fine,1,16);std::array<MeshVertex,17*17> grid;const Point3 up{0,0,1};
-   for(const auto&c:cells.moving){
-    if(outside(cameraPoint({c.x1,c.y1,z},game))&outside(cameraPoint({c.x2,c.y1,z},game))&outside(cameraPoint({c.x2,c.y2,z},game))&outside(cameraPoint({c.x1,c.y2,z},game)))continue;
-    if(hidden({c.x1,c.y1,z-.03f},{c.x2,c.y2,z+.05f}))continue;
-    // Lit as emitQuad lights its grid: at the cell's corners, across it bilinearly; its two lamps once.
-    float lit[4];{int k=0;for(Point3 p:{Point3{c.x1,c.y1,z},Point3{c.x2,c.y1,z},Point3{c.x1,c.y2,z},Point3{c.x2,c.y2,z}})lit[k++]=illumination(p,up)+probeSheen(p,up,sheet);}
-    const NormalLighting lamps=normalLightingAt({(c.x1+c.x2)*.5f,(c.y1+c.y2)*.5f,z});
-    // A crest catches more of the room's light and a trough less (the CPU path has no reflection to
-    // show the tilt; on the GPU it adds to it).
-    for(int j=0;j<=n;++j)for(int i=0;i<=n;++i){const float u=float(i)/n,v=float(j)/n,x=c.x1+(c.x2-c.x1)*u,y=c.y1+(c.y2-c.y1)*v,h=rings.height(x,y);
-     grid[size_t(j*(n+1)+i)]={cameraPoint({x,y,z+h},game),U(x),V(y),((lit[0]*(1-u)+lit[1]*u)*(1-v)+(lit[2]*(1-u)+lit[3]*u)*v)*(1+std::clamp(h*ringShade,-.35f,.45f))};}
-    for(int j=0;j<n;++j)for(int i=0;i<n;++i){const auto&A=grid[size_t(j*(n+1)+i)],&B=grid[size_t(j*(n+1)+i+1)],&C=grid[size_t((j+1)*(n+1)+i+1)],&D=grid[size_t((j+1)*(n+1)+i)];
-     if(outside(A.p)&outside(B.p)&outside(C.p)&outside(D.p))continue;
-     const float x=c.x1+(c.x2-c.x1)*(i+.5f)/n,y=c.y1+(c.y2-c.y1)*(j+.5f)/n;const Vec2 g=rings.slope(x,y)*ringTilt;
-     const float l=std::sqrt(g.x*g.x+g.y*g.y+1);const Point3 at{x,y,z},normal{-g.x/l,-g.y/l,1/l};
-     NormalLighting cell=lamps;cell.surfaceNormal=cameraPoint(at+normal,game)-cameraPoint(at,game);
-     triangle3D(A,B,C,sheet,shade,&cell);triangle3D(A,C,D,sheet,shade,&cell);}
-   }
-  }
+  if(!w.hasTerrain())drawBasins();
  }
  // Light shafts (STRUCT material 53): god rays, drawn every frame after the room as soft light cards laid
  // over lightShaftShape (from the opening's outline to where the floor or a surface catches the light).

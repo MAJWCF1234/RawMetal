@@ -1305,12 +1305,16 @@ std::shared_ptr<const CustomCampaign> loadEmbeddedExclusionZoneCampaign(){
  // Packed resource 346 is the Ashfall Exclusion Zone wasteland custom campaign TXT.
  auto bytes=loadResource(346);return loadCustomCampaignText(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),"RawMetal-Ashfall-Exclusion-Zone.txt");
 }
+std::shared_ptr<const CustomCampaign> loadEmbeddedAshfallCampaign(){
+ auto bytes=loadResource(7228);return loadCustomCampaignText(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),AshfallMapFile);
+}
 std::shared_ptr<const CustomCampaign> loadEmbeddedDeathmatchCampaign(){
  // Packed resource 3398 is Industry Deathmatch, the game's own deathmatch map.
  auto bytes=loadResource(3398);return loadCustomCampaignText(std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),DeathmatchMapFile);
 }
 std::string embeddedText(int id){try{const auto bytes=loadResource(id);return std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size());}catch(...){return {};}}
 std::shared_ptr<const CustomCampaign> builtInCampaignForKey(std::uint64_t key){
+ auto ashfall=loadEmbeddedAshfallCampaign();if(ashfall->key==key)return ashfall;
  auto exclusion=loadEmbeddedExclusionZoneCampaign();if(exclusion->key==key)return exclusion;
  auto arena=loadEmbeddedDeathmatchCampaign();if(arena->key==key)return arena;
  return nullptr;
@@ -1335,12 +1339,12 @@ std::vector<std::shared_ptr<const CustomCampaign>> loadCustomCampaignDirectory(c
  std::stable_sort(result.begin(),result.end(),[&](auto&a,auto&b){return isPack(a)&&!isPack(b);});
  std::vector<std::uint64_t> seen;
  std::erase_if(result,[&](const auto& c){if(std::find(seen.begin(),seen.end(),c->key)!=seen.end())return true;seen.push_back(c->key);return false;});
- // One-file friend builds have no sidecar custom-maps folder. Keep Exclusion Zone
- // available from the embedded payload unless a disk copy already wins.
- bool hasExclusionZone=false;for(const auto& campaign:result)hasExclusionZone|=campaign->sourceFile=="RawMetal-Ashfall-Exclusion-Zone.txt";
- if(!hasExclusionZone){
-  try{result.push_back(loadEmbeddedExclusionZoneCampaign());}
-  catch(const std::exception& error){if(errors)errors->push_back(std::string("embedded Exclusion Zone: ")+error.what());}
+ // One-file friend builds have no sidecar custom-maps folder. Keep Ashfall available from the
+ // embedded payload unless a disk copy already wins. The old Exclusion Zone is not listed: a
+ // leftover copy of it in someone's folder still loads, because it is just a file.
+ if(std::none_of(result.begin(),result.end(),[](const auto&c){return c->sourceFile==AshfallMapFile;})){
+  try{result.push_back(loadEmbeddedAshfallCampaign());}
+  catch(const std::exception& error){if(errors)errors->push_back(std::string("embedded Ashfall: ")+error.what());}
  }
  // The deathmatch map is listed for a lone exe too; a copy in the folder wins.
  if(std::none_of(result.begin(),result.end(),[](const auto&c){return c->sourceFile==DeathmatchMapFile;})){

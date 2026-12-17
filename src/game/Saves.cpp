@@ -646,7 +646,18 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
   auto&p=next.m_player;
   // Each firearm's pool against its own magazine; the handgun's only when it is owned or its 9 mm waits for it.
   for(auto id:{WeaponId::Shotgun,WeaponId::Handgun,WeaponId::MachinePistol,WeaponId::Sniper}){const auto&rounds=p.pool(id);if(rounds.total<0||rounds.total>9999||rounds.loaded<0||rounds.loaded>playerWeaponDef(id).cycle.tubeCapacity||rounds.loaded>rounds.total)return refuse("invalid ammunition pool");}
-  if(p.pool(WeaponId::Fists)!=AmmoPool{}||(p.pool(WeaponId::Handgun).loaded>0&&!next.hasHandgun())||(p.pool(WeaponId::MachinePistol).loaded>0&&!next.hasMachinePistol())||!next.ownsWeapon(next.m_equippedWeapon)||!next.ownsWeapon(next.m_switchTarget)||next.m_reloadLength<0||next.m_reloadLength>2||next.m_reloadTimer>next.m_reloadLength+.001f)return refuse("invalid weapon or reload state");
+  // A full tube takes longer than the legacy 2 s bound. The length
+  // survives holstering or switching even when the timer is already zero.
+  // Only accept the additional durations that reloadWeapon can generate.
+  auto validReloadLength=[&]{
+   if(next.m_reloadLength<=2.f)return true;
+   if(next.m_reloadTimer>0&&next.m_equippedWeapon!=WeaponId::Shotgun)return false;
+   const int capacity=playerWeaponDef(WeaponId::Shotgun).cycle.tubeCapacity;
+   for(int i=1;i<=(capacity+ShellsPerInsert-1)/ShellsPerInsert;++i)
+    if(std::fabs(next.m_reloadLength-(ShellStart+i*ShellInsert+ShellFinish))<=.001f)return true;
+   return false;
+  };
+  if(p.pool(WeaponId::Fists)!=AmmoPool{}||(p.pool(WeaponId::Handgun).loaded>0&&!next.hasHandgun())||(p.pool(WeaponId::MachinePistol).loaded>0&&!next.hasMachinePistol())||!next.ownsWeapon(next.m_equippedWeapon)||!next.ownsWeapon(next.m_switchTarget)||next.m_reloadLength<0||!validReloadLength()||next.m_reloadTimer>next.m_reloadLength+.001f)return refuse("invalid weapon or reload state");
   // A body saved somewhere no body can be (past the map's edge, far above or below it, as a
   // noclip flight or a glitch leaves it) is set back on the map's own start rather than refusing
   // the whole save; the camera's eye and pitch come back into range the same way.

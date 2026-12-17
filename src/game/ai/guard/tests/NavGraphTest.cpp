@@ -169,7 +169,7 @@ bool Game::testNavGraph(){
   check(ctx.confirmed()&&length(ctx.lastKnown()-Vec2{12.5f,6.5f})<.01f&&g.state(g.friendlyKey(0,"guard_confirmed"))==1,
    "Typed GuardCtx awareness accessors preserve save-compatible state keys");
  }
- {auto campaign=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");
+ {auto campaign=loadEmbeddedExclusionZoneCampaign();
   // The open zone: the military checkpoint is the guarded map with authored cover.
   Game g(campaign);
   size_t assault=0;bool foundAssault=false;

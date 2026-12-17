@@ -85,11 +85,11 @@ void Game::executeConsole(std::string command){
  else if(verb=="map"&&(arg=="custom"||arg=="wasteland"||arg=="horror")){
   m_customCampaign.reset();m_customCampaignKey=0;m_worldId=WorldId::Ashfall;m_level=0;restart();m_paused=false;m_inventoryOpen=false;m_consoleLog.push_back("LOADED ASHFALL WASTELAND / 15 STITCHED SURFACE CHUNKS.");
  }
- else if(verb=="map"&&(arg=="exclusion"||arg=="facility")){
+ else if(verb=="map"&&(arg=="ashfall"||arg=="acre"||arg=="exclusion"||arg=="facility")){
   if(m_customCampaigns.empty()&&!m_customMapDirectory.empty())loadCustomCampaignDirectory(m_customMapDirectory);
-  auto found=std::find_if(m_customCampaigns.begin(),m_customCampaigns.end(),[](const auto&c){return c&&c->sourceFile=="RawMetal-Ashfall-Exclusion-Zone.txt";});
-  if(found==m_customCampaigns.end()){try{m_customCampaigns.push_back(loadEmbeddedExclusionZoneCampaign());found=m_customCampaigns.end()-1;}catch(...){m_consoleLog.push_back("EXCLUSION ZONE PACK MISSING.");return;}}
-  selectCustomCampaign(int(found-m_customCampaigns.begin()));m_paused=false;m_inventoryOpen=false;m_consoleLog.push_back("LOADED ASHFALL EXCLUSION ZONE / GENERATED WASTELAND TERRAIN + FORWARD FACILITY.");
+  auto found=std::find_if(m_customCampaigns.begin(),m_customCampaigns.end(),[](const auto&c){return c&&c->sourceFile==AshfallMapFile;});
+  if(found==m_customCampaigns.end()){try{m_customCampaigns.push_back(loadEmbeddedAshfallCampaign());found=m_customCampaigns.end()-1;}catch(...){m_consoleLog.push_back("ASHFALL PACK MISSING.");return;}}
+  selectCustomCampaign(int(found-m_customCampaigns.begin()));m_paused=false;m_inventoryOpen=false;m_consoleLog.push_back("LOADED ASHFALL / THE SILENT ACRE.");
  }
  else if(verb=="map"&&(arg=="coast"||arg=="shore")){
   m_customCampaign.reset();m_customCampaignKey=0;m_worldId=WorldId::Ashfall;m_level=13;restart();m_paused=false;m_inventoryOpen=false;m_consoleLog.push_back("LOADED ASHFALL COAST / WALK EAST TO THE WATER.");

@@ -927,7 +927,7 @@ static bool contentIntegrityTest(){
   }catch(const std::exception& e){++problems;report<<world<<" map "<<level<<" load error: "<<e.what()<<'\n';}}
  };
  for(auto id:{retro::WorldId::Campaign,retro::WorldId::Ashfall})inspect(id==retro::WorldId::Campaign?"Campaign":"Ashfall",retro::worldChunkCount(id),[&](int level){return retro::World(level,id);});
- try{auto campaign=retro::loadEmbeddedExclusionZoneCampaign();inspect(campaign->name,int(campaign->maps.size()),[&](int level){return retro::World(level,campaign->maps[size_t(level)]);});}catch(const std::exception& e){++problems;report<<"Built-in campaign load error: "<<e.what()<<'\n';}
+ for(auto load:{retro::loadEmbeddedAshfallCampaign,retro::loadEmbeddedExclusionZoneCampaign})try{auto campaign=load();inspect(campaign->name,int(campaign->maps.size()),[&](int level){return retro::World(level,campaign->maps[size_t(level)]);});}catch(const std::exception& e){++problems;report<<"Built-in campaign load error: "<<e.what()<<'\n';}
  report<<(problems?"FAIL ":"PASS ")<<problems<<" integrity problems\n";return problems==0;
 }
 // VIDEO settings, checked on what actually reaches a (hidden) window.
@@ -2661,7 +2661,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
       game.loadCustomCampaignDirectory(customMapsFolder());
       bool exclusionZone=commandArguments().find(L"--exclusion-zone")!=nullptr||commandArguments().find(L"--guard-lab")!=nullptr;
       bool directStart=commandArguments().find(L"--surface-lift")!=nullptr||exclusionZone;
-      if(exclusionZone){auto path=std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt";game=retro::Game(std::filesystem::exists(path)?retro::loadCustomCampaignFile(path):retro::loadEmbeddedExclusionZoneCampaign());}
+      if(exclusionZone)game=retro::Game(retro::loadEmbeddedExclusionZoneCampaign());
       else if(commandArguments().find(L"--surface-lift"))game=retro::Game::mapInspection({3.5f,2.f},retro::kPi*.5f,0,3,false,0);
       // Builds 1.0.4-1.5.0 wrote saves and settings beside %LOCALAPPDATA%\RawMetal (a lost backslash): bring them in.
       if(settingsLength>0&&settingsLength<32768)retro::Game::adoptMisplacedSaves(std::wstring(settingsFolder));

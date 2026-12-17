@@ -228,7 +228,7 @@ def main():
             try:
                 if name in ('deep-nav-graph', 'deep-exclusion', 'deep-exclusion-authoring', 'gpu-actors', 'gpu-visibility'):
                     source = ROOT / 'custom maps' / 'RawMetal-Ashfall-Exclusion-Zone.txt'
-                    if source.exists() or not name.startswith('gpu-'):
+                    if source.exists():  # gone since Ashfall became The Silent Acre; the tests read the exe's fixture
                         (folder / 'custom maps').mkdir()
                         shutil.copy2(source, folder / 'custom maps' / source.name)
                 command = [sys.executable, str(ROOT / 'tools' / flag)] if kind == 'static' else [str(exe), flag]

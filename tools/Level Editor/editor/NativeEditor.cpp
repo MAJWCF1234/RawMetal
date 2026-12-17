@@ -11339,7 +11339,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
                                    " failed engine validation");
       };
       preserve(e.root / L"custom maps" / L"Starter Map (old).rmc", 150, "Starter");
-      preserve(e.root / L"custom maps" / L"RawMetal-Ashfall-Exclusion-Zone.txt",
+      preserve(e.root / L"src" / L"assets" / L"campaigns" / L"RawMetal-Ashfall-Exclusion-Zone.txt",
                20, "Ashfall");
       // Every other campaign shipped beside the editor, and beside the game
       // when the editor sits in its workspace, reads and writes back exactly

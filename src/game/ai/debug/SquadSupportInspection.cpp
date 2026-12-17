@@ -6,7 +6,7 @@
 namespace retro {
 Game Game::squadSupportInspection(int stage){
  if(stage<0||stage>2)throw std::runtime_error("Unknown squad support inspection stage");
- auto authored=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");
+ auto authored=loadEmbeddedExclusionZoneCampaign();
  auto campaign=std::make_shared<CustomCampaign>(*authored);auto facility=std::make_shared<AuthoredMapData>(*campaign->maps.at(0));
  // Keep the Exclusion Zone wasteland squad and facility. A durable scripted
  // Raider opponent gives the ordinary Rusher a continuing threat.

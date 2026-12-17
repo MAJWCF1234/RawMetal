@@ -5,6 +5,13 @@ description: Expand or change the Ashfall Exclusion Zone custom campaign (the op
 
 # Ashfall Exclusion Zone
 
+**Since 2026-12-17 players do not get this zone.** Ashfall in Custom Maps is
+**The Silent Acre** (sources `tools/ashfall/silent-acre`, shipped as
+`src/assets/campaigns/ashfall-silent-acre.rmc`, resource 7228). The Exclusion
+Zone below stays in the exe (resource 346) only as the bench the AI, streaming
+and storm tests run on; change it only to keep those tests meaningful, and
+change player-facing Ashfall in the Silent Acre sources.
+
 The zone is a **testbed**: an open outdoor custom campaign for trying new
 engine tech on real content. It must never be merged into, or linked from, the
 main campaign.
@@ -14,7 +21,7 @@ main campaign.
 | What | Where |
 | --- | --- |
 | Generator (edit this) | `tools/ashfall/build_zone.py` |
-| Generated campaign (do not hand-edit) | `src/assets/campaigns/RawMetal-Ashfall-Exclusion-Zone.txt`, `custom maps/RawMetal-Ashfall-Exclusion-Zone.txt` |
+| Generated campaign (do not hand-edit) | `src/assets/campaigns/RawMetal-Ashfall-Exclusion-Zone.txt` (built in as the test fixture; no copy in `custom maps` any more) |
 | Record parser | `src/world/CustomCampaign.cpp` |
 | Terrain, ground paint, sun | `src/world/World.cpp` / `World.h` (`authoredTerrainHeight`, `authoredGroundKind`, `zoneSky()`, `sun()`) |
 | Sky, sun shafts, steam | `src/renderer/shaders/post.frag` (`zoneSkyColor`, `sunShafts`, `steamAmount`) |

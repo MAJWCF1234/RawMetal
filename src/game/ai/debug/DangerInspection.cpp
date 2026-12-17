@@ -5,7 +5,7 @@
 namespace retro {
 Game Game::guardDangerInspection(int stage){
  if(stage<0||stage>2)throw std::runtime_error("Unknown guard danger inspection stage");
- auto campaign=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");Game g(campaign);
+ auto campaign=loadEmbeddedExclusionZoneCampaign();Game g(campaign);
  size_t engineer=g.npcActors().size();
  for(size_t actor=0;actor<g.npcActors().size();++actor){const auto&npc=g.npcActors()[actor];if(npc.homeLevel==0&&npc.track().ai.mode==ActorAiMode::Guard&&npc.track().ai.role==GuardSquadRole::Engineer){
   if(engineer!=g.npcActors().size())throw std::runtime_error("Danger inspection has duplicate facility Engineers");engineer=actor;}}

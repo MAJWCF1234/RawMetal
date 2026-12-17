@@ -3,7 +3,7 @@
 namespace retro {
 Game Game::guardTacticsInspection(int stage){
  if(stage<0||stage>2)throw std::runtime_error("Unknown guard tactics inspection stage");
- auto campaign=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");
+ auto campaign=loadEmbeddedExclusionZoneCampaign();
  if(campaign->maps.empty())throw std::runtime_error("Ash custom playground has no map");
  const auto&map=*campaign->maps[0];
  bool cover=false;for(const auto&box:map.structures)if(std::fabs(box.x1-3.2f)<.001f&&std::fabs(box.x2-3.4f)<.001f&&std::fabs(box.y1-8.5f)<.001f&&std::fabs(box.y2-11.5f)<.001f&&std::fabs(box.bottom)<.001f&&std::fabs(box.top-1.55f)<.001f)cover=true;

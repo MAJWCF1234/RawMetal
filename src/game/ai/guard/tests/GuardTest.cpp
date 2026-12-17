@@ -107,7 +107,7 @@ bool Game::testGuardAI(){
  return passed;
 }
 Game Game::guardInspection(int stage){
- auto campaign=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");Game g(campaign);if(g.npcActors().empty())throw std::runtime_error("Ash custom playground has no authored guard");
+ auto campaign=loadEmbeddedExclusionZoneCampaign();Game g(campaign);if(g.npcActors().empty())throw std::runtime_error("Ash custom playground has no authored guard");
  auto pose=g.npcActors()[0].pose;
  if(stage==0){unsigned visited=0;for(int i=0;i<1800;++i){g.update({},1.f/60);visited|=1u<<g.state(g.friendlyKey(0,"guard_point"));if(g.guardState(0)!=GuardState::Patrol)throw std::runtime_error("Custom playground guard saw through hiding cover");}if((visited&15)!=15)throw std::runtime_error("Custom playground patrol did not visit all four points");}
  if(stage==1){g.m_player.pos=pose.position+Vec2{std::sin(pose.yaw),std::cos(pose.yaw)}*2;g.m_player.z=pose.z;for(int i=0;i<70;++i)g.update({},1.f/60);}

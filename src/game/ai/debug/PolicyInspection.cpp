@@ -3,7 +3,7 @@
 namespace retro {
 Game Game::guardPolicyInspection(int stage){
  // Exclusion Zone wasteland facility: live cleanup squad on the open yard.
- auto campaign=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");Game g(campaign);
+ auto campaign=loadEmbeddedExclusionZoneCampaign();Game g(campaign);
  size_t assault=g.npcActors().size(),engineer=assault;
  for(size_t actor=0;actor<g.npcActors().size();++actor){const auto&npc=g.npcActors()[actor];
   if(npc.homeLevel!=0||npc.track().ai.mode!=ActorAiMode::Guard)continue;
