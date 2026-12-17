@@ -4,6 +4,15 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.15 - The Silent Acre (2026-12-17)
+
+- Ashfall is somewhere else now. The old Exclusion Zone has gone from Custom Maps, and in its place is The Silent Acre, a flooded district where every phone was disconnected six winters ago. Tonight one of them is ringing. Answer it at the Switchhouse terminal, under the sign, and follow the calls out to the ferry. Mara, by the fire, can tell you about the sirens.
+- When the sirens go you have thirty-five seconds. Get indoors, or under one of the red shelter roofs.
+- There is one choice, at the exchange. Read what the operators left in the room before you touch either console. Save first if you want to see both.
+- Water reaches the far shore. On open ground, lakes and rivers used to stop a few sectors out and leave a dry wedge where the water should be. They run all the way to the bank now, and the waves line up where one stretch of ground meets the next.
+- A save made in the middle of loading a full shotgun refused to open. It opens now.
+- If you played The Silent Acre from its own folder, your saves load in this one.
+
 ## v1.9.14 - Cold light (2026-12-17)
 
 - The plant has been relit. The ceilings burn cold now, the way fluorescent tubes do at three in the morning, and the lamps on the walls have gone the colour of old sodium. Where the two meet, the shadows lean green-blue, like paint in an institution.

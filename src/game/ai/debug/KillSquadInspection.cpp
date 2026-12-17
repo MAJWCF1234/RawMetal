@@ -8,7 +8,7 @@ namespace retro {
 // Isolated poses exercise the actual drawActor path; this fixture deliberately
 // does not claim AI encounter progress from manufactured animation states.
 Game Game::cleanupLayerInspection(int role,int sample,int view,float phase){
- auto authored=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");
+ auto authored=loadEmbeddedExclusionZoneCampaign();
  // Any authored guard serves as the template; its visual and role are replaced.
  const ActorTrack* guard=nullptr;
  for(const auto&source:authored->maps)for(const auto&candidate:source->actorTracks)if(!guard&&candidate.ai.mode==ActorAiMode::Guard)guard=&candidate;
@@ -62,7 +62,7 @@ Game Game::civilianInspection(int body,int clip,float phase,int view){
  g.m_weaponEquipped=false;g.m_holster=1;g.m_damageFlash=0;return g;
 }
 Game Game::killSquadInspection(int stage){
- auto campaign=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");Game g(campaign);
+ auto campaign=loadEmbeddedExclusionZoneCampaign();Game g(campaign);
  if(stage<0||stage>13||g.chunkCount()<3)throw std::runtime_error("Kill squad inspection requires the Exclusion Zone wasteland export");
  constexpr std::array<GuardSquadRole,6> roles={GuardSquadRole::Engineer,GuardSquadRole::Assault,GuardSquadRole::Sharpshooter,GuardSquadRole::Heavy,GuardSquadRole::Medic,GuardSquadRole::Rusher};
  std::array<size_t,6> members;members.fill(g.npcActors().size());

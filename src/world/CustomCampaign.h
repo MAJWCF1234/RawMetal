@@ -13,8 +13,14 @@ std::vector<std::shared_ptr<const CustomCampaign>> loadCustomCampaignDirectory(
 bool isCustomCampaignFile(const std::filesystem::path& path);
 std::shared_ptr<const CustomCampaign> loadCustomCampaignFile(const std::filesystem::path& path);
 std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,std::string sourceFile);
-// Embedded one-file release payload (assets.rc id 346).
+// The old Ashfall Exclusion Zone (assets.rc id 346). Players never see it any more: it stays in
+// the exe because a dozen AI, streaming and storm tests were written against its yard, and
+// rewriting them against a new map is a week nobody has. Old saves of it still load.
 std::shared_ptr<const CustomCampaign> loadEmbeddedExclusionZoneCampaign();
+// Ashfall as players get it (assets.rc id 7228): listed under Custom Maps even for a lone exe.
+// The source name is the file the map was released as, so saves made from that loose copy load.
+inline constexpr const char* AshfallMapFile="Ashfall - The Silent Acre.rmc";
+std::shared_ptr<const CustomCampaign> loadEmbeddedAshfallCampaign();
 // The game's own deathmatch map (assets.rc id 3398): first in the Host page's list for deathmatch.
 inline constexpr const char* DeathmatchMapFile="IndustryDeathmatch.rmc";
 std::shared_ptr<const CustomCampaign> loadEmbeddedDeathmatchCampaign();

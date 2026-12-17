@@ -19,8 +19,8 @@ import argparse, json, math, os, random
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CATALOG = json.load(open(os.path.join(ROOT, 'src', 'assets', 'library', 'catalog.json')))
-OUTPUTS = [os.path.join(ROOT, 'src', 'assets', 'campaigns', 'RawMetal-Ashfall-Exclusion-Zone.txt'),
-           os.path.join(ROOT, 'custom maps', 'RawMetal-Ashfall-Exclusion-Zone.txt')]
+# The old zone is a test fixture now (Ashfall as players get it is The Silent Acre, tools/ashfall/silent-acre).
+OUTPUTS = [os.path.join(ROOT, 'src', 'assets', 'campaigns', 'RawMetal-Ashfall-Exclusion-Zone.txt')]
 
 ZONE_W, ZONE_H, CHUNK = 5, 4, 24
 TERRAIN = dict(seed=7331, base=4.0, amplitude=3.2, scale=34.0, roughness=0.45)

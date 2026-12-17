@@ -23,17 +23,14 @@ cover readability changes and the physical north/east approach checks.
 ## Start the Exclusion playtest
 
 Run `RawMetal.exe` and choose **New Game** to start the main campaign at its Security Office prologue.
-For the Exclusion testbed, choose **Custom Maps -> ASHFALL EXCLUSION ZONE**.
-For a direct desktop launch:
+For Ashfall, choose **Custom Maps -> ASHFALL - THE SILENT ACRE** (built into the exe;
+its sources are in `tools/ashfall/silent-acre`). The old Exclusion Zone below is no
+longer listed: it stays in the exe as the bench the AI and streaming tests run on,
+and a developer can still open it directly:
 
 ```text
 RawMetal.exe --pc --exclusion-zone
 ```
-
-The executable includes the campaign. The direct launch uses
-`custom maps/RawMetal-Ashfall-Exclusion-Zone.txt` when installed and otherwise loads
-the embedded fallback. A loose asset folder or map download is unnecessary for
-the embedded playtest.
 
 This pass develops the same three connected chunks: **Forward Facility, Scrap
 Basin, and South Wash**. The six existing Cleanup roles remain Assault,

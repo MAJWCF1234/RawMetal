@@ -4,7 +4,7 @@
 namespace retro {
 Game Game::engineerSupportInspection(int stage){
  if(stage<0||stage>5)throw std::runtime_error("Unknown Engineer inspection stage");
- auto authored=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");
+ auto authored=loadEmbeddedExclusionZoneCampaign();
  auto campaign=std::make_shared<CustomCampaign>(*authored);auto facility=std::make_shared<AuthoredMapData>(*campaign->maps.at(0));
  // Keep the Exclusion Zone wasteland squad and facility geometry. A durable
  // authored opponent permits fleet growth without resetting health.

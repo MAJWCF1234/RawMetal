@@ -38,9 +38,9 @@ void Game::loadCustomCampaignDirectory(std::wstring directory){
  if(m_asyncLoads){beginCustomCampaignScan(std::move(directory));return;}
  m_customMapDirectory=std::move(directory);std::vector<std::string> errors;
  m_customCampaigns=retro::loadCustomCampaignDirectory(std::filesystem::path(m_customMapDirectory),&errors);
- // The Exclusion Zone ships inside the exe: list it whenever no copy is installed beside it.
- if(std::none_of(m_customCampaigns.begin(),m_customCampaigns.end(),[](const auto&c){return c&&c->sourceFile=="RawMetal-Ashfall-Exclusion-Zone.txt";}))
-  try{m_customCampaigns.push_back(loadEmbeddedExclusionZoneCampaign());}catch(const std::exception&e){errors.push_back(std::string("embedded Exclusion Zone: ")+e.what());}
+ // Ashfall ships inside the exe: list it whenever no copy is installed beside it.
+ if(std::none_of(m_customCampaigns.begin(),m_customCampaigns.end(),[](const auto&c){return c&&c->sourceFile==AshfallMapFile;}))
+  try{m_customCampaigns.push_back(loadEmbeddedAshfallCampaign());}catch(const std::exception&e){errors.push_back(std::string("embedded Ashfall: ")+e.what());}
  m_customCampaignErrors=errors;
  std::ofstream report(std::filesystem::path(m_customMapDirectory).parent_path()/"RawMetal-custom-maps.txt",std::ios::trunc);
  report<<"Loaded "<<m_customCampaigns.size()<<" custom campaign pack(s).\n";

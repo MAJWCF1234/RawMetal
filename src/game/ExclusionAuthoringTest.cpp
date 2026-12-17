@@ -44,7 +44,7 @@ bool Game::testExclusionAuthoring(){
  check(rejects(tooMany),"Event action count is bounded");
  std::filesystem::path taskDirectory;
  try{
-  auto campaign=loadCustomCampaignFile(std::filesystem::path("custom maps")/"RawMetal-Ashfall-Exclusion-Zone.txt");Game game(campaign);
+  auto campaign=loadEmbeddedExclusionZoneCampaign();Game game(campaign);
   taskDirectory=std::filesystem::temp_directory_path()/("rawmetal-exclusion-authoring-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   std::filesystem::create_directories(taskDirectory);game.m_saveDirectory=taskDirectory.wstring();
   // Quest terminals are found by the state they set and used from a clear side.

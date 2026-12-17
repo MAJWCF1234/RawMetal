@@ -813,7 +813,8 @@ bool testRmcExportRoundTrip(const std::filesystem::path& reportPath){
  {std::vector<RmcMapSource> district;for(int c=34;c<=40;++c)district.push_back({campaignMap(c),c});check("POWER DISTRIBUTION (34-40) as one campaign",district,{},false);}
  // Custom campaigns: the Ashfall outdoor zone (terrain, ground, horizon, storm, shelters) and the Starter-like maps.
  auto custom=[&](const std::string& label,std::shared_ptr<const CustomCampaign> campaign){std::vector<RmcMapSource> maps;for(const auto& m:campaign->maps)maps.push_back({m,-1});check(label,maps,campaign->storm,false);};
- try{custom("Ashfall Exclusion Zone (embedded custom campaign)",loadEmbeddedExclusionZoneCampaign());}catch(const std::exception& e){ok=false;report<<"FAIL Ashfall Exclusion Zone: "<<e.what()<<'\n';}
+ try{custom("Ashfall - The Silent Acre (embedded custom campaign)",loadEmbeddedAshfallCampaign());}catch(const std::exception& e){ok=false;report<<"FAIL Ashfall - The Silent Acre: "<<e.what()<<'\n';}
+ try{custom("Ashfall Exclusion Zone (test fixture)",loadEmbeddedExclusionZoneCampaign());}catch(const std::exception& e){ok=false;report<<"FAIL Ashfall Exclusion Zone: "<<e.what()<<'\n';}
  for(const char* file:{"custom maps/Starter Map (old).rmc","custom maps/Editor Starter Reconstruction.rmc","custom maps/Editor Starter Reconstruction Props.rmc","custom maps/Editor Authored Exhibit Gallery.rmc"}){
   if(!std::filesystem::exists(file)){report<<"SKIP "<<file<<": not found beside the exe\n";continue;}
   try{custom(file,loadCustomCampaignFile(file));}catch(const std::exception& e){ok=false;++failed;report<<"FAIL "<<file<<": does not load: "<<e.what()<<'\n';}

@@ -16,11 +16,8 @@ def number(value):
 def run():
     failures, warnings = [], []
     authored = ROOT / "src/assets/campaigns"
-    installed = ROOT / "custom maps"
-    name = "RawMetal-Ashfall-Exclusion-Zone.txt"
-    a, b = authored / name, installed / name
-    if not a.exists() or not b.exists(): failures.append("MAP MIRROR missing")
-    elif sha(a) != sha(b): failures.append("MAP MIRROR mismatch: authored and installed Ashfall maps differ")
+    # The old Exclusion Zone is a test fixture built into the exe now; there is no installed mirror.
+    if not (authored / "RawMetal-Ashfall-Exclusion-Zone.txt").exists(): failures.append("ASHFALL FIXTURE missing")
     seen, files = set(), sorted(authored.glob("*.txt"))
     for path in files:
         for line_no, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):

@@ -189,7 +189,7 @@
     };
 
     // ---- 1. The Ashfall Exclusion Zone opens, saves byte for byte and validates.
-    auto ashfall = root / L"custom maps" / L"RawMetal-Ashfall-Exclusion-Zone.txt";
+    auto ashfall = root / L"src" / L"assets" / L"campaigns" / L"RawMetal-Ashfall-Exclusion-Zone.txt"; // the old zone, kept as the test bench
     openCampaign(ashfall);
     if (pictures && GetEnvironmentVariableW(L"OUTDOOR_SHOT_ONLY", nullptr, 0) > 0) { // a quick look at the window pictures
       selectMap(1);
