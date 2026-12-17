@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 7e052e40ca71425048a6a18f121748db281f3d0f
-# 2026-12-17 02:27, fix: a bench off the lift test's line in map 32; a riser into a wall box is not a header
+commit d531811e51a6877a9e8eb3e7546f6875024ba51b
+# 2026-12-17 05:42, release: v1.9.15, the silent acre
