@@ -87,6 +87,9 @@ public:
  void publishCreatureVertices(const std::vector<Point3>& vertices);
  std::vector<float> creatureBoneWeights(std::initializer_list<const char*> bones)const;
  size_t creatureVertexCount()const{return m_creatureVertices;}
+ // Every corner once: the points the faces share (by place and part), and which of them each face's corners are.
+ struct Weld{struct Corner{Point3 p;int part=0;};const MeshTriangle* from=nullptr;size_t count=0;std::vector<Corner> points;std::vector<uint32_t> corners;};
+ const Weld& welded()const;
  std::vector<MeshTriangle> triangles;
  std::vector<std::vector<MeshVertex>> openRings;
  Point3 minimum,maximum;
@@ -118,6 +121,7 @@ private:
  struct CachedRing {uint32_t node;std::vector<uint32_t> corners;};
  std::vector<CachedTriangle> m_cachedTriangles;
  mutable std::vector<MeshTriangle> m_bindTriangles;
+ mutable Weld m_weld;
  std::vector<CachedRing> m_cachedRings;
  bool m_topologyReady=false;
  bool m_materialParts=false;

@@ -24,6 +24,7 @@ inline void collisionSnapshot(const World&world,std::vector<uint32_t>&out){
  // maxOpen is where a door plan stands a door it may operate; swing turns a leaf.
  word(uint32_t(world.doors().size()));for(const auto&door:world.doors()){for(float value:{door.left,door.right,door.y,door.z,door.open,door.maxOpen,door.swing})scalar(value);word(door.swinging);word(uint32_t(door.alongY)|uint32_t(door.hingeRight)<<1);}
  word(uint32_t(world.brokenBreakables().size()));for(auto i:world.brokenBreakables())word(i);
+ for(const auto& e:world.elevators()){scalar(e.z);word(e.doors>.5f);}
  scalar(world.cargoLiftHeight());scalar(world.liftHeight());word(uint32_t(world.liftPhase()));word(world.liftPhaseTime()>=3.65f);
  word(uint32_t(world.terminals().size()));for(const auto&terminal:world.terminals())scalar(terminal.z);
  // Ordinary NPCs do not participate in World::fits/supportBelow. Moving

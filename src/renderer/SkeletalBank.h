@@ -14,7 +14,7 @@
 //   "RMS1" u32 corners, u32 samples (all clips), u32 clips, u32 unique, u32 clusters
 //   u16 remap[corners]               corner -> skinned vertex, as RMA3
 //   u32 node[unique], u32 vertex[unique]   each skinned vertex: its node (typed id) and mesh vertex
-//   u32 count[clips], u8 loop[clips]
+//   u32 count[clips], u8 loop[clips]   (1: closed over its last fifth; 2: stands where it is, not grounded)
 //   f32 scale[clusters][3], f32 pivot[clusters][3]
 //   i32 first[clips][clusters][3]    each clip's first pivot position (1/10000 m)
 //   u32 changes, then that many i16 values (zigzag), their low bytes then their high bytes:
@@ -23,6 +23,7 @@
 //     position x,y,z planes (count-1 changes after its first). The pivot is the
 //     cluster's bone in mesh space, so it moves as far as the bone does (the mesh
 //     origin, swung on a hand, moves metres in a sample).
+//   then, as they were, any trailers the vertex bank had (RML1 joints, RMD1 clip lengths)
 #include "../ThirdParty/ufbx/ufbx.h"
 #include <algorithm>
 #include <array>
@@ -46,6 +47,17 @@ inline bool topology(const ufbx_scene* scene,Topology& t){
  for(auto [node,index]:t.corners){auto key=std::make_pair(node,scene->nodes[node]->mesh->vertex_indices[index]);auto it=lookup.find(key);
   if(it==lookup.end()){if(t.unique.size()>=65535)return false;uint16_t id=uint16_t(t.unique.size());lookup[key]=id;t.unique.push_back(key);t.remap.push_back(id);}else t.remap.push_back(it->second);}
  return true;
+}
+// The model's bones: each mesh's skin clusters in turn, one entry for a bone however many meshes hang on it (a body in ten
+// pieces of clothing has one spine). A model of one mesh keeps its skin's own order.
+struct Bones{std::vector<const ufbx_skin_cluster*> list;std::map<const ufbx_skin_cluster*,uint32_t> of;};
+inline Bones bonesOf(const ufbx_scene* scene){
+ Bones b;std::map<const ufbx_node*,uint32_t> seen;
+ for(auto n:scene->nodes)if(n->mesh)for(auto skin:n->mesh->skin_deformers)for(auto c:skin->clusters){
+  if(b.of.count(c))continue;
+  if(c->bone_node){const auto [at,added]=seen.try_emplace(c->bone_node,uint32_t(b.list.size()));if(added)b.list.push_back(c);b.of[c]=at->second;}
+  else{b.of[c]=uint32_t(b.list.size());b.list.push_back(c);}}
+ return b;
 }
 // One cluster's transform for one sample, as stored (before quantizing).
 struct Bone{double t[3],q[4];};
@@ -78,14 +90,15 @@ inline std::vector<unsigned char> expand(const ufbx_scene* scene,const std::vect
  if(sum!=total){error="skeletal bank sample total";return {};}
  // Each skinned vertex: its bind position and its clusters' weights, normalized as ufbx skins.
  struct Influence{uint32_t cluster;float weight;};
+ const Bones skeleton=bonesOf(scene);if(skeleton.list.size()!=clusters){error="skeletal bank cluster count";return {};}
  std::vector<ufbx_vec3> bind(unique);std::vector<uint32_t> first(unique+1,0);std::vector<Influence> influences;
  for(uint32_t i=0;i<unique;++i){
   if(node[i]!=topo.unique[i].first||vertex[i]!=topo.unique[i].second||node[i]>=scene->nodes.count){error="skeletal bank vertex table";return {};}
   const ufbx_mesh* mesh=scene->nodes[node[i]]->mesh;if(!mesh||mesh->skin_deformers.count!=1||vertex[i]>=mesh->vertices.count){error="skeletal bank needs one skin per mesh";return {};}
-  const ufbx_skin_deformer* skin=mesh->skin_deformers[0];if(skin->clusters.count!=clusters){error="skeletal bank cluster count";return {};}
+  const ufbx_skin_deformer* skin=mesh->skin_deformers[0];
   bind[i]=mesh->vertices[vertex[i]];first[i]=uint32_t(influences.size());
   const auto sv=skin->vertices[vertex[i]];double weight=0;
-  for(uint32_t k=0;k<sv.num_weights;++k){const auto w=skin->weights[sv.weight_begin+k];if(!skin->clusters[w.cluster_index]->bone_node)continue;influences.push_back({w.cluster_index,float(w.weight)});weight+=w.weight;}
+  for(uint32_t k=0;k<sv.num_weights;++k){const auto w=skin->weights[sv.weight_begin+k];if(!skin->clusters[w.cluster_index]->bone_node)continue;influences.push_back({skeleton.of.at(skin->clusters[w.cluster_index]),float(w.weight)});weight+=w.weight;}
   if(weight<=0){error="skeletal bank vertex without weights";return {};}
   for(size_t k=first[i];k<influences.size();++k)influences[k].weight=float(influences[k].weight/weight);
  }
@@ -115,13 +128,15 @@ inline std::vector<unsigned char> expand(const ufbx_scene* scene,const std::vect
    for(uint32_t i=0;i<unique;++i){ufbx_matrix m{};for(uint32_t k=first[i];k<first[i+1];++k){const auto& g=world[influences[k].cluster];const double w=influences[k].weight;
      for(int e=0;e<12;++e)m.v[e]+=g.v[e]*w;}
     frame[i]=ufbx_transform_position(&m,bind[i]);floor=std::min(floor,double(frame[i].y));}
-   for(auto& p:frame)p.y-=floor;}
-  if(loop[c]){const auto head=frames.front(),tail=frames.back();const double last=double(n-1);
+   if(!(loop[c]&2))for(auto& p:frame)p.y-=floor;}
+  if(loop[c]&1){const auto head=frames.front(),tail=frames.back();const double last=double(n-1);
    for(uint32_t f=0;f<n;++f){const double w=std::clamp((double(f)-last*.8)/(last*.2),0.,1.);
     for(uint32_t i=0;i<unique;++i){auto& p=frames[f][i];p.x+=w*(head[i].x-tail[i].x);p.y+=w*(head[i].y-tail[i].y);p.z+=w*(head[i].z-tail[i].z);}}}
   for(const auto& frame:frames)for(const auto& p:frame)for(double v:{p.x,p.y,p.z}){if(std::fabs(v)>32.7){error="skeletal bank vertex out of range";return {};}const int16_t m=int16_t(std::lround(v*1000));put(&m,2);}
  }
- if(r.at!=bank.size()||next!=stream.size()){error="skeletal bank trailing bytes";return {};}
+ // What an RMA3 bank carries after its vertices (joints, clip lengths) an RMS1 bank carries after its bones, word for word.
+ if(next!=stream.size()||(r.at!=bank.size()&&(bank.size()-r.at<8||std::memcmp(bank.data()+r.at,"RM",2)))){error="skeletal bank trailing bytes";return {};}
+ put(bank.data()+r.at,bank.size()-r.at);
  return out;
 }
 }

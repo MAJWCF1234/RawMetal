@@ -509,6 +509,7 @@ RECORDS = [
          'and leave the sight lines open. The Campaign Builder\'s Smoke tool places them.')]),
     ('Danger', [
         ('HAZARD|map|kind|x1|y1|x2|y2|bottom|top|damage[|state|value|invert|period|onTime|phase]', 'Hurts whoever stands in the box, damage per second. Kinds in the hazard table. state/value/invert/period/onTime/phase switch it like a LIGHT.'),
+        ('LIFT|map|x1|y1|x2|y2', 'A lift: a car in a shaft between the floors beside it. The box is its footprint. It finds its stops, its door side, its gates and its call buttons by itself; every one can be set with the named fields below (look, stops, sides, floors, speed, start, wait, shaft, wall, tall, gates, lamp, needs, locked, name). A map holds 16.'),
         ('COMPACTOR|map|x1|y1|x2|y2|bed|raised|period[|stopState]', 'A crushing ceiling that cycles every period seconds.'),
         ('CRATE|map|x|y|z|size', 'A heavy crate to shove: it slides along the axis it was pushed until something stops it and comes to rest on a floor cell. z is the floor it stands on (above the map\'s first floor), size 0 to 3 m.'),
         ('CRATE_PLATE|map|x|y[|state]', 'A floor plate. Its state is 1 while a crate rests on it.'),
@@ -540,7 +541,7 @@ RECORDS = [
     ('Prefabs (FORMAT|2)', [
         ('PREFAB|name', 'Starts a prefab: the records up to PREFAB_END are a group, placed as often as you like by PREFAB_PLACE. Write their positions in metres from the group\'s own origin, '
          'and put <code>@</code> in their map field (it is replaced by the placement\'s map). A prefab may hold FIXTURE, CLUTTER, PROP, LIGHT, CREATURE, PICKUP, CRATE, CRATE_PLATE, NAV_HINT, '
-         'TERMINAL, SIGN, AMBIENT, EMITTER, PIPE, PRIM, STRUCT, HAZARD, WATER, DARK, ZONE, SHELTER, COMPACTOR and WET; not the records that name others by number (ACTOR, LEAD, SCRIPT_...). '
+         'TERMINAL, SIGN, AMBIENT, EMITTER, PIPE, PRIM, STRUCT, HAZARD, WATER, DARK, ZONE, SHELTER, COMPACTOR, LIFT and WET; not the records that name others by number (ACTOR, LEAD, SCRIPT_...). '
          'Define it above its first PREFAB_PLACE. The Campaign Builder\'s <b>Make prefab</b> writes one from what you picked.'),
         ('PREFAB_END', 'Ends the PREFAB block.'),
         ('PREFAB_PLACE|map|prefab|x|y|z|yaw[|prefix]', 'Sets the prefab down: its origin at x, y (map metres), raised by z, turned by yaw (radians, 1.5708 a quarter turn). '
@@ -590,14 +591,14 @@ NAMED_FIELDS = [
     ('head', 'Head height (m)', 'up to top - bottom', 'GLAZING, BREACH', 'Where the glass (or the hole) stops, above the floor.'),
     ('frame', 'Frame width (m)', '0.02 to 0.3', 'GLAZING', 'The face of every mullion, transom, sill and head.'),
     ('depth', 'Frame depth (m)', '0.02 to 1', 'GLAZING', 'How deep the frame stands in the wall.'),
-    ('look', 'Frame look', 'aluminium metal steel dark-steel wood, or a material', 'GLAZING', 'What the frame is made of.'),
+    ('look', 'Look', 'GLAZING: aluminium metal steel dark-steel wood, or a material. LIFT: cage mine freight passenger platform', 'GLAZING, LIFT', 'What a window frame is made of, or what kind of lift it is.'),
     ('door', 'Doorway bay', '-1 or a bay from 0', 'GLAZING', 'That bay is a doorway, open to the floor, with a pane over it.'),
     ('door_head', 'Doorway height (m)', '1.5 up to the head', 'GLAZING', 'The top of the doorway.'),
     ('pane', 'Pane kind', 'c d t f w m e x', 'GLAZING', 'Every pane\'s kind: clear, dirty, tinted, frosted, wired, mesh, empty, pre-cracked.'),
     ('panes', 'Pane kinds', 'a letter a pane', 'GLAZING', 'Each pane\'s own kind, bay by bay along the wall and bottom to top; panes past the end take pane.'),
     ('infill', 'Fill the wall back', '1 or 0', 'GLAZING, BREACH', 'Builds the cut wall tiles back below the sill and above the head (round the hole).'),
     ('cut', 'Cut the wall', '1 or 0', 'GLAZING', '0 stands it in an opening without cutting anything.'),
-    ('wall', 'Infill material', 'a STRUCT material', 'GLAZING, BREACH', 'What the wall built back below the sill and above the head (or round the hole) is made of (3, the wall finish).'),
+    ('wall', 'Wall material', 'a STRUCT material', 'GLAZING, BREACH, LIFT', 'LIFT: what a walled shaft and a passenger car are made of. Elsewhere: What the wall built back below the sill and above the head (or round the hole) is made of (3, the wall finish).'),
     ('shape', 'Hole shape', 'ragged arch rect', 'BREACH', 'Ragged is knocked through: tall in the middle, falling away to the sides, with notches and teeth.'),
     ('rebar', 'Rebar', '1 or 0', 'BREACH', 'Bars hanging from the lip and standing out of the jambs (concrete only).'),
     ('rubble', 'Rubble pieces', '0 to 60', 'BREACH', 'Pieces of wall on the floor either side.'),
@@ -613,7 +614,18 @@ NAMED_FIELDS = [
     ('stiffness', 'Springiness (Hz)', '0 to 60 (CLOTH 1 to 120)', 'JOINT, CLOTH', 'A spring: how stiff (3 if left out). A hinge or slider with it springs back to where it was laid out. A CLOTH: how firmly its links hold (30).'),
     ('damping', 'Damping', '0 to 10', 'JOINT', 'How soon a spring stops bouncing: 0 bounces on, 1 settles at once (0.5).'),
     ('motor', 'Motor', 'speed servo off', 'JOINT', 'speed: turns (or runs, or reels) at a speed; servo: goes to the target and holds there.'),
-    ('speed', 'Motor speed', 'degrees or metres a second', 'JOINT', 'How fast the motor goes. 0 with a force: a brake.'),
+    ('speed', 'Speed', 'JOINT: degrees or metres a second. LIFT: 0.1 to 8 metres a second', 'JOINT, LIFT', 'How fast the motor goes. On a joint, 0 with a force is a brake. A lift runs at 1.6 if left out, and always eases away and in.'),
+    ('floors', 'Floor names', 'words with commas between, lowest first', 'LIFT', 'What the car says it goes to: LOBBY,CLINIC,DIRECTOR. FLOOR 1, FLOOR 2... if left out.'),
+    ('stops', 'Stops at (heights)', 'metres with commas between, lowest first', 'LIFT', 'The floor heights it serves: 0,4,8. Every floor beside it if left out.'),
+    ('sides', 'Opens on', 'n, e, s, w with commas between', 'LIFT', 'The sides it may open on. One side, facing the open floor, if left out; a second only where a floor needs it.'),
+    ('start', 'Starts at stop', '1 is the lowest', 'LIFT', 'Where the car stands when the map begins.'),
+    ('wait', 'Runs by itself (seconds at each floor)', '0 to 600', 'LIFT', 'Above 0 the lift goes up and down on its own, standing this long at each floor. 0: it waits to be called.'),
+    ('shaft', 'Shaft', 'posts, mesh or walls', 'LIFT', 'What stands round the car. The look chooses if left out.'),
+    ('tall', 'Car height', '2.1 to 6 metres', 'LIFT', 'Room inside the car. 2.4 if left out.'),
+    ('gates', 'Gates', '0 or 1', 'LIFT', '0: no doors on the car and no gates on the landings. Mind the gap.'),
+    ('lamp', 'Own lamp', '0 or 1', 'LIFT', 'A lamp in the roof of the car. A LIGHT set inside the car takes its place and rides with it.'),
+    ('needs', 'Needs state', 'a state name', 'LIFT', 'The lift is dead until this state is set: a breaker, a key, a door code.'),
+    ('locked', 'Says when dead', 'plain words', 'LIFT', 'What the landing says while the lift has no power: FREIGHT LIFT / FUSE PULLED.'),
     ('force', 'Motor force', 'newtons (N m about a hinge)', 'JOINT', 'The most the motor pushes with: a load heavier than this stalls it.'),
     ('target', 'Motor target', 'degrees or metres', 'JOINT', 'Where a servo goes to (a winch: the length it reels to).'),
     ('switch', 'Runs while', 'a state name', 'JOINT', 'The motor runs only while this state is set (a lever).'),
@@ -664,6 +676,7 @@ NAMED_FIELDS = [
     ('gap', 'Nothing nearer than (m)', '0 to 1000', 'HORIZON', 'Keeps towers and models this far from every map, so there is a gulf to look across. 0 if left out.'),
     ('lights', 'Tower lights', '0 to 1', 'HORIZON', 'How many windows are lit. They keep their colour through haze, so they read further than the walls do.'),
     ('prompt', 'Says it does', '1 to 40 characters', 'TERMINAL', 'The words after the E key until it is used: START THE PUMP. OPERATE LOCAL CONTROL if left out.'),
+    ('desk', 'On a steel desk', '0 or 1', 'TERMINAL', 'A records computer on its own small steel desk, not on a metal cabinet. Raised off the floor, it is a bare screen for a desk you built.'),
     ('steps', 'Steps at doors', '1 or 0', 'STRUCT with footing', '0: no steps from a door on a raised edge down to the ground outside (they come by themselves where the drop is over 0.25 m).'),
     ('terrace', 'Terrace length (m)', '1 to 12', 'STRUCT with footing=stepped', 'How long each terrace is along the footprint. 3 if left out.'),
     # Material turns, read by the STRUCT, PRIM, STAIR, LAYER and SURFACE parsers (CustomCampaign.cpp turnField).
@@ -687,6 +700,8 @@ NAMED_FIELDS = [
     ('wallturn', 'Walls turn', '0 90 180 270 (any angle 0 to 360)', 'SURFACE', "Turns the map's wall finish (above a painted dado band, the paint). 0 if left out."),
     ('floorturn', 'Floors turn', '0 90 180 270 (any angle 0 to 360)', 'SURFACE', "Turns the map's floor finish on the walking face. 0 if left out."),
     ('ceilingturn', 'Ceilings turn', '0 90 180 270 (any angle 0 to 360)', 'SURFACE', "Turns the map's ceiling finish. 0 if left out."),
+    ('skirting', 'Skirting board', 'a material number (0-51, 54-80, 200-247)', 'SURFACE', "A board along the foot of every wall, in this material. None if left out."),
+    ('skirtheight', 'Skirting height', '0.03 to 1', 'SURFACE', "How tall the skirting is, in metres. 0.12 if left out."),
     # PRIM options, read by the PRIM parser (CustomCampaign.cpp).
     ('hand', 'Winds', 'left or right', 'PRIM spiral', 'Which way a spiral stair winds as you climb it: right (if left out) turns anticlockwise on the plan, left the other way.'),
     ('rails', 'Guard rails', 'both left right none', 'PRIM catwalk', "Which sides of a catwalk have a 1.1 m guard rail, as you walk toward its facing: both if left out."),

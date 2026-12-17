@@ -345,6 +345,10 @@
   "kind": "seat",
   "front": "+z"
  },
+ "fur_cubicle_desk": {
+  "kind": "free",
+  "front": "+z"
+ },
  "fur_desk_worn": {
   "kind": "desk",
   "front": "+z"

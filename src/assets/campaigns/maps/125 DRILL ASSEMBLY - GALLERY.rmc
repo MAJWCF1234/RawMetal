@@ -16,6 +16,7 @@ CAMPAIGN|DRILL ASSEMBLY / GALLERY|0
 
 # ==== Map 0: DRILL ASSEMBLY / GALLERY (campaign chunk 125, LOWER MINE, sealed) ====
 MAP|0|DRILL ASSEMBLY / GALLERY|145|1608|21.8|12|-20|0|8|0.26|industrial_night|0|1|1|1|0|61|0|5|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|DRILL ASSEMBLY / GALLERY|-24|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

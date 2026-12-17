@@ -16,6 +16,7 @@ CAMPAIGN|BROKEN SHELF / LOWER|0
 
 # ==== Map 0: BROKEN SHELF / LOWER (campaign chunk 139, THE WILD CAVERNS, sealed) ====
 MAP|0|BROKEN SHELF / LOWER|193|1824|12|2.2|-28|0|16|0.26|industrial_night|1|0|1|0|0|69|0|6|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|BROKEN SHELF / LOWER|-28|0
 ROW|0|0|0|##....................##
 ROW|0|0|1|#......................#

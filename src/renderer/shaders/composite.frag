@@ -4,7 +4,8 @@ layout(set=0,binding=1) uniform sampler2D hudImage;
 // Exposure stage output: b holds the eased focus distance.
 layout(set=0,binding=2) uniform sampler2D exposureImage;
 layout(push_constant) uniform Params { float underwater; float sceneDim; float damageFlash; float shotKick; float hdrScene; float vrMode; float alarm; float postBloom;
- float lensAperture; float filmTime; float lensEffects; float aspect; float renderScale; } params;
+ float lensAperture; float filmTime; float lensEffects; float aspect; float renderScale;
+ float gradeTeal; float gradeContrast; float gradeSaturation; } params;
 // renderScale: the share of the scene image drawn (VR dynamic resolution; 1 elsewhere). The scene is read in
 // that top-left share, everything screen-based (vignettes, the HUD) over the whole view.
 // lensAperture scales depth of field, lensEffects the chromatic aberration,
@@ -31,6 +32,18 @@ vec3 displayCurve(vec3 c){
  vec3 d=pow(a/(a+b),vec3(Grey));
  float dl=dot(d,vec3(0.2126,0.7152,0.0722));
  return clamp(dl+Outset*(d-dl),0.0,1.0);
+}
+// The board's grade (docs/Design/visual-direction.md), on the display image: shadows and mids pulled toward
+// institutional teal, highlights left alone so an amber lamp stays amber; then contrast about display grey
+// and saturation. Mirrored by gradePixel in GpuRenderer.cpp, or every screenshot lies.
+vec3 displayGrade(vec3 d){
+ const vec3 Y=vec3(0.2126,0.7152,0.0722);
+ float l=dot(d,Y);
+ // Warm light (a sodium halo, a fire) keeps its colour: teal over it reads as green.
+ float warm=clamp((d.r-d.b)/max(l,0.02)*1.5,0.0,1.0);
+ d*=1.0+params.gradeTeal*(1.0-smoothstep(0.25,0.75,l))*(1.0-warm)*vec3(-0.30,0.06,0.10);
+ l=dot(d,Y);d*=clamp(0.46+(l-0.46)*params.gradeContrast,0.0,1.0)/max(l,1e-4);
+ l=dot(d,Y);return clamp(mix(vec3(l),d,params.gradeSaturation),0.0,1.0);
 }
 // Cinematic lens, at first person. A thin lens focused at distance f images
 // a point at depth d as a disc of diameter proportional to |1/f - 1/d|: the
@@ -107,7 +120,7 @@ void main(){
  float vignette=clamp(params.damageFlash,0.0,1.0)*edge*.78;scene=mix(scene,scene*vec3(.45,.07,.045),vignette);
  // The HDR scene attachment stores linear radiance. Apply the same exposure
  // as the headless capture path before the display transfer.
- vec3 displayScene=params.hdrScene>0.5?displayCurve(scene):scene;
+ vec3 displayScene=params.hdrScene>0.5?displayGrade(displayCurve(scene)):scene;
  if(params.lensEffects>0.0){
   // Natural vignetting: illumination falls as cos^4 of the angle off axis.
   vec2 ndc=uv*2.0-1.0;float t2=dot(vec2(ndc.x/1.3,ndc.y/(1.3*params.aspect)),vec2(ndc.x/1.3,ndc.y/(1.3*params.aspect)));

@@ -318,7 +318,10 @@ void AudioEngine::spatialize(Voice& voice,const Game& game,float dt){
  // Generator origins sit inside their enclosures; retain the horizontal exemption.
  // (A map's bed sits in the thing that makes it: the sink, the fridge, the fitting.)
  float farTrim=voice.sound==Sound::Machine&&planar>.001f?std::max(.25f,1.7f*distance/planar):bankLoop(voice.sound)?.9f:.25f;
- if(distance>.5f)for(float offset:{-.18f,0.f,.18f})if(!game.soundRayClear(game.player().pos+side*offset,listenerZ,voice.position+side*offset,sourceZ,.25f,farTrim))blocked+=1;
+ // Twenty askings a second are plenty for something the line below takes a seventh of a second to act on.
+ if((voice.rayAge+=dt)>=.05f){voice.rayAge=0;voice.blocked=0;
+  if(distance>.5f)for(float offset:{-.18f,0.f,.18f})if(!game.soundRayClear(game.player().pos+side*offset,listenerZ,voice.position+side*offset,sourceZ,.25f,farTrim))voice.blocked+=1;}
+ blocked=voice.blocked;
  float target=1-blocked*(.68f/3.f);voice.occlusion+=(target-voice.occlusion)*(1-std::exp(-dt*7.f));gain*=voice.occlusion;
  // Walls absorb treble as well as level. Compute the pole on the game
  // thread, never exponentials in the per-sample spatial filter.

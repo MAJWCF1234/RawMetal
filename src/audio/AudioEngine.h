@@ -40,7 +40,7 @@ private:
   float run(float x){for(auto&stage:stages)x=stage.run(x);float reflected=echoTone.run(echo[size_t((cursor+64-delay)%64)]);echo[size_t(cursor)]=x;cursor=(cursor+1)%64;return (x+reflected*echoGain)*makeup;}};
  static void configureMask(MaskFilter& mask,int kind);
  static Biquad biquad(int type,float freq,float q,float gainDb=0);
- struct Voice {Sound sound; double cursor=0; float gain=1,pitch=1,left=1,right=1; Vec2 position{}; bool spatial=false,loop=false; std::int64_t emitter=0;float smoothLeft=0,smoothRight=0,occlusion=1,radius=17,z=std::numeric_limits<float>::quiet_NaN();int speech=-1;size_t speaker=0;int speechPriority=0;float filter=1,filterTarget=1,filtered=0;MaskFilter mask{};};
+ struct Voice {Sound sound; double cursor=0; float gain=1,pitch=1,left=1,right=1; Vec2 position{}; bool spatial=false,loop=false; std::int64_t emitter=0;float smoothLeft=0,smoothRight=0,occlusion=1,radius=17,z=std::numeric_limits<float>::quiet_NaN();int speech=-1;size_t speaker=0;int speechPriority=0;float filter=1,filterTarget=1,filtered=0;MaskFilter mask{};float rayAge=1e9f,blocked=0;};
  static constexpr int Rate=44100, Block=512;
  // Voices mixed at once. Loops (beds, machines, water) only fill what one-shots leave free.
  static constexpr size_t VoiceLimit=48;

@@ -192,8 +192,8 @@ inline bool paintable(const std::string &n) { return !has(n, {"hidden", "invisib
 inline const char *const finishNames[] = {"Concrete",     "Pressure works", "Brick",           "Clinic tile",
                                           "Lab panel",    "Rock",           "Corrugated",      "Office plaster",
                                           "Mine timber",  "Ancient stone",  "Clinic teal",     "Clinic green",
-                                          "Clinic maroon"};
-inline constexpr int finishMaterial[] = {5, 2, 10, 27, 28, 26, 29, 21, 32, 33, 36, 37, 38};
+                                          "Clinic maroon", "Foundry",        "Pressure hall",   "Gantry",         "Service"};
+inline constexpr int finishMaterial[] = {5, 2, 10, 27, 28, 26, 29, 21, 32, 33, 36, 37, 38, 3, 3, 3, 3};
 inline int finishForMaterial(int m) {
   for (int i = 0; i < 13; ++i)
     if (finishMaterial[i] == m)

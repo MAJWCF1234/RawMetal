@@ -20,6 +20,7 @@ struct Ragdoll {
  void hang(const World& world,RagPoint head,float facing,float empty=.7f);
  void seed(const World& world);
  void update(const World& world,float dt);
+ void step(const World* world,float dt);void settleHung(const World* world,RagPoint head,float facing,float empty);
  void impulse(int joint,RagPoint velocity);
  float rayHit(RagPoint origin,RagPoint direction,int& joint)const;
  void skin(std::vector<RagPoint>& result)const;

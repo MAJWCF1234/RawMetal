@@ -76,12 +76,12 @@ Material classifyMaterial(std::string_view raw){
  if(any({"crutches"}))return Material::Aluminium;
  if(any({"brass","copper","bronze","candle"}))return Material::Brass;
  if(any({"toilet","sink","ceramic","porcelain"}))return Material::Ceramic;
- if(any({"tire","rubber","hose","cable_reel"}))return Material::Rubber;
+ if(any({"tire","rubber","hose"}))return Material::Rubber;
  if(any({"leather","office_chair","boardroom_chair"}))return Material::Leather;
  if(any({"fabric","cloth","curtain","couch","seat","mattress","bedroll","sleeping","carpet","sandbag","bags_","_bag","trash_heap_bag","blood_pack"}))return Material::Fabric;
  if(any({"bark","branch","leaf","leaves","tree","fern","grass","bush","ivy","moss","mushroom","fungus","clover","aster","bracken","sumac","dogbane","creeper","goldenrod","wheat","sapling","aspen","pine","oak","log_ends","plant","barnacle","nest_pod"}))return Material::Foliage;
  if(any({"desk","bookcase","cabinet_wood","display_cabinet_wood","table","chair","painting","wood_1"}))return has("metal")?Material::PaintedMetal:Material::VarnishedWood;
- if(any({"wood","plank","crate_8","crate_hx","pallet","palet","timber","board_barricade","prop_post","shoring","log","box_wood","barricade_hm"}))return Material::BareWood;
+ if(any({"wood","plank","cable_reel","crate_8","crate_hx","pallet","palet","timber","board_barricade","prop_post","shoring","log","box_wood","barricade_hm"}))return Material::BareWood;
  if(any({"paper","cardboard","binder","book","notice","information_board","poster","sign","billboard","totem","plackard","labels","x_ray"}))return Material::Paper;
  if(any({"tile","marble","polished"}))return Material::GlazedTile;
  if(any({"brick","rooftiles","roof_tiles"}))return Material::Brick;

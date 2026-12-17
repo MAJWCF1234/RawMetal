@@ -937,6 +937,7 @@ public:
     bool terminalConversationActive(int terminal)const;
     int sequenceClock(const World& world,StateId timer)const;
     static bool testMechanisms();
+    static bool testElevators();
 
     float weaponKick() const { return m_weaponKick; }
     const WeaponMotion& weaponMotion()const{return m_weaponMotion;}
@@ -1790,6 +1791,9 @@ private:
     float m_renderScale=1.f,m_viewOverride=0;
     mutable float m_edgeFadeEnd=-1,m_edgeFadeTime=0;   // the eased edge-limited fade end (viewFade), and when it was last eased
     std::vector<StateValue> m_states,m_objectives;
+    // friendlyChunksNeeded's question of every man in the campaign, every frame: the names of what it asks, worked out once per man.
+    struct NeedKeys{const void* definition=nullptr;size_t homeActor=0;int homeLevel=-1;StateId restraint=0,schedule=0,danger=0,mode=0,memory=0,back=0,guardNext=0,engaged=0,hold=0,follow=0,next=0;};
+    mutable std::vector<NeedKeys> m_needKeys;
     std::vector<QuestItemStack> m_questItems;
     std::vector<StateId> m_firedEvents;
     std::vector<ScriptEvent> m_scriptEvents;
@@ -2034,7 +2038,7 @@ private:
      // kept per prop: asked again only when the prop leaves it or a door moves.
      int heldIndex=-1;vectra::Quat heldTurn{}; // the prop in the hand and how it was turned last step (its spin)
      std::vector<std::pair<std::uint64_t,Vec2>> actorLast;   // where each man and creature near props was last frame (their bodies' speed)
-     struct Flat {const void* world=nullptr;float x0=0,y0=0,x1=0,y1=0,lo=0,hi=0,floor=0,doors=0;bool flat=false,valid=false;};std::vector<Flat> flat;};
+     struct Flat {const void* world=nullptr;float x0=0,y0=0,x1=0,y1=0,lo=0,hi=0,floor=0,doors=0;bool flat=false,valid=false;};std::vector<Flat> flat;std::vector<Flat> open;};
     std::map<int,RigidPropState> m_rigidProps;
     // ---- Joints between props (PropJoints.cpp; World.h PropJoint, Vectra's Joint) ----
     // Each step, the level's joints as Vectra joints between the props' bodies (or a prop and the room), their
@@ -2234,6 +2238,8 @@ private:
     void damageEngineerDrone(int slot,float amount,AiTargetRef attacker={});
     ShotHit traceEngineerDrone(Point3 from,Point3 to,size_t owner)const;
     bool engineerDroneChunkNeeded(int level)const;
+    void engineerDroneChunks(std::vector<char>& needed)const;
+    StateId restraintKey(size_t actor)const;
     bool guardSuppressionPoint(size_t actor,Point3& point)const;
     bool guardRoute(int level,size_t actor,Vec2 globalGoal,float feet,int ms,Vec2& localGoal,float& goalFeet);
     void updateTacticalGrenades(float dt);
@@ -2337,6 +2343,11 @@ private:
     struct NetHurt {int id=0;float amount=0;};
     std::vector<NetHurt> m_netHurts;
     std::vector<ScriptFx> m_scriptFx;
+    // LIFT records (Elevators.cpp). stop -1: the lift in reach has nowhere to take you just now.
+    static constexpr int ElevatorUse=0x8000;
+    struct ElevatorHand {int lift=-1,stop=-1;};
+    ElevatorHand nearbyElevator()const;const char* elevatorHint(ElevatorHand hand)const;
+    void operateElevator(int lift,int stop);void updateElevators(float dt);
     struct NetUse {int level=0,terminal=0;};
     std::vector<NetUse> m_netUses;
     // Match publishes the remote footfalls after the game update. The next update feeds them to hearing and audio.

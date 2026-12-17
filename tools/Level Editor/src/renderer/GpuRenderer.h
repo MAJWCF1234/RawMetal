@@ -139,7 +139,7 @@ public:
  void clearDepth();
  // Vulkan 1.0 vertex-stage work. One six-sided light record per actor,
  // shared by every triangle; final attachment positions remain authoritative.
- int beginActor(const std::array<Point3,6>& normals,const std::array<float,6>& brightness,const std::array<SoftwareRenderer::NormalLighting,6>& lights,Vec2 origin,Vec2 eye,Point3 center);
+ int beginActor(const std::array<Point3,6>& normals,const std::array<float,6>& brightness,const std::array<SoftwareRenderer::NormalLighting,6>& lights,Vec2 origin,Vec2 eye,Point3 center,bool blended=false);
  // Immutable for one draw: resolve texture ownership and surface constants
  // outside the per-triangle loop. Positions and UV arithmetic stay unchanged.
  struct ActorMaterial {std::uint64_t key=0;std::uint32_t sortKey=0;float emission=0,normal=-1,parallax=0,surface=0;};

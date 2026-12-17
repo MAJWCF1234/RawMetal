@@ -40,6 +40,20 @@ void Ragdoll::seed(const World& world){
 // Hung by the hood: the standing rest pose turned to face `facing` (it faces +y), its head joint
 // on `head`, then let fall slack from there and settled.
 void Ragdoll::hang(const World& world,RagPoint head,float facing,float empty){
+ // Every suit on every rail falls slack the same way, so one of them does it, once, in the middle of nowhere, and the
+ // rest are copies turned round. Settling each where it hung cost the locker hall five seconds of the loading screen.
+ // One with something in its way still has to find out for itself.
+ thread_local std::vector<std::pair<float,Ragdoll>> slackSuits;
+ auto known=std::find_if(slackSuits.begin(),slackSuits.end(),[&](const auto& s){return s.first==empty;});
+ if(known==slackSuits.end()){Ragdoll one;one.settleHung(nullptr,{0,0,0},0,empty);slackSuits.push_back({empty,one});known=slackSuits.end()-1;}
+ const float c=std::cos(facing),s=std::sin(facing);auto placed=[&](RagPoint q){return head+RagPoint{q.x*c-q.y*s,q.x*s+q.y*c,q.z};};
+ *this=known->second;for(auto&q:p)q=placed(q);previous=p;pinAt=placed(pinAt);pinAt2=placed(pinAt2);hook=head;
+ const auto&radii=collisionRadii();bool clear=true;
+ for(int i=0;i<Count&&clear;++i){const float r=radii[i];clear=world.supportBelow(p[i].x,p[i].y,p[i].z+.05f)<p[i].z-r;
+  for(float x:{-r,r})for(float y:{-r,r})clear=clear&&world.fits(p[i].x+x,p[i].y+y,p[i].z-.015f,r+.015f)&&!world.doorBlocks(p[i].x+x,p[i].y+y,p[i].z-.015f,r+.015f);}
+ if(!clear)settleHung(&world,head,facing,empty);
+}
+void Ragdoll::settleHung(const World* world,RagPoint head,float facing,float empty){
  *this={};initialized=true;pin=2;pinAt=head;slack=empty;const float c=std::cos(facing),s=std::sin(facing);const auto top=asset().rest[2];
  for(int i=0;i<Count;++i){const auto v=asset().rest[i]-top;p[i]=head+RagPoint{v.x*s+v.y*c,v.y*s-v.x*c,v.z};}
  // Nothing inside it: the shoulders drop and fall in, the hands hang a little forward.
@@ -47,10 +61,12 @@ void Ragdoll::hang(const World& world,RagPoint head,float facing,float empty){
  // On a hanger by its shoulders, not by the hood: hung by the hood a row of suits reads as hanged men.
  // The hanger's hook is where the hood was; the hood, with nothing in it, falls back off the hanger.
  pin=3;pinAt=p[3];pin2=6;pinAt2=p[6];hook=head;p[2]=p[2]+RagPoint{-c*.06f,-s*.06f,-.02f};
- previous=p;for(int i=0;i<360&&!sleeping;++i)update(world,1.f/120);sleeping=true;previous=p;quiet=1;accumulator=0;
+ previous=p;for(int i=0;i<360&&!sleeping;++i)step(world,1.f/120);sleeping=true;previous=p;quiet=1;accumulator=0;
 }
 void Ragdoll::impulse(int joint,RagPoint velocity){if(!initialized||joint<0||joint>=Count)return;sleeping=false;quiet=0;previous[joint]=previous[joint]-velocity*(1.f/120);}
-void Ragdoll::update(const World&w,float dt){
+void Ragdoll::update(const World&w,float dt){step(&w,dt);}
+// No world: nothing to land on and nothing to hit.
+void Ragdoll::step(const World*w,float dt){
  if(!initialized||sleeping)return;const auto&radii=collisionRadii();accumulator+=std::clamp(dt,0.f,.05f);constexpr float step=1.f/120;
  std::vector<RagPoint> surface;surface.reserve(asset().vertices.size());
  while(accumulator>=step){accumulator-=step;auto before=p;
@@ -67,14 +83,14 @@ void Ragdoll::update(const World&w,float dt){
   for(int iteration=0;iteration<12;++iteration){
    for(auto&link:links)constraint(link[0],link[1],lenR(asset().rest[link[1]]-asset().rest[link[0]]));
    for(auto pair:{std::array<int,3>{3,4,5},{6,7,8},{9,10,11},{12,13,14}}){float full=lenR(asset().rest[pair[1]]-asset().rest[pair[0]])+lenR(asset().rest[pair[2]]-asset().rest[pair[1]]);if(lenR(p[pair[2]]-p[pair[0]])<full*.55f)constraint(pair[0],pair[2],full*.55f);}
-   for(int i=0;i<Count;++i){float r=radii[i];float floor=w.supportBelow(p[i].x,p[i].y,std::max(before[i].z,p[i].z)+.05f);p[i].z=std::max(p[i].z,floor+support[i]);
-    bool fits=true;for(float x:{-r,r})for(float y:{-r,r})fits&=w.fits(p[i].x+x,p[i].y+y,p[i].z-support[i],support[i]+r)&&!w.doorBlocks(p[i].x+x,p[i].y+y,p[i].z-support[i],support[i]+r);
+   if(w)for(int i=0;i<Count;++i){float r=radii[i];float floor=w->supportBelow(p[i].x,p[i].y,std::max(before[i].z,p[i].z)+.05f);p[i].z=std::max(p[i].z,floor+support[i]);
+    bool fits=true;for(float x:{-r,r})for(float y:{-r,r})fits=fits&&w->fits(p[i].x+x,p[i].y+y,p[i].z-support[i],support[i]+r)&&!w->doorBlocks(p[i].x+x,p[i].y+y,p[i].z-support[i],support[i]+r);
     if(!fits){p[i].x=before[i].x;p[i].y=before[i].y;previous[i].x=p[i].x;previous[i].y=p[i].y;}
    }
    if(pin>=0)p[pin]=pinAt;if(pin2>=0)p[pin2]=pinAt2;
   }
   if(pin>=0)previous[pin]=pinAt;if(pin2>=0)previous[pin2]=pinAt2;
-  float motion=0;for(int i=0;i<Count;++i){float floor=w.supportBelow(p[i].x,p[i].y,p[i].z+.01f);if(p[i].z<=floor+support[i]+.003f){previous[i].x=p[i].x-(p[i].x-previous[i].x)*.65f;previous[i].y=p[i].y-(p[i].y-previous[i].y)*.65f;previous[i].z=p[i].z;}
+  float motion=0;for(int i=0;i<Count;++i){float floor=w?w->supportBelow(p[i].x,p[i].y,p[i].z+.01f):-1e9f;if(p[i].z<=floor+support[i]+.003f){previous[i].x=p[i].x-(p[i].x-previous[i].x)*.65f;previous[i].y=p[i].y-(p[i].y-previous[i].y)*.65f;previous[i].z=p[i].z;}
    motion=std::max(motion,lenR(p[i]-before[i]));}
   quiet=motion<.0015f?quiet+step:0;if(quiet>.6f){sleeping=true;previous=p;accumulator=0;break;}
  }

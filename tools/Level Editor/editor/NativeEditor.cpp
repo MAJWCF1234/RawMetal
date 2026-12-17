@@ -241,7 +241,7 @@ inline COLORREF kindColor(const std::string &k) {
     return Water;
   if (k == "DOOR")
     return Door;
-  if (k == "STRUCT" || k == "PRIM" || k == "STAIR" || k == "BREAKABLE")
+  if (k == "STRUCT" || k == "PRIM" || k == "STAIR" || k == "BREAKABLE" || k == "LIFT")
     return Wall;
   if (k == "DARK")
     return Darkness;
@@ -526,7 +526,7 @@ inline void play(Clip clip, float gain = 1.f, float spread = .07f) {
 }
 // What a thing is made of decides how it lands.
 inline int material(const std::string &kind) {
-  if (kind == "PIPE" || kind == "LEAD" || kind == "LIGHT" || kind == "TERMINAL" || kind == "COMPACTOR" ||
+  if (kind == "PIPE" || kind == "LEAD" || kind == "LIGHT" || kind == "TERMINAL" || kind == "COMPACTOR" || kind == "LIFT" ||
       kind == "HAZARD" || kind == "EMITTER" || kind == "BREAKABLE")
     return 2;
   if (kind == "FIXTURE" || kind == "SIGN" || kind == "CLUTTER" || kind == "DOOR" || kind.starts_with("ACTOR") ||
@@ -609,6 +609,7 @@ static std::wstring plainKind(const std::string &kind) {
                              {"SPAWN", L"Spawn"},
                              {"MULTIPLAYER", L"Multiplayer"},
                              {"COMPACTOR", L"Crusher"},
+                             {"LIFT", L"Lift"},
                              {"BREAKABLE", L"Glass"},
                              {"PICKUP", L"Health or ammo"},
                              {"ACTOR_KEY", L"Person"},
@@ -882,13 +883,14 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Cave", L"◗", L"Dig the underground: brush tunnels and click caverns into the land at the depth picked, drag a cave mouth in from the hillside, fill back, pull a wall, smooth it, level a floor. Ctrl+Z takes a stroke back.", 4, "CAVE", 'T'},
     {L"Hang cloth", L"≋", L"Hang a curtain, a strap or a cable (pick on the right). Curtain: drag along where its top hangs. Strap: click where it hangs from. Cable: drag from one end to the other; a loose cable from the wall to where its end lies. It sways when walked through and drapes over things.", 1, "CLOTH", 'l'},
     {L"Spawn", L"⚑", L"Click where a player starts in a multiplayer match. R turns the way they face. Pick one to turn it, give it a team or nudge it. The Multiplayer page has the rest.", 2, "SPAWN", 'p'},
+    {L"Lift", L"⇅", L"Drag out a lift on the lowest floor it serves. It finds the floors beside it and opens its own gates and shaft. Look (cage, mine, freight, passenger, platform), speed, stops and floor names on the right.", 0, "LIFT", 'r'},
 };
 static constexpr int ToolCount = int(std::size(toolInfo)), LampTool = 6, WindowTool = 27,
                      CrateTool = 36, CreatureTool = 37, PaintTool = 38, ShapeDrawTool = 39, CorridorTool = 40,
                      HeightTool = 41, SoundTool = 42, DoorTool = 21, EmitterTool = 32, FilmTool = 43,
                      TerrainTool = 44, NatureTool = 45, WaterTool = 11, FlooringTool = 46,
                                           GlassTool = 35, GlazingTool = 47, BreachTool = 48, GrowthTool = 49, ConnectTool = 50, CaveTool = 51, ClothTool = 52,
-                     SpawnTool = 53;
+                     SpawnTool = 53, LiftTool = 54;
 static constexpr const wchar_t *groupNames[] = {L"Build", L"Decor", L"People", L"Logic", L"World"};
 // The few fields a person ever needs, in plain words. Everything else waits behind Advanced.
 struct Friendly {
@@ -1000,6 +1002,10 @@ static constexpr Friendly friendlyFields[] = {
     {"# EDITOR_FILM", "btilt", L"...tilted to (degrees)"},
     {"# EDITOR_FILM", "claire", L"Turned on Claire at the start (1 yes)"},
     {"COMPACTOR", "period", L"Seconds per crush"},
+    {"LIFT", "x1", L"West side (m)"},
+    {"LIFT", "y1", L"North side (m)"},
+    {"LIFT", "x2", L"East side (m)"},
+    {"LIFT", "y2", L"South side (m)"},
     {"PRIM", "kind", L"Shape"},
     {"PRIM", "w", L"Width (m; 0 = usual)"},
     {"PRIM", "d", L"Depth (m; 0 = usual)"},
@@ -1007,9 +1013,9 @@ static constexpr Friendly friendlyFields[] = {
     {"PRIM", "facing", L"Faces: 0 south, 1 east, 2 north, 3 west"},
     {"PRIM", "material", L"Material"},
     {"PRIM", "solid", L"Solid (1 yes, 0 walk through)"},
-    {"SURFACE", "wall", L"Walls (-1 to 12)"},
-    {"SURFACE", "floor", L"Floor (-1 to 12)"},
-    {"SURFACE", "ceiling", L"Ceiling (-1 to 12)"},
+    {"SURFACE", "wall", L"Walls (-1 to 16)"},
+    {"SURFACE", "floor", L"Floor (-1 to 16)"},
+    {"SURFACE", "ceiling", L"Ceiling (-1 to 16)"},
     {"GROUND", "edge", L"Soft edge (m)"},
     {"TERRAIN_FLAT", "height", L"Ground height (m)"},
     {"TERRAIN", "amplitude", L"Hills (0 - 12)"},
@@ -1103,7 +1109,9 @@ struct Editor {
     auto rows = NativeDocument::named(line);
     const auto f = NativeDocument::fields(line);
     std::vector<const char *> offered;
-    if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt"};
+    if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt", "desk"};
+    if (!f.empty() && f[0] == "LIFT") offered = {"look", "floors", "stops", "sides", "speed", "wait", "start", "shaft", "wall", "tall", "gates", "lamp", "needs", "locked", "name"};
+    if (!f.empty() && f[0] == "SURFACE") offered = {"skirting", "skirtheight"};
     if (f.size() > 8 && f[0] == "MAP") {
       if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife"};
       offered.push_back("music");
@@ -2070,7 +2078,7 @@ struct Editor {
     message(paintChoice.name + L": click or drag over what you want painted.");
   }
   bool paintIsFinish() const { return paintChoice.key.rfind("surf-", 0) == 0; }
-  int paintMaterial() const { return paintIsFinish() ? parts::finishMaterial[std::clamp(paintChoice.value, 0, 12)] : paintChoice.value; }
+  int paintMaterial() const { return paintIsFinish() ? parts::finishMaterial[std::clamp(paintChoice.value, 0, int(std::size(parts::finishMaterial)) - 1)] : paintChoice.value; }
   int paintFinish() const { return paintIsFinish() ? paintChoice.value : parts::finishForMaterial(paintChoice.value); }
   std::wstring materialName(int id) const {
     for (auto &[m, name] : structureMaterials)
@@ -4524,6 +4532,12 @@ struct Editor {
     } else if (k == "SCRIPT_EVENT") {
       set("id", uniqueName("SCRIPT_EVENT", 2, "trigger_"));
       set("bottom", n(floorZ - 1)), set("top", n(floorZ + 5)), set("requireState", ""), set("requireValue", "1"), set("needClear", "0");
+    } else if (k == "LIFT") {
+      // A click, or a drag too thin to stand in, is a two-metre car.
+      float x1 = std::min(ax, bx), x2 = std::max(ax, bx), y1 = std::min(ay, by), y2 = std::max(ay, by);
+      if (x2 - x1 < 1.4f) x1 = std::clamp((x1 + x2) * .5f - 1, 0.f, 22.f), x2 = x1 + 2;
+      if (y2 - y1 < 1.4f) y1 = std::clamp((y1 + y2) * .5f - 1, 0.f, 22.f), y2 = y1 + 2;
+      set("x1", n(x1)), set("y1", n(y1)), set("x2", n(std::min(x2, x1 + 10))), set("y2", n(std::min(y2, y1 + 10)));
     } else if (k == "COMPACTOR") {
       set("bed", n(floorZ)), set("raised", n(floorZ + 2.6f)), set("period", "5");
     } else if (k == "BREAKABLE") {
@@ -4551,6 +4565,10 @@ struct Editor {
     while (f.size() > size_t(std::max(2, s.required)) && f.back().empty())
       f.pop_back();
     normalize(f);
+    if (k == "LIFT") {
+      doc.ensureFormat2();
+      f.push_back("look=cage");
+    }
     // Clicked on the floor of a cave in 3D: measured from it, not the land over it (NativeGhost.inc).
     if (placeInCave && caveKind(k) && onTerrain() && layer == 0) {
       doc.ensureFormat2();
@@ -7462,7 +7480,7 @@ struct Editor {
             {"LIGHT", 6}, {"SIGN", 7}, {"FIXTURE", 8}, {"PRIM", 9}, {"PIPE", 10}, {"WATER", 11}, {"STAIR", 12},
             {"CLUTTER", 14}, {"TERMINAL", 15}, {"STRUCT", 20}, {"DOOR", 21}, {"HAZARD", 22}, {"ZONE", 28},
             {"SCRIPT_EVENT", 29}, {"PICKUP", 30}, {"LEAD", 31}, {"EMITTER", 32}, {"DARK", 33}, {"COMPACTOR", 34},
-            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}};
+            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}, {"LIFT", LiftTool}};
         if (auto it = tools.find(k); it != tools.end())
           t = it->second;
         if (k == "ACTOR") {
@@ -7559,7 +7577,7 @@ struct Editor {
           ++tally.gestures;
           chooseData(surfaceList, SurfaceList, std::stoi(f[2]));
         } else if (k == "PIPE" || k == "STRUCT" || k == "WATER" || k == "STAIR" || k == "ZONE" ||
-                   k == "DARK" || k == "COMPACTOR" || k == "BREAKABLE")
+                   k == "DARK" || k == "COMPACTOR" || k == "BREAKABLE" || k == "LIFT")
           drag(num(2), num(3), num(4), num(5));
         else if (k == "HAZARD" || k == "SCRIPT_EVENT")
           drag(num(3), num(4), num(5), num(6));
@@ -11801,6 +11819,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
         {7, L"Office plaster"},     {8, L"Mine timber"},
         {9, L"Ancient stone"},      {10, L"Clinic paint teal"},
         {11, L"Clinic paint green"}, {12, L"Clinic paint maroon"},
+        {13, L"Foundry"},           {14, L"Pressure hall"},
+        {15, L"Gantry"},            {16, L"Service"},
     };
     for (auto choice : surfaces) {
       auto item = SendMessageW(e.surfaceList, CB_ADDSTRING, 0,

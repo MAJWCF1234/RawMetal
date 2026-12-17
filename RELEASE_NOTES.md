@@ -4,6 +4,20 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.14 - Cold light (2026-12-17)
+
+- The plant has been relit. The ceilings burn cold now, the way fluorescent tubes do at three in the morning, and the lamps on the walls have gone the colour of old sodium. Where the two meet, the shadows lean green-blue, like paint in an institution.
+- The rooms were too tidy for a place that never stopped working. Now there are crates and drums against the walls, cable reels, stocked shelves, a generator with its cans, pipes running along at head height with their switches and meters, drains in the floor, extinguishers and clocks, and desks in the offices with the screens still on. Pipes cross the long halls overhead, so there is always something between you and the far wall.
+- Corners that had no light now have a lamp.
+- Some walls were painted with the same damp stain over and over, all the way up. They have been repainted once, at the bottom, where damp goes.
+- A lamp you look straight at glares.
+- Cable reels, road barriers, brick piles, billboards, wooden fences, transformer boxes and country lamp posts came in plain grey. They have their colours back.
+- Everything runs faster, about twice as fast in most rooms and more in some. The game is smaller too, 90 MB instead of 107.
+- Lifts know their own floors. They find the landings, open on the right side, light themselves and come when called. The museum has one in the Collection hall, four floors, by the west door.
+- The great door is still shut.
+- For map makers: the Lift tool. Draw the car and the Builder works out the rest: which floors it stops at, which side it opens on, its gates, its shaft and its buttons. There are five kinds: cage, mine, freight, passenger and platform. A lift can stay dead until something switches it on, and scripts can send it anywhere.
+- For map makers: things that only one map could do before are now ordinary records, so you can open them in the Builder, change them, and use them in your own maps.
+
 ## v1.9.13 - The night shift (2026-12-16)
 
 - The first night has been rebuilt. Somebody works in that office now. One tired lamp, a wall of screens, a note on the side desk in a hand Claire knows. Down the corridor a man is filing behind wired glass. The lights go, and then he is not filing any more. Only the lift keeps its own power, so in the dark that is where you go.

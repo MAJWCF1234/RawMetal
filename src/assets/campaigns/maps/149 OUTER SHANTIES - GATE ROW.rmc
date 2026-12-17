@@ -16,6 +16,7 @@ CAMPAIGN|OUTER SHANTIES / GATE ROW|0
 
 # ==== Map 0: OUTER SHANTIES / GATE ROW (campaign chunk 149, THE SCRAP CITY, sealed) ====
 MAP|0|OUTER SHANTIES / GATE ROW|169|1944|12|2.2|-20|0|6|0.26|industrial_night|0|1|1|0|0|76|0|2|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|OUTER SHANTIES / GATE ROW|-20|0
 ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#

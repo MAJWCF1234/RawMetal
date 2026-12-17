@@ -28,6 +28,12 @@ inline float lookMeter(){static const float v=lookTune("meter",.55f);return v;}
 // reach with a stronger core pools the light under each fitting and leaves the dark between them, instead of the long
 // overlapping tails that wash a room flat.
 inline float lookLampReach(){static const float v=lookTune("lampReach",.72f);return v;}
-inline float lookLampPunch(){static const float v=lookTune("lampPunch",1.35f);return v;}
+inline float lookLampPunch(){static const float v=lookTune("lampPunch",1.7f);return v;}
+// The display grade (composite.frag displayGrade): teal in the shadows and mids, contrast about display
+// grey, saturation. 0, 1, 1 is no grade at all; the defaults are the board's (docs/Design/visual-direction.md),
+// chosen by eye against six other settings on fifteen views. More contrast crushed the dark maps to black.
+inline float lookGradeTeal(){static const float v=lookTune("teal",.6f);return v;}
+inline float lookGradeContrast(){static const float v=lookTune("contrast",1.f);return v;}
+inline float lookGradeSaturation(){static const float v=lookTune("saturation",1.2f);return v;}
 inline float lookFillCeiling(){static const float v=lookTune("fillCeiling",.62f);return v;}
 }

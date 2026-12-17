@@ -91,7 +91,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import debug_materials  # noqa: E402
 MATERIALS.update({debug_materials.FIRST_MATERIAL + i: name for i, (_, name) in enumerate(debug_materials.DEBUG)})
 SURFACES = ['concrete', 'pressure works', 'brick', 'clinic tile', 'lab panel', 'rock', 'corrugated', 'office plaster',
-            'mine timber', 'ancient stone', 'clinic teal', 'clinic green', 'clinic maroon']
+            'mine timber', 'ancient stone', 'clinic teal', 'clinic green', 'clinic maroon', 'foundry', 'pressure hall', 'gantry', 'service']
 START_X = 2.2                     # museum rows start east of the section corridor
 ACCENT = {'WELCOME': 0x3c8cd8, 'LIGHTS': 0xe0b030, 'HAZARDS': 0xd84030, 'LIFE': 0x50b060, 'PROPS': 0x9070d0}
 

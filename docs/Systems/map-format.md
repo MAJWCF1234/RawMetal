@@ -109,6 +109,37 @@ An optional tail follows `size`, all ten or none:
 - A build older than this refuses the map (unknown record), so share such maps only with players on the same release.
 - Tests: `--each-test=map-format`. The Starter Map's Materials Hall shows them.
 
+## Skirting (SURFACE skirting= skirtheight=)
+
+`skirting=<STRUCT material>` on a map's SURFACE runs a board along the foot of its walls, `skirtheight=` metres tall. It stops
+at doors and openings by itself and is baked with the walls. Left out, there is none, and
+the height is 0.12. 39 campaign maps have one. Builder: the fields are offered on the map's SURFACE record.
+
+## A desk that comes with the computer (TERMINAL desk=1)
+
+A plain computer stands on whatever the author put under it. `desk=1` gives it the steel bench the campaign uses, with its
+collision. The engine used to guess this from the map number; now the record says it.
+
+## Lifts (LIFT)
+
+`LIFT|map|x1|y1|x2|y2` and named fields. The box is the car's footprint. Everything else is worked out from what is built round
+it: the floors it serves, the side it opens on at each, the gates, the shaft, the lamp and the call buttons.
+
+| Field | Meaning |
+|---|---|
+| `look` | `cage`, `mine`, `freight`, `passenger` or `platform` |
+| `stops`, `floors` | Heights it stops at, lowest first, and what the car calls them |
+| `sides` | The sides it may open on: `n,e,s,w` |
+| `speed`, `wait`, `start` | Metres a second; seconds at each floor if it runs by itself; the stop it begins at |
+| `shaft`, `wall`, `tall`, `gates`, `lamp` | `posts`, `mesh` or `walls`; their material; room in the car; gates on or off; its own lamp |
+| `needs`, `locked` | Dead until this state is set, and what the landing says meanwhile |
+| `name` | Scripts can drive it and watch it: `<name>_go`, `<name>_at`, `<name>_mm` |
+
+- Up to 16 in a map. `needs=` and `_go` work with every TERMINAL, trigger and script that sets a state.
+- The plan is `src/world/Elevator.cpp`, the ride `src/game/Elevators.cpp`, the drawing `src/renderer/SceneElevator.inc`.
+- Not to be confused with CARGO_LIFT ([authored-mechanisms](authored-mechanisms.md)), a one-way set piece with six state names.
+- Builder: the Lift tool. Tests: `--each-test=lifts`.
+
 ## Floor wear (WEAR)
 
 The campaign's maps (0-109, 180-203) got theirs from `tools/campaign/floor_history.py`, which works out the walked routes, the
@@ -131,6 +162,30 @@ A stroke `width` metres wide from one point to the other. Both ends the same mak
 - The software renderer does not draw them.
 - In the Builder: the Water tool's **Dust**, **Polish** and **Oil** choices. Drag a stroke, or click for a patch.
 - Tests: the lab tube `floor-wear`; `--each-test=map-format` for the record. ENGINEERING / HOIST HOUSE (185) shows all three.
+
+## Set dressing
+
+`tools/campaign/set_dressing.py` puts things on the bare walls and floors of the campaign's maps: ordinary FIXTURE, PIPE and LIGHT records between two `# DRESSING` comments. Run it again and it replaces only those. Every record can be moved, edited or deleted in the Builder like any other.
+
+    python tools/campaign/set_dressing.py 0-67 68-109 180-203 --reach .build/dress/before [--dry-run] [--remove]
+
+- What it puts down depends on the map's name: works (most of it), office, medical or lab.
+  - Stores against a wall: crates on pallets, drums, a cable reel with a toolbox, a stocked shelf, a jerrycan rack, a generator with its fuel, cement and a bucket, bins and bags, a pump left between cones.
+  - Out on the floor of a big hall: the same groups, or a road barrier and cones.
+  - In offices: two cubicle desks back to back with their screens and chairs.
+  - On the walls: pipe and conduit runs at about 2.6 m with boxes, switches and meters dropped off them; heavy mains at 4.5-5 m in tall halls. Extinguishers, notice boards, clocks and first aid go in only where a map has none.
+  - Overhead: pipes across a long hall, so there is something between the eye and the far wall.
+  - Floor drains where a works or medical floor gets hosed down.
+  - A bulkhead lamp over a store with no light within 3.8 m. Never in a map with switched lights (a LIGHT with a group name), where the dark is part of the puzzle.
+- Where it will not put things:
+  - on worn routes (the map's kind-1 WEAR), in doorways, by stairs, screens and patrol paths;
+  - on decks: they are walkways;
+  - under a raised floor;
+  - next to a low roof, where a crate would be a way up.
+- Maps it leaves alone: the ones whose rooms tell a story by hand (102, 107-109, 183, 203), and outdoor maps.
+- `--reach DIR` takes the `map-audit-N.txt` files of `RawMetal.exe --map-audit=N` and dresses only the floors a player reaches. Without it, only the floor the player starts on.
+- It is seeded by the map number, so the same map comes out the same every time.
+- After running it, check `--map-audit` (no new BURIED, FLOATING, OVERLAP, PIPE THROUGH), `tools/dev/placement_check.py` and `--campaign-map-test`, whose scripted walks catch a group in a route nobody wore into the floor.
 
 ## Lamps a Pointer goes to (LIGHT lure=1)
 The Pointer (creature 10) has no eyes: it goes to light that moves. `lure=1` makes a lamp count as one while it burns. It comes as near as it can walk and waits where the lamp went out. Of several it takes the one that lit last, so a row of lamps with stepped phases leads it along. Light reaches it through glass, not through a shut door. Examples: maps 83 and 84.

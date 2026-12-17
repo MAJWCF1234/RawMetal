@@ -51,7 +51,7 @@ BEATS = {
     ],
     # 192: a cage panel torn out of D4's cage and leaning where he stood
     '192 ENGINEERING - ROBOTICS HALL.rmc': [
-        prop('mine_mesh_fence', 16.7, 8.5, 0.6, 0.0, -0.95, 0.0, 0.85),
+        prop('mine_mesh_fence', 16.7, 8.5, -14.4, 0.0, -0.95, 0.0, 0.85),
     ],
     # 199: a seam of the dark ore in the east wall, glowing, with the assayer's tag
     '199 ENGINEERING - SCRAP CRUSHER.rmc': [

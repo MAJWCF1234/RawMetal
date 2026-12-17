@@ -15,6 +15,7 @@ CAMPAIGN|SECURITY OFFICE|0
 # the service lift, its cable fails and the cab drops nine metres. Impact
 # opens the cab's south door: the shaft passage leads into the Foundry.
 MAP|0|SECURITY OFFICE|0|-24|4.6|5.75|9|0|12|0.2|industrial_night|0|1|0|0|0|96|1|0|-1.5707963|-14|1
+SURFACE|0|-1|-1|-1|skirting=12|skirtheight=0.1
 LAYER|0|0|Shaft floor / sub-level|0|0
 ROW|0|0|0|########################
 ROW|0|0|1|###########.....########
@@ -96,7 +97,7 @@ FIXTURE|0|33|3.75|4.35|9.891|0.333|0.333|0.089|0.3|0
 FIXTURE|0|34|5.25|4.55|9.891|0.139|0.137|0.123|1.1|0
 FIXTURE|0|38|5.55|4.15|9.891|0.093|0.301|0.424|0.2|0
 FIXTURE|0|26|3.4|5.6|9|0.94|0.862|1.096|2.4|1
-TERMINAL|0|4.6|4.8|9|0|SECURITY DESK 2 / NIGHT SHIFT|DIRECT LINE: LAB 4 IS MESSAGING YOU.|E: OPEN THE MESSAGE.|office_chat|0||3.1415927
+TERMINAL|0|4.6|4.8|9|0|SECURITY DESK 2 / NIGHT SHIFT|DIRECT LINE: LAB 4 IS MESSAGING YOU.|E: OPEN THE MESSAGE.|office_chat|0||3.1415927|desk=1
 # Her note, on the side desk. Who LAB 4 is, for anyone who reads the desk before the screen.
 FIXTURE|0|338|6.85|4.05|9.891|0.436|0.319|0.03|0.2|0
 TERMINAL|0|6.85|4.05|9|0|A NOTE / HER HANDWRITING|claire. you left your key at mine again. it's on the hook with our coats. three years and you still knock.|hr won't print a partner on my contact card so i wrote you in by hand. come home to me. x||0||3.1415927|2||0.891

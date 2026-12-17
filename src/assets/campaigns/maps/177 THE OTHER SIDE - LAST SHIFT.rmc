@@ -16,6 +16,7 @@ CAMPAIGN|THE OTHER SIDE / LAST SHIFT|0
 
 # ==== Map 0: THE OTHER SIDE / LAST SHIFT (campaign chunk 177, THE OTHER SIDE, sealed) ====
 MAP|0|THE OTHER SIDE / LAST SHIFT|169|2256|12|2.2|-20|0|28|0.26|industrial_night|1|0|0|0|0|92|0|8|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|THE OTHER SIDE / LAST SHIFT|-20|0
 ROW|0|0|0|########........########
 ROW|0|0|1|#......................#

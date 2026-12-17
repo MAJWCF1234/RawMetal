@@ -37,6 +37,7 @@ ScriptAction readAction(wire::Reader& r){ScriptAction a;a.type=ScriptAction::Typ
 void findClocks(const Game& g,std::vector<std::uint32_t>& out){
  for(int level=0;level<g.chunkCount();++level){const World& w=g.chunkWorld(level);
   for(const auto& s:w.timedSequences())out.push_back(s.timerState);
+  for(const auto& e:w.elevators())out.push_back(e.position);
   for(size_t i=0;i<w.actorTracks().size();++i)for(const char* f:{"idle_ms","step_mm","step_take","flinch_ms"})out.push_back(actorTrackState(w.actorTracks()[i].timerState,i,f));}
  out.push_back(g.chunkWorld(g.level()).cargoLift().positionState);out.push_back(stateId("storm_clock"));out.push_back(0);
  std::sort(out.begin(),out.end());out.erase(std::unique(out.begin(),out.end()),out.end());

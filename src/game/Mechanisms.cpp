@@ -111,6 +111,7 @@ std::array<electric::Flash,4> Game::weaponFlashes()const{
 // A terminal worked by a player (E on it, or a co-op guest's hand the host runs for them): what it does to
 // the world. The screen and its sounds are the hand's own (updateInteraction).
 int Game::operateTerminal(int terminal,int player){
+ if(terminal&ElevatorUse){operateElevator(terminal>>4&0x7FF,terminal&15);return 0;} // a co-op guest's hand on a lift
  if(terminal<0||terminal>=int(m_world.terminals().size()))return 0;
  const auto& t=m_world.terminals()[size_t(terminal)];
  const bool switches=t.activateState&&(!t.requireState||state(t.requireState));
@@ -170,6 +171,7 @@ float Game::alarmPulse()const{
 }
 void Game::updateMechanisms(float dt){
  if(dt>0)m_npcNavBudget=4;
+ updateElevators(dt);
  const auto& lift=m_world.cargoLift();
  if(lift.upper>lift.lower){
   float old=m_world.cargoLiftHeight();

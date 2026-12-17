@@ -16,6 +16,7 @@ CAMPAIGN|CITY OF ANGELS / THE NEST|0
 
 # ==== Map 0: CITY OF ANGELS / THE NEST (campaign chunk 166, THE CITY OF ANGELS, sealed) ====
 MAP|0|CITY OF ANGELS / THE NEST|193|2160|2.2|12|-20|0|8|0.26|industrial_night|0|0|1|0|0|85|0|6|0|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|CITY OF ANGELS / THE NEST|-20|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

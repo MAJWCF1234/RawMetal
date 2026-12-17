@@ -16,6 +16,7 @@ CAMPAIGN|DRILL CONTROL|0
 
 # ==== Map 0: DRILL CONTROL (campaign chunk 127, LOWER MINE, sealed) ====
 MAP|0|DRILL CONTROL|121|1608|21.8|12|-16|0|-11|0.26|industrial_night|0|0|0|1|0|61|0|5|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|DRILL CONTROL|-16|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

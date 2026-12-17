@@ -5,7 +5,12 @@
 #include "../RouteCache.h"
 namespace retro {
 namespace {
-StateId droneKey(int slot,std::string_view field){auto text="drone/slot/"+std::to_string(slot)+"/"+std::string(field);StateId key=2166136261u;for(unsigned char c:text)key=(key^c)*16777619u;return key|0x80000000u;}
+// "drone/slot/<n>/<field>", hashed as it is spelt. It used to build the string first, twelve thousand times a frame, in maps
+// that have never seen a drone.
+constexpr StateId droneHash(StateId key,std::string_view text){for(unsigned char c:text)key=(key^c)*16777619u;return key;}
+StateId droneKey(int slot,std::string_view field){static constexpr StateId stem=droneHash(2166136261u,"drone/slot/");
+ StateId key=stem;if(slot>=100||slot<0)key=droneHash(key,std::to_string(slot));else{if(slot>=10)key=(key^StateId('0'+slot/10))*16777619u;key=(key^StateId('0'+slot%10))*16777619u;}
+ return droneHash((key^StateId('/'))*16777619u,field)|0x80000000u;}
 float norm3(Point3 p){return std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);}
 bool sameTarget(const ShotHit&hit,const AiTarget&target){return target.valid()&&hit.kind==target.kind&&hit.index==target.index&&(hit.kind==ShotKind::Npc||hit.level==target.level);}
 }
@@ -23,6 +28,9 @@ AiTarget Game::engineerDroneTarget(int slot,int observerLevel)const{
 }
 bool Game::engineerDroneChunkNeeded(int level)const{
  for(int slot=0;slot<EngineerDroneSlots;++slot)if(state(droneKey(slot,"active"))&&(state(droneKey(slot,"level"))==level+1||state(droneKey(slot,"route_next"))==level+1))return true;return false;
+}
+void Game::engineerDroneChunks(std::vector<char>& needed)const{
+ for(int slot=0;slot<EngineerDroneSlots;++slot)if(state(droneKey(slot,"active")))for(const char* field:{"level","route_next"})if(const int level=state(droneKey(slot,field))-1;level>=0&&size_t(level)<needed.size())needed[size_t(level)]=1;
 }
 ShotHit Game::traceEngineerDrone(Point3 from,Point3 to,size_t)const{return tacticalGrenadeTrace(from,to);}
 bool Game::deployEngineerDrone(size_t owner){

@@ -46,16 +46,7 @@ constexpr District Districts[]={
 // coordinates, which an edit must leave alone.
 struct ChunkBehaviour {int first,last;const char* note;};
 constexpr ChunkBehaviour Behaviours[]={
- {0,2,"C++ picks this chunk's floor and wall textures while the map sets no SURFACE (Scene3D)."},
- {0,0,"Door order matters: chunk 1 pairs its entry door with this chunk's last door (residency group -1 streaming)."},
- {1,2,"Door order matters: residency group -1 pairs the transfer door (last) and entry door (first) with the neighbouring chunks."},
  {3,3,"The lift and reactor are C++ (Lift.cpp, Reactor.cpp): the cab is fixed at x/y 10-14, terminal 1 is the cab console, the last light is the cab lamp, the auth disk sits at 6,21, the hazmat corpse at 8.9,8.2; states lift_crashed, reactor_bulkhead_released."},
- {3,5,"Scene3D's default walls start at z -9 for this chunk."},
- {5,5,"Door order matters: chunk 6 pairs its entry door with this chunk's last door (residency group -1 streaming)."},
- {5,9,"The HUD shows a C++ map label here when no ZONE names the spot."},
- {6,9,"Door order matters: residency group -1 pairs the transfer door (last) and entry door (first) with the neighbouring chunks."},
- {6,9,"C++ gives this chunk the service floor texture while the map sets no SURFACE."},
- {10,10,"Door order matters: chunk 9 pairs its transfer door with this chunk's first door (residency group -1 streaming)."},
  {32,33,"Part of the Reactor Complex: chunk 3's reactor C++ reads this chunk's puzzle state."},
  {179,179,"New Game starts here (Settings.cpp)."}};
 
@@ -237,7 +228,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    if(d.haze[3]>=0)r.n(d.haze[0]).n(d.haze[1]).n(d.haze[2]).n(d.haze[3]);else r.f("").f("").f("").f("");
    r.f(d.wetness>=0?num(d.wetness):"");if(d.viewDistance>0)r.n(d.viewDistance);line(r,17);}
   for(int group:m.visibleResidencyGroups)line(Rec("VISIBLE_GROUP").i(mi).i(group));
-  if(m.wallSurface!=SurfaceDefault||m.floorSurface!=SurfaceDefault||m.ceilingSurface!=SurfaceDefault)line(Rec("SURFACE").i(mi).i(m.wallSurface).i(m.floorSurface).i(m.ceilingSurface));
+  if(m.wallSurface!=SurfaceDefault||m.floorSurface!=SurfaceDefault||m.ceilingSurface!=SurfaceDefault||m.skirting>=0)line(Rec("SURFACE").i(mi).i(m.wallSurface).i(m.floorSurface).i(m.ceilingSurface));
   for(const auto& made:m.madeMaterials){Rec r("MATERIAL");r.i(mi).i(made.slot).f(made.name).i(made.base).i(made.red).i(made.green).i(made.blue).n(made.tint).n(made.brightness).n(made.contrast).n(made.shine).n(made.metal).n(made.glow).n(made.bumps).n(made.size);
    if(!made.plain())r.n(made.weather).n(made.dirt).n(made.wet).i(made.red2).i(made.green2).i(made.blue2).n(made.two).i(made.world).i(made.seamless).i(made.stretch);line(r);}
   if(m.layers.size()>32)note("only the first 32 of "+std::to_string(m.layers.size())+" floor layers fit the format");
@@ -376,6 +367,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    if(p.round&&std::fabs((p.x2-p.x1)-(p.y2-p.y1))<1e-4f)r.n((p.x1+p.x2)*.5f).n((p.y1+p.y2)*.5f).n((p.x2-p.x1)*.5f).n(p.amount).i(p.puddle?1:0);
    else r.n(p.x1).n(p.y1).n(p.x2).n(p.y2).n(p.amount).i(p.puddle?1:0);line(r);}
   for(const auto& w:m.wearMarks)line(Rec("WEAR").i(mi).i(w.kind).n(w.x1).n(w.y1).n(w.x2).n(w.y2).n(w.width).n(w.amount));
+  for(const auto& e:m.elevators)line(Rec("LIFT").i(mi).n(e.x1).n(e.y1).n(e.x2).n(e.y2),6); // the rest is named, and rides on recordFields
   for(const auto& c:m.compactors)line(Rec("COMPACTOR").i(mi).n(c.x1).n(c.y1).n(c.x2).n(c.y2).n(c.bed).n(c.raised).n(c.period).st(c.stopState),9);
   for(const auto& h:m.navHints)line(Rec("NAV_HINT").i(mi).n(h.position.x).n(h.position.y).n(h.z).i(h.hint));
   for(const auto& s:m.shelters)line(Rec("SHELTER").i(mi).n(s.x1).n(s.y1).n(s.x2).n(s.y2).n(s.bottom).n(s.top));
@@ -529,7 +521,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  d.eq("visibleResidencyGroups",a.visibleResidencyGroups==b.visibleResidencyGroups,true);
  d.eq("openNorth",a.openNorth,b.openNorth);d.eq("openSouth",a.openSouth,b.openSouth);d.eq("openWest",a.openWest,b.openWest);d.eq("openEast",a.openEast,b.openEast);
  d.eq("wallSurface",a.wallSurface,b.wallSurface);d.eq("floorSurface",a.floorSurface,b.floorSurface);d.eq("ceilingSurface",a.ceilingSurface,b.ceilingSurface);
- d.eq("wallTurn",a.wallTurn,b.wallTurn);d.eq("floorTurn",a.floorTurn,b.floorTurn);d.eq("ceilingTurn",a.ceilingTurn,b.ceilingTurn);
+ d.eq("wallTurn",a.wallTurn,b.wallTurn);d.eq("floorTurn",a.floorTurn,b.floorTurn);d.eq("ceilingTurn",a.ceilingTurn,b.ceilingTurn);d.eq("skirting",a.skirting,b.skirting);d.eq("skirtHeight",a.skirtHeight,b.skirtHeight);
  d.count("layers",a.layers.size(),b.layers.size());
  for(size_t i=0;i<std::min(a.layers.size(),b.layers.size());++i){const auto&p=a.layers[i];const auto&q=b.layers[i];auto w=at("layer",i);d.eq(w+".name",p.name,q.name);d.eq(w+".elevation",p.elevation,q.elevation);d.eq(w+".thickness",p.thickness,q.thickness);for(size_t r=0;r<24;++r)d.eq(w+".row"+std::to_string(r),p.rows[r],q.rows[r]);}
  d.count("doors",a.doors.size(),b.doors.size());
@@ -585,6 +577,10 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  d.count("hazards",a.hazards.size(),b.hazards.size());
  for(size_t i=0;i<std::min(a.hazards.size(),b.hazards.size());++i){const auto&p=a.hazards[i];const auto&q=b.hazards[i];auto w=at("hazard",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);
   d.eq(w+".damage",p.damagePerSecond,q.damagePerSecond);d.eq(w+".state",p.enabledFlag,q.enabledFlag);d.eq(w+".value",p.enabledValue,q.enabledValue);d.eq(w+".invert",p.invertFlag,q.invertFlag);d.eq(w+".period",p.period,q.period);d.eq(w+".onTime",p.onTime,q.onTime);d.eq(w+".phase",p.phase,q.phase);}
+ d.count("lifts",a.elevators.size(),b.elevators.size());
+ for(size_t i=0;i<std::min(a.elevators.size(),b.elevators.size());++i){const auto&p=a.elevators[i];const auto&q=b.elevators[i];auto w=at("lift",i);
+  d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".look",p.look*100+p.shaft*10+p.sides,q.look*100+q.shaft*10+q.sides);d.eq(w+".stops",p.stops==q.stops&&p.floors==q.floors&&p.name==q.name&&p.locked==q.locked,true);
+  d.eq(w+".speed",p.speed,q.speed);d.eq(w+".wait",p.wait,q.wait);d.eq(w+".tall",p.tall,q.tall);d.eq(w+".start",p.start,q.start);d.eq(w+".wall",p.wall,q.wall);d.eq(w+".need",p.need,q.need);d.eq(w+".extras",p.gates*2+p.lamp,q.gates*2+q.lamp);}
  d.count("compactors",a.compactors.size(),b.compactors.size());
  for(size_t i=0;i<std::min(a.compactors.size(),b.compactors.size());++i){const auto&p=a.compactors[i];const auto&q=b.compactors[i];auto w=at("compactor",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bed",p.bed,q.bed);d.eq(w+".raised",p.raised,q.raised);d.eq(w+".period",p.period,q.period);d.eq(w+".stopState",p.stopState,q.stopState);}
  d.count("structures",a.structures.size(),b.structures.size());

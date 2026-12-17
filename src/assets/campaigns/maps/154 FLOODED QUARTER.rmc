@@ -16,6 +16,7 @@ CAMPAIGN|FLOODED QUARTER|0
 
 # ==== Map 0: FLOODED QUARTER (campaign chunk 154, THE SCRAP CITY, sealed) ====
 MAP|0|FLOODED QUARTER|193|1992|12|2.2|-20|0|-10|0.26|industrial_night|1|0|1|0|0|78|0|2|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|FLOODED QUARTER|-20|0
 ROW|0|0|0|######............######
 ROW|0|0|1|#......................#

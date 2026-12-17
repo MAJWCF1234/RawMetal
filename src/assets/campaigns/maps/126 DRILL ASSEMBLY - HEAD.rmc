@@ -16,6 +16,7 @@ CAMPAIGN|DRILL ASSEMBLY / HEAD|0
 
 # ==== Map 0: DRILL ASSEMBLY / HEAD (campaign chunk 126, LOWER MINE, sealed) ====
 MAP|0|DRILL ASSEMBLY / HEAD|145|1632|12|2.2|-24|0|8|0.26|industrial_night|1|0|0|0|0|61|0|5|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|DRILL ASSEMBLY / HEAD|-24|0
 ROW|0|0|0|#......................#
 ROW|0|0|1|#......................#

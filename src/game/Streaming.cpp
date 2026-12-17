@@ -25,8 +25,8 @@ int Game::boundaryPartner(int level,const Door& door)const{
 }
 void Game::useDoor(int index){
  auto door=m_world.doors()[index];m_world.toggleDoor(index);bool opening=!door.opening;
- if((m_worldId==WorldId::Custom||m_world.definition().residencyGroup>=0)&&(door.entry||door.transfer)){
-  // Custom campaign indices are authoring IDs, not spatial directions. Find
+ if(door.entry||door.transfer){
+  // Map numbers are authoring IDs, not spatial directions. Find
   // the chunk on the opposite side of this boundary in world coordinates.
   auto origin=chunkOffset(m_level);Vec2 probe{origin.x+(door.left+door.right)*.5f,origin.y+(door.entry?-.05f:24.05f)};
   for(int level=0;level<chunkCount();++level)if(level!=m_level){auto otherOrigin=chunkOffset(level);
@@ -34,9 +34,6 @@ void Game::useDoor(int index){
    ensureChunk(level);int best=boundaryPartner(level,door);
    if(best>=0&&!doorLocked(m_chunks[level].world.doors()[best]))m_chunks[level].world.setDoor(best,door.open,opening);break;
   }
- }else{
-  if(door.transfer&&m_level+1<chunkCount()){ensureChunk(m_level+1);auto&next=m_chunks[m_level+1].world;if(!next.doors().empty()&&!doorLocked(next.doors()[0]))next.setDoor(0,door.open,opening);}
-  if(door.entry&&m_level>0){ensureChunk(m_level-1);auto&previous=m_chunks[m_level-1].world;if(!previous.doors().empty()&&!doorLocked(previous.doors().back()))previous.setDoor(int(previous.doors().size())-1,door.open,opening);}
  }
  // A swinging leaf's own sounds come from it as it moves (updateDoorPlay).
  if(!door.swinging)sound(Sound::Door,.65f);
@@ -113,32 +110,6 @@ void Game::updateStreaming(float dt){
    else if(m_chunks[level].resident){m_chunks[level].world.unloadGeometry();m_chunks[level].resident=false;}
   }
   prebuildNavGraph();(void)dt;return;
- }
- // Doors form a short transfer vestibule. Keep both geometries until the
- // opaque leaves fully close, then release static geometry, retaining state.
- for(int index=0;index<int(m_world.doors().size());++index){auto door=m_world.doors()[index];
-  if(!door.opening&&door.open>0&&door.rest<0&&door.spans(m_player.pos,-.25f)&&std::fabs(door.across(m_player.pos)-door.y)<.55f){m_world.openDoor(index);door=m_world.doors()[index];}
-  if(door.transfer&&m_level+1<chunkCount()){auto&next=m_chunks[m_level+1].world;if(!next.doors().empty()&&!doorLocked(next.doors()[0]))next.setDoor(0,door.open,door.opening);}
-  if(door.entry&&m_level>0){auto&previous=m_chunks[m_level-1].world;if(!previous.doors().empty()&&!doorLocked(previous.doors().back()))previous.setDoor(int(previous.doors().size())-1,door.open,door.opening);}
- }
- for(int level=0;level<chunkCount();++level)if(level!=m_level){bool needed=friendlyNeeded[size_t(level)];
-  auto approaching=[&](const Door& door){
-   const Vec2 at=door.local(m_player.pos),centre=door.centre();
-   float dx=std::max({door.left-at.x,0.f,at.x-door.right});
-   float dy=std::fabs(at.y-door.y);
-   float base=m_world.floorHeight(centre.x,centre.y)+door.z;
-   return dx*dx+dy*dy<20.25f&&std::fabs(m_player.z-base)<2.f;
-  };
-  if(level==m_level+1){
-   needed|=m_world.openSouthBoundary();
-   if(!needed&&!m_world.doors().empty()){auto&d=m_world.doors().back();needed=d.transfer&&(d.opening||d.open>0||approaching(d));}
-  }
-  if(level==m_level-1){
-   needed|=m_world.openNorthBoundary();
-   if(!needed&&!m_world.doors().empty()){auto&d=m_world.doors().front();needed=d.entry&&(d.opening||d.open>0||approaching(d));}
-  }
-  if(needed)ensureChunk(level);
-  else if(m_chunks[level].resident){m_chunks[level].world.unloadGeometry();m_chunks[level].resident=false;}
  }
  prebuildNavGraph();(void)dt;
 }

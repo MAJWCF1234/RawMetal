@@ -49,6 +49,8 @@ layout(location=7) out float outParallax;
 // Painterly Horizon LOD impostors: fractional atlas column and row, packed
 // grid size (columns*16+rows) and the far fade; zero for everything else.
 layout(location=8) out vec4 outImpostor;
+// Drawn twice from the same numbers (the depth pass, then the light): the second must land on the first to the last bit.
+invariant gl_Position;
 
 
 vec3 cameraVector(vec3 v){
@@ -118,10 +120,24 @@ void main(){
   int side=0;float alignment=-1.e30;
   for(int i=0;i<6;++i){float match=dot(n,actors.actor[index].normalBrightness[i].xyz);if(match>alignment){alignment=match;side=i;}}
   vec4 source0=actors.actor[index].light0[side],source1=actors.actor[index].light1[side];
+  float sideBrightness=actors.actor[index].normalBrightness[side].w;
+  // A model (not a body) blends the sides its face turns to, as ExteriorLighting.h does for the CPU.
+  bool blended=actors.actor[index].surfaceNormal[3].w>0.5;
+  if(blended){
+   float total=0.0;float shares[6];
+   for(int i=0;i<6;++i){float match=max(0.0,dot(n,actors.actor[index].normalBrightness[i].xyz));shares[i]=match*match;total+=shares[i];}
+   bool flatFace=!(total>1.e-20)||isinf(total);
+   sideBrightness=0.0;vec3 sum0=vec3(0),sum1=vec3(0);
+   for(int i=0;i<6;++i){float share=flatFace?1.0/6.0:shares[i]/total;
+    sideBrightness+=actors.actor[index].normalBrightness[i].w*share;
+    vec4 a=actors.actor[index].light0[i],b=actors.actor[index].light1[i];sum0+=a.xyz*(a.w*share);sum1+=b.xyz*(b.w*share);}
+   float l0=length(sum0),l1=length(sum1);
+   source0=l0>1.e-8?vec4(sum0/l0,l0):vec4(0);source1=l1>1.e-8?vec4(sum1/l1,l1):vec4(0);
+  }
 #ifdef RAWMETAL_ACTOR_INSTANCES
-  adjustedLighting=vec4(actors.actor[index].normalBrightness[side].w*faceLight,position.w,0.22,0.0);
+  adjustedLighting=vec4(sideBrightness*faceLight,position.w,0.22,0.0);
 #else
-  adjustedLighting=vec4(actors.actor[index].normalBrightness[side].w,position.w,0.22,0.0);
+  adjustedLighting=vec4(sideBrightness,position.w,0.22,0.0);
 #endif
   adjustedLight0=vec4(0);adjustedLight1=vec4(0);
   bool tangentActive=worldNormal.z>=0.0&&(source0.w!=0.0||source1.w!=0.0);
@@ -141,7 +157,7 @@ void main(){
      vec3 geometricNormal=cross(tangent,bitangent);
      float geometricSquared=dot(geometricNormal,geometricNormal);
      if(geometricSquared>1.e-30&&geometricSquared<1.e30){
-      vec3 normal=stableUnit(actors.actor[index].surfaceNormal[side].xyz);
+      vec3 normal=blended?stableUnit(cameraVector(n)):stableUnit(actors.actor[index].surfaceNormal[side].xyz);
       adjustedLight0=vec4(dot(tangent,source0.xyz),dot(bitangent,source0.xyz),dot(normal,source0.xyz),source0.w);
       adjustedLight1=vec4(dot(tangent,source1.xyz),dot(bitangent,source1.xyz),dot(normal,source1.xyz),source1.w);
       adjustedLighting.z+=source0.w*max(0.0,adjustedLight0.z)+source1.w*max(0.0,adjustedLight1.z);

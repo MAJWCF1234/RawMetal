@@ -16,6 +16,7 @@ CAMPAIGN|PUMP STATION DEEP|0
 
 # ==== Map 0: PUMP STATION DEEP (campaign chunk 122, LOWER MINE, sealed) ====
 MAP|0|PUMP STATION DEEP|145|1584|21.8|12|-20|0|-12|0.26|industrial_night|0|0|0|1|0|58|0|5|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|PUMP STATION DEEP|-20|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

@@ -304,7 +304,7 @@ void SoftwareRenderer::prepareAhead(const Game& game){
  // while meshes decode so we use the full available crossing budget.
  // m_warmJobs retains ownership even when the target changes.
  if(!urgent&&m_aheadModels.valid()&&m_aheadModels.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
- const double slice=m_vrRendering?2.:urgent?8.:close?4.5:1.5;
+ const double slice=m_vrRendering?2.:urgent?8.:close?2.:1.;
  AheadBuild build{m_aheadWorld.get(),std::min(slice,m_buildBudgetMs)};
  m_ahead=&build;try{drawScene(game,false,target);}catch(...){m_ahead=nullptr;throw;}m_ahead=nullptr;
  if(build.done){m_aheadDone[target]={stamp,build.key};m_aheadWorld.reset();m_aheadLevel=-1;}
@@ -347,7 +347,7 @@ bool SoftwareRenderer::enableHardware(void* window){
  try{m_gpu=std::make_unique<GpuRenderer>(static_cast<HWND>(window));
   // Every atlas the engine holds, in this order, worked on all cores and uploaded in turn.
   std::vector<GpuRenderer::PrepareItem> queued;auto queue=[&](const Texture& texture){queued.push_back({&texture,nullptr});};
-  for(const auto*texture:{&m_ashfallSky,&m_coastSky,&m_coastWater,&m_murkWater,&m_muzzleFlash,&m_pumpTexture,&m_compressorTexture,&m_pipeTexture,&m_gateTexture,&m_pressureWall,&m_pressureFloor,&m_pressureMetal,&m_transferSign,&m_pumpSign,&m_controlSign,&m_surfaceSign,  &m_liftSign,&m_liftDispatch,&m_wall,&m_floor,&m_metal,&m_serviceFloor,&m_serviceCeiling,&m_officeCarpet,&m_arms,&m_weaponTexture,&m_enemyTexture,&m_waspTexture,&m_bruteTexture,&m_wingTexture,&m_medkitTexture,&m_shellsTexture,&m_nineTexture,&m_barrelTexture,&m_crateTexture,&m_concrete,&m_concreteFloor,&m_bulkhead,    &m_hazard,&m_chemicalSign,  &m_signRust,&m_panelMetal,&m_routePaint,&m_redPaint,&m_terminalTexture,&m_cautionSign})queue(*texture);
+  for(const auto*texture:{&m_ashfallSky,&m_coastSky,&m_coastWater,&m_murkWater,&m_muzzleFlash,&m_pumpTexture,&m_compressorTexture,&m_pipeTexture,&m_gateTexture,&m_pressureWall,&m_pressureWallTop,&m_officeWallTop,&m_pressureFloor,&m_pressureMetal,&m_transferSign,&m_pumpSign,&m_controlSign,&m_surfaceSign,  &m_liftSign,&m_liftDispatch,&m_wall,&m_floor,&m_metal,&m_serviceFloor,&m_serviceCeiling,&m_officeCarpet,&m_arms,&m_weaponTexture,&m_enemyTexture,&m_waspTexture,&m_bruteTexture,&m_wingTexture,&m_medkitTexture,&m_shellsTexture,&m_nineTexture,&m_barrelTexture,&m_crateTexture,&m_concrete,&m_concreteFloor,&m_bulkhead,    &m_hazard,&m_chemicalSign,  &m_signRust,&m_panelMetal,&m_routePaint,&m_redPaint,&m_terminalTexture,&m_cautionSign})queue(*texture);
   for(const auto*texture:{&m_blood,&m_wardenTexture,&m_mutantTexture,&m_snatcherTexture,&m_chimeraTexture,&m_cursedTexture,&m_cursedGlow,&m_minerTexture,&m_minerGlow,&m_pointerTexture,&m_consoleTexture,&m_feedSign,&m_returnSign,  &m_terrainDirt,&m_terrainRock,&m_coastSand,&m_coastRock,&m_framePaint,&m_yellowSteel,&m_redSteel,&m_paleSteel,&m_panelSteel})queue(*texture);for(const auto&texture:m_bloodVariants)queue(texture);
   for(const auto&texture:m_hazmatTextures)queue(texture);
   // Worker/Witness materials are large too. Deferring their mip construction
@@ -725,7 +725,10 @@ for(auto&pixel:m_coastWater.pixels)pixel=seaTint(pixel);for(auto&mip:m_coastWate
  surface(SurfacePaintedTeal,TealBandFinish,7,8);surface(SurfacePaintedGreen,TealBandFinish+1,7,8);surface(SurfacePaintedMaroon,TealBandFinish+2,7,8);
  // Pressure and office plaster are the finishes maps already use, at their repeats.
  m_surfaceSets[SurfacePressure]={&m_pressureWall,&m_pressureFloor,&m_facilityTextures.at("ceiling_1"),{2,3},.5f,.5f};
- m_surfaceSets[SurfaceOfficePlaster]={&m_officeWall,&m_securityCarpet,&m_dropCeiling,{1,1},1,1};
+ m_surfaceSets[SurfacePressure].plate=&m_floor;
+ for(int area=0;area<3;++area)m_surfaceSets[size_t(SurfaceFoundry+area)]={&m_areaWalls[size_t(area)],&m_areaFloors[size_t(area)],&m_facilityTextures.at("ceiling_1"),{2,3},2.f,.5f,&m_floor};
+ m_surfaceSets[SurfaceService]={&m_pressureWall,&m_pressureFloor,&m_serviceCeiling,{2,3},.5f,.5f,&m_serviceFloor,.82f};
+ m_surfaceSets[SurfaceOfficePlaster]={&m_officeWall,&m_securityCarpet,&m_dropCeiling,{1.3f,2},1,1};
  // Physically based materials (Materials.h): every surface takes a class (painted metal, bare steel,
  // rust, chrome, concrete, glazed tile, lab vinyl, bare and varnished wood, fabric, rubber, plastic,
  // glass...) with its physical range of roughness and its metalness, and a surface map derived from its
@@ -765,6 +768,10 @@ startupMark("engine textures"); m_concreteFloor=m_concrete;
   for(auto* water:{&m_water,&m_murkWater,&m_coastWater})apply(*water,M::Water,"water");
   apply(m_glassTexture,M::Glass,"glass");
   applyMaterials(jobs);}startupMark("material jobs");
+ // These two were painted as a whole wall, foot to head: damp and a tide line at the bottom, dark blocks and a plank.
+ // Tiled, a tall hall had flooded four times and an office wore a striped jumper. Once each, then clean wall.
+ m_pressureWallTop=wallRows(m_pressureWall,0,128,true);m_pressureWall.band=3.f;m_pressureWall.above=&m_pressureWallTop;
+ m_officeWallTop=wallRows(m_officeWall,0,113,false);m_officeWall.band=2.f;m_officeWall.above=&m_officeWallTop;
  m_logo=loadEmbeddedPng(2);m_logo.clampEdges=true;
 }
 SoftwareRenderer::Texture SoftwareRenderer::loadSurfaceFinish(int index){
@@ -838,13 +845,16 @@ const SoftwareRenderer::Texture& SoftwareRenderer::madeTexture(const MadeMateria
  const float bumps=made.bumps*(1.f-made.wet*.35f);
  for(auto& level:t.normalLevels)for(auto& n:level){n.x*=bumps;n.y*=bumps;const float length=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);if(length>1e-5f){n.x/=length;n.y/=length;n.z/=length;}}
  if(made.glow>0){t.emission.resize(t.pixels.size());for(size_t i=0;i<t.pixels.size();++i){const auto p=t.pixels[i];std::uint32_t lit=0xff000000u;for(int c=0;c<3;++c)lit|=std::uint32_t(float((p>>(c*8))&255)*made.glow)<<(c*8);t.emission[i]=lit;}}
- Vec2 repeat=finishRepeat(base);if(repeat.x<=0)repeat={2,2};
+ Vec2 repeat=finishRepeat(base);if(repeat.x<=0||&base==&m_officeWall)repeat={2,2};
  m_made.push_back({key,std::move(out),repeat.x*made.size});
  return *m_made.back().texture;
 }
 Vec2 SoftwareRenderer::finishRepeat(const Texture& texture)const{
  for(const auto& made:m_made)if(&texture==made.texture.get())return {made.repeat,made.repeat};
  for(size_t i=0;i<m_surfaceTextures.size();++i)if(&texture==&m_surfaceTextures[i])return {surfaceFinishes[i].repeat,surfaceFinishes[i].repeat};
+ if(&texture==&m_pressureWall||&texture==&m_pressureWallTop)return {2,3};
+ if(&texture==&m_officeWall)return {1.3f,2};
+ if(&texture==&m_officeWallTop)return {1.3f,2.f*113/256};
  return {};
 }
 // Every facility texture's shared finish (engine and library alike): calibrated albedo for the
@@ -1185,7 +1195,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  const auto&p=game.player();
  const auto paper=rgb(236,228,214),muted=rgb(146,138,128),amber=rgb(232,160,60),red=rgb(214,32,26);
  const char* zone=game.world().zoneName(p.pos,p.z);
- const char* mapLabel=zone?zone:game.world().custom()?game.world().customMapName():!game.world().campaign()?"ASHFALL / SURFACE":game.level()>=10?CampaignMapNames[game.level()]:game.level()==9?"18 WASTE HANDLING":game.level()==8?"17 UTILITY JUNCTION":game.level()==7?"16 PUMP ANNEX":game.level()==6?"15 CABLE VAULTS":game.level()==5?"14 COOLANT RETURN":CampaignMapNames[game.level()]; // Maps 0-4 name every spot through zones.
+ const char* mapLabel=zone?zone:game.world().custom()?game.world().customMapName():!game.world().campaign()?"ASHFALL / SURFACE":CampaignMapNames[game.level()];
  const auto bone=rgb(236,228,214),black=rgb(0,0,0);
  // Shut in a locker the leaves are all there is to see, but for the band of
  // vent holes punched through them: Scene3D draws the real leaves from inside
@@ -1730,7 +1740,7 @@ void SoftwareRenderer::render(const Game& game){
     if(!m_gpu||(faces==m_gpu->shadowFacesDrawn()&&captures==m_gpu->reflectionCaptures()&&bakes==m_probeBakesTaken&&!m_gpu->shadowsPending()&&!m_gpu->reflectionsPending()))break;}}
   catch(...){m_settlingFrame=false;throw;}
   m_settlingFrame=false;return;}
- auto start=std::chrono::steady_clock::now();auto afterSubmission=start;m_view=game.view();if(m_vrScripted&&m_vrViewSet)m_view=m_vrView;
+ auto start=std::chrono::steady_clock::now();auto afterSubmission=start;bool finishing=false;m_view=game.view();if(m_vrScripted&&m_vrViewSet)m_view=m_vrView;
  m_bodyOutside=false;
  // A lens position the camera may take: in sight of her head and with room
  // round it (a .4 m box clear of walls, pillars, props and doors).
@@ -1854,15 +1864,17 @@ void SoftwareRenderer::render(const Game& game){
  // can publish or replace those meshes while the other is already using them.
  // Whose arms are drawn is chosen here too: tracked hands (VR) never go through prepareViewModel.
  if(!game.titleScreen())m_kitView=playerBody(game.settings().character).character==3;
+ const bool trackedHands=(m_vrRendering||m_vrScripted)&&!game.titleScreen();
+ const bool showViewModel=!game.titleScreen()&&!m_environmentInspection&&!m_bodyOutside&&
+     ((game.hiddenLocker()<0&&!game.lockerViewLocked())||game.lockerHands());
+ const bool poseVisible=showViewModel&&game.scopeBlend()<=.2f&&
+     (!game.handsLowered()||game.heldNpc()>=0||game.lockerHands());
+ // The arms are posed on the worker from the very start of the frame: the room is drawn so much quicker than it was that
+ // it had begun to stand about waiting for her elbows.
+ bool posing=false;m_poseReady=false;
+ if(m_gpu&&!trackedHands&&poseVisible&&m_animationWorker&&!game.holdingClutter()&&!m_vrReuseScene){posing=true;m_animationWorker->start([&]{prepareViewModel(game);});}
  auto scene=[&]{
-  const bool trackedHands=(m_vrRendering||m_vrScripted)&&!game.titleScreen();
-  const bool showViewModel=!game.titleScreen()&&!m_environmentInspection&&!m_bodyOutside&&
-      ((game.hiddenLocker()<0&&!game.lockerViewLocked())||game.lockerHands());
-  const bool poseVisible=showViewModel&&game.scopeBlend()<=.2f&&
-      (!game.handsLowered()||game.heldNpc()>=0||game.lockerHands());
-  const bool parallel=!trackedHands&&poseVisible&&m_gpuFrame&&m_animationWorker&&!game.holdingClutter();
-  m_poseReady=false;
-  if(parallel)m_animationWorker->start([&]{prepareViewModel(game);});
+  const bool parallel=std::exchange(posing,false);
   try{
    const float background=1.f-game.darkness();clear(rgb(int(12*background),int(16*background),int(18*background)));
    {perf::Scope profile(perf::Sky);drawSky(game);}
@@ -1905,7 +1917,10 @@ void SoftwareRenderer::render(const Game& game){
   {std::vector<std::array<float,16>> lamps;std::vector<float> powers;
    for(int level=0;level<game.chunkCount();++level){if(!nearbyFull(level))continue;
     const auto&chunk=game.chunkWorld(level);auto offset=game.chunkOffset(level);
-    for(const auto&lamp:chunk.lights()){if((chunk.hasLift()&&&lamp==&chunk.lights().back())||lamp.intensity<=0)continue;auto e=lamp.emitter();game.hungLampAt(lamp,e);lamps.push_back({e.x+offset.x,e.y+offset.y,e.z,lamp.range*lookLampReach(),lamp.intensity*lookLampPunch(),lamp.kelvin,lamp.tint,(lamp.shadows?1.f:-1.f)*(lamp.beamCode()+(lamp.switchable()?16.f:0.f)),lamp.fittingWidth*.5f,lamp.fittingDepth*.5f,chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z)-lamp.fittingHeight,chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z),lamp.yaw,lamp.gel.x,lamp.gel.y,lamp.gel.z});powers.push_back(game.lampPower(lamp));}
+    // The roof over a lamp: asked again when the map changes, and once a second in case it changed quietly.
+    auto&roofs=m_lampRoofs[size_t(level)];const std::uint64_t stamp=(std::uint64_t(chunk.definitionIdentity().serial)*1099511628211ull^game.staticRevision(level))*1099511628211ull^game.renderSerial();
+    if(roofs.stamp!=stamp||roofs.height.size()!=chunk.lights().size()||++roofs.age>60+level%30){roofs.stamp=stamp;roofs.age=0;roofs.height.clear();for(const auto&lamp:chunk.lights())roofs.height.push_back(chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z));}
+    for(const auto&lamp:chunk.lights()){if((chunk.hasLift()&&&lamp==&chunk.lights().back())||lamp.intensity<=0)continue;auto e=lamp.emitter();game.hungLampAt(lamp,e);lamps.push_back({e.x+offset.x,e.y+offset.y,e.z,lamp.range*lookLampReach(),lamp.intensity*lookLampPunch(),lamp.kelvin,lamp.tint,(lamp.shadows?1.f:-1.f)*(lamp.beamCode()+(lamp.switchable()?16.f:0.f)),lamp.fittingWidth*.5f,lamp.fittingDepth*.5f,roofs.height[size_t(&lamp-chunk.lights().data())]-lamp.fittingHeight,roofs.height[size_t(&lamp-chunk.lights().data())],lamp.yaw,lamp.gel.x,lamp.gel.y,lamp.gel.z});powers.push_back(game.lampPower(lamp));}
    }
    if(lamps.size()>256){Point3 eye{m_view.pos.x+origin.x,m_view.pos.y+origin.y,m_view.z+m_view.eye};
     std::vector<std::pair<float,size_t>> order;for(size_t i=0;i<lamps.size();++i){float dx=lamps[i][0]-eye.x,dy=lamps[i][1]-eye.y,dz=lamps[i][2]-eye.z;order.push_back({dx*dx+dy*dy+dz*dz,i});}
@@ -1944,7 +1959,12 @@ void SoftwareRenderer::render(const Game& game){
   const float darkness=game.darkness();for(int c=0;c<3;++c)atmosphere[size_t(c)]*=1.f-darkness;
   const float gloom=std::min(1.f,darkness+game.stormIntensity()*.5f);
   m_gpu->setDarkness(gloom,.045f-.033f*gloom,game.weaponFlashes());
-  m_gpu->setAtmosphere(atmosphere);{const auto fade=game.viewFade(m_view.pos,m_view.angle,.9f);m_gpu->setViewFade(fade.start,fade.end,fade.voidTone);}m_gpu->setActorEmitCaching(m_actorEmitCaching);m_gpuFrame=true;auto a=std::chrono::steady_clock::now();perf::costs[perf::RenderSetup]+=std::chrono::duration<double,std::milli>(a-start).count();if(!m_vrReuseScene)scene();if(!m_vrReuseScene)updatePlants(game);m_gpu->setPlants(m_plants.gpu().data(),m_plants.gpu().size());auto b=std::chrono::steady_clock::now();m_gpu->finish(m_pixels);auto c=std::chrono::steady_clock::now();afterSubmission=c;m_sceneMs=std::chrono::duration<double,std::milli>(b-a).count();m_submitMs=std::chrono::duration<double,std::milli>(c-b).count();m_gpuFrame=false;}
+  m_gpu->setAtmosphere(atmosphere);{const auto fade=game.viewFade(m_view.pos,m_view.angle,.9f);m_gpu->setViewFade(fade.start,fade.end,fade.voidTone);}m_gpu->setActorEmitCaching(m_actorEmitCaching);m_gpuFrame=true;auto a=std::chrono::steady_clock::now();perf::costs[perf::RenderSetup]+=std::chrono::duration<double,std::milli>(a-start).count();if(!m_vrReuseScene)scene();if(!m_vrReuseScene)updatePlants(game);m_gpu->setPlants(m_plants.gpu().data(),m_plants.gpu().size());auto b=std::chrono::steady_clock::now();
+  // The vertices are all in; packing and recording them needs nothing more from the game, and the HUD nothing from them.
+  finishing=directPresentation&&m_animationWorker&&!m_vrRendering&&!m_environmentInspection&&!debuglayer::visible&&!m_editorMapDiagnostics;
+  if(finishing)m_animationWorker->start([this,profiling=perf::enabled]{perf::enabled=profiling;perf::costs.fill(0);const auto from=std::chrono::steady_clock::now();m_gpu->finish(m_pixels);m_finishCosts=perf::costs;m_finishMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();});
+  else m_gpu->finish(m_pixels);
+  auto c=std::chrono::steady_clock::now();afterSubmission=c;m_sceneMs=std::chrono::duration<double,std::milli>(b-a).count();m_submitMs=std::chrono::duration<double,std::milli>(c-b).count();m_gpuFrame=false;}
   catch(const std::exception&e){if(m_vrRendering)throw;m_gpuFrame=false;m_gpu.reset();m_gpuName="Software fallback: "+std::string(e.what());std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
    // Mid-session fallbacks are rare and look like a sudden quality drop; keep an appended record for diagnosis.
    std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<e.what()<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";m_width=logicalWidth;m_height=logicalHeight;m_pixels.resize(size_t(m_width*m_height));m_zbuffer.resize(size_t(m_width*m_height));directPresentation=false;nativeTarget=false;scene();}}
@@ -1986,6 +2006,9 @@ void SoftwareRenderer::render(const Game& game){
  auto overlayEnd=std::chrono::steady_clock::now();perf::costs[perf::Overlay]+=std::chrono::duration<double,std::milli>(overlayEnd-afterSubmission).count();float ms=std::chrono::duration<float,std::milli>(overlayEnd-start).count();m_frameMs=m_frameMs==0?ms:m_frameMs*.9f+ms*.1f;
  if(game.showFps()){char info[96];std::snprintf(info,sizeof(info),"%s %dX%d RENDER %.1F MS / %.0F FPS",m_gpu?"VULKAN":"CPU",sceneWidth,sceneHeight,m_frameMs,1000.f/std::max(.01f,m_frameMs));text(12,m_height-50,info,rgb(225,200,130));}
  m_presentMs=0;
+ if(finishing)try{const auto from=std::chrono::steady_clock::now();m_animationWorker->wait();perf::costs[perf::PoseWait]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();m_submitMs=m_finishMs;for(size_t i=0;i<m_finishCosts.size();++i)perf::costs[i]+=m_finishCosts[i];}
+  catch(const std::exception&e){m_gpu.reset();m_gpuName="Software fallback: "+std::string(e.what());std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
+   std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<e.what()<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";directPresentation=false;}
  if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?.17f:game.paused()?.25f:game.inventoryOpen()?.22f:1.f;float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);m_gpu->present(m_pixels.data(),m_width,m_height,underwater,sceneDim,game.damageFlash(),shotKick,game.alarmPulse());m_presentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();}
 }
 }

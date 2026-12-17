@@ -46,6 +46,8 @@ vec3 viewNormal(vec2 at,vec3 center){
  vec3 n=normalize(cross(dy,dx));
  return dot(n,center)>0.0?-n:n;
 }
+// Scene pixels to one of the occlusion and shadow stages' (2 when they were drawn at half size).
+int stageStep(){return textureSize(sceneImage,0).x>textureSize(shadowImage,0).x?2:1;}
 // The occlusion stage rotates its kernel on a 4x4 Bayer grid; averaging the
 // 4x4 neighbourhood with similar depth removes that pattern without bleeding
 // across silhouettes (denoisedBoth below).
@@ -53,11 +55,11 @@ vec3 viewNormal(vec2 at,vec3 center){
 // Lamp visibility and coloured shafts from the shadow stage, filtered like the occlusion.
 vec4 denoisedShadow(float depth){
  vec4 sum=vec4(0.0);float weight=0.0;
- vec2 base=(floor(uv/p.frame.xy-1.5)+0.5)*p.frame.xy;
+ int scale=stageStep();ivec2 last=textureSize(sceneImage,0)-1,stageLast=textureSize(shadowImage,0)-1,base=ivec2(gl_FragCoord.xy)/scale-1;
  for(int y=0;y<4;++y)for(int x=0;x<4;++x){
-  vec2 at=base+vec2(x,y)*p.frame.xy;
-  float w=exp(-abs(texture(sceneImage,at).a-depth)/(0.04*depth+0.02));
-  sum+=texture(shadowImage,at)*w;weight+=w;
+  ivec2 at=clamp(base+ivec2(x,y),ivec2(0),stageLast);
+  float w=exp(-abs(texelFetch(sceneImage,min(at*scale,last),0).a-depth)/(0.04*depth+0.02));
+  sum+=texelFetch(shadowImage,at,0)*w;weight+=w;
  }
  return weight>0.0?sum/weight:vec4(1.0,0.0,0.0,0.0);
 }
@@ -65,12 +67,12 @@ vec4 denoisedShadow(float depth){
 // lamp visibility, so a surface pixel reads the depth once instead of twice.
 void denoisedBoth(float depth,out vec4 occlusion,out vec4 shadow){
  vec4 occlusionSum=vec4(0.0);vec4 shadowSum=vec4(0.0);float weight=0.0;
- vec2 base=(floor(uv/p.frame.xy-1.5)+0.5)*p.frame.xy;
+ int scale=stageStep();ivec2 last=textureSize(sceneImage,0)-1,stageLast=textureSize(shadowImage,0)-1,base=ivec2(gl_FragCoord.xy)/scale-1;
  for(int y=0;y<4;++y)for(int x=0;x<4;++x){
-  vec2 at=base+vec2(x,y)*p.frame.xy;
-  float sampleDepth=texture(sceneImage,at).a;
+  ivec2 at=clamp(base+ivec2(x,y),ivec2(0),stageLast);
+  float sampleDepth=texelFetch(sceneImage,min(at*scale,last),0).a;
   float w=exp(-abs(sampleDepth-depth)/(0.04*depth+0.02));
-  occlusionSum+=texture(occlusionImage,at)*w;shadowSum+=texture(shadowImage,at)*w;weight+=w;
+  occlusionSum+=texelFetch(occlusionImage,at,0)*w;shadowSum+=texelFetch(shadowImage,at,0)*w;weight+=w;
  }
  occlusion=weight>0.0?occlusionSum/weight:texture(occlusionImage,uv);
  shadow=weight>0.0?shadowSum/weight:vec4(1.0,0.0,0.0,0.0);

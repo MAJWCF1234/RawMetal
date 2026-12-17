@@ -543,7 +543,7 @@
         }
         if (k == "FIXTURE" && f.size() > 2 && natureModel(int(number(f[2], -1))))
           continue;
-        if (k != "STRUCT" && k != "PRIM" && k != "STAIR" && k != "DOOR" && k != "FIXTURE" && k != "TERMINAL" && k != "BREAKABLE" && k != "COMPACTOR")
+        if (k != "STRUCT" && k != "PRIM" && k != "STAIR" && k != "DOOR" && k != "FIXTURE" && k != "TERMINAL" && k != "BREAKABLE" && k != "COMPACTOR" && k != "LIFT")
           continue;
         if (auto box = creationBox(f))
           natureObstacles.push_back(*box);

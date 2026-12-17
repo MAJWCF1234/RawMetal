@@ -16,6 +16,7 @@ CAMPAIGN|CITY OF ANGELS / THE FRONT|0
 
 # ==== Map 0: CITY OF ANGELS / THE FRONT (campaign chunk 168, THE CITY OF ANGELS, sealed) ====
 MAP|0|CITY OF ANGELS / THE FRONT|169|2184|12|2.2|-20|0|24|0.26|industrial_night|1|0|1|1|0|86|0|6|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|CITY OF ANGELS / THE FRONT|-20|0
 ROW|0|0|0|########........########
 ROW|0|0|1|#......................#

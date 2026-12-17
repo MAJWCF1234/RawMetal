@@ -179,7 +179,7 @@ bool benchTerminal(const World& world,const Terminal& terminal){
  // An authored height means the CRT sits on existing furniture or a built island —
  // do not invent a second freestanding desk (Containment A's monitoring table).
  if(terminal.z>.2f)return false;
- return world.campaign()&&world.level()>=6&&!terminal.control&&terminal.reactorAction==0;
+ (void)world;return terminal.desk&&!terminal.control&&terminal.reactorAction==0;
 } // Reactor consoles keep their own housing.
 bool insideTerminal(const World& world,const Terminal& terminal,float x,float y){
  if(terminal.paper()&&!terminal.paperOnBench())return false; // the wall or the desk does the colliding
@@ -189,7 +189,7 @@ bool insideTerminal(const World& world,const Terminal& terminal,float x,float y)
 float terminalHeight(const World& world,const Terminal& terminal,float x,float y){
  if(!benchTerminal(world,terminal))return .95f;
  if(terminal.paper())return .815f; // the bench top: no monitor, no keyboard
- float yaw=world.level()==6&&!world.authored()?-kPi*.5f:terminal.yaw,c=std::cos(yaw),s=std::sin(yaw);
+ float yaw=terminal.yaw,c=std::cos(yaw),s=std::sin(yaw);
  float dx=x-terminal.position.x,dy=y-terminal.position.y;
  // The monitor has its own narrow footprint. Treating its full height as a
  // desk-sized box made objects stand on invisible space beside the screen.
@@ -565,7 +565,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
   m_layers.push_back({source.name,source.elevation,source.thickness,rows,source.deck,source.edge,source.railing,source.deckTurn});
  }
  m_terminals.reserve(m_mapData->terminals.size());
- for(const auto& source:m_mapData->terminals)m_terminals.push_back({source.position,source.title.c_str(),source.line1.c_str(),source.line2.c_str(),source.z,source.control,source.reactorAction,source.activateState,source.toggleState,source.yaw,source.requireState,source.readable,source.taped,source.surface,source.prompt.c_str()});
+ for(const auto& source:m_mapData->terminals)m_terminals.push_back({source.position,source.title.c_str(),source.line1.c_str(),source.line2.c_str(),source.z,source.control,source.reactorAction,source.activateState,source.toggleState,source.yaw,source.requireState,source.readable,source.taped,source.surface,source.prompt.c_str(),source.desk});
  m_breakableFirst=int(m_structures.size());m_brokenBreakables.clear();m_breakableDamage.assign(breakables().size(),0);m_breakableAge.assign(breakables().size(),0);m_paneGlass.assign(breakables().size(),{});
  m_leadRopes.assign(leads().size(),{});for(size_t i=0;i<m_leadRopes.size();++i)m_leadRopes[i].torn=leads()[i].loose;
  m_jointStates.assign(joints().size(),{});for(size_t i=0;i<m_jointStates.size();++i){const auto& j=joints()[i];auto& s=m_jointStates[i];s.target=j.target;s.speed=j.speed;}
@@ -581,6 +581,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  for(const auto& footing:m_mapData->footings){if(footing.structure>=m_structures.size())continue;m_structures[footing.structure].fixedHeight=true;
   const float ground=m_layers.empty()?0.f:m_layers.front().elevation;
   if(footing.land||std::fabs(footing.spec.bottom-ground)<.06f)for(const auto& part:footing.parts)m_footingAreas.push_back({part.x1,part.y1,part.x2,part.y2,part.surface});}
+ raiseElevators();
  buildLayers(m_mapData->stairs);
   // Sources mounted inside a cargo cab travel with it. The cab draws its own
   // ceiling panel/emergency housing, so do not suspend a second fitting in it.
@@ -712,25 +713,6 @@ World::World(int level,WorldId id):m_worldId(id) {
   if(m_level==0||m_level==5||m_level==11)
    m_terminals={{{pad.x,pad.y-1.6f},"ASHFALL FIELD RELAY",relayLines[m_level],"96 X 72 M SURFACE GRID / LOCAL LINK.",0,false}};
   buildLayers({});return;
- }
- if(m_level>=6){
-  using A=ScriptAction::Type;
-  const float roof=definition().ceiling;
-  auto wall=[&](float x1,float y1,float x2,float y2,float bottom,float top){m_structures.push_back({x1,y1,x2,y2,bottom,top,false,3});};
-  auto shelf=[&](Vec2 p,float yaw=0.f,float z=0.f){m_fixtures.push_back({7,p,z,1.8f,.5f,1.8f,yaw,true});};
-  auto cabinet=[&](Vec2 p,float yaw=0.f){m_fixtures.push_back({13,p,0,.9066f,.4956f,2.2f,yaw,true});};
-  auto tank=[&](Vec2 p,float height){float scale=height/2.390135f;m_fixtures.push_back({14,p,0,1.58f*scale,1.62f*scale,height,0,true});};
-  auto post=[&](float x,float y,float bottom,float top,float half=.12f){m_structures.push_back({x-half,y-half,x+half,y+half,bottom,top,false,2});};
-  auto event=[&](const char* id,float x1,float y1,float x2,float y2,float lo,float hi,std::vector<ScriptAction> actions){
-   ScriptEvent e;e.id=stateId(id);e.x1=x1;e.y1=y1;e.x2=x2;e.y2=y2;e.bottom=lo;e.top=hi;e.actions=std::move(actions);m_scriptEvents.push_back(std::move(e));
-  };
-  auto action=[](A type,StateId id=0,int value=0,float amount=0.f){ScriptAction a;a.type=type;a.id=id;a.value=value;a.amount=amount;return a;};
-  std::vector<Staircase> stairs;
-  // === DYNAMIC_CAMPAIGN_MAPS_START ===
-  // Each standalone slot is intentionally an independent if block so the
-  // injector can replace one level without rewriting adjacent campaign maps.
-  // === DYNAMIC_CAMPAIGN_MAPS_END ===
-  buildLayers(stairs);return;
  }
  throw std::runtime_error("No builder for campaign map "+std::to_string(m_level));
 }
@@ -1026,7 +1008,6 @@ float World::floorHeight(float x,float y)const{
   return bank+(water.bed-bank)*std::clamp(shore/.85f,0.f,1.f);
  }
  if(m_mapData)return m_layers.empty()?definition().spawnHeight:m_layers.front().elevation;
- if(m_level>=6)return m_layers.empty()?definition().spawnHeight:m_layers.front().elevation;
  return -9.f; // Coolant Return
 }
 float World::waterSurface(float x,float y)const{
@@ -1036,7 +1017,6 @@ float World::waterSurface(float x,float y)const{
 float World::ceilingHeight(float x,float y)const{
  if(outdoors())return 128.f;
  if(m_mapData)return definition().ceiling;
- if(m_level>=6)return definition().ceiling;
  return -5.6f; // Coolant Return
 }
 void World::buildCollisionCandidates()const{
@@ -1277,10 +1257,8 @@ bool World::doorBlocks(float x,float y,float feet,float height,bool sight)const{
 // up, the lamp seems not to be there. Custom maps hang their lamps as the campaign's authored maps do:
 // before, every one of them drew its fitting 13 cm over its light wherever the ceiling was (a kit's tube
 // 7 cm under the slab, a clinic lamp 13, a twin tube 18, the glow up inside the fitting).
-// WTF: the first line below picks between two ways of hanging a lamp by LEVEL NUMBER.
-// Check which one you're getting before you blame your map.
 float World::lampMount(const WorldLight& light)const{
- if(!((campaign()&&(level()>=7||authored()))||custom())||insideCargoLift(light.position.x,light.position.y))return light.z+.13f;
+ if(!authored()||insideCargoLift(light.position.x,light.position.y))return light.z+.13f;
  const float above=clearanceAbove(light.position.x,light.position.y,light.z);
  if(light.fitting>=0)return above>light.z+.1f+light.fittingHeight+1.5f?light.z+.1f+light.fittingHeight:above;
  return custom()&&above>light.z+12.f?light.z+.13f:above;
@@ -1338,7 +1316,7 @@ void World::buildLightOcclusion()const{
  for(const auto&p:m_props){float base=floorHeight(p.position.x,p.position.y)+p.base;box(p.position.x-p.halfSize.x,p.position.y-p.halfSize.y,p.position.x+p.halfSize.x,p.position.y+p.halfSize.y,base,base+p.height);}
  for(const auto&t:m_terminals){if((hasLift()&&t.control)||(t.paper()&&!t.paperOnBench()))continue;float base=floorHeight(t.position.x,t.position.y)+t.z;
   if(benchTerminal(*this,t)&&t.paper())box(t.position.x-.48f,t.position.y-.36f,t.position.x+.42f,t.position.y+.36f,base+.74f,base+.815f);
-  else if(benchTerminal(*this,t)){box(t.position.x-.48f,t.position.y-.36f,t.position.x+.42f,t.position.y+.36f,base+.74f,base+.815f);oriented(t.position,.386509f,.53235f,base+.815f,base+1.32005f,level()==6?-kPi*.5f:t.yaw);}
+  else if(benchTerminal(*this,t)){box(t.position.x-.48f,t.position.y-.36f,t.position.x+.42f,t.position.y+.36f,base+.74f,base+.815f);oriented(t.position,.386509f,.53235f,base+.815f,base+1.32005f,t.yaw);}
   else oriented(t.position,.54f,.36f,base,base+.95f,t.yaw);
  }
  for(const auto&d:m_doors){const Vec2 c=d.centre();Vec2 lo,hi;d.box(d.left,d.right,d.y-.10f,d.y+.10f,lo,hi);float base=floorHeight(c.x,c.y)+d.z;box(lo.x,lo.y,hi.x,hi.y,base+2.5f,ceilingHeight(c.x,c.y));}
@@ -1537,7 +1515,7 @@ void World::buildLayers(std::span<const Staircase> stairs){
   const bool collarWall=hasLift()&&z==0;
   const float railHeight=collarWall?2.7f:.55f;
   // Wall backing above a deck edge takes the chunk's wall finish, not the grating's.
-  const int wallBacker=campaign()&&authored()?3:0;
+  const int wallBacker=authored()?3:0;
   auto deck=[&](int x,int y){return x>=0&&y>=0&&x<Width&&y<Height&&layer.rows[y][x]=='=';};
   auto joinedDeck=[&](int x,int y){
    if(x<0||y<0||x>=Width||y>=Height)return false;
@@ -1547,6 +1525,7 @@ void World::buildLayers(std::span<const Staircase> stairs){
   auto wallBeside=[&](int x,int y){return tile(x,y)=='#'&&wallHeight(x,y)>z+.025f&&floorHeight(x+.5f,y+.5f)<z+railHeight;};
   auto stairConnection=[&](float x,float y){
    if(hasLift()&&z==0&&x>=11&&x<=13&&y>=7.9f&&y<=10)return true;
+   if(!m_elevators.empty()&&elevatorEdge(x,y,z))return true;
    for(const auto& stair:stairs)if(x>=stair.x1&&x<stair.x2&&y>=stair.y1&&y<stair.y2){
     float t=stair.alongY?(y-stair.y1)/(stair.y2-stair.y1):(x-stair.x1)/(stair.x2-stair.x1);
     if(!stair.ascending)t=1-t;
@@ -1573,6 +1552,11 @@ void World::buildLayers(std::span<const Staircase> stairs){
      if(a>=c||b>=d){next.push_back(part);continue;}auto add=[&](float x0,float y0,float x1,float y1){if(x1-x0>.0001f&&y1-y0>.0001f){auto piece=part;piece.x1=x0;piece.y1=y0;piece.x2=x1;piece.y2=y1;next.push_back(piece);}};
      add(part.x1,part.y1,a,part.y2);add(c,part.y1,part.x2,part.y2);add(a,part.y1,c,b);add(a,d,c,part.y2);}
     deckPieces.swap(next);}
+   for(const auto& e:m_elevators)if(z>e.stops.front()-.05f&&z<e.stops.back()+e.tall){constexpr float T=.07f; // the shaft through it
+    std::vector<Structure> next;for(auto part:deckPieces){float a=std::max(part.x1,e.x1-T),b=std::max(part.y1,e.y1-T),c=std::min(part.x2,e.x2+T),d=std::min(part.y2,e.y2+T);
+     if(a>=c||b>=d){next.push_back(part);continue;}auto add=[&](float x0,float y0,float x1,float y1){if(x1-x0>.0001f&&y1-y0>.0001f){auto piece=part;piece.x1=x0;piece.y1=y0;piece.x2=x1;piece.y2=y1;next.push_back(piece);}};
+     add(part.x1,part.y1,a,part.y2);add(c,part.y1,part.x2,part.y2);add(a,part.y1,c,b);add(a,d,c,part.y2);}
+    deckPieces.swap(next);}
    // A named deck finish (LAYER deck=) is the walking face: a 4 cm top over
    // the edge finish (edge=, the fascia and underside). Without either, as before.
    // Split once the map stands on its ground (splitFinishes), so on terrain the face keeps the deck's height.
@@ -1581,9 +1565,6 @@ void World::buildLayers(std::span<const Staircase> stairs){
    m_structures.insert(m_structures.end(),deckPieces.begin(),deckPieces.end());
   }
   for(int y=1;y<Height-1;++y)for(int x=1;x<Width-1;++x)if(deck(x,y)){
-   // Legacy decks got thin posts; authored maps carry their own columns.
-   if(!hasLift()&&!custom()&&!m_mapData&&m_level<6&&(x+y)%5==0&&tile(x,y)!='#')
-    m_structures.push_back({x+.06f,y+.06f,x+.14f,y+.14f,floorHeight(x+.1f,y+.1f),underside});
    if(!joinedDeck(x-1,y)&&!wallBeside(x-1,y)&&!stairConnection(x-.001f,y+.5f)){
      edgeRail({float(x),float(y),x+.055f,y+1.f,z,z+railHeight,!collarWall,collarWall?3:layer.railing>=0?layer.railing:0,true,ShapeBox,0,0,layer.railing>=0&&!collarWall});
    }
@@ -1787,6 +1768,7 @@ float World::supportBelowUncached(float x,float y,float feet,bool cavities)const
  }}
  if(insideLift(x,y)&&m_liftHeight<=feet+.025f)result=std::max(result,m_liftHeight);
  if(insideCargoLift(x,y)&&m_cargoLiftHeight<=feet+.025f)result=std::max(result,m_cargoLiftHeight);
+ if(!m_elevators.empty())result=std::max(result,elevatorSupport(x,y,feet));
  for(const auto& c:m_pushCrates)if(std::fabs(x-c.position.x)<c.size*.5f&&std::fabs(y-c.position.y)<c.size*.5f&&c.z+c.size<=feet+.025f)result=std::max(result,c.z+c.size);
  for(size_t i=0;i<actorTracks().size();++i){const auto& t=actorTracks()[i];const auto& p=m_actorPoses[i];if(t.platform&&std::fabs(x-p.position.x)<=t.footprint.x*.5f&&std::fabs(y-p.position.y)<=t.footprint.y*.5f&&p.z<=feet+.025f)result=std::max(result,p.z);}
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.top<=feet+.025f&&!paneColumnOpen(index,x,y,s.bottom,s.top-s.bottom))result=std::max(result,s.top);}
@@ -1821,6 +1803,7 @@ float World::clearanceAboveIndexed(float x,float y,float feet)const{
  for(auto index:collisionCandidates(1,x,y)){const auto&p=m_props[index];if(std::fabs(x-p.position.x)<p.halfSize.x&&std::fabs(y-p.position.y)<p.halfSize.y){float base=floorHeight(p.position.x,p.position.y)+p.base;if(base>feet+.025f)ceiling=std::min(ceiling,base);}}
  if(insideLift(x,y)&&feet<m_liftHeight+2.6f)ceiling=std::min(ceiling,m_liftHeight+2.6f);
  if(insideCargoLift(x,y)&&feet<m_cargoLiftHeight+2.4f)ceiling=std::min(ceiling,m_cargoLiftHeight+2.4f);
+ if(!m_elevators.empty())ceiling=std::min(ceiling,elevatorCeiling(x,y,feet));
  for(const auto& c:m_pushCrates)if(std::fabs(x-c.position.x)<c.size*.5f&&std::fabs(y-c.position.y)<c.size*.5f&&c.z>=feet+.025f)ceiling=std::min(ceiling,c.z);
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.bottom>=feet+.025f&&!paneColumnOpen(index,x,y,s.bottom,s.top-s.bottom))ceiling=std::min(ceiling,s.bottom);}
  for(auto index:collisionCandidates(2,x,y)){const auto&t=m_terminals[index];float base=floorHeight(t.position.x,t.position.y)+t.z;if(base>feet+.025f&&insideTerminal(*this,t,x,y))ceiling=std::min(ceiling,base);}
@@ -1843,6 +1826,7 @@ bool World::fitsUncached(float x,float y,float feet,float height,bool dynamic,bo
  perf::count(perf::FitsComputed);
  if(dynamic&&crateBlocks(x,y,feet,height))return false;
  if(dynamic)for(size_t i=0;i<actorTracks().size();++i){const auto& t=actorTracks()[i];const auto& p=m_actorPoses[i];if(t.platform&&std::fabs(x-p.position.x)<t.footprint.x*.5f&&std::fabs(y-p.position.y)<t.footprint.y*.5f&&feet<p.z-.025f&&feet+height>p.z-t.thickness)return false;}
+ if(dynamic&&!m_elevators.empty()&&elevatorBlocks(x,y,0,feet,height))return false;
  if(dynamic&&insideCargoLift(x,y)&&feet<m_cargoLiftHeight-.025f&&feet+height>m_cargoLiftHeight-.18f)return false;
  if(dynamic&&insideCargoLift(x,y)&&feet<m_cargoLiftHeight+2.52f&&feet+height>m_cargoLiftHeight+2.4f)return false;
  if(dynamic&&insideLift(x,y)&&feet<m_liftHeight+2.8f&&feet+height>m_liftHeight-.25f){
@@ -1964,6 +1948,7 @@ float World::clearanceAboveReference(float x,float y,float feet)const{
  for(auto&p:m_props)if(std::fabs(x-p.position.x)<p.halfSize.x&&std::fabs(y-p.position.y)<p.halfSize.y){float base=floorHeight(p.position.x,p.position.y)+p.base;if(base>feet+.025f)ceiling=std::min(ceiling,base);}
  if(insideLift(x,y)&&feet<m_liftHeight+2.6f)ceiling=std::min(ceiling,m_liftHeight+2.6f);
  if(insideCargoLift(x,y)&&feet<m_cargoLiftHeight+2.4f)ceiling=std::min(ceiling,m_cargoLiftHeight+2.4f);
+ if(!m_elevators.empty())ceiling=std::min(ceiling,elevatorCeiling(x,y,feet));
  for(const auto& c:m_pushCrates)if(std::fabs(x-c.position.x)<c.size*.5f&&std::fabs(y-c.position.y)<c.size*.5f&&c.z>=feet+.025f)ceiling=std::min(ceiling,c.z);
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.bottom>=feet+.025f&&!paneColumnOpen(index,x,y,s.bottom,s.top-s.bottom))ceiling=std::min(ceiling,s.bottom);}
  for(auto&t:m_terminals){float base=floorHeight(t.position.x,t.position.y)+t.z;if(base>feet+.025f&&insideTerminal(*this,t,x,y))ceiling=std::min(ceiling,base);}
