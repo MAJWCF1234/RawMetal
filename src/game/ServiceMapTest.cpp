@@ -66,6 +66,12 @@ bool Game::testServiceMaps(){
     // Low runs are allowed inside equipment collision (pump suctions).
     bool inEquipment=false;for(const auto& s:world.structures())if((s.material==6||s.material==15)&&p.x>s.x1-.05f&&p.x<s.x2+.05f&&p.y>s.y1-.05f&&p.y<s.y2+.05f)inEquipment=true;
     for(const auto& f:world.fixtures())if(f.solid&&std::fabs(p.x-f.position.x)<f.width*.5f+.05f&&std::fabs(p.y-f.position.y)<f.depth*.5f+.05f)inEquipment=true;
+    // A riser that comes down a wall into a breaker box or a switch is the box's conduit, not a header:
+    // nobody walks into a pipe that stands on top of a box. Measured in the box's own turned frame,
+    // because the box on an east wall is as wide in y as the one on a north wall is in x.
+    if(pipe.start.x==pipe.end.x&&pipe.start.y==pipe.end.y)for(const auto& f:world.fixtures()){
+     const float dx=p.x-f.position.x,dy=p.y-f.position.y,c=std::cos(f.yaw),s=std::sin(f.yaw);
+     if(std::fabs(dx*c-dy*s)<f.width*.5f+.05f&&std::fabs(dx*s+dy*c)<f.depth*.5f+.05f)inEquipment=true;}
     clear&=(inEquipment||pipe.z-pipe.radius>=-9+2.2f)&&pipe.z+pipe.radius<world.ceilingHeight(p.x,p.y);
    }
    if(!check(clear,"Authored headers fit below ceiling and above standing clearance"))return false;
