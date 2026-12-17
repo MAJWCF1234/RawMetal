@@ -185,7 +185,7 @@ A stroke `width` metres wide from one point to the other. Both ends the same mak
 - Maps it leaves alone: the ones whose rooms tell a story by hand (102, 107-109, 183, 203), and outdoor maps.
 - `--reach DIR` takes the `map-audit-N.txt` files of `RawMetal.exe --map-audit=N` and dresses only the floors a player reaches. Without it, only the floor the player starts on.
 - It is seeded by the map number, so the same map comes out the same every time.
-- After running it, check `--map-audit` (no new BURIED, FLOATING, OVERLAP, PIPE THROUGH), `tools/dev/placement_check.py` and `--campaign-map-test`, whose scripted walks catch a group in a route nobody wore into the floor.
+- After running it, check `--map-audit` (no new BURIED, FLOATING, OVERLAP, PIPE THROUGH), `tools/dev/placement_check.py` `--campaign-map-test`, `--each-test=lift` and `--each-test=service-maps`: their scripted walks catch a group in a route nobody wore into the floor (a bench in map 32 stood on the lift test's line along the west wall).
 
 ## Lamps a Pointer goes to (LIGHT lure=1)
 The Pointer (creature 10) has no eyes: it goes to light that moves. `lure=1` makes a lamp count as one while it burns. It comes as near as it can walk and waits where the lamp went out. Of several it takes the one that lit last, so a row of lamps with stepped phases leads it along. Light reaches it through glass, not through a shut door. Examples: maps 83 and 84.
