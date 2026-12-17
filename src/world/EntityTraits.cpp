@@ -116,7 +116,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Finishes, read by the STAIR and LAYER parsers (CustomCampaign.cpp finishField).
   "tread","riser","stringer","deck","edge","railing","trim","trimwidth",
   // Material turns (degrees), read by the STRUCT, PRIM, STAIR, LAYER and SURFACE parsers (CustomCampaign.cpp turnField).
-  "cable","ends","part","parts","body","talk","orders","wrecked","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn",
+  "cable","ends","part","parts","body","talk","orders","wrecked","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn","skirting","skirtheight",
   // Footings (Footing.h), read by the STRUCT parser.
   "footing","snap","raise","base","cap","capwidth","steps","terrace",
   "drape",
@@ -129,7 +129,9 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // The AI and Entity Manager (the Builder): the AI a SCRIPT_EVENT is a rule of, and the rule a wait step belongs to.
   "graph","step",
   // A MAP's own sun and what its sky brings, and what a TERMINAL says using it does (CustomCampaign.cpp).
-  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","prompt",
+  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","prompt","desk",
+  // LIFT (Elevator.cpp).
+  "stops","sides","start","speed","floors","needs","locked","wait","tall","shaft","gates","lamp",
   // What lies past the edge (Horizon.h): a HORIZON's own, and horizon= on the MAP that wants it.
   "horizon","set","floor","ground","rough","roof","roof_material","towers","tower_size","tower_material","lights","model_size","gap"};
  return keys;

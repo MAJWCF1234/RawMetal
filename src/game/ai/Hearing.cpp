@@ -46,7 +46,7 @@ bool Game::soundRayClear(Vec2 from,float fromZ,Vec2 to,float toZ,float nearTrim,
   if(delta.y>.000001f)next=std::min(next,probe+(World::Height-local.y)/delta.y);else if(delta.y<-.000001f)next=std::min(next,probe-local.y/delta.y);
   if(next<=begin)return false;
   if(!world.lightRayClear(from+delta*begin+shift,fromZ+dz*begin,from+delta*next+shift,fromZ+dz*next))return false;
-  bool dynamic=world.hasLift()||world.cargoLift().x2>world.cargoLift().x1||std::any_of(world.actorTracks().begin(),world.actorTracks().end(),[](const auto&t){return t.platform;});
+  bool dynamic=world.hasLift()||!world.elevators().empty()||world.cargoLift().x2>world.cargoLift().x1||std::any_of(world.actorTracks().begin(),world.actorTracks().end(),[](const auto&t){return t.platform;});
   if(dynamic||!world.doors().empty()){
    int steps=std::max(1,int(std::ceil((next-begin)*distance/.2f)));
    for(int i=0;i<=steps;++i){float t=begin+(next-begin)*float(i)/steps;auto p=from+delta*t+shift;float z=fromZ+dz*t;

@@ -16,6 +16,7 @@ CAMPAIGN|CITY OF ANGELS / PALE TERRACES|0
 
 # ==== Map 0: CITY OF ANGELS / PALE TERRACES (campaign chunk 173, THE CITY OF ANGELS, sealed) ====
 MAP|0|CITY OF ANGELS / PALE TERRACES|217|2208|12|2.2|-20|0|28|0.26|industrial_night|0|0|1|0|0|89|0|6|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|CITY OF ANGELS / PALE TERRACES|-20|0
 ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#

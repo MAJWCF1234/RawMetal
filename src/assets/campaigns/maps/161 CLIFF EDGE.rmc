@@ -16,6 +16,7 @@ CAMPAIGN|CLIFF EDGE|0
 
 # ==== Map 0: CLIFF EDGE (campaign chunk 161, THE SCRAP CITY, sealed) ====
 MAP|0|CLIFF EDGE|169|2064|12|2.2|-20|0|28|0.26|industrial_night|0|1|0|0|0|82|0|2|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|CLIFF EDGE|-20|0
 ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#

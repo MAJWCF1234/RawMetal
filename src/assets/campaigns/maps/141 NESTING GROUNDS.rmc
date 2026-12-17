@@ -16,6 +16,7 @@ CAMPAIGN|NESTING GROUNDS|0
 
 # ==== Map 0: NESTING GROUNDS (campaign chunk 141, THE WILD CAVERNS, sealed) ====
 MAP|0|NESTING GROUNDS|145|1824|21.8|12|-28|0|-14|0.26|industrial_night|0|1|0|1|0|71|0|6|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|NESTING GROUNDS|-28|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

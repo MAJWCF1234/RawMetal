@@ -14,7 +14,7 @@ gitignored library at `src/assets/library/player/`:
 | Resource | File |
 | --- | --- |
 | 2300 | `Claire.fbx` |
-| 2301 | `claire-animation.bin` (16 clips, RMA3) |
+| 2301 | `claire-animation.bin` (40 clips, RMS1: bones) |
 | 2302-2311 | `SOCKS.png` (her skin), `BELTS`, `PANTS`, `BOOTS`, `VEST`, `SKIRT`, `JACKET`, `MASK`, `EYES`, `HAIR` |
 | 2312 | `claire-animation.bin.anchors` (right and left hand per sample) |
 | 111 | `claire-arms.fbx`: her own arms on the first-person rig (below) |
@@ -26,6 +26,17 @@ way (`Hips`, `Spine1-3`, `LegUp_L`, `Arm_R`...). `RawMetalCreatureBake --takes`
 maps Mixamo's names onto them.
 
 ## Clips
+
+Her bank ships as bones (RMS1, `src/renderer/SkeletalBank.h`) and is skinned back to vertices on load: 1.4 MB instead of
+19.5. The takes it was cut from are not all kept, so `RawMetalSkeletalFit` worked the bones out from the old vertex bank
+(`claire-animation.vertices.bin`, which stays beside it as the master for the tools that splice clips). After changing that file:
+
+```
+RawMetalSkeletalFit src/assets/library/player/Claire.fbx src/assets/library/player/claire-animation.vertices.bin src/assets/library/player/claire-animation.bin
+```
+
+It prints how far off every number is (96% are identical, all but a few thousand within a millimetre) and refuses a bad fit.
+The miner, the Pointer and the snatcher went the same way. `tools/assets/slim_fbx.py` does the models themselves.
 
 Rebuild after changing the model or the takes. `P` and `Q` are
 `source-assets/mixamo-motion/investigator-direct/pro-rifle-pack` and `.../special`,

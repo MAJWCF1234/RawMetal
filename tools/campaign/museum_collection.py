@@ -61,15 +61,27 @@ class Shelves:
             self.x, self.y, self.depth = self.regions[self.n][0], self.y + self.depth + self.gy, 0
 
 
+def without(area, hole):
+    """A rectangle less a hole: up to four pieces."""
+    (x1, y1, x2, y2), (a, b, c, d) = area, hole
+    if a >= x2 or c <= x1 or b >= y2 or d <= y1:
+        return [area]
+    return [r for r in ((x1, y1, x2, b), (x1, d, x2, y2), (x1, b, a, d), (c, b, x2, d)) if r[2] - r[0] > .005 and r[3] - r[1] > .005]
+
+
+LIFT = (97.8, 63.6, 100.4, 66.2)                             # the passenger lift, by the west door
+
+
 def structure(s):
-    """Four floors of board concrete with ribbon windows, round piers, three flights of stairs."""
+    """Four floors of board concrete with ribbon windows, round piers, three flights of stairs and a lift."""
     holes = {1: (98.0, 50.6, 101.4, 61.8), 2: (98.0, 82.2, 101.4, 93.4), 3: (98.0, 50.6, 101.4, 61.8)}
     s.box(X1, Y1, X2, Y2, -.3, .02, 'beton_dark')
     for level, z in enumerate(FLOORS[1:], 1):
         hx1, hy1, hx2, hy2 = holes[level]
         for a in ((X1, Y1, X2, hy1), (X1, hy2, X2, Y2), (X1, hy1, hx1, hy2), (hx2, hy1, X2, hy2)):
-            s.box(*a, z - .5, z - .02, 'beton')
-            s.box(*a, z - .02, z, 'terrazzo')
+            for part in without(a, LIFT):
+                s.box(*part, z - .5, z - .02, 'beton')
+                s.box(*part, z - .02, z, 'terrazzo')
         # a rail round the open sides of the stair well
         for a in ((hx2, hy1, hx2 + .1, hy2), (hx1 - .1, hy1, hx1, hy2)):
             s.box(*a, z, z + 1.05, 'bronze', rail=1)
@@ -79,6 +91,11 @@ def structure(s):
     s.stair(98.0, 50.6, 101.4, 61.8, 0, FLOORS[1], 36, 1, 0)
     s.stair(98.0, 82.2, 101.4, 93.4, FLOORS[1], FLOORS[2], 36, 1, 1)
     s.stair(98.0, 50.6, 101.4, 61.8, FLOORS[2], FLOORS[3], 36, 1, 0)
+    # six fields and it finds the floors, the doors and the buttons by itself
+    m = s.at(LIFT[0], LIFT[1])
+    ox, oy = m['col'] * 24, m['row'] * 24
+    s.rec(m, 'LIFT', m['index'], LIFT[0] - ox, LIFT[1] - oy, LIFT[2] - ox, LIFT[3] - oy, 'look=passenger', 'sides=e',
+          'wall=%d' % s.mat(m, 'beton_dark'), 'floors=WEST DOOR,FLOOR 2,FLOOR 3,THE KITS', 'name=collection_lift')
     # the walls: a sill, a band of real glass, a deep head, on every floor
     runs = [('x', Y1, X1, X2), ('x', Y2 - .6, X1, X2), ('y', X2 - .6, Y1, Y2), ('y', X1, Y1, Y2)]
     for axis, at, a, b in runs:

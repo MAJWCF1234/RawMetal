@@ -16,6 +16,7 @@ CAMPAIGN|VENTILATION SHAFT|0
 
 # ==== Map 0: VENTILATION SHAFT (campaign chunk 119, UPPER MINE, sealed) ====
 MAP|0|VENTILATION SHAFT|193|1536|12|2.2|-28|0|16|0.26|industrial_night|1|1|0|0|0|57|0|5|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|VENTILATION SHAFT|-28|0
 ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#

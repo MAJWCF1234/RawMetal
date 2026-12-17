@@ -1,3 +1,4 @@
+#include <fstream>
 // Model props on Vectra (physics/Vectra.h). simulateClutter still runs everything that happens to
 // a prop from outside (the player's push, a walking body's kick, a swinging door, a hand), and the old
 // point physics for junk and shards; this steps the model props themselves:
@@ -101,6 +102,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
  std::vector<V3> samples;std::vector<char> curved;std::vector<int> partOf;std::vector<Hit> hits;std::array<V3,8> feature{};
  struct WetCell {V3 r;float area;};std::vector<WetCell> wetCells;   // a body's cells under water this step (its arm to each, wet face area)
  if(rp.flat.size()<list.size())rp.flat.resize(list.size());
+ if(rp.open.size()<list.size())rp.open.resize(list.size());
  // How every door of a world stands (the flat-floor memo is good while it is unchanged).
  std::vector<std::pair<const World*,float>> doorStates;
  auto doorSignature=[&](const World& w){for(const auto&[k,v]:doorStates)if(k==&w)return v;float sum=0;int i=0;for(const auto&d:w.doors()){sum+=(d.open+(d.opening?2.f:0.f))*float(1+(i++%7));}doorStates.push_back({&w,sum});return sum;};
@@ -161,6 +163,33 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
     for(int j=1;j<ny&&flat;++j){const float y=Y0+(Y1-Y0)*float(j)/float(ny);flat=column(X0,y,false)&&column(X1,y,false);}
     {const int ix=std::max(1,int(std::ceil((X1-X0)/.1f))),iy=std::max(1,int(std::ceil((Y1-Y0)/.1f)));for(int i=1;i<ix&&flat;++i)for(int j=1;j<iy&&flat;++j)flat=column(X0+(X1-X0)*float(i)/float(ix),Y0+(Y1-Y0)*float(j)/float(iy),false);}
     memo={&cw2,X0,Y0,X1,Y1,lo,top,flatFloor,doors,flat,flatWorld==&cw2};}}
+  // In mid-air, nowhere near anything: nothing to touch. One lamp swinging on a rope over some pipes asked the world two
+  // thousand questions a frame, from two rooms away, and the answer every time was "air".
+  if(!flat&&downs.size()==1){
+   const V3 size=b.boundsHi-b.boundsLo;const float speed=std::sqrt(dot(b.v,b.v))+std::sqrt(dot(b.w,b.w))*std::sqrt(dot(size,size))*.5f,pad=margin+speed*RigidStep*1.5f+.03f;
+   const Vec2 k=cq-Vec2{b.x.x,b.x.y};const float x0=b.boundsLo.x+k.x-pad,x1=b.boundsHi.x+k.x+pad,y0=b.boundsLo.y+k.y-pad,y1=b.boundsHi.y+k.y+pad,z0=b.boundsLo.z-pad,z1=b.boundsHi.z+pad;   // in cw's own coordinates
+   auto& memo=rp.open[size_t(b.user)];const float doors=doorSignature(cw);
+   // What moves by itself (lifts, platforms, crates) can arrive in a region that was empty a moment ago: there it is asked afresh.
+   const bool settled=cw.elevators().empty()&&!cw.hasLift()&&cw.cargoLift().upper<=cw.cargoLift().lower&&cw.pushCrates().empty()&&std::none_of(cw.actorTracks().begin(),cw.actorTracks().end(),[](const auto& t){return t.platform;});
+   if(settled&&memo.valid&&memo.flat&&memo.world==&cw&&memo.doors==doors&&x0>=memo.x0&&x1<=memo.x1&&y0>=memo.y0&&y1<=memo.y1&&z0>=memo.lo&&z1<=memo.hi)return;
+   auto empty=[&](float X0,float Y0,float Z0,float X1,float Y1,float Z1){
+    if(X0<0||Y0<0||X1>=24||Y1>=24)return false;
+    for(const auto&st:cw.structures())if(st.solid&&st.x2>=X0&&st.x1<=X1&&st.y2>=Y0&&st.y1<=Y1&&st.top>=Z0&&st.bottom<=Z1)return false;
+    auto column=[&](float x,float y){return cw.supportBelow(x,y,Z0+.06f,true)<Z0&&cw.fits(x,y,Z0,Z1-Z0,true,true)&&!cw.doorBlocks(x,y,Z0,Z1-Z0);};
+    if(!column((X0+X1)*.5f,(Y0+Y1)*.5f))return false;
+    const int nx=std::max(1,int(std::ceil((X1-X0)/.04f))),ny=std::max(1,int(std::ceil((Y1-Y0)/.04f)));
+    for(int i=0;i<=nx;++i){const float x=X0+(X1-X0)*float(i)/float(nx);if(!column(x,Y0)||!column(x,Y1))return false;}
+    for(int j=1;j<ny;++j){const float y=Y0+(Y1-Y0)*float(j)/float(ny);if(!column(X0,y)||!column(X1,y))return false;}
+    const int ix=std::max(1,int(std::ceil((X1-X0)/.1f))),iy=std::max(1,int(std::ceil((Y1-Y0)/.1f)));
+    for(int i=1;i<ix;++i)for(int j=1;j<iy;++j)if(!column(X0+(X1-X0)*float(i)/float(ix),Y0+(Y1-Y0)*float(j)/float(iy)))return false;
+    return true;};
+   // Ask about where it is going as well, then don't ask again till it has got there.
+   for(const float grow:{.05f+speed*RigidStep*6.f,0.f})if(empty(x0-grow,y0-grow,z0-grow,x1+grow,y1+grow,z1+grow)){memo={&cw,x0-grow,y0-grow,x1+grow,y1+grow,z0-grow,z1+grow,0,doors,true,true};return;}
+   memo.valid=false;
+   if(static const bool trace=std::getenv("RM_TRACE_PROPS")!=nullptr;trace){std::ofstream o("open-props.txt",std::ios::app);o<<cw.level()<<" settled "<<settled<<" region "<<x0<<' '<<y0<<' '<<z0<<" to "<<x1<<' '<<y1<<' '<<z1;
+    for(const auto&st:cw.structures())if(st.solid&&st.x2>=x0&&st.x1<=x1&&st.y2>=y0&&st.y1<=y1&&st.top>=z0&&st.bottom<=z1)o<<" struct "<<st.x1<<','<<st.y1<<','<<st.bottom<<'-'<<st.top;
+    for(float x:{x0,(x0+x1)*.5f,x1})for(float y:{y0,(y0+y1)*.5f,y1})o<<" ["<<cw.supportBelow(x,y,z0+.06f,true)<<' '<<cw.fits(x,y,z0,z1-z0,true,true)<<' '<<cw.clearanceHeight(x,y,z0)<<' '<<cw.supportHeight(x,y,true)<<']';o<<'\n';}
+  }
   // On one flat floor with nothing over it, only the lowest points can touch anything (every column round is
   // open): those alone. Otherwise every part's surface points too, for the walls and what is overhead.
   const bool lowestOnly=flat&&!ceilingNear;
@@ -173,6 +202,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    if(lowestOnly){partOf.resize(samples.size(),p);continue;}
    for(V3 d:{V3{1,0,0},V3{-1,0,0},V3{0,1,0},V3{0,-1,0},V3{0,0,1}}){const int n=supportFeature(b,p,d,feature);for(int k=0;k<n;++k){samples.push_back(feature[size_t(k)]);curved.push_back(round?1:0);}}
    partOf.resize(samples.size(),p);}
+  int buried=0;
   for(size_t si=0;si<samples.size();++si){const V3 p=samples[si];const bool round=curved[si]!=0;
    if(flat){Vec2 q{p.x,p.y};q=q+shift;const World& w=physicalWorld(q);const float s=flatFloor-softSinkAt(w.level(),q,flatFloor);
     if(p.z-s<margin&&!round)hits.push_back({p,{0,0,1},p.z-s,0,partOf[si]});
@@ -200,7 +230,10 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
     // Inside a wall, a fixture or a door: its face from a ray out of the body's middle.
     const V3 from{b.x.x+shift.x+k.x,b.x.y+shift.y+k.y,under?std::max(b.x.z,s+.01f):b.x.z},to{q.x,q.y,under?std::max(p.z,s+.006f):p.z};V3 n;const float t=w.shotFraction(from,to,n);
     if(t<1&&dot(n,to-from)<0){const V3 at=from+(to-from)*t;hits.push_back({p,n,std::min(0.f,dot(to-at,n)),2});continue;}
-    // The ray found no face (it began inside): the nearest open column round the point.
+    // The ray found no face (it began inside): the nearest open column round the point. Four points of a body are asked;
+    // a manifold keeps four, and a thing buried to the neck had all its hundreds of points digging at once.
+    if(++buried>4)continue;
+    if(static const bool trace=std::getenv("RM_TRACE_PROPS")!=nullptr;trace)std::ofstream("buried-props.txt",std::ios::app)<<w.level()<<' '<<q.x<<' '<<q.y<<' '<<base<<" body "<<b.x.x<<' '<<b.x.y<<' '<<b.x.z<<" user "<<b.user<<" fits "<<w.fits(q.x,q.y,base,.01f,true,true)<<" door "<<w.doorBlocks(q.x,q.y,base,.01f)<<" support "<<w.supportBelow(q.x,q.y,p.z,true)<<'\n';
     bool found=false;for(float r:{.03f,.07f,.12f,.2f}){for(int a=0;a<8&&!found;++a){const float ang=kPi*.25f*float(a);const float x=q.x+std::cos(ang)*r,y=q.y+std::sin(ang)*r;
       if(w.fits(x,y,base,.01f,true,true)&&!w.doorBlocks(x,y,base,.01f)){hits.push_back({p,{std::cos(ang),std::sin(ang),0},-r,2});found=true;}}if(found)break;}
     continue;}

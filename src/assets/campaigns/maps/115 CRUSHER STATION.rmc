@@ -16,6 +16,7 @@ CAMPAIGN|CRUSHER STATION|0
 
 # ==== Map 0: CRUSHER STATION (campaign chunk 115, UPPER MINE, sealed) ====
 MAP|0|CRUSHER STATION|145|1512|21.8|12|-24|0|-10|0.26|industrial_night|0|1|0|1|0|55|0|5|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|CRUSHER STATION|-24|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

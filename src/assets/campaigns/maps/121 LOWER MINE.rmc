@@ -16,6 +16,7 @@ CAMPAIGN|LOWER MINE|0
 
 # ==== Map 0: LOWER MINE (campaign chunk 121, LOWER MINE, sealed) ====
 MAP|0|LOWER MINE|169|1584|11|2.2|-20|0|-14|0.26|industrial_night|1|1|1|0|0|58|0|5|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|LOWER MINE|-20|0
 ROW|0|0|0|########......##########
 ROW|0|0|1|#......................#

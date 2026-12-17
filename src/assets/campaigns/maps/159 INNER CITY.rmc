@@ -16,6 +16,7 @@ CAMPAIGN|INNER CITY|0
 
 # ==== Map 0: INNER CITY (campaign chunk 159, THE SCRAP CITY, sealed) ====
 MAP|0|INNER CITY|169|2040|12|2.2|-20|0|4|0.26|industrial_night|1|0|0|1|0|81|0|2|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|INNER CITY|-20|0
 ROW|0|0|0|########........########
 ROW|0|0|1|#......................#

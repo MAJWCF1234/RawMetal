@@ -16,6 +16,7 @@ CAMPAIGN|SCRAP FIELDS|0
 
 # ==== Map 0: SCRAP FIELDS (campaign chunk 145, THE SCRAP FIELDS, sealed) ====
 MAP|0|SCRAP FIELDS|169|1896|12|2.2|-24|0|8|0.26|industrial_night|1|1|0|1|0|73|0|6|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|SCRAP FIELDS|-24|0
 ROW|0|0|0|######............######
 ROW|0|0|1|#......................#

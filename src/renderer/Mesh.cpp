@@ -4,6 +4,8 @@
 #include "../core/ActorBodyAim.h"
 #include "../core/CleanupBodies.h"
 #include "SkeletalBank.h"
+#include <bit>
+#include <unordered_map>
 #include <windows.h>
 #include <stdexcept>
 #include <cstring>
@@ -249,6 +251,16 @@ void Mesh::shareActionsFrom(const Mesh& source){
   ufbx_free_scene(m_scene);m_scene=m_bindScene;ufbx_retain_scene(m_scene);grip();extract(m_scene);
  }
  description+="Shared animation resource: "+std::to_string(m_sharedActionResource)+"; "+std::to_string(m_actionScene->anim_stacks.count)+" actions\n";
+}
+const Mesh::Weld& Mesh::welded()const{
+ if(m_weld.from==triangles.data()&&m_weld.count==triangles.size())return m_weld;
+ m_weld.from=triangles.data();m_weld.count=triangles.size();m_weld.points.clear();m_weld.corners.clear();m_weld.corners.reserve(triangles.size()*3);
+ struct Same{size_t operator()(const std::array<std::uint32_t,4>&k)const{std::uint64_t h=1469598103934665603ull;for(auto v:k){h^=v;h*=1099511628211ull;}return size_t(h^(h>>31));}};
+ std::unordered_map<std::array<std::uint32_t,4>,std::uint32_t,Same> seen;
+ for(const auto&face:triangles)for(const auto&v:face.v){
+  const std::array<std::uint32_t,4> key{std::bit_cast<std::uint32_t>(v.p.x),std::bit_cast<std::uint32_t>(v.p.y),std::bit_cast<std::uint32_t>(v.p.z),std::uint32_t(face.part)};
+  const auto [at,added]=seen.try_emplace(key,std::uint32_t(m_weld.points.size()));if(added)m_weld.points.push_back({v.p,face.part});m_weld.corners.push_back(at->second);}
+ return m_weld;
 }
 const std::vector<MeshTriangle>& Mesh::bindTriangles()const{
  if(m_bindTriangles.empty()){m_bindTriangles.reserve(m_cachedTriangles.size());for(const auto&face:m_cachedTriangles)m_bindTriangles.push_back(face.prototype);}

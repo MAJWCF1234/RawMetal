@@ -16,6 +16,7 @@ CAMPAIGN|MAINTENANCE DRIFT|0
 
 # ==== Map 0: MAINTENANCE DRIFT (campaign chunk 120, UPPER MINE, sealed) ====
 MAP|0|MAINTENANCE DRIFT|193|1560|12|2.2|-28|0|-24.5|0.26|industrial_night|1|0|1|0|0|57|0|5|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|MAINTENANCE DRIFT|-28|0
 ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#

@@ -16,6 +16,7 @@ CAMPAIGN|FURNACE ROW|0
 
 # ==== Map 0: FURNACE ROW (campaign chunk 152, THE SCRAP CITY, sealed) ====
 MAP|0|FURNACE ROW|145|1968|12|2.2|-20|0|-6|0.26|industrial_night|1|1|0|1|0|77|0|2|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|FURNACE ROW|-20|0
 ROW|0|0|0|######............######
 ROW|0|0|1|#......................#

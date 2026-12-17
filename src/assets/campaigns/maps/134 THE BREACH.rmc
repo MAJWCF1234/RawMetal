@@ -16,6 +16,7 @@ CAMPAIGN|THE BREACH|0
 
 # ==== Map 0: THE BREACH (campaign chunk 134, THE WILD CAVERNS, sealed) ====
 MAP|0|THE BREACH|169|1728|12|2.2|-10|0|12|0.26|industrial_night|1|1|0|0|0|67|0|6|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|THE BREACH|-16|0
 ROW|0|0|0|########........########
 ROW|0|0|1|#......................#

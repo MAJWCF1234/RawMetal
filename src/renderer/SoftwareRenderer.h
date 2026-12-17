@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <chrono>
+#include "../core/FrameProfile.h"
 #include "../game/Game.h"
 #include "../game/Avatar.h"
 #include "../game/MapHealth.h"
@@ -187,6 +188,8 @@ private:
     friend class GpuRenderer;
     friend struct LabAccess; // the feature lab (src/lab) stages and measures scenes from inside
     std::unique_ptr<GpuRenderer> m_gpu;
+    std::array<double,perf::Count> m_finishCosts{};
+    double m_finishMs=0;   // the frame's assembly, timed on the worker
     std::unique_ptr<FrameWorker> m_animationWorker;
     std::string m_gpuName;
     bool m_gpuFrame=false;
@@ -254,6 +257,11 @@ private:
     std::vector<MapHealthIssue> m_mapIssues;
     bool m_staticGeometryBuild=false;
     std::vector<char> m_chunkFar;
+    std::vector<Structure> m_roomOccluders;   // the camera room's big solids, in world space: what stands between you and next door
+    struct LampMounts{std::uint64_t key=0;std::vector<float> height;};std::array<LampMounts,Game::MaxChunks> m_lampMounts;
+    struct MapKey{std::uint64_t stamp=0,key=0;int age=0;};std::array<std::array<MapKey,2>,Game::MaxChunks> m_mapKeys;   // each map's bake key, near and far (Scene3D drawScene)
+    struct LampRoofs{std::uint64_t stamp=0;int age=0;std::vector<float> height;};std::array<LampRoofs,Game::MaxChunks> m_lampRoofs;
+    struct LampRest{float power=-1,since=0,hold=.75f;};std::array<std::vector<LampRest>,Game::MaxChunks> m_lampRests;
     int m_buildWarm=12;std::array<double,3> m_bakeWorst{};
     double m_buildSpentMs=0,m_buildBudgetMs=8; // static-cache bake time this frame / what a frame may spend on cells far from the player (0: no limit)
     bool m_farChunk=false; // drawScene is drawing a chunk beyond Game::fullDetailRange(): its far LOD, no per-frame extras
@@ -313,6 +321,8 @@ private:
     // edge-on to the eye, so a flat card never reads as a plane.
     struct CardLook {float opacity=1,soft=0,blend=0,step=0,grazing=0;};
     struct NormalLighting {std::array<Point3,2> directions{};std::array<float,2> weights{};Point3 surfaceNormal{};};
+    // A wall made of some rows of another (its clean part), which stacks on itself for as high as the hall goes.
+    static Texture wallRows(const Texture& from,int first,int last,bool mirror);
     static void attachNormal(Texture& texture,int resource,bool greenUp=true,float reliefScale=.012f);
     // A lamp fitting's glowing texture with its emission in the lamp's tone
     // (cached per texture and tone, so each stays one GPU material).
@@ -598,6 +608,7 @@ private:
     bool m_recordGlassDecals=false;std::vector<GlassDecal> m_glassDecals;
     // Pink/black checker for any surface whose texture is missing; see
     // assets/materials/PROP-SURFACES-SOURCE.md for the purchased replacements.
+    Texture m_officeWallTop,m_pressureWallTop; // the clean wall over their dado: `above` of the two below
     Texture m_officeWall,m_dropCeiling,m_securityCarpet,m_officeTile;
     // Campaign maps 0-2: Foundry brick/cast plate, Pressure Works riveted panel/concrete,
     // Turbine Gantry green steel/concrete.
@@ -605,7 +616,7 @@ private:
     // Surface sets (World.h Surface): a map's wall, floor and ceiling finish and
     // its repeat in metres. Pressure and office plaster point at the materials
     // maps already use; the rest are the pack finishes below.
-    struct SurfaceSet {const Texture* wall=nullptr;const Texture* floor=nullptr;const Texture* ceiling=nullptr;Vec2 wallRepeat{2,3};float floorRepeat=.5f,ceilingRepeat=.5f;};
+    struct SurfaceSet {const Texture* wall=nullptr;const Texture* floor=nullptr;const Texture* ceiling=nullptr;Vec2 wallRepeat{2,3};float floorRepeat=.5f,ceilingRepeat=.5f;const Texture* plate=nullptr;float ceilingLight=.6f;}; // plate: the grating on metal tiles
     std::array<SurfaceSet,SurfaceCount> m_surfaceSets;
     // Pack finishes (tools/library/surfaces.py, resources 2100-2124 and 2150-2154):
     // structure materials 34 resonance growth and 35 crystal, then the clinic
@@ -676,7 +687,7 @@ private:
     // Painterly Horizon LOD (Impostors.cpp): a shared multi-view atlas per
     // repeated cutout model, captured on first use; null for other models.
     struct Impostor {Texture atlas;Point3 center{};float radius=0;};
-    static constexpr int FarChunkCaches=50,FixtureCellCaches=60,FirstLibraryModel=63,ImpostorColumns=8,ImpostorRows=3,ImpostorCell=96;
+    static constexpr int FarChunkCaches=50,FixtureCellCaches=60,LampCaches=300,FirstLibraryModel=63,ImpostorColumns=8,ImpostorRows=3,ImpostorCell=96;
     const Impostor* impostorFor(int model);
     std::unordered_map<int,std::unique_ptr<Impostor>> m_impostors;
     Mesh m_medkitMesh{133},m_shellsMesh{135},m_nineMesh{104};

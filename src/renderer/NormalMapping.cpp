@@ -68,6 +68,18 @@ void SoftwareRenderer::applyMaterial(Texture& texture,int material,const char* n
  // (Under .5: surface.z carries the blend code in its whole part, so an opaque gloss over .5 would draw additive.)
  texture.glossStrength=std::clamp(1.f-(range.lo+range.hi)*.5f,.02f,texture.liquid||texture.transparent?.95f:.48f);
 }
+SoftwareRenderer::Texture SoftwareRenderer::wallRows(const Texture& from,int first,int last,bool mirror){
+ Texture t=from;t.band=0;t.above=nullptr;const int w=from.width,h=from.height;
+ // Mirrored, the rows run down and then back up, so both ends are row `first` and no seam shows.
+ auto row=[&](int y){const float at=(y+.5f)/float(h);return first+std::min(last-first-1,int((mirror?1.f-std::fabs(at*2-1):at)*float(last-first)));};
+ auto rows=[&](auto& to,const auto& of){if(of.size()==size_t(w)*size_t(h))for(int y=0;y<h;++y)std::copy_n(of.begin()+size_t(row(y))*w,w,to.begin()+size_t(y)*w);};
+ rows(t.pixels,from.pixels);rows(t.surfaceMap,from.surfaceMap);rows(t.relief,from.relief);prepareDecal(t,from.clampEdges);
+ if(!from.normalLevels.empty()){rows(t.normalLevels[0],from.normalLevels[0]);
+  if(mirror)for(size_t i=size_t(h/2)*w;i<t.normalLevels[0].size();++i)t.normalLevels[0][i].y*=-1; // upside down, so its bumps are too
+  for(size_t level=1;level<t.normalLevels.size();++level){const auto& big=t.normalLevels[level-1];const int bw=std::max(1,w>>(level-1)),bh=std::max(1,h>>(level-1)),nw=std::max(1,bw/2),nh=std::max(1,bh/2);
+   for(int y=0;y<nh;++y)for(int x=0;x<nw;++x){Point3 sum{};for(int j=0;j<2;++j)for(int i=0;i<2;++i)sum=sum+big[size_t(std::min(bh-1,y*2+j)*bw+std::min(bw-1,x*2+i))];t.normalLevels[level][size_t(y*nw+x)]=unitNormal(sum);}}}
+ return t;
+}
 void SoftwareRenderer::applyMaterials(std::vector<MaterialJob>& jobs){
  // Largest first, so no core is left with one big atlas at the end.
  std::sort(jobs.begin(),jobs.end(),[](const MaterialJob& a,const MaterialJob& b){return a.texture->pixels.size()>b.texture->pixels.size();});

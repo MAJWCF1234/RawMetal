@@ -158,7 +158,7 @@ struct WorldLight {
  // other fixture model is drawn flush under its mounting surface at this
  // size, turned by yaw (a clinic's recessed fluorescent, say).
  int fitting=-1;float fittingWidth=0,fittingDepth=0,fittingHeight=0;
-  bool shadows=true;int prop=-1,propLevel=-1;bool cargoLift=false;
+  bool shadows=true;int prop=-1,propLevel=-1;bool cargoLift=false;int cab=-1; // cab: the LIFT it rides in (-1 the CARGO_LIFT)
  // LIGHT shun=metres: a skin stealer will not set foot this near the lamp while it burns (0: it does not care).
  float shun=0;
  // A lamp that moves, as far as a Pointer can tell: it goes to it while it burns (LIGHT lure=1).
@@ -412,10 +412,33 @@ struct Terminal {Vec2 position;const char* title;const char* line1;const char* l
  bool paper()const{return readable!=Readable::Screen;}
  // Paper that brings its own bench (not taped up, not lying on a desk).
  bool paperOnBench()const{return paper()&&!taped&&surface<0;}
- const char* prompt="";};   // what using it does, after the key ("PATCH CAMERAS TO HANDSET"); empty for the usual words
+ const char* prompt="";bool desk=false;};   // what using it does, after the key ("PATCH CAMERAS TO HANDSET"); empty for the usual words
 struct CargoLift {
  float x1=0,y1=0,x2=0,y2=0,lower=0,upper=0,speed=1.f;
  StateId callState=0,releaseState=0,positionState=0,downState=0,arrivedState=0,descendedState=0;
+};
+// A LIFT (Elevator.cpp): a car between the floors beside it. The record is a footprint and, if the author cares, a look,
+// stops, sides and words; the rest is found when the map is built. Any number to a map.
+struct ElevatorBox {float x1=0,y1=0,x2=0,y2=0,bottom=0,top=0;bool mesh=false;};
+struct Elevator {
+ enum Look {Cage,Mine,Freight,Passenger,Platform,LookCount};
+ float x1=0,y1=0,x2=0,y2=0;
+ std::string name,locked;            // its states are <name>_go (set it to a stop, 1 up, to send the car), <name>_at, <name>_mm
+ int look=Cage,shaft=-1,wall=-1;     // shaft: 0 posts, 1 mesh, 2 walls; -1 the look's own. wall: the finish of a walled one
+ int sides=0,start=1;                // sides: which may open (1 north, 2 east, 4 south, 8 west); 0 works it out
+ float speed=1.6f,wait=0,tall=2.4f;  // wait: above 0 it runs by itself, standing this many seconds at each floor
+ bool gates=true,lamp=true;
+ StateId need=0;                     // dead until this state is set
+ std::vector<float> stops;std::vector<std::string> floors;
+ // Found by World::raiseElevators, and where it is now.
+ std::vector<std::uint8_t> open;StateId position=0,going=0,arrived=0;
+ float z=0,doors=1,moving=0,stood=0;int heading=1;
+ bool over(float x,float y)const{return x>=x1&&x<x2&&y>=y1&&y<y2;}
+ float jamb(int side)const;float gateHeight()const;
+ ElevatorBox sideBox(int side,float from,float to,float inset,float bottom,float top)const;
+ Vec2 landing(int side,float out)const;Vec2 outward(int side)const;
+ int stopAt(float height,float slack)const;bool gateOpen(size_t stop)const;std::uint8_t usedSides()const;
+ void boxes(std::vector<ElevatorBox>& out)const;
 };
 struct Compactor {float x1,y1,x2,y2,bed,raised,period=9;StateId stopState=0;};
 // Shapes other than a box are drawn as their true geometry inside x1..top,
@@ -521,6 +544,7 @@ struct AuthoredTerminalData {
     // far above the floor; -1 gives the sheet a bench of its own.
     float surface=-1;
     std::string prompt; // what using it does (TERMINAL prompt=); empty for the usual words
+    bool desk=false;    // TERMINAL desk=1: a records computer on its own steel desk (a bare screen when z says it sits on something)
 };
 // A picture a sign carries (SIGN_ART record): ARGB, at most 256 on a side.
 struct SignPicture {
@@ -566,7 +590,9 @@ struct AuthoredNavHint {
 // 35 crystal (self-lit), 36-38 painted clinic walls with a teal, green or
 // maroon dado band at the floor, 39 ward curtain fabric. Material 3, the wall
 // finish, follows wallSurface.
-enum Surface:int {SurfaceDefault=-1,SurfaceConcrete,SurfacePressure,SurfaceBrick,SurfaceClinicTile,SurfaceLabPanel,SurfaceRock,SurfaceCorrugated,SurfaceOfficePlaster,SurfaceMineTimber,SurfaceStone,SurfacePaintedTeal,SurfacePaintedGreen,SurfacePaintedMaroon,SurfaceCount};
+enum Surface:int {SurfaceDefault=-1,SurfaceConcrete,SurfacePressure,SurfaceBrick,SurfaceClinicTile,SurfaceLabPanel,SurfaceRock,SurfaceCorrugated,SurfaceOfficePlaster,SurfaceMineTimber,SurfaceStone,SurfacePaintedTeal,SurfacePaintedGreen,SurfacePaintedMaroon,
+ // The first chapter's own floors and walls, which used to be looked up by map number.
+ SurfaceFoundry,SurfaceWorks,SurfaceGantry,SurfaceService,SurfaceCount};
 // Where the lights are truly out: inside an active zone the light floor, haze
 // and exposure lift go to black, the flashlight dies (jamFlashlight) and the
 // muzzle flash is the only light. Active while (state==0 or its state equals
@@ -677,6 +703,7 @@ struct AuthoredMapData {
     // The room's reverb (REVERB record): how much of it and how long it rings; below 0 the game measures the space.
     float reverbWet=-1,reverbSeconds=-1;
     CargoLift cargoLift;
+    std::vector<Elevator> elevators;
     std::vector<TimedSequence> timedSequences;
     std::vector<ActorTrack> actorTracks;
     std::vector<SequenceCue> sequenceCues;
@@ -704,6 +731,8 @@ struct AuthoredMapData {
     int wallSurface=SurfaceDefault,floorSurface=SurfaceDefault,ceilingSurface=SurfaceDefault;
     // SURFACE wallturn= floorturn= ceilingturn=: degrees each surface set's texture is turned.
     float wallTurn=0,floorTurn=0,ceilingTurn=0;
+    // SURFACE skirting= skirtheight=: the board along the foot of every wall (a finish; -1 none) and its height in metres.
+    int skirting=-1;float skirtHeight=.12f;
     // ---- Map format 2 (EntityTraits.h, docs/Systems/map-format.md) ----
     // Every record's named fields as written, by recordFieldKey, so the exporter
     // writes them back (keys this build does not know among them).
@@ -790,7 +819,6 @@ public:
     bool custom()const{return m_worldId==WorldId::Custom;}
     // A legacy hard-coded campaign chunk. Authored maps (including rebuilt
     // campaign slots) carry their own content, so legacy special cases skip them.
-    bool campaignChunk(int index)const{return campaign()&&m_level==index&&!m_mapData;}
     bool authored()const{return m_mapData!=nullptr;}
     const std::vector<MadeMaterial>& madeMaterials()const{static const std::vector<MadeMaterial> none;return m_mapData?m_mapData->madeMaterials:none;}
     // Which definition this World's geometry was built from, for memos keyed on
@@ -805,6 +833,8 @@ public:
     const ChunkDefinition& definition()const{return m_mapData?m_mapData->definition:chunkDefinition(m_worldId,m_level);}
     std::span<const int> visibleResidencyGroups()const{return m_mapData?std::span<const int>(m_mapData->visibleResidencyGroups):std::span<const int>{};}
     bool outdoors()const{return definition().environment==Environment::Outdoor;}
+    // The ground floor is the one height all over (floorHeight): no water to dip into, no raised footing, no country outside.
+    bool oneFloor()const{return !outdoors()&&m_footingAreas.empty()&&m_waterVolumes.empty();}
     bool hasLift()const{return definition().lift;}
     // Authored location name at a point (HUD), or nullptr when no zone covers it.
     const char* zoneName(Vec2 p,float z)const{
@@ -828,6 +858,8 @@ public:
     float wallTurn()const{return m_mapData?m_mapData->wallTurn:0.f;}
     float floorTurn()const{return m_mapData?m_mapData->floorTurn:0.f;}
     float ceilingTurn()const{return m_mapData?m_mapData->ceilingTurn:0.f;}
+    int skirting()const{return m_mapData?m_mapData->skirting:-1;}
+    float skirtHeight()const{return m_mapData?m_mapData->skirtHeight:.12f;}
     const std::vector<DarkZone>& darkZones()const{static const std::vector<DarkZone> empty;return m_mapData?m_mapData->darkZones:empty;}
     bool horrorMode()const{return m_worldId==WorldId::Ashfall;}
     bool coast()const{return horrorMode()&&m_level>=12;}
@@ -988,6 +1020,15 @@ public:
     const std::vector<SequenceCue>& sequenceCues()const{static const std::vector<SequenceCue> empty;return m_mapData?m_mapData->sequenceCues:empty;}
     float cargoLiftHeight()const{return m_cargoLiftHeight;}
     void setCargoLiftHeight(float z);
+    const std::vector<Elevator>& elevators()const{return m_elevators;}
+    Elevator& elevator(size_t index){return m_elevators.at(index);}
+    void setElevator(size_t index,float z,float doors);
+    int elevatorAt(float x,float y)const;
+    float elevatorSupport(float x,float y,float feet)const;
+    float elevatorCeiling(float x,float y,float feet)const;
+    bool elevatorBlocks(float x,float y,float radius,float feet,float height)const;
+    // For the audits: every car stands at every floor at once, doors open.
+    void elevatorsEverywhere(bool on){m_elevatorsEverywhere=on;}
     bool insideCargoLift(float x,float y)const{return m_cargoLift.x2>m_cargoLift.x1&&x>=m_cargoLift.x1&&x<m_cargoLift.x2&&y>=m_cargoLift.y1&&y<m_cargoLift.y2;}
     bool railBlocksHull(float x,float y,float radius,float feet,float height)const;
     bool structureBlocksHull(float x,float y,float radius,float feet,float height)const;
@@ -1105,6 +1146,8 @@ public:
 
 private:
     CargoLift m_cargoLift{};
+    std::vector<Elevator> m_elevators;bool m_elevatorsEverywhere=false;
+    void raiseElevators();bool elevatorEdge(float x,float y,float height)const;
     float m_cargoLiftHeight=0;
     friend class Game; // Save codec persists dynamic state, never geometry or pointers.
     std::vector<MapLayer> m_layers;

@@ -85,6 +85,7 @@ int Game::walkCampaign(const std::wstring& pack){
    // In over the edge: the step is taken on this side, where this map's walls are.
    for(const auto& n:g.in)seed({n.x,n.y,game.walkLanding(n.x,n.y,n.z,n.x,n.y,body,true)});
    g.in.clear();
+   game.m_world.elevatorsEverywhere(true);
    const auto& cage=w.cargoLift();bool ridden=!(cage.upper>cage.lower);if(!ridden)game.m_world.setCargoLiftHeight(cage.upper);
    for(;;){
     while(!open.empty()){
@@ -92,7 +93,8 @@ int Game::walkCampaign(const std::wstring& pack){
      for(int k=0;k<4;++k){const int nx=n.x+dx[k],ny=n.y+dy[k];
       if(nx<0||ny<0||nx>=N||ny>=N){const auto o=w.definition().origin;const auto there=at.find({int(std::lround(o.x/24))+dx[k],int(std::lround(o.y/24))+dy[k]});
        if(there!=at.end())for(int other:there->second)out[other].push_back({(nx+N)%N,(ny+N)%N,n.z});continue;}
-      const float feet=game.walkLanding(n.x,n.y,n.z,nx,ny,body,true);if(std::isfinite(feet))seed({nx,ny,feet});}
+      const float feet=game.walkLanding(n.x,n.y,n.z,nx,ny,body,true);if(std::isfinite(feet)){seed({nx,ny,feet});
+       if(const int lift=w.elevatorAt((nx+.5f)*Cell,(ny+.5f)*Cell);lift>=0&&w.elevators()[size_t(lift)].stopAt(feet,.2f)>=0)for(float stop:w.elevators()[size_t(lift)].stops)seed({nx,ny,stop});}}
     }
     // A cage somebody can get into at one landing takes them to the other.
     if(ridden)break;ridden=true;const int cx=int((cage.x1+cage.x2)*.5f/Cell),cy=int((cage.y1+cage.y2)*.5f/Cell);
@@ -151,6 +153,7 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   // A lift map continues where the ride ends: the cab crashed in its pit.
   // A freight cage is boarded at its upper landing and ridden down.
   const auto& cage=w.cargoLift();const bool freightCage=cage.upper>cage.lower;
+  game.m_world.elevatorsEverywhere(true);
   if(freightCage)game.m_world.setCargoLiftHeight(cage.upper);
   for(int pass=0;pass<2;++pass){
   if(pass==1){
@@ -167,6 +170,8 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
     float feet=landing(n.x,n.y,n.z,nx,ny,body);
     if(!std::isfinite(feet)||seen(nx,ny,feet))continue;
     r.visited[size_t(ny*N+nx)].push_back(feet);open.push({nx,ny,feet});
+    // Into a car at one floor is out of it at all of them.
+    if(const int lift=w.elevatorAt(cx,cy);lift>=0&&w.elevators()[size_t(lift)].stopAt(feet,.2f)>=0)for(float stop:w.elevators()[size_t(lift)].stops)if(!seen(nx,ny,stop)){r.visited[size_t(ny*N+nx)].push_back(stop);open.push({nx,ny,stop});}
    }
   }
   }

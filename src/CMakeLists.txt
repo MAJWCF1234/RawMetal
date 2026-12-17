@@ -31,6 +31,8 @@ target_compile_definitions(RawMetalAnimationCodecTest PRIVATE RAWMETAL_SOURCE_DI
 set_target_properties(RawMetalAnimationCodecTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools/$<0:>")
 add_executable(RawMetalClutterImport EXCLUDE_FROM_ALL tools/import_clutter.cpp ThirdParty/ufbx/ufbx.c)
 add_executable(RawMetalCreatureBake EXCLUDE_FROM_ALL tools/bake_creature.cpp ThirdParty/ufbx/ufbx.c)
+add_executable(RawMetalSkeletalFit EXCLUDE_FROM_ALL tools/fit_skeletal_bank.cpp ThirdParty/ufbx/ufbx.c)
+set_target_properties(RawMetalSkeletalFit PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools/$<0:>")
 add_executable(RawMetalAuthoredCreatureBake EXCLUDE_FROM_ALL tools/bake_authored_creature.cpp ThirdParty/ufbx/ufbx.c)
 set_target_properties(RawMetalAuthoredCreatureBake PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools/$<0:>")
 add_executable(RawMetalHazmatImport EXCLUDE_FROM_ALL tools/import_hazmat.cpp ThirdParty/ufbx/ufbx.c)
@@ -135,6 +137,8 @@ add_executable(RawMetal WIN32
     game/Summon.cpp
     game/Streaming.cpp
     game/ForeignChunks.cpp
+    game/Elevators.cpp
+    game/ElevatorTest.cpp
     game/Mechanisms.cpp
     game/Electricity.cpp
     game/ActorTimeline.cpp
@@ -237,6 +241,7 @@ add_executable(RawMetal WIN32
     world/CampaignMaps.cpp
     world/CustomCampaign.cpp
     world/EntityTraits.cpp
+    world/Elevator.cpp
     world/Openings.cpp
     world/CampaignExport.cpp
     world/Primitives.cpp

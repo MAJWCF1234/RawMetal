@@ -16,6 +16,7 @@ CAMPAIGN|CITY OF ANGELS / STRING STREETS|0
 
 # ==== Map 0: CITY OF ANGELS / STRING STREETS (campaign chunk 169, THE CITY OF ANGELS, sealed) ====
 MAP|0|CITY OF ANGELS / STRING STREETS|145|2184|21.8|12|-20|0|16|0.26|industrial_night|0|1|0|1|0|87|0|6|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|CITY OF ANGELS / STRING STREETS|-20|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

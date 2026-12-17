@@ -16,6 +16,7 @@ CAMPAIGN|THE OTHER SIDE / ARRIVAL|0
 
 # ==== Map 0: THE OTHER SIDE / ARRIVAL (campaign chunk 176, THE OTHER SIDE, sealed) ====
 MAP|0|THE OTHER SIDE / ARRIVAL|169|2232|12|2.2|-20|0|28|0.26|industrial_night|0|1|0|0|0|91|0|7|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|THE OTHER SIDE / ARRIVAL|-20|0
 ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#

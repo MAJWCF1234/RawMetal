@@ -6,12 +6,20 @@ layout(set=0,binding=0) uniform sampler2D sceneImage;
 layout(push_constant) uniform PostParams {
  vec4 camera;   // x AO strength (negative: debug view), y aspect, z focal, w radius (m)
  vec4 haze;     // rgb linear haze colour, w density per metre
- vec4 frame;    // xy texel size, z bloom strength, w saturation
+ vec4 frame;    // xy texel size, z scene pixels to one of this stage's, w unused
  vec4 grade;    // x shadow lift, y warm highlights, z cool shadows, w far depth
  vec4 lights[4];// view-space lamp positions (xyz) and power (w)
 } p;
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 outColor;
+
+// This stage may be drawn at half size (frame.z is 2): each of its pixels stands for one real pixel of the
+// scene, never the average of four, or every silhouette grows a surface halfway between itself and the wall.
+vec2 here=vec2(0.0);
+void pickPixel(){
+ ivec2 size=textureSize(sceneImage,0),pixel=min(ivec2(gl_FragCoord.xy)*int(p.frame.z+0.5),size-1);
+ here=(vec2(pixel)+0.5)*p.frame.xy;
+}
 
 float depthAt(vec2 at){return texture(sceneImage,clamp(at,vec2(0.0),vec2(1.0))).a;}
 vec3 viewPosition(vec2 at,float depth){
@@ -61,9 +69,9 @@ float contactOpen(vec3 center,vec3 normal,float turn){
 // casts screen-space occlusion.
 const float ViewModelDepth=0.02;
 void main(){
- float depth=depthAt(uv);
+ pickPixel();float depth=depthAt(here);
  if(depth<ViewModelDepth||depth>=min(p.grade.w,60.0)){outColor=vec4(0.0,0.0,0.0,1.0);return;}
- vec3 center=viewPosition(uv,depth),normal=viewNormal(uv,center);
+ vec3 center=viewPosition(here,depth),normal=viewNormal(here,center);
  const int Samples=12;
  float radius=p.camera.w,occlusion=0.0;vec3 bounce=vec3(0.0);
  // Clamp the search to 4% of the screen: a 12% radius up close pasted
@@ -73,7 +81,7 @@ void main(){
  for(int i=0;i<Samples;++i){
   float t=(float(i)+0.5)/float(Samples);
   float angle=rotation+float(i)*2.3999632;
-  vec2 at=clamp(uv+vec2(cos(angle),sin(angle))*screenRadius*sqrt(t),vec2(0.0),vec2(1.0));
+  vec2 at=clamp(here+vec2(cos(angle),sin(angle))*screenRadius*sqrt(t),vec2(0.0),vec2(1.0));
   vec4 sampleScene=texture(sceneImage,at);
   if(sampleScene.a<0.0)continue;
   vec3 toSample=viewPosition(at,sampleScene.a)-center;

@@ -65,8 +65,14 @@ float Game::guardAwareness(size_t actor)const{
  auto card=guardCard(actor);
  switch(card.kind){case GuardCardKind::Alert:return 2;case GuardCardKind::Hunting:return 3;case GuardCardKind::Making:return card.fill;case GuardCardKind::Checking:return .5f;default:return 0;}
 }
-bool Game::npcIncapacitated(size_t actor)const{return actor<m_friendlyActors.size()&&state(friendlyKey(actor,"restraint"))!=0;}
-bool Game::npcHeld(size_t actor)const{return actor<m_friendlyActors.size()&&state(friendlyKey(actor,"restraint"))==2;}
+// Streaming keeps every man's keys (friendlyChunksNeeded). Read here, never filled: the arms' thread asks too.
+StateId Game::restraintKey(size_t actor)const{
+ if(actor<m_needKeys.size()){const auto&k=m_needKeys[actor];const auto&npc=m_friendlyActors[actor];
+  if(!npc.summon&&k.definition&&k.definition==npc.definition.get()&&k.homeActor==npc.homeActor&&k.homeLevel==npc.homeLevel)return k.restraint;}
+ return friendlyKey(actor,"restraint");
+}
+bool Game::npcIncapacitated(size_t actor)const{return actor<m_friendlyActors.size()&&state(restraintKey(actor))!=0;}
+bool Game::npcHeld(size_t actor)const{return actor<m_friendlyActors.size()&&state(restraintKey(actor))==2;}
 int Game::heldNpc()const{for(size_t i=0;i<m_friendlyActors.size();++i)if(npcHeld(i))return int(i);return -1;}
 bool Game::canTakedown(size_t actor)const{
  if(actor>=m_friendlyActors.size()||dead()||holdingClutter()||hiddenLocker()>=0)return false;

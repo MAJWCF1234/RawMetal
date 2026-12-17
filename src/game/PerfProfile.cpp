@@ -72,6 +72,8 @@ std::string Game::perfPopulation()const{
   ++guards;if(!autonomousActor(t)||npcIncapacitated(i)||npc.pose.clip==4)continue;++autonomous;
   if(factionsHostile(npcFaction(t),AiFaction::Player))++hostile;if(guardState(i)==GuardState::Alert)++alert;}
    int modelProps=0,awakeProps=0;for(const auto&c:m_clutter)if(c.model>=0&&!c.broken){++modelProps;awakeProps+=!c.sleeping;}out<<"model_props="<<modelProps<<" awake_props="<<awakeProps<<" ";
+   // What will not lie down next door is paid for here all the same.
+   for(int l=0;l<chunkCount();++l)if(l!=m_level&&chunkResident(l)){int awake=0;const Clutter* who=nullptr;for(const auto&c:m_chunks[size_t(l)].clutter)if(c.model>=0&&!c.broken&&!c.sleeping){++awake;who=&c;}if(awake)out<<"[map "<<l<<": "<<awake<<" awake, model "<<who->model<<" at "<<who->pos.x<<","<<who->pos.y<<","<<who->z<<" speed "<<length(who->velocity)<<","<<who->vz<<" rest "<<who->restTime<<"] ";}
    out<<"creatures="<<alive<<" hunting="<<hunting;for(const auto&[name,k]:kinds)out<<" ["<<name<<' '<<k.first<<'/'<<k.second<<']';
  out<<" resident_chunks="<<resident<<" npcs_total="<<m_friendlyActors.size()<<" resident_guards="<<guards<<" autonomous="<<autonomous<<" hostile="<<hostile<<" alert="<<alert<<" resident_civilians="<<civilians
     <<" layers="<<m_world.layers().size()<<" terrain="<<m_world.hasTerrain()<<" doors="<<m_world.doors().size()<<" fixtures="<<m_world.fixtures().size()<<" props="<<m_world.props().size()<<" structures="<<m_world.structures().size()<<" states="<<m_states.size();

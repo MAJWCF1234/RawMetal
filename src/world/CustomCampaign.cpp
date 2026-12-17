@@ -368,13 +368,18 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    // SURFACE|map|wall|floor|ceiling: World.h surface sets, -1 keeps the default;
    // 0 concrete, 1 pressure, 2 brick, 3 clinic tile, 4 lab panel, 5 rock,
    // 6 corrugated, 7 office plaster, 8 mine timber, 9 ancient stone, 10-12 clinic
-   // paint over a teal, green or maroon dado band.
+   // paint over a teal, green or maroon dado band, 13-16 foundry, pressure hall, gantry and service finishes.
    if(f.size()!=5)throw std::runtime_error("malformed SURFACE record");auto map=mapAt(maps,f);
    int wall=integer(f,2,"wall surface"),floor=integer(f,3,"floor surface"),ceiling=integer(f,4,"ceiling surface");
-   for(int surface:{wall,floor,ceiling})if(surface<SurfaceDefault||surface>=SurfaceCount)throw std::runtime_error("invalid surface; use -1 through 12");
+   for(int surface:{wall,floor,ceiling})if(surface<SurfaceDefault||surface>=SurfaceCount)throw std::runtime_error("invalid surface; use -1 through 16");
    map->wallSurface=wall;map->floorSurface=floor;map->ceilingSurface=ceiling;
    // wallturn= floorturn= ceilingturn=: each set's texture turned (planks across the room).
    map->wallTurn=turnField(namedFields,"wallturn");map->floorTurn=turnField(namedFields,"floorturn");map->ceilingTurn=turnField(namedFields,"ceilingturn");
+   // skirting= skirtheight=: a board along the foot of the walls. Nobody notices one until it is missing.
+   map->skirting=finishField(namedFields,"skirting");
+   if(const auto* field=findNamedField(namedFields,"skirtheight")){float h=0;const auto& v=field->value;const auto r=std::from_chars(v.data(),v.data()+v.size(),h);
+    if(v.empty()||r.ec!=std::errc{}||r.ptr!=v.data()+v.size()||!(h>=.03f&&h<=1.f))throw std::runtime_error("skirtheight="+v+" is not a height; use 0.03 to 1 (metres)");
+    if(map->skirting<0)throw std::runtime_error("skirtheight= needs skirting= (the board's material)");map->skirtHeight=h;}
   }else if(tag=="AI"){
    // AI|map|name|kind|x1|y1|x2|y2|bottom|top: an AI over a zone of the map (ScriptDefinition.h AiAgent). kind:
    // director. Named fields: pressure= (0-1, how hard it pushes), calm= (seconds it leaves between beats),
@@ -744,11 +749,39 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    // prompt=: what using it does, after the key. The usual words ("OPERATE LOCAL CONTROL") when absent.
    if(const auto* prompt=findNamedField(namedFields,"prompt")){t.prompt=decode(prompt->value);
     if(t.prompt.empty()||t.prompt.size()>40||!std::all_of(t.prompt.begin(),t.prompt.end(),[](unsigned char c){return c>=32&&c<=126;}))throw std::runtime_error("a terminal prompt is 1 to 40 plain characters");}
+   if(const auto* desk=findNamedField(namedFields,"desk")){if(desk->value!="0"&&desk->value!="1")throw std::runtime_error("a terminal's desk= is 0 or 1");t.desk=desk->value=="1";}
    map->terminals.push_back(std::move(t));
   }else if(tag=="CARGO_LIFT"){
    if(f.size()<15)throw std::runtime_error("malformed CARGO_LIFT record");auto map=mapAt(maps,f);
    for(size_t key=9;key<15;++key)if(f[key].empty())throw std::runtime_error("cargo lift requires six named states");
    map->cargoLift={number(f,2,"lift x1"),number(f,3,"lift y1"),number(f,4,"lift x2"),number(f,5,"lift y2"),number(f,6,"lift lower"),number(f,7,"lift upper"),number(f,8,"lift speed"),stateField(f[9]),stateField(f[10]),stateField(f[11]),stateField(f[12]),stateField(f[13]),stateField(f[14])};
+  }else if(tag=="LIFT"){
+   // LIFT|map|x1|y1|x2|y2|look=cage|stops=0,4|...: a car between the floors beside it (Elevator.cpp).
+   if(f.size()!=6)throw std::runtime_error("malformed LIFT record: LIFT|map|x1|y1|x2|y2 and then named fields");auto map=mapAt(maps,f);
+   Elevator e;e.x1=number(f,2,"lift x1");e.y1=number(f,3,"lift y1");e.x2=number(f,4,"lift x2");e.y2=number(f,5,"lift y2");
+   if(!(e.x1>=0&&e.y1>=0&&e.x2<=24&&e.y2<=24&&e.x2-e.x1>=1.f&&e.y2-e.y1>=1.f&&e.x2-e.x1<=10.f&&e.y2-e.y1<=10.f))throw std::runtime_error("a lift is 1 to 10 metres a side, inside its map");
+   if(map->elevators.size()>=16)throw std::runtime_error("a map holds 16 lifts");
+   auto text=[&](const char* key){const auto* field=findNamedField(namedFields,key);return field?decode(field->value):std::string{};};
+   auto parts=[](const std::string& list){std::vector<std::string> out;std::stringstream in(list);for(std::string part;std::getline(in,part,',');)out.push_back(part);return out;};
+   auto value=[&](const char* key,float& into,float lo,float hi){const auto t=text(key);if(t.empty())return;
+    size_t used=0;float v=0;try{v=std::stof(t,&used);}catch(...){used=0;}
+    if(used!=t.size()||!(v>=lo&&v<=hi))throw std::runtime_error(std::string("a lift's ")+key+"="+t+" must be "+std::to_string(lo)+" to "+std::to_string(hi));into=v;};
+   auto whole=[&](const char* key,int& into,int lo,int hi){float v=float(into);value(key,v,float(lo),float(hi));if(v!=std::floor(v))throw std::runtime_error(std::string("a lift's ")+key+" is a whole number");into=int(v);};
+   e.name=text("name");e.locked=text("locked");
+   if(const auto look=text("look");!look.empty()){static constexpr std::array<std::string_view,Elevator::LookCount> looks{"cage","mine","freight","passenger","platform"};
+    const auto found=std::find(looks.begin(),looks.end(),look);if(found==looks.end())throw std::runtime_error("a lift's look= is cage, mine, freight, passenger or platform");e.look=int(found-looks.begin());}
+   if(const auto shaft=text("shaft");!shaft.empty()){static constexpr std::array<std::string_view,3> shafts{"posts","mesh","walls"};
+    const auto found=std::find(shafts.begin(),shafts.end(),shaft);if(found==shafts.end())throw std::runtime_error("a lift's shaft= is posts, mesh or walls");e.shaft=int(found-shafts.begin());}
+   for(const auto& side:parts(text("sides"))){static constexpr std::string_view names="nesw";const auto at=side.size()==1?names.find(side[0]):std::string_view::npos;
+    if(at==std::string_view::npos)throw std::runtime_error("a lift's sides= lists the sides that open: n,e,s,w");e.sides|=1<<at;}
+   for(const auto& stop:parts(text("stops"))){size_t used=0;float v=0;try{v=std::stof(stop,&used);}catch(...){used=0;}
+    if(!used||used!=stop.size()||!std::isfinite(v)||(!e.stops.empty()&&v<e.stops.back()+.5f))throw std::runtime_error("a lift's stops= are floor heights from the lowest up, at least half a metre apart (0,4,8)");e.stops.push_back(v);}
+   if(e.stops.size()==1||e.stops.size()>12)throw std::runtime_error("a lift has 2 to 12 stops (leave stops= out to use every floor beside it)");
+   e.floors=parts(text("floors"));
+   e.wall=finishField(namedFields,"wall");whole("start",e.start,1,12);value("speed",e.speed,.1f,8.f);value("wait",e.wait,0.f,600.f);value("tall",e.tall,2.1f,6.f);
+   int on=1;whole("gates",on,0,1);e.gates=on==1;on=1;whole("lamp",on,0,1);e.lamp=on==1;
+   if(const auto need=text("needs");!need.empty())e.need=stateField(need);
+   map->elevators.push_back(std::move(e));
   }else if(tag=="TIMED_SEQUENCE"){
    if(f.size()<17||f[2].empty()||f[3].empty())throw std::runtime_error("malformed TIMED_SEQUENCE record");auto map=mapAt(maps,f);
    int tick=integer(f,14,"sequence sound");if(tick<0||tick>=int(Sound::Count))throw std::runtime_error("invalid sequence sound");

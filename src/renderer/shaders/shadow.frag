@@ -7,12 +7,20 @@ layout(set=0,binding=0) uniform sampler2D sceneImage;
 layout(push_constant) uniform PostParams {
  vec4 camera;   // x AO strength (negative: debug view), y aspect, z focal, w radius (m)
  vec4 haze;     // rgb linear haze colour, w density per metre
- vec4 frame;    // xy texel size, z bloom strength, w saturation
+ vec4 frame;    // xy texel size, z scene pixels to one of this stage's, w unused
  vec4 grade;    // x shadow lift, y warm highlights, z cool shadows, w far depth
  vec4 lights[4];// view-space lamp positions (xyz) and power (w)
 } p;
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 outColor;
+
+// This stage may be drawn at half size (frame.z is 2): each of its pixels stands for one real pixel of the
+// scene, never the average of four, or every silhouette grows a surface halfway between itself and the wall.
+vec2 here=vec2(0.0);
+void pickPixel(){
+ ivec2 size=textureSize(sceneImage,0),pixel=min(ivec2(gl_FragCoord.xy)*int(p.frame.z+0.5),size-1);
+ here=(vec2(pixel)+0.5)*p.frame.xy;
+}
 // Per-pixel lamp grid and cube shadow maps (see scene.frag), for shafts.
 // scatter.rgb is the torch's tone while it is on.
 layout(std430,set=0,binding=1) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
@@ -124,7 +132,7 @@ float lampBeam(vec4 params,vec3 away){
 vec3 lampShafts(float depth,float jitter){
  if(lampGrid.flags.x==0)return vec3(0.0);
  float far=min(depth<0.0?-depth:depth>0.02&&depth<p.grade.w?depth:30.0,24.0);
- vec3 ray=viewPosition(uv,1.0);
+ vec3 ray=viewPosition(here,1.0);
  vec3 eye=lampGrid.eye.xyz,direction=normalize(worldFromView(ray)-eye),forward=normalize(worldFromView(vec3(0.0,0.0,1.0))-eye);
  bool torch=dot(lampGrid.scatter.rgb,vec3(1.0))>0.0;
  const int Steps=16;vec3 sum=vec3(0.0);
@@ -160,11 +168,11 @@ vec3 lampShafts(float depth,float jitter){
 }
 
 void main(){
- float depth=depthAt(uv);float jitter=bayer4(gl_FragCoord.xy);
+ pickPixel();float depth=depthAt(here);float jitter=bayer4(gl_FragCoord.xy);
  // gba: the coloured shadowed shafts (compose adds them when lampGrid.flags.x is set).
  vec3 shafts=lampShafts(depth,jitter);
  if(depth<0.02||depth>=min(p.grade.w,60.0)){outColor=vec4(1.0,shafts);return;} // negative: viewmodel
- vec3 center=viewPosition(uv,depth);
- vec3 normal=viewNormal(uv,center);
+ vec3 center=viewPosition(here,depth);
+ vec3 normal=viewNormal(here,center);
  outColor=vec4(lampVisibility(center,normal,jitter)*mix(0.28,1.0,contactOpen(center,normal,jitter)),shafts);
 }

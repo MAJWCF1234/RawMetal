@@ -76,18 +76,25 @@ bool Game::friendlyChunkNeeded(int level)const{
 void Game::friendlyChunksNeeded(std::vector<char>& needed)const{
  perf::Scope neededProfile(perf::ChunkNeeded);
  needed.assign(size_t(chunkCount()),0);
- for(int level=0;level<chunkCount();++level)needed[size_t(level)]=engineerDroneChunkNeeded(level);
+ engineerDroneChunks(needed);
  auto mark=[&](int level){if(level>=0&&level<chunkCount())needed[size_t(level)]=1;};
- for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];const auto&track=npc.track();
-  if(npcIncapacitated(i)||!autonomousActor(track)||npc.pose.clip==4)continue;
+ // A hundred and sixty-four men, most of them two floors up and minding their own business. This used to spell out ten
+ // state names for each of them, every frame.
+ if(m_needKeys.size()!=m_friendlyActors.size())m_needKeys.assign(m_friendlyActors.size(),{});
+ for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];auto&k=m_needKeys[i];
+  if(k.definition!=npc.definition.get()||k.homeActor!=npc.homeActor||k.homeLevel!=npc.homeLevel)
+   k={npc.definition.get(),npc.homeActor,npc.homeLevel,friendlyKey(i,"restraint"),friendlyKey(i,"schedule"),friendlyKey(i,"guard_danger_ms"),friendlyKey(i,"guard_mode"),friendlyKey(i,"guard_memory"),friendlyKey(i,"guard_return"),
+      friendlyKey(i,"guard_route_next"),friendlyKey(i,"engaged"),friendlyKey(i,"hold"),friendlyKey(i,"follow"),friendlyKey(i,"route_next")};
+  const auto&track=npc.track();if(npc.pose.clip==4||track.ai.mode==ActorAiMode::Scripted)continue;
   if(track.ai.mode==ActorAiMode::Guard){
-   auto schedule=GuardSchedule(state(friendlyKey(i,"schedule")));bool scheduled=schedule!=GuardSchedule::None&&schedule!=GuardSchedule::Patrol;
-   bool active=scheduled||state(friendlyKey(i,"guard_danger_ms"))>0||(guardState(i)!=GuardState::Patrol&&state(friendlyKey(i,"guard_memory")))||npc.level!=npc.homeLevel||state(friendlyKey(i,"guard_return"));
-   int next=state(friendlyKey(i,"guard_route_next"))-1;if(active){mark(npc.level);mark(next);}continue;
+   const auto schedule=GuardSchedule(state(k.schedule));const bool scheduled=schedule!=GuardSchedule::None&&schedule!=GuardSchedule::Patrol;
+   const bool active=scheduled||npc.level!=npc.homeLevel||state(k.danger)>0||(GuardState(state(k.mode))!=GuardState::Patrol&&state(k.memory))||state(k.back);
+   if(!active||state(k.restraint)||!autonomousActor(track))continue;
+   mark(npc.level);mark(state(k.guardNext)-1);continue;
   }
-  if(!state(friendlyKey(i,"engaged")))continue;
-  bool follow=track.ai.mode==ActorAiMode::Escort?!state(friendlyKey(i,"hold")):state(friendlyKey(i,"follow"))!=0;
-  int next=state(friendlyKey(i,"route_next"))-1;
+  if(!state(k.engaged)||state(k.restraint)||!autonomousActor(track))continue;
+  const bool follow=track.ai.mode==ActorAiMode::Escort?!state(k.hold):state(k.follow)!=0;
+  const int next=state(k.next)-1;
   if(follow&&next>=0){mark(npc.level);mark(next);}
  }
 }

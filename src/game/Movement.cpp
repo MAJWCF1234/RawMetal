@@ -37,7 +37,8 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
   auto corner=p+Vec2{x,y};const auto&w=worldAt(corner);float px=corner.x,py=corner.y;
    auto localCenter=corner-Vec2{x,y};
    if(!w.fits(px,py,feet,height)||w.doorBlocks(px,py,feet,height))return false;
-   if(checkedStructureWorld!=&w){if(w.structureBlocksHull(localCenter.x,localCenter.y,radius,feet,height))return false;checkedStructureWorld=&w;}
+   if(checkedStructureWorld!=&w){if(!w.elevators().empty()&&w.elevatorBlocks(localCenter.x,localCenter.y,radius,feet,height))return false;
+    if(w.structureBlocksHull(localCenter.x,localCenter.y,radius,feet,height))return false;checkedStructureWorld=&w;}
  }
  // Heavy dressing blocks an approaching hull, but always permits retreat.
  if(props)for(int level=0;level<chunkCount();++level)if(chunkResident(level)){auto shift=chunkOffset(level)-chunkOffset(m_level);const auto&items=chunkClutter(level);
@@ -250,7 +251,7 @@ int Game::nearbyTerminal()const{
  for(size_t i=0;i<m_world.terminals().size();++i){auto&t=m_world.terminals()[i];auto delta=t.position-m_player.pos;float distance=length(delta),along=dot(delta,forward),base=t.z+m_world.floorHeight(t.position.x,t.position.y);
   // Paper is read where it lies: off its bench top, or off the wall it is
   // taped to at about eye height, from whatever floor is under the reader.
-  const bool bench=t.paper()?t.paperOnBench():m_world.campaign()&&m_world.level()>=6&&!t.control&&t.reactorAction==0;
+  const bool bench=t.paper()?t.paperOnBench():t.desk&&!t.control&&t.reactorAction==0;
   const float aim=t.paper()?(t.taped?0.f:t.surface>=0?t.surface+.3f:1.1f):(bench?1.1f:.75f),inset=t.paper()&&t.taped?.12f:bench?.6f:.4f;
   const float stand=t.paper()&&t.taped?base-1.5f:base,tolerance=t.paper()&&t.taped?1.f:.65f;
   if(m_vrInputActive){
@@ -323,6 +324,7 @@ const char* Game::interactionHint()const{
   }
   if(m_vrInputActive)return t.control?(m_world.hasLift()?"GRIP / LIFT DISPATCH":"GRIP / GANTRY CONTROL"):"GRIP / READ SHIFT LOG";
   return t.control?(m_world.hasLift()?"E / LIFT DISPATCH":"E / GANTRY CONTROL"):"E / READ SHIFT LOG";}
+ if(const auto lift=nearbyElevator();lift.lift>=0)return elevatorHint(lift);
  if(lockerAhead()>=0)return "E / HIDE";
  if(!m_vrInputActive&&nearbyBody()>=0)return "E / DRAG BODY"; // E's own test: a body in reach that the player faces, never one out of view
  // Someone who will talk is named as that, and comes before anything loose at their feet.
@@ -387,6 +389,7 @@ void Game::updateInteraction(const InputState& input,float dt){
    const int done=operateTerminal(terminal,players().front().id);
    if(done&1){m_logTime=0;m_activeLog=-1;sound(Sound::Door,.8f,.7f);}
    if(done&2)sound(Sound::Door,.6f,.8f);sound(Sound::Exit,.4f);}
+  else if(const auto lift=nearbyElevator();lift.lift>=0){operateElevator(lift.lift,lift.stop);m_previousUse=true;m_world.updateDoors(dt);return;}
   if(!holdingClutter()&&door<0&&m_logTime==0&&!(!input.vrTracked&&enterLocker())&&!openDialogue()&&!(!input.vrTracked&&interactClutter())&&!commandFriendly()){
    // Last of all: a body within reach is taken by whatever part is under the aim.
    if(!handlingBody()&&bodyInReach())startBodyGrab(-1);else knockOnWall();}   // (VR: a prop is taken only by the hand that closes on it, above)

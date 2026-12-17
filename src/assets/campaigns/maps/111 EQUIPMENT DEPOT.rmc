@@ -16,6 +16,7 @@ CAMPAIGN|EQUIPMENT DEPOT|0
 
 # ==== Map 0: EQUIPMENT DEPOT (campaign chunk 111, MINEHEAD, sealed) ====
 MAP|0|EQUIPMENT DEPOT|169|1464|21.8|12|-15|0|-2|0.26|industrial_night|0|0|0|1|0|52|0|5|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|EQUIPMENT DEPOT|-15|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

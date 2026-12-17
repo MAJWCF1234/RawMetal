@@ -16,6 +16,7 @@ CAMPAIGN|WRECK HOLLOW|0
 
 # ==== Map 0: WRECK HOLLOW (campaign chunk 146, THE SCRAP FIELDS, sealed) ====
 MAP|0|WRECK HOLLOW|193|1896|2.2|12|-24|0|-8|0.26|industrial_night|0|1|1|0|0|74|0|6|0|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|WRECK HOLLOW|-24|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

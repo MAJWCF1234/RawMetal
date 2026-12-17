@@ -16,6 +16,7 @@ CAMPAIGN|SHAFT JUNCTION|0
 
 # ==== Map 0: SHAFT JUNCTION (campaign chunk 123, LOWER MINE, sealed) ====
 MAP|0|SHAFT JUNCTION|169|1608|12|2.2|-20|0|-10|0.26|industrial_night|1|0|1|1|0|59|0|5|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|SHAFT JUNCTION|-20|0
 ROW|0|0|0|#########......#########
 ROW|0|0|1|#......................#

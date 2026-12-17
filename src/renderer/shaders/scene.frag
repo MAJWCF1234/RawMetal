@@ -53,6 +53,14 @@ vec2 crispTexelUV(vec2 coordinate,vec2 dx,vec2 dy){
 
 const vec3 ShadowFace[6]=vec3[6](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
 const vec3 ShadowUp[6]=vec3[6](vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(0,1,0),vec3(0,1,0));
+// Three bilinear taps a texel apart weigh four texels (1-f, 1, 1, f). Two taps, put between the right
+// pairs, weigh them the same, so the 3x3 grid is four look-ups and not nine. Same picture, half the bill.
+// at.xy and at.zw are the two taps on each axis, w their weights (each axis sums to three).
+void pcfTaps(vec2 st,vec2 size,out vec4 at,out vec4 w){
+ vec2 t=st*size-0.5,base=floor(t),f=t-base;
+ w=vec4(2.0-f,1.0+f);
+ at=vec4(base-0.5+1.0/w.xy,base+1.5+f/w.zw)/size.xyxy;
+}
 // d runs from the lamp to the (normal-offset) receiver. A 3x3 grid of
 // bilinear comparisons gives a smooth 4x4-texel penumbra without noise.
 float lampShadow(int slot,vec3 d,float range,float bias){
@@ -61,11 +69,11 @@ float lampShadow(int slot,vec3 d,float range,float bias){
  vec3 forward=ShadowFace[face],up=ShadowUp[face],right=cross(forward,up);
  float w=dot(d,forward);
  vec2 st=vec2(dot(d,right),dot(d,up))/w*0.5+0.5;
- vec2 texel=1.0/vec2(textureSize(lampShadows,0).xy);
- float reference=length(d)/range-bias,layer=float(slot*6+face),sum=0.0;
- for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)
-  sum+=texture(lampShadows,vec4(clamp(st+vec2(x,y)*texel,texel*0.5,1.0-texel*0.5),layer,reference));
- return sum/9.0;
+ float reference=length(d)/range-bias,layer=float(slot*6+face);
+ vec2 size=vec2(textureSize(lampShadows,0).xy);vec4 at,share;pcfTaps(st,size,at,share);
+ vec2 lo=0.5/size,hi=1.0-lo;at=clamp(at,lo.xyxy,hi.xyxy);
+ return (texture(lampShadows,vec4(at.xy,layer,reference))*share.x*share.y+texture(lampShadows,vec4(at.zy,layer,reference))*share.z*share.y+
+  texture(lampShadows,vec4(at.xw,layer,reference))*share.x*share.w+texture(lampShadows,vec4(at.zw,layer,reference))*share.z*share.w)/9.0;
 }
 
 // One bilinear comparison: is a point in open air (no surface of its own) lit
@@ -106,9 +114,9 @@ float sunShadow(int c,vec3 w,float biasWorld){
  vec3 d=w-o.xyz;vec2 st=vec2(dot(d,r.xyz)*r.w,dot(d,u.xyz)*u.w)*0.5+0.5;
  if(any(lessThan(st,vec2(0.0)))||any(greaterThan(st,vec2(1.0))))return 1.0;
  float z=dot(d,f.xyz)*f.w*0.5+0.5-biasWorld*f.w*0.5;
- vec2 texel=1.0/vec2(textureSize(sunShadows,0).xy);float sum=0.0;
- for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)sum+=texture(sunShadows,vec4(st+vec2(x,y)*texel,float(c),z));
- return sum/9.0;
+ vec4 at,share;pcfTaps(st,vec2(textureSize(sunShadows,0).xy),at,share);float layer=float(c);
+ return (texture(sunShadows,vec4(at.xy,layer,z))*share.x*share.y+texture(sunShadows,vec4(at.zy,layer,z))*share.z*share.y+
+  texture(sunShadows,vec4(at.xw,layer,z))*share.x*share.w+texture(sunShadows,vec4(at.zw,layer,z))*share.z*share.w)/9.0;
 }
 
 // Lamp colour from Planck's law: blackbody spectral radiance sampled at red,
@@ -883,6 +891,9 @@ void main(){
   // tone curve clips it to white anyway): its reflection in a satin floor stays a glowing streak after
   // the roughness mip (LookB.w; captures only).
   if(view.effects.z<=-1.0e5&&!crystal)glow*=LookB.w;
+  // Straight at a lamp: its panel is painted barely brighter than a lit wall, so it never got hot enough to
+  // bloom and every tube read as a white sticker. Nearly-white texels burn; a screen's green text does not.
+  else if(!crystal)glow*=1.0+2.6*smoothstep(0.75,1.35,dot(glow,vec3(0.2126,0.7152,0.0722)));
   result+=glow;
  }
 

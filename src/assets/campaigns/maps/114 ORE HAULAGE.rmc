@@ -16,6 +16,7 @@ CAMPAIGN|ORE HAULAGE|0
 
 # ==== Map 0: ORE HAULAGE (campaign chunk 114, UPPER MINE, sealed) ====
 MAP|0|ORE HAULAGE|169|1512|21.8|12|-28|0|-20|0.26|industrial_night|0|1|1|1|0|54|0|5|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|ORE HAULAGE|-28|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

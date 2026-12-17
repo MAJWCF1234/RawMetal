@@ -16,6 +16,7 @@ CAMPAIGN|BLACKWATER / LAKE|0
 
 # ==== Map 0: BLACKWATER / LAKE (campaign chunk 137, THE WILD CAVERNS, sealed) ====
 MAP|0|BLACKWATER / LAKE|193|1776|2.2|12|-28|0|4|0.26|industrial_night|0|1|1|0|0|68|0|6|0|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|BLACKWATER / LAKE|-28|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

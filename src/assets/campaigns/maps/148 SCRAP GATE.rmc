@@ -16,6 +16,7 @@ CAMPAIGN|SCRAP GATE|0
 
 # ==== Map 0: SCRAP GATE (campaign chunk 148, THE SCRAP FIELDS, sealed) ====
 MAP|0|SCRAP GATE|169|1920|12|2.2|-24|0|4|0.26|industrial_night|1|0|0|1|0|75|0|6|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|SCRAP GATE|-24|0
 ROW|0|0|0|######............######
 ROW|0|0|1|#......................#

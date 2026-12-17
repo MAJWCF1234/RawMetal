@@ -16,6 +16,7 @@ CAMPAIGN|CITY OF ANGELS / CELESTIAL COURT|0
 
 # ==== Map 0: CITY OF ANGELS / CELESTIAL COURT (campaign chunk 174, THE CITY OF ANGELS, sealed) ====
 MAP|0|CITY OF ANGELS / CELESTIAL COURT|193|2208|21.8|12|-20|0|28|0.26|industrial_night|0|0|1|1|0|89|0|8|3.142|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|CITY OF ANGELS / CELESTIAL COURT|-20|0
 ROW|0|0|0|########################
 ROW|0|0|1|#......................#

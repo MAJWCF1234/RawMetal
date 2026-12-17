@@ -16,6 +16,7 @@ CAMPAIGN|MINE ACCESS|0
 
 # ==== Map 0: MINE ACCESS (campaign chunk 110, MINEHEAD, sealed) ====
 MAP|0|MINE ACCESS|193|1464|12|2.2|-15|0|2|0.26|industrial_night|0|1|1|0|0|52|0|5|1.571|0|0
+SURFACE|0|-1|1|-1
 LAYER|0|0|MINE ACCESS|-15|0
 ROW|0|0|0|########........########
 ROW|0|0|1|#......................#
