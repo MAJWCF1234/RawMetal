@@ -69,7 +69,8 @@ def require_split(game, editor):
     """The editor download opens the editor. The game download stays the game."""
     if not contains(editor, 'native-editor-error') or not contains(editor, 'NEW CAMPAIGN'):
         raise SystemExit('editor exe has no editor in it: %s' % editor)
-    if contains(game, 'native-editor-error') or not contains(game, 'NEW GAME'):
+    # The title's rows are baked pictures now, so look for the projector's label, which is still live text.
+    if contains(game, 'native-editor-error') or not contains(game, 'HX-4 EMITTER'):
         raise SystemExit('game exe must stay the game, without the editor packed into it: %s' % game)
 
 
