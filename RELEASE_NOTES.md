@@ -4,6 +4,20 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.16 - The projector (2026-12-17)
+
+- There is a projector on the console now, an old HX-4 bolted to the lip, and the menu is what it throws into the air. It warms up when you arrive, a line at a time. It hums. Every so often the picture loses its hold and tears sideways, and something in it spits. Behind the light the security cameras are still running.
+- Four cameras. Step through them with left and right, or the arrows and bars on the camera card. When the feed changes, the last picture hangs on the glass a moment before it lets go.
+- Every other screen was redrawn to match: the pack, the pause menu, saves, settings, the archive, multiplayer, the terminals, the notes, the end of a life and the end of a map, the scoreboard and the chat. Moving through them makes a sound now, and choosing something lands with a clunk.
+- In the pack, a thing you drag stays in your hand and shows you where it will land, green if it fits and red if it doesn't.
+- When someone talks to you, what you can say floats beside them, not across the bottom of the screen. In VR it hangs there as a hologram.
+- The ceiling lamps burn brighter. The plant was darker between them than it should have been.
+- Indoors keeps its colder colour. Outdoors doesn't, any more.
+- The notice boards in the works rooms were clinic posters. They are shift clocks now.
+- A room settling after you walked out of it could stall the next one for a frame. It waits its turn.
+- The great door is still shut.
+- For map makers: a map can choose how much of that colour it takes, from none to all of it, on the Map page in the Builder.
+
 ## v1.9.15 - The Silent Acre (2026-12-17)
 
 - Ashfall is somewhere else now. The old Exclusion Zone has gone from Custom Maps, and in its place is The Silent Acre, a flooded district where every phone was disconnected six winters ago. Tonight one of them is ringing. Answer it at the Switchhouse terminal, under the sign, and follow the calls out to the ferry. Mara, by the fire, can tell you about the sirens.

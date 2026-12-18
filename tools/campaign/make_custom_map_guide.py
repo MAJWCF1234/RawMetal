@@ -661,6 +661,7 @@ NAMED_FIELDS = [
     ('clouds', 'Drifting clouds', '1 or 0', 'MAP (outdoors)', 'The Exclusion Zone\'s weather: sunbeams and ground mist under any sky, and clouds that move where the sky has no picture of its own (zone_overcast, industrial_night).'),
     ('wildlife', 'Outdoor life', '1 or 0', 'MAP (outdoors)', 'Wind, birds and crickets by the ground you stand on, frogs at the ponds, and fires and anomalies you hear before you see.'),
     ('music', 'Music level', '0 to 1', 'MAP', 'How loud the score plays here: 0 silent, 1 as mixed. The sky\'s own if left out (zone_overcast 0.3).'),
+    ('grade', 'Colour grade', '0 to 1', 'MAP', 'How much of the game\'s cold indoor look (teal shadows, stronger colour) lies over this map: 0 none, 1 full. Left out: full indoors, none outdoors.'),
     # What lies past the edge (Horizon.h).
     ('horizon', 'Past the edge', 'the set= name of a HORIZON, or none', 'MAP', 'Which HORIZON this map looks out on. Left out: the one without a name, if the map is outdoors on the land.'),
     ('set', 'Horizon name', 'a name', 'HORIZON', 'What a map asks for with horizon=. Left out, it is round every outdoor map.'),

@@ -870,6 +870,9 @@ public:
     bool driftingClouds()const;
     bool wildlife()const;       // ponds have frogs, fires and anomalies are heard
     float musicLevel()const;    // 1 as mixed
+    // The share of the board's grade this map gets: its MAP grade=, else 1 indoors and 0 outdoors. The board is
+    // an interior look; over open land it read as a cold overcast day nobody had asked for.
+    float displayGrade()const;
     float skyViewDistance()const; // metres, 0 the engine's own
     // Painted ground cover at a world position, or -1 for the default terrain look.
     int groundKind(float worldX,float worldY)const;

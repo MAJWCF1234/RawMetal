@@ -29,6 +29,7 @@ inline constexpr FieldRange fieldRanges[] = {
     {"MAP", -1, "sun_height", 1, 90, false, true, "MAP|0|R|0|0|4|12|0|0|4|0.6|industrial_night|0|0|0|0|0|-1|0|0|1.570796|0|0"},
     {"MAP", -1, "sun_strength", 0, 6, false, true, "MAP|0|R|0|0|4|12|0|0|4|0.6|industrial_night|0|0|0|0|0|-1|0|0|1.570796|0|0"},
     {"MAP", -1, "music", 0, 1, false, true, "MAP|0|R|0|0|4|12|0|0|4|0.6|industrial_night|0|0|0|0|0|-1|0|0|1.570796|0|0"},
+    {"MAP", -1, "grade", 0, 1, false, true, "MAP|0|R|0|0|4|12|0|0|4|0.6|industrial_night|0|0|0|0|0|-1|0|0|1.570796|0|0"},
     {"MAP", -1, "clouds", 0, 1, true, true, "MAP|0|R|0|0|4|12|0|0|4|0.6|industrial_night|0|0|0|0|0|-1|0|0|1.570796|0|0"},
     {"MAP", -1, "wildlife", 0, 1, true, true, "MAP|0|R|0|0|4|12|0|0|4|0.6|industrial_night|0|0|0|0|0|-1|0|0|1.570796|0|0"},
     {"HORIZON", 1, nullptr, 0, 1500, false, true, "HORIZON|60|6|6|121"},

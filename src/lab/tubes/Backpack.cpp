@@ -21,8 +21,8 @@ const bool registered=add({
     if(s.frame==8||s.frame==9){in.menuDown=s.frame==8;}
     if(s.frame==12){   // a whole drag in one step: press on the first aid kit, hold over a cell, let go there
       for(const auto& it:g.inventoryItems())if(it.key==2){const auto r=Game::inventoryRect(it);
-        InputState press{};press.fire=true;press.pointerX=r.x+5;press.pointerY=r.y+5;g.update(press,.02f);
-        InputState hold{};hold.fire=true;hold.pointerX=Game::Inv::GridX+5*Game::Inv::Cell+4;hold.pointerY=Game::Inv::GridY+5*Game::Inv::Cell+4;g.update(hold,.02f);
+        InputState press{};press.fire=true;press.pointerX=Game::Inv::pointer(r.x+8);press.pointerY=Game::Inv::pointer(r.y+8);g.update(press,.02f);
+        InputState hold{};hold.fire=true;hold.pointerX=Game::Inv::pointer(Game::Inv::GridX+5*Game::Inv::Cell+8);hold.pointerY=Game::Inv::pointer(Game::Inv::GridY+5*Game::Inv::Cell+8);g.update(hold,.02f);
         InputState lift{};lift.pointerX=hold.pointerX;lift.pointerY=hold.pointerY;g.update(lift,.02f);}}
     g.update(in,.05f);
     if(s.frame>=12&&s.frame<=14)trace+=" f"+std::to_string(s.frame)+":v="+std::to_string(LabAccess::scriptState(g,stateId("inv_cell_2")))+",ptr="+std::to_string(LabAccess::backpackPointer(g))+",drag="+std::to_string(LabAccess::backpackDrag(g))+",sel="+std::to_string(LabAccess::backpackCursor(g))+",open="+std::to_string(g.inventoryOpen());

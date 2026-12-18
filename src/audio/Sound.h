@@ -49,6 +49,10 @@ enum class Sound {
  SkinbotBlade, SkinbotJoint, SkinbotMotor, SkinbotHit, SkinbotSurge, SkinbotScrape,
  // The city (SoundBank.h too; tools/audio/import_city_sfx.py, resources 3500 on): three beds, then single sounds.
  CityBirds, CityStreet, CarEngine, CarPass, CarPassFast, CarHorn, CarDoor, SirenFar,
+ // The interface: the hologram menu's hum, moving through it, choosing (tools/audio/import_ui_sfx.py, 3600 on).
+ UiHum, UiMove1, UiMove2, UiSelect,
+ // Its hiss, a feed changing or the picture tearing, and the projector spitting.
+ UiHiss, UiStatic, UiSpit1, UiSpit2, UiSpit3, UiSpit4, UiSpit5, UiSpit6, UiSpit7,
  Count
 };
 // AudioEngine maps every sound from ZoneWind on to consecutive library resources
@@ -57,7 +61,7 @@ enum class Sound {
 // GlassShatter to PistolRack take consecutive resources from 2255 (the pistol from 2260); LeadArc is mapped on its own;
 // the bank block (AmbVent on) and Chapter 2's two scores after it take consecutive resources from 2370;
 // the Vox block takes consecutive resources from 2600; the MAC-11 block (MacShot on) from 3346.
-static_assert(int(Sound::Count)==int(Sound::SirenFar)+1&&int(Sound::CityBirds)==int(Sound::SkinbotScrape)+1&&int(Sound::SkinbotBlade)==int(Sound::CasingShell)+1&&int(Sound::MacShot)==int(Sound::WaterSplash)+1&&int(Sound::WaterSplash)==int(Sound::VoxGasp2)+1&&int(Sound::VoxTransformedDeath1)==int(Sound::MusicClinic)+1&&int(Sound::MusicResearch)==int(Sound::PaHostileDetected)+1&&int(Sound::AmbVent)==int(Sound::LeadArc)+1,"map the new sound's resource in AudioEngine");
+static_assert(int(Sound::Count)==int(Sound::UiSpit7)+1&&int(Sound::UiHum)==int(Sound::SirenFar)+1&&int(Sound::CityBirds)==int(Sound::SkinbotScrape)+1&&int(Sound::SkinbotBlade)==int(Sound::CasingShell)+1&&int(Sound::MacShot)==int(Sound::WaterSplash)+1&&int(Sound::WaterSplash)==int(Sound::VoxGasp2)+1&&int(Sound::VoxTransformedDeath1)==int(Sound::MusicClinic)+1&&int(Sound::MusicResearch)==int(Sound::PaHostileDetected)+1&&int(Sound::AmbVent)==int(Sound::LeadArc)+1,"map the new sound's resource in AudioEngine");
 inline bool gunshotSound(Sound s){return s==Sound::Shot||s==Sound::PistolShot||s==Sound::MacShot;}
 // Footsteps: the facility's metal and concrete plus the zone's dirt, grass and gravel.
 inline bool footstepSound(Sound s){return (s>=Sound::Metal1&&s<=Sound::Concrete4)||(s>=Sound::StepDirt1&&s<=Sound::StepGravel4);}

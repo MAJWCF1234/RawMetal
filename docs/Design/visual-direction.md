@@ -39,7 +39,9 @@ The reference board lives in `docs/Design/references/depthworks-board/`. It is k
 ## How the engine does it
 
 - `tools/campaign/board_lights.py` sets the colour of the ordinary lamps: ceiling lamps cold, wall lamps sodium. It leaves lamps on switches, pulses and gels alone.
+- `tools/campaign/board_contrast.py` doubles those cold ceiling lamps, once per map (it leaves a comment so a second run skips the map).
 - The display grade (`composite.frag` `displayGrade`, mirrored in `GpuRenderer.cpp` `gradePixel` for captures) pulls shadows and mids toward teal, then sets contrast and saturation. Its values are in `LookTuning.h`.
+- How much of the grade a map gets is its MAP `grade=` (0 to 1). Left out, it is full indoors and none outdoors (`World::displayGrade`). It fades over about a second between maps that differ.
 - `.build/board/stats.py` measures a set of pictures in the board's terms: brightness, contrast (5th and 95th percentile), share of near black, saturation, warm or cold highlights, teal midtones. Run it on the board and on a survey of the maps, and compare.
 
 ## Where we stand (2026-12-17)
@@ -50,8 +52,10 @@ Measured with `stats.py` on the board and on fifteen views of the campaign:
 |---|---|---|---|---|---|---|
 | Board | .22 | .55 | 11% | .37 | +.02 | +.02 |
 | v1.9.13 | .17 | .32 | 10% | .23 | +.08 | -.02 |
-| Now | .18 | .34 | 8% | .35 | -.04 | +.03 |
+| v1.9.15 | .18 | .34 | 8% | .35 | -.04 | +.03 |
+| Lamps doubled | .21 | .40 | 5% | .35 | -.04 | +.03 |
 
 - Colour now matches: teal mids, saturation in the right places, amber left on the wall lamps.
-- Contrast still doesn't. The board's highlights reach about twice as high. Pushing the grade's contrast crushed the dark maps to black, so the gap has to close in the lighting: fewer, stronger overhead fittings and wet floors that mirror them, map by map.
-- The grade is global, so the Starter Map's park and the Ashfall zone read as a cold overcast day too.
+- Contrast is closer but not there. Doubling the cold overhead lamps brought the average up to the board's and the bright end from .34 to .40; the board's is .55. Pushing the grade's contrast crushed the dark maps to black. Lowering a map's flat fill does nothing: auto exposure opens up to meet it. Floors are already damp by default (wetness .3 indoors), so more wetness means puddles in offices.
+- What is left of the gap is the size of the bright areas, not their strength. The board's highlights are windows, lit glass and whole lit walls; ours are small fittings. That is per-room work: lit glass, light boxes, a lit wall at the end of a corridor.
+- Outdoor maps take no grade unless they ask for it (MAP `grade=`). The Silent Acre and the Starter Map park look as they did before v1.9.14.

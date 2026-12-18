@@ -427,25 +427,46 @@ struct Settings {PadOptions pad;float master=1,music=.75f,effects=1,sensitivity=
  bool muted(const std::string& name)const{for(const auto& n:mutedPlayers)if(n==name)return true;return false;}
 };
 // The save and load pages and their confirmations: a slab in the middle (PAUSE and SETTINGS have their own layouts).
-struct MenuLayout {static constexpr int X=(DisplayWidth-304)/2,Y=(DisplayHeight-330)/2,Width=304,Height=351,RowTop=Y+46,RowHeight=21,Rows=13,SliderX=X+179,SliderWidth=75;};
+// The plate pages (pause, save, load) are laid out in the interface study's own pixels, 1600 x 900. The pointer
+// still arrives in 640 x 360; these two go between (the pack's Inv does the same).
+constexpr int studyFromPointer(int p){return p<0?p:p*5/2+1;}
+constexpr int pointerFromStudy(int s){return s*2/5;}
+struct StudyBox{int x=0,y=0,w=0,h=0;constexpr bool has(int px,int py)const{return px>=x&&px<x+w&&py>=y&&py<y+h;}};
+// SAVE and LOAD: the slots as the study's strips down the left, then what is not a slot (the checkpoint is a strip
+// too; BACK is a row). The confirmations are the study's dialog: CANCEL and the deed, side by side.
+struct MenuLayout {
+ static constexpr int X=85,RowTop=251,Width=770,Strip=116,RowHeight=56,Step=61,DialogX=428,DialogY=269,DialogW=744,DialogH=362;
+ static constexpr int strips(bool save,bool load){return save?3:load?4:0;}
+ static constexpr StudyBox row(int r,int strips,bool confirm){
+  if(confirm)return {474+r*224,531,210,54};
+  if(r<strips)return {X,RowTop+r*Strip,Width,Strip-6};
+  return {X,RowTop+strips*Strip+8+(r-strips)*Step,500,RowHeight};}
+ static constexpr int rowAt(int px,int py,int rows,int strips,bool confirm){for(int r=0;r<rows;++r)if(row(r,strips,confirm).has(px,py))return r;return -1;}
+ static constexpr int clickX(int r,int strips,bool confirm){return pointerFromStudy(row(r,strips,confirm).x+60);}
+ static constexpr int clickY(int r,int strips,bool confirm){return pointerFromStudy(row(r,strips,confirm).y+28);}
+};
 // PAUSE (SettingsMenu.cpp; drawn by renderer/FrontEnd.cpp) in the title's language: grouped rows from X,Y. Out of a
 // match: RESUME, SETTINGS | SAVE GAME, LOAD GAME | RESTART, QUIT TO TITLE. In a match: RESUME, SETTINGS | JOIN CODE |
 // LEAVE MATCH. rowY and rowAt are shared by the pointer and the renderer.
 enum PauseRow:int{PauseResume=0,PauseSettings=1,PauseSave=2,PauseLoad=3,PauseRestart=4,PauseQuit=5,PauseMatchCode=2,PauseMatchLeave=3};
 struct PauseMenuLayout {
- static constexpr int X=66,Y=150,Width=250,RowHeight=22,Gap=10;
+ static constexpr int X=85,Y=251,Width=500,RowHeight=56,Step=61,Gap=7;   // study pixels; the last row stands off by Gap
  static constexpr int rows(bool match){return match?4:6;}
- static constexpr int rowY(int row,bool match){return Y+row*RowHeight+(row>=2?Gap:0)+(row>=(match?3:4)?Gap:0);}
+ static constexpr int rowY(int row,bool match){return Y+row*Step+(row==rows(match)-1?Gap:0);}
  static constexpr int rowAt(int y,bool match){for(int r=0;r<rows(match);++r)if(y>=rowY(r,match)&&y<rowY(r,match)+RowHeight)return r;return -1;}
+ static constexpr int clickX(){return pointerFromStudy(X+100);}
+ static constexpr int clickY(int row,bool match){return pointerFromStudy(rowY(row,match)+28);}
 };
 // SETTINGS (SettingsMenu.cpp; drawn by renderer/FrontEnd.cpp): the column of pages on the left (BACK under them),
 // the open page's rows on the right, the chosen row's one plain line at HelpY. Sliders run from SliderX.
 enum class SettingsTab:std::uint8_t{Audio,Video,Controls,Controller,Gameplay,Communication,Vr,Count};
 struct SettingsLayout {
- static constexpr int TabX=40,TabY=72,TabWidth=140,TabHeight=19,BackGap=10;
- static constexpr int RowX=206,RowY=72,RowWidth=394,RowHeight=17,SliderX=RowX+214,SliderWidth=104,HelpY=306;
- static constexpr int tabY(int tab){return TabY+tab*TabHeight+(tab>=int(SettingsTab::Count)?BackGap:0);}   // tab Count is BACK
- static constexpr int rowY(int row){return RowY+row*RowHeight;}
+ // In the interface study's pixels (1600 x 900): the pages as a bar of tabs across the plate (BACK at its end), six
+ // rows of the open page at a time under it (first: the top one shown), the chosen row told on the right.
+ static constexpr int TabY=236,TabHeight=48,RowX=85,RowY=307,RowWidth=850,RowHeight=75,Visible=6,SliderX=501,SliderWidth=320,HelpX=1015;
+ static constexpr int tabX(int tab){constexpr int x[]={85,194,303,449,618,764,969,1042};return x[tab<0?0:tab>7?7:tab];}
+ static constexpr int tabW(int tab){constexpr int w[]={104,104,140,164,140,201,68,104};return w[tab<0?0:tab>7?7:tab];}
+ static constexpr int rowY(int row,int first=0){return RowY+(row-first)*RowHeight;}
 };
 // What SETTINGS shows: the page column and the open page's rows, where the pointer finds them and the renderer draws them.
 struct MenuItem {
@@ -461,9 +482,14 @@ struct MenuItem {
 // campaign (new game, custom maps, load game), MULTIPLAYER, then settings and quit, a gap between groups. rowY and
 // rowAt are shared by the pointer and the renderer. The custom map archive's rows are evenly spaced from Y.
 struct TitleMenuLayout {
- static constexpr int X=66,Y=150,Width=250,RowHeight=22,Rows=6,Gap=10;
+ // The archive and multiplayer pages, in the study's pixels: rows 500 wide, 56 tall, one every 61, a 7 gap before BACK.
+ static constexpr int X=85,Y=251,Width=500,RowHeight=61,Rows=6,Gap=7,Tall=56;
  static constexpr int rowY(int row){return Y+row*RowHeight+(row>=3?Gap:0)+(row>=4?Gap:0);}
  static constexpr int rowAt(int y){for(int r=0;r<Rows;++r)if(y>=rowY(r)&&y<rowY(r)+RowHeight)return r;return -1;}
+ // The main menu itself is the study's hologram rows, in study pixels (the archive and multiplayer pages use the above).
+ static constexpr int MainX=97,MainWidth=360,MainHeight=56;
+ static constexpr int mainRowY(int row){constexpr int y[Rows]={367,427,486,547,604,661};return y[row<0?0:row>=Rows?Rows-1:row];}
+ static constexpr int mainRowAt(int x,int y){if(x<MainX||x>=MainX+MainWidth)return -1;for(int r=0;r<Rows;++r)if(y>=mainRowY(r)&&y<mainRowY(r)+MainHeight)return r;return -1;}
 };
 enum TitleRow:int{TitleNewGame=0,TitleCustomMaps=1,TitleLoadGame=2,TitleMultiplayer=3,TitleSettings=4,TitleQuit=5};
 // One row of a multiplayer page on the title (MultiplayerMenu.cpp builds them, FrontEnd.cpp draws them; the pointer
@@ -999,6 +1025,7 @@ public:
     bool vrMenu()const{return m_vrInputActive;}
     // SETTINGS: the open page, whether the page column has the keys (else its rows), the muted-players list open on
     // COMMUNICATION, the armed row (a confirm waiting; -1 none), and the rows and items the pointer and renderer see.
+    int settingsFirst()const{return m_settingsFirst;}
     SettingsTab settingsTab()const{return m_settingsTab;}
     bool settingsOnTabs()const{return m_settingsOnTabs;}
     bool settingsMutedList()const{return m_settingsMuted;}
@@ -1277,6 +1304,14 @@ public:
     // path from where they stood to where the instant commit put them. Shut in,
     // the eye sits behind the leaves while the record keeps the body at the doors.
     Player view()const;
+    // The title's hologram, after the study's hologram.js: its own clock, when it last struck up (boot), lost
+    // horizontal hold (tear), changed CCTV feed or lit a new row. The renderer animates from these, so the picture
+    // and the crackle that goes with it happen on the same frame.
+    struct HoloTitle {float time=0,boot=-10,tearFrom=-10,tearTo=-10,nextTear=4.2f,cameraAt=-10,rowAt=-10;int camera=0,lastCamera=0,row=-1;unsigned seed=0x9e3779b9u;bool shown=false;};
+    const HoloTitle& holo()const{return m_holo;}
+    // The title's CCTV: the first is where the player stands, the rest are mounts found high on the walls nearby.
+    static constexpr int TitleCameras=4;
+    const std::vector<Player>& titleCameras()const;
     // True while a path holds the controls (enter, step out, the first half second of being pulled out).
     bool lockerViewLocked()const;
     // How much of the view the shut leaves cover from inside: 0 open, 1 shut in.
@@ -1521,7 +1556,17 @@ public:
     static constexpr int DialoguePanelY=244,DialogueFirstReplyY=294,DialogueReplyRowHeight=14;
     // floating: the speaker is a body in the world (a companion), drawn as a menu beside it; at is its head.
     struct DialogueView {std::string speaker,line;std::vector<std::string> replies;int selected=0;float age=0;bool floating=false;Point3 at{};};
-    static constexpr int FloatMenuY=104,FloatRowHeight=18;
+    // Every conversation floats on a hologram card beside the speaker's head, in the interface study's pixels
+    // (1600 x 900): the head projected through the game's lens, the card off its open side, the line wrapped by
+    // letters so the renderer and the pointer agree on where the rows are. Off screen, the card waits right of centre.
+    struct DialogueCard {static constexpr int Width=540,Top=50,LineH=29,Gap=18,RowH=42,Step=46,LineChars=44;
+     bool onScreen=false;int headX=0,headY=0,x=0,y=0,rowsY=0,count=0;std::vector<std::string> lines;
+     int height()const{return rowsY-y+count*Step+12;}
+     int rowAt(int px,int py)const{if(px<x||px>=x+Width||py<rowsY)return -1;const int r=(py-rowsY)/Step;return r<count&&py-rowsY-r*Step<RowH?r:-1;}};
+    DialogueCard dialogueCard()const;
+    void keepSettingsInView();
+    void menuSounds(float dt);
+    void uiSound(bool select);
     // The head of the awake body that goes by this name here (a CREATURE display=), for a line floating over it.
     bool speakerHead(std::string_view name,Point3& head)const;
     std::optional<DialogueView> dialogueView()const;
@@ -1592,11 +1637,22 @@ public:
     // The backpack (Inventory.cpp): one list of everything carried, its places, and the layout the clicks and the picture share.
     struct InvItem {int key=0;StateId quest=0;std::string name,text;int w=1,h=1,count=1,cell=-1;float weight=0;bool weapon=false,held=false,smallArm=false;int slot=-1;};
     struct InvRect {int x=0,y=0,w=0,h=0;};
-    struct Inv {static constexpr int LargeSlots=2,Slots=4,Cols=7,Rows=8,Cell=32,GridX=214,GridY=40,SlotX=16,SlotY=40,SlotW=184,SlotH=56,InfoX=452,InfoW=172,UseY=266,ButtonH=24,CloseX=540,CloseY=8,CloseW=84,CloseH=22;};
+    // The pack, in the interface study's 1600 x 900 (the renderer draws it there): a long-gun mount and a sidearm
+    // mount, a 7 x 8 grid of 62, the inspection panel with DRAW and STOW. The pointer comes in at 640 x 360, so
+    // study() takes it there and pointer() brings a study point back (tests press with it).
+    struct Inv {static constexpr int LargeSlots=1,Slots=2,Cols=7,Rows=8,Cell=62,GridX=581,GridY=198,SlotX=125,SlotY=362,SlotW=412,SlotH=196,SlotGap=11,
+     InfoX=1055,InfoW=448,UseX=1079,UseY=693,UseW=206,ButtonH=56,StowX=1299,StowW=73,CloseX=1400,CloseY=61,CloseW=91,CloseH=29;
+     static constexpr int study(int pointer){return pointer<0?pointer:pointer*5/2+1;}
+     static constexpr int pointer(int study){return study*2/5;}};
     std::vector<InvItem> inventoryItems()const;
     static InvRect inventoryRect(const InvItem& item);
     static InvRect inventorySlotRect(int slot);
     int inventoryCursor()const{return m_inv.selected;}
+    // A drag in the pack, for drawing it as the study does: the thing rides under the pointer where it was
+    // taken hold of, the grid shows where it would land (and whether it fits), a slot of its size lights.
+    struct InvDrag {int item=-1,x=0,y=0,grabX=0,grabY=0,cellX=-1,cellY=-1,slot=-1;bool fits=false;};
+    InvDrag inventoryDrag()const;
+    static void inventoryLanding(const InvItem& it,int px,int py,int grabX,int grabY,int& cx,int& cy);
     void useItem(const InvItem& item);
     static bool testInventory();
     bool quitRequested()const{return m_quitRequested;}
@@ -1661,7 +1717,8 @@ private:
     void updateTitle(const InputState& input);
     MenuPage m_menuPage=MenuPage::Pause;
     // PAUSE and SETTINGS (SettingsMenu.cpp).
-    SettingsTab m_settingsTab=SettingsTab::Audio;bool m_settingsOnTabs=true,m_settingsMuted=false,m_settingsSaveDue=false;int m_menuArmed=-1;
+    HoloTitle m_holo;mutable std::vector<Player> m_titleCams;mutable long long m_titleCamsFor=-1;
+    SettingsTab m_settingsTab=SettingsTab::Audio;int m_settingsFirst=0,m_uiPage=-2,m_uiRow=-1;bool m_uiFlip=false;bool m_settingsOnTabs=true,m_settingsMuted=false,m_settingsSaveDue=false;int m_menuArmed=-1;
     void updatePauseMenu(const InputState& input);
     void updateSettingsMenu(const InputState& input);
     void settingsEscape();
@@ -2490,7 +2547,7 @@ private:
     bool m_weaponEquipped=true,m_inventoryClick=false,m_inventoryUse=false;
     WeaponId m_equippedWeapon=WeaponId::Shotgun;
     int m_medkits=0,m_selectedItem=-1;
-    struct InvState {int selected=0,drag=-1,grabX=0,grabY=0,clickAge=100,lastX=-1,lastY=-1;InputState previous{};} m_inv;
+    struct InvState {int selected=0,drag=-1,grabX=0,grabY=0,clickAge=100,lastX=-1,lastY=-1,downX=0,downY=0;bool moved=false;InputState previous{};} m_inv;
     // Storage cells: 0 shotgun 4x2, 1 shells 1x2, 2 first aid 2x2, 3 9 mm 1x2 (version 19), 4 .380 1x2 (inventory section 2).
     std::array<int,5> m_itemCells{12,0,2,1,4};
     void sound(Sound sound,float gain=1,float pitch=1);

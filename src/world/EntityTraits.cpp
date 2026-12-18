@@ -128,8 +128,8 @@ const std::vector<std::string_view>& knownNamedKeys(){
   "shun","lure",
   // The AI and Entity Manager (the Builder): the AI a SCRIPT_EVENT is a rule of, and the rule a wait step belongs to.
   "graph","step",
-  // A MAP's own sun and what its sky brings, and what a TERMINAL says using it does (CustomCampaign.cpp).
-  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","prompt","desk",
+  // A MAP's own sun, what its sky brings and how much grade it takes, and what a TERMINAL says using it does (CustomCampaign.cpp).
+  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","grade","prompt","desk",
   // LIFT (Elevator.cpp).
   "stops","sides","start","speed","floors","needs","locked","wait","tall","shaft","gates","lamp",
   // What lies past the edge (Horizon.h): a HORIZON's own, and horizon= on the MAP that wants it.

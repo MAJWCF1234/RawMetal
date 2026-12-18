@@ -274,6 +274,10 @@ bool Game::testMapFormat(){
    check(!quiet.world().driftingClouds()&&!quiet.world().wildlife()&&quiet.world().musicLevel()==1&&quiet.world().sun().intensity==2.6f,"a map under it can turn its parts off");
    check(std::fabs(s.direction.x)<1e-3f&&std::fabs(s.direction.y-std::cos(kPi/6))<1e-3f&&std::fabs(s.direction.z-.5f)<1e-3f&&s.intensity==1.5f&&s.r==1&&std::fabs(s.g-.502f)<.002f&&s.b==0&&w.driftingClouds()&&w.wildlife()&&w.musicLevel()==.25f,"any sky takes the map's own sun, clouds, wildlife and music");
    auto again=loadCustomCampaignText(exportRmc("Y",{{c->maps[0],-1}}).text,"own-again.rmc");check(again&&compareAuthoredMaps(*c->maps[0],*again->maps[0],false).empty(),"and the exporter writes them back");
+   {std::string inside=yard("");inside.replace(inside.find("|0|1|2.8|"),9,"|0|0|2.8|");auto graded=loadCustomCampaignText(yard("|grade=0.4"),"g.rmc");Game inner(loadCustomCampaignText(inside,"in.rmc")),own2(graded);
+    auto back=loadCustomCampaignText(exportRmc("Y",{{graded->maps[0],-1}}).text,"g-again.rmc");
+    check(plain.world().displayGrade()==0&&inner.world().displayGrade()==1&&std::fabs(own2.world().displayGrade()-.4f)<1e-5f&&back&&std::fabs(back->maps[0]->definition.grade-.4f)<1e-5f&&refused(yard("|grade=2"),"grade=2").empty(),
+     "the board's grade is full indoors, none outdoors, and a map's own grade= is kept, written back and kept in range");}
    check(refused(yard("|sun_colour=teal"),"sun_colour=teal").empty()&&refused(yard("|music=4"),"music=4").empty()&&refused(yard("|clouds=yes"),"clouds=yes").empty(),"a sky field that makes no sense is refused by name");}
   {auto c=loadCustomCampaignText(room("FORMAT|2\n","TERMINAL|0|12|12|0|1|A|B|C|pump_on|0||0|prompt=START THE PUMP\n"
      "SCRIPT_EVENT|0|rout|0|0|24|24|-100|100||1|0\nSCRIPT_REQUIRE|0|rout|@squad_killed:night_shift|>=|2\nSCRIPT_REQUIRE|0|rout|@squad_away:night_shift|=|0\nSCRIPT_ACTION|0|rout|RETREAT|night_shift|12|42|0\n"),"rout.rmc");

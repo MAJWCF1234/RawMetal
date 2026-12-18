@@ -64,15 +64,20 @@ int light(const Image& im,int x0,int y0,int x1,int y1,int floor=100){int n=0;
 int reddish(const Image& im,int x0,int y0,int x1,int y1){int n=0;
  for(int y=std::max(0,y0);y<std::min(im.height,y1);++y)for(int x=std::max(0,x0);x<std::min(im.width,x1);++x){const auto p=im.pixels[size_t(y)*im.width+x];const int r=(p>>16)&255,g=(p>>8)&255,b=p&255;n+=r>60&&r>g*2&&r>b*2;}
  return n;}
+int amberish(const Image& im,int x0,int y0,int x1,int y1){int n=0;
+ for(int y=std::max(0,y0);y<std::min(im.height,y1);++y)for(int x=std::max(0,x0);x<std::min(im.width,x1);++x){const auto p=im.pixels[size_t(y)*im.width+x];const int r=(p>>16)&255,g=(p>>8)&255,b=p&255;n+=r>150&&g>90&&g<200&&b<110&&r-g>30;}
+ return n;}
 double moved(const Image& a,const Image& b,int x0,int y0,int x1,int y1){size_t n=0,m=0;
  for(int y=std::max(0,y0);y<std::min(a.height,y1);++y)for(int x=std::max(0,x0);x<std::min(a.width,x1);++x){const auto p=a.pixels[size_t(y)*a.width+x],q=b.pixels[size_t(y)*a.width+x];int d=0;for(int k=0;k<24;k+=8)d=std::max(d,std::abs(int((p>>k)&255)-int((q>>k)&255)));m+=d>30;++n;}
  return n?double(m)/double(n):0;}
 // Every row of a page drawn where titleItems puts it: words in each (dimmer for a greyed row), red on the chosen.
 void rows(Scene& s,const std::string& page,const Image& im,const Game& g){
  const auto items=g.titleItems();int drawn=0;
- for(size_t i=0;i<items.size();++i){const auto& t=items[i];const int words=light(im,t.x,t.y,t.x+t.w,t.y+t.h,t.enabled?100:32);drawn+=words>=10;}
+ // The rows are in the interface study's 1600 x 900; the shot is smaller.
+ auto S=[&](int v){return v*im.width/1600;};
+ for(size_t i=0;i<items.size();++i){const auto& t=items[i];const int words=light(im,S(t.x),S(t.y),S(t.x+t.w),S(t.y+t.h),t.enabled?100:32);drawn+=words>=10;}
  s.board["mp.page."+page+".rows"]=double(items.size());s.board["mp.page."+page+".drawn"]=drawn;
- if(!items.empty()){const auto& t=items[size_t(std::clamp(g.titleSelection(),0,int(items.size())-1))];s.board["mp.page."+page+".chosen_red"]=t.kind==TitleItem::Field?999:reddish(im,t.x-14,t.y,t.x+t.w,t.y+t.h);}
+ if(!items.empty()){const auto& t=items[size_t(std::clamp(g.titleSelection(),0,int(items.size())-1))];s.board["mp.page."+page+".chosen_red"]=t.kind==TitleItem::Field?999:amberish(im,S(t.x),S(t.y),S(t.x+t.w),S(t.y+t.h));}
 }
 const bool tube=add({
  .name="multiplayer-ui",.summary="other players drawn where they stand (standing, running, aiming, crouched, dying, VR), the match HUD, and the title's multiplayer pages over a loopback hub",
@@ -99,7 +104,8 @@ const bool tube=add({
     s.board[k+".moved"]=moved(with,minus,int(x0),int(y0),int(x1)+1,int(y1)+1);}}
   // The scoreboard while Tab is held; the respawn count; the pause menu in a match.
   LabAccess::holdScoreboard(g,true);r.render(g);s.shoot("scoreboard (Tab held)");
-  {const Image im=Image::of(r.pixels(),r.width(),r.height());const int w=448,x=(im.width-w)/2;s.board["mp.scoreboard.words"]=light(im,x,52+56,x+w,52+56+8*17);s.board["mp.scoreboard.self_red"]=reddish(im,x+10,52+55,x+w-10,52+55+17);}
+  {const Image im=Image::of(r.pixels(),r.width(),r.height());auto S=[&](int v){return v*im.width/1600;};   // the study's slab: rows every 58 from 262, yours banded in amber
+   s.board["mp.scoreboard.words"]=light(im,S(273),S(262),S(1327),S(262+8*58));s.board["mp.scoreboard.self_red"]=amberish(im,S(273),S(262),S(641),S(320));}
   LabAccess::holdScoreboard(g,false);
   LabAccess::matchView(g).respawnIn=2.4f;r.render(g);s.shoot("down: the respawn count");LabAccess::matchView(g).respawnIn=-1;
   LabAccess::pause(g,true);r.render(g);s.shoot("pause menu in a match: LEAVE MATCH, the join code");LabAccess::pause(g,false);
@@ -116,14 +122,20 @@ const bool tube=add({
   LabAccess::customCampaigns(title)={arena("Menu Arena",11,true,true),arena("Foundry Deep",12,false,true),arena("Waste Handling",13,true,false)};
   title.setNetSession(guestSession.get());title.showTitleScreen();LabAccess::titleSelection(title)=TitleMultiplayer;tickUpdate(title,{},1.f/60);
   auto shot=[&](Game& game,const char* label){r.render(game);s.shoot(label);return Image::of(r.pixels(),r.width(),r.height());};
+  for(int i=0;i<90;++i)tickUpdate(title,{},1.f/60);   // the hologram strikes up row by row on the game's clock: let it settle
+  r.render(title);
   {const Image im=shot(title,"title: MULTIPLAYER chosen");int drawn=0;
-   for(int row=0;row<TitleMenuLayout::Rows;++row){const int y=TitleMenuLayout::rowY(row);drawn+=light(im,TitleMenuLayout::X,y,TitleMenuLayout::X+TitleMenuLayout::Width,y+TitleMenuLayout::RowHeight,90)>=10;}
-   s.board["mp.title.drawn"]=drawn;const int y=TitleMenuLayout::rowY(TitleMultiplayer);s.board["mp.title.chosen_red"]=reddish(im,TitleMenuLayout::X-14,y,TitleMenuLayout::X+TitleMenuLayout::Width,y+TitleMenuLayout::RowHeight);
-   s.board["mp.title.other_red"]=reddish(im,TitleMenuLayout::X-14,TitleMenuLayout::rowY(0),TitleMenuLayout::X+TitleMenuLayout::Width,TitleMenuLayout::rowY(0)+TitleMenuLayout::RowHeight);}
+   // The main rows are in the study's 1600 x 900; the shot is smaller.
+   const int W=im.width;auto S=[&](int v){return v*W/1600;};
+   auto rowBox=[&](int row,auto test){const int y=TitleMenuLayout::mainRowY(row);return test(im,S(TitleMenuLayout::MainX),S(y),S(TitleMenuLayout::MainX+TitleMenuLayout::MainWidth),S(y+TitleMenuLayout::MainHeight));};
+   for(int row=0;row<TitleMenuLayout::Rows;++row)drawn+=rowBox(row,[](const Image& i,int a,int b2,int c,int d){return light(i,a,b2,c,d,90)+amberish(i,a,b2,c,d);})>=10;
+   // The hologram's chosen row burns white in an amber frame; the others stay amber.
+   auto white=[](const Image& i,int a,int b2,int c,int d){return light(i,a,b2,c,d,150);};
+   s.board["mp.title.drawn"]=drawn;s.board["mp.title.chosen_red"]=rowBox(TitleMultiplayer,white);s.board["mp.title.other_red"]=rowBox(0,white);}
   {InputState accept{};accept.menuAccept=true;tickUpdate(title,accept,1.f/60);tickUpdate(title,{},1.f/60);}
   s.board["mp.page.multiplayer.open"]=title.titlePage()==Game::TitlePage::Multiplayer;
   rows(s,"multiplayer",shot(title,"MULTIPLAYER, signed in"),title);
-  {Game offline=title;offline.setNetSession(nullptr);offline.openTitlePage(Game::TitlePage::Multiplayer);rows(s,"offline",shot(offline,"MULTIPLAYER, offline: greyed, and why"),offline);
+  {Game offline=title;offline.setNetSession(nullptr);offline.openTitlePage(Game::TitlePage::Multiplayer);const Image offIm=shot(offline,"MULTIPLAYER, offline: greyed, and why");rows(s,"offline",offIm,offline);
    int greyed=0;for(const auto& t:offline.titleItems())greyed+=!t.enabled;s.board["mp.page.offline.greyed"]=greyed;}
   auto press=[&](Game& game,int selection){LabAccess::titleSelection(game)=selection;InputState accept{};accept.menuAccept=true;tickUpdate(game,accept,1.f/60);tickUpdate(game,{},1.f/60);};
   auto lobbyRows=[&](const Game& game){int n=0;for(const auto& t:game.titleItems())n+=t.kind==TitleItem::Lobby;return n;};
@@ -149,7 +161,7 @@ const bool tube=add({
   Game guest=title;guest.setNetSession(guestSession.get());guestSession->joinCode(hostSession->lobby().joinCode);tickUpdate(guest,{},1.f/60);
   s.board["mp.page.lobby.open"]=guest.titlePage()==Game::TitlePage::Lobby&&guestSession->state()==net::SessionState::InLobby;
   {const Image im=shot(guest,"LOBBY: a guest waiting on the host, the code big and copyable");rows(s,"lobby",im,guest);
-   s.board["mp.page.lobby.code_words"]=light(im,im.width-292,146+30,im.width-40,146+84,120);s.board["mp.page.lobby.code_length"]=double(guestSession->state()==net::SessionState::InLobby?guestSession->lobby().joinCode.size():0);}
+   {auto S=[&](int v){return v*im.width/1600;};s.board["mp.page.lobby.code_words"]=light(im,S(958),S(321),S(1515),S(401),120);}s.board["mp.page.lobby.code_length"]=double(guestSession->state()==net::SessionState::InLobby?guestSession->lobby().joinCode.size():0);}
   // A full-size sheet of every picture, to judge the type and spacing by eye.
   {std::vector<std::pair<std::string,const Image*>> tiles;std::vector<Image> images;images.reserve(s.shots.size());
    for(const auto& sh:s.shots){Image i(sh.width,sh.height);i.pixels=sh.pixels;images.push_back(std::move(i));}
@@ -171,14 +183,14 @@ const bool tube=add({
    else r.check("... the dying body lies on the floor where it fell",std::fabs(b(k+".floor"))<.15&&b(k+".offset")<1.2,"lowest point "+fixed(b(k+".floor"),3)+" m, "+fixed(b(k+".offset"),2)+" m from its place");
    if(slot!=5)r.check(std::string("... with its name over its head: ")+doing[slot],b(k+".tag")>0);}
   r.check("a player dead longer than the death clip is not drawn",b("mp.body.7.drawn")==0&&b("mp.body.7.moved")<.01,fixed(b("mp.body.7.moved")*100,2)+"% of where it lay changes");
-  r.check("the scoreboard draws its rows, yours lit",b("mp.scoreboard.words")>400&&b("mp.scoreboard.self_red")>200,fixed(b("mp.scoreboard.words"),0)+" lit pixels, "+fixed(b("mp.scoreboard.self_red"),0)+" red in your row");
+  r.check("the scoreboard draws its rows, yours lit",b("mp.scoreboard.words")>400&&b("mp.scoreboard.self_red")>40,fixed(b("mp.scoreboard.words"),0)+" lit pixels, "+fixed(b("mp.scoreboard.self_red"),0)+" amber in your row");
   r.check("the CHARACTER page offers four bodies (Claire, the Limitator, Leon, Kit) and BACK, the selection stepping onto LEON",b("mp.character.leon")>0);
   r.check("the title draws all six rows",b("mp.title.drawn")==6,fixed(b("mp.title.drawn"),0)+" of 6");
-  r.check("the title's chosen row (MULTIPLAYER) is lit red, the others not",b("mp.title.chosen_red")>300&&b("mp.title.other_red")<40,fixed(b("mp.title.chosen_red"),0)+" red pixels vs "+fixed(b("mp.title.other_red"),0));
+  r.check("the title's chosen row (MULTIPLAYER) is lit, the others not",b("mp.title.chosen_red")>2*b("mp.title.other_red")+20,fixed(b("mp.title.chosen_red"),0)+" lit pixels vs "+fixed(b("mp.title.other_red"),0));
   r.check("accepting MULTIPLAYER opens its page",b("mp.page.multiplayer.open")>0);
   for(const char* page:{"multiplayer","offline","browse","join","character","host","lobby"}){const std::string k=std::string("mp.page.")+page;
    r.check(std::string("the ")+page+" page draws every row where it is",b(k+".rows")>0&&b(k+".drawn")==b(k+".rows"),fixed(b(k+".drawn"),0)+" of "+fixed(b(k+".rows"),0));
-   r.check(std::string("the ")+page+" page lights its chosen row",b(k+".chosen_red")>150,fixed(b(k+".chosen_red"),0)+" red pixels");}
+   r.check(std::string("the ")+page+" page lights its chosen row",b(k+".chosen_red")>150,fixed(b(k+".chosen_red"),0)+" amber pixels");}
   r.check("offline, the four rows that need a session are greyed",b("mp.page.offline.greyed")==4);
   r.check("the browser lists the five listed games, not the private one",b("mp.page.browse.lobbies")==5,fixed(b("mp.page.browse.lobbies"),0)+" rows");
   r.check("the browser's mode filter (DEATHMATCH) with full games hidden leaves the open deathmatches",b("mp.page.browse.deathmatch_lobbies")==2,fixed(b("mp.page.browse.deathmatch_lobbies"),0)+" rows");

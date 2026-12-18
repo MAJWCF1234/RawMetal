@@ -79,7 +79,8 @@ STORES = {'works': [CRATES, DRUMS, REEL, SHELF, PALLETS, BENCH, RACK, POWER, CEM
           'medical': [RECORDS, RADIATOR, CART, BENCH], 'lab': [SPECIMEN, SHELF, WIDE, RADIATOR]}
 ISLANDS = {'works': [CRATES, REEL, DRUMS, PALLETS, CLOSED, CEMENT, PUMP], 'office': [CUBICLE, CUBICLE], 'medical': [], 'lab': [SPECIMEN]}
 # One of each for a map that has none: (model, height of its foot, how many the map should have).
-PIECES = {'works': [('pwr_fire_cabinet', 1.15, 1), ('med_extinguisher', .75, 2), ('lab_pa_horn', 2.3, 1), ('lab_notice_board', 1.2, 1)],
+# The only notice board in the packs is printed with clinic posters: a ward's, an office's at a stretch, never a works room's.
+PIECES = {'works': [('pwr_fire_cabinet', 1.15, 1), ('med_extinguisher', .75, 2), ('lab_pa_horn', 2.3, 1), ('lab_wall_clock', 1.7, 1)],
           'office': [('lab_notice_board', 1.15, 2), ('lab_wall_clock', 2.0, 1), ('med_extinguisher', .75, 1), ('art_painting_5', 1.3, 1)],
           'medical': [('med_notice_board', 1.15, 2), ('med_wall_clock', 2.0, 1), ('med_first_aid_box', 1.3, 1), ('med_extinguisher', .75, 1)],
           'lab': [('lab_notice_board', 1.15, 1), ('lab_wall_clock', 2.0, 1), ('med_extinguisher', .75, 1), ('med_first_aid_box', 1.3, 1), ('lab_pressure_gauge', 1.4, 2)]}

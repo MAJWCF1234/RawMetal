@@ -105,6 +105,8 @@ add_executable(RawMetal WIN32
     game/MultiplayerMenu.cpp
     renderer/RemotePlayers.cpp
     renderer/FrontEnd.cpp
+    renderer/UiKit.cpp
+    renderer/UiStudy.cpp
     game/VrHands.cpp
     game/VrGuns.cpp
     game/Liquids.cpp

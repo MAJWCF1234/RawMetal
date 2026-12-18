@@ -550,6 +550,8 @@ void Game::update(const InputState& input, float dt) {
     updateVoice(input);
     m_sounds.clear();
     m_sounds.swap(m_netSounds);
+    // Whichever way this update leaves, the interface gets its say about what changed on screen.
+    struct MenuEar{Game& g;float dt;~MenuEar(){g.menuSounds(dt);}} ear{*this,dt};
     updateFrame(input,dt);
     if(!m_netForeign.empty())updateForeignChunks(dt);   // a co-op host's other occupied maps (ForeignChunks.cpp)
     // The match reads what the player did; while they type a chat line they did nothing but type.

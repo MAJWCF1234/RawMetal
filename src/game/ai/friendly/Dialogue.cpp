@@ -136,7 +136,29 @@ std::optional<Game::DialogueView> Game::dialogueView()const{
  // A line with nothing to answer is closed with E: show that as the reply.
  if(view.replies.empty())view.replies.push_back("[Leave]");
  if(m_talk.creature>=0){const auto&e=m_enemies[size_t(m_talk.creature)];view.floating=true;view.at={e.pos.x,e.pos.y,e.bodyTop()};}
+ else if(m_talk.actor>=0&&size_t(m_talk.actor)<m_friendlyActors.size()){const auto& npc=m_friendlyActors[size_t(m_talk.actor)];
+  const Vec2 p=npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level);view.floating=true;view.at={p.x,p.y,npc.pose.z+friendlyHullHeight(size_t(m_talk.actor),npc.track())};}
  return view;
+}
+Game::DialogueCard Game::dialogueCard()const{
+ DialogueCard card;const auto talk=dialogueView();if(!talk)return card;
+ card.count=int(talk->replies.size());
+ {std::string line,word;for(char ch:talk->line+' '){if(ch!=' '){word+=ch;continue;}if(word.empty())continue;const std::string next=line.empty()?word:line+' '+word;
+   if(!line.empty()&&next.size()>size_t(DialogueCard::LineChars)){card.lines.push_back(line);line=word;}else line=next;word.clear();}
+  if(!line.empty())card.lines.push_back(line);if(card.lines.size()>4){card.lines.resize(4);card.lines.back()+="...";}}
+ card.rowsY=DialogueCard::Top+int(card.lines.size())*DialogueCard::LineH+DialogueCard::Gap;   // from the card's top, for now
+ // The renderer's own lens (RemotePlayers' name tags do the same sum): 1.3 across, so focal is .65 of the width.
+ const Player v=view();
+ const float cy=std::cos(v.angle),sy=std::sin(v.angle),cp=std::cos(v.pitch/140.f),sp=std::sin(v.pitch/140.f),focal=1600.f*.65f;
+ const Point3 eye{v.pos.x,v.pos.y,v.z+v.eye},forward{cy*cp,sy*cp,sp},right{-sy,cy,0},up{-cy*sp,-sy*sp,cp},d=talk->at-eye;
+ const float depth=d.x*forward.x+d.y*forward.y+d.z*forward.z;
+ if(talk->floating&&depth>.3f&&!m_vrInputActive){   // in VR the card rides its own overlay to the speaker
+ card.headX=int(800+(d.x*right.x+d.y*right.y+d.z*right.z)/depth*focal);card.headY=int(450-(d.x*up.x+d.y*up.y+d.z*up.z)/depth*focal);
+  card.onScreen=card.headX>-80&&card.headX<1680&&card.headY>-80&&card.headY<980;}
+ if(card.onScreen){card.x=card.headX<820?card.headX+120:card.headX-120-DialogueCard::Width;card.y=card.headY-90;}else{card.x=900;card.y=240;}
+ const int h=card.rowsY+card.count*DialogueCard::Step+12;
+ card.x=std::clamp(card.x,60,1600-60-DialogueCard::Width);card.y=std::clamp(card.y,100,std::max(100,770-h));card.rowsY+=card.y;
+ return card;
 }
 // The voiced take for a line: the catalog clip its record names, or, when it names none, the clip
 // catalogued under the node's own state name, so a line voices itself once its take is baked.
@@ -201,7 +223,7 @@ void Game::updateCreatureTalk(const InputState& input){
  int picked=-1;
  if(input.choice>=1&&input.choice<=count&&input.choice!=m_talk.previous.choice)picked=input.choice-1;
  if(pressed(input.menuAccept,m_talk.previous.menuAccept)||pressed(input.use,m_talk.previous.use))picked=m_talk.selected;
- if(input.pointerY>=0){const int row=(input.pointerY-FloatMenuY)/FloatRowHeight;if(input.pointerY>=FloatMenuY&&row>=0&&row<count){m_talk.selected=row;if(pressed(input.fire,m_talk.previous.fire))picked=row;}}
+ if(input.pointerX>=0&&input.pointerY>=0){const int row=dialogueCard().rowAt(studyFromPointer(input.pointerX),studyFromPointer(input.pointerY));if(row>=0&&row<count){m_talk.selected=row;if(pressed(input.fire,m_talk.previous.fire))picked=row;}}
  const bool leave=pressed(input.escape,m_talk.previous.escape);
  m_talk.previous=input;
  if(m_talk.age<.35f)return;
@@ -233,8 +255,8 @@ void Game::updateDialogue(const InputState& input,float dt){
  int picked=-1;
  if(input.choice>=1&&input.choice<=count&&input.choice!=m_talk.previous.choice)picked=input.choice-1;
  if(pressed(input.menuAccept,m_talk.previous.menuAccept)||pressed(input.use,m_talk.previous.use))picked=m_talk.selected;
- // The mouse: the reply rows sit in the lower panel (see the HUD), 18 px apart.
- if(input.pointerY>=0){int row=(input.pointerY-DialogueFirstReplyY)/DialogueReplyRowHeight;if(input.pointerY>=DialogueFirstReplyY&&row>=0&&row<count){m_talk.selected=row;if(pressed(input.fire,m_talk.previous.fire))picked=row;}}
+ // The mouse: the reply rows are on the card beside the speaker (dialogueCard).
+ if(input.pointerX>=0&&input.pointerY>=0){const int row=dialogueCard().rowAt(studyFromPointer(input.pointerX),studyFromPointer(input.pointerY));if(row>=0&&row<count){m_talk.selected=row;if(pressed(input.fire,m_talk.previous.fire))picked=row;}}
  bool leave=pressed(input.escape,m_talk.previous.escape);
  m_talk.previous=input;
  // The first half second ignores input: the E that opened it must not answer too.
