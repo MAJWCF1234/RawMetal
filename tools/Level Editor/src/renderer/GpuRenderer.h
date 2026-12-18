@@ -68,6 +68,9 @@ public:
  // the muzzle flash falloff and the transient lights besides it (Game::weaponFlashes: NPC guns in
  // darkness, sparks and arcs; world xyz, strength, linear tone, reach).
  void setDarkness(float darkness,float muzzleFalloff,const std::array<electric::Flash,4>& flashes);
+ // How much of the display grade lies over the view, 0 to 1 (World::displayGrade, eased by the caller).
+ // Scales teal, contrast and saturation toward no grade at all, in the composite and in captures.
+ void setGrade(float strength);
  // Sun: direction xyz + intensity, colour rgb + pad, then three cascades of
  // four vec4 (origin + texel size, right/up/forward with inverse extents).
  void setSun(const std::array<float,56>& sun);

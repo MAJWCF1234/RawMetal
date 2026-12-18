@@ -935,7 +935,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  for(size_t i=0;i<w.lights().size()&&i<2000;++i){const auto&light=w.lights()[i];if(!light.switchable()||(w.hasLift()&&i+1==w.lights().size()))continue;lampSwitchable[i]=1;anySwitchable=true;lampPowers[i]=game.lampPower(light);}
  auto lampPower=[&](size_t source){return lampPowers[source];};
  auto ambientDarkness=[&]{return m_staticGeometryBuild?0.f:darkness;};
- constexpr std::uint64_t AmbientTag=1ull<<53,OpenTag=2047ull<<53;auto lampTag=[](size_t source){return std::uint64_t(source+2)<<53;};
+ constexpr std::uint64_t AmbientTag=1ull<<53,OpenTag=2047ull<<53,AirTag=2046ull<<53;auto lampTag=[](size_t source){return std::uint64_t(source+2)<<53;};  // lampTag counts up from 2: a map would need 2044 lamps to meet AirTag
  // Bin lights in 4 m cells; a stacked map must not scan every storey's lamps
  // for each surface sample. The radius test below remains the exact filter.
  auto&lightCells=m_chunkLightCells[w.level()];
@@ -1208,9 +1208,12 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // A per-pixel static bake never darkens on the CPU (the shader scales it).
    if(shadowBudget>0){m_lightingCache.emplace(key,brightness);if(!pixelLamps)m_lightingCache.emplace(key|AmbientTag,ambient);}
   }
-  // The shader lights a per-pixel bake's bounce from this open-air point's height.
-  if(pixelLamps){Point3 out=normal;if(!w.outdoors()&&!w.fits(point.x+out.x*.09f,point.y+out.y*.09f,point.z+out.z*.09f,.01f,false,false)&&w.fits(point.x-out.x*.09f,point.y-out.y*.09f,point.z-out.z*.09f,.01f,false,false))out=out*-1.f;
-   illuminationAir=bounceProbe(point,out).z;}
+  // The shader lights a per-pixel bake's bounce from this open-air point's height. It sat outside the cache, so every
+  // corner four floor tiles share asked for it four times: three collision queries and a ceiling search each, cache hit
+  // or not, which was most of what a bake slice spent. It only depends on the map's solids, like everything else keyed here.
+  if(pixelLamps){const auto airKey=key|AirTag;if(const auto known=m_lightingCache.find(airKey);known!=m_lightingCache.end())illuminationAir=known->second;else{
+   Point3 out=normal;if(!w.outdoors()&&!w.fits(point.x+out.x*.09f,point.y+out.y*.09f,point.z+out.z*.09f,.01f,false,false)&&w.fits(point.x-out.x*.09f,point.y-out.y*.09f,point.z-out.z*.09f,.01f,false,false))out=out*-1.f;
+   illuminationAir=bounceProbe(point,out).z;if(shadowBudget>0)m_lightingCache.emplace(airKey,illuminationAir);}}
   // The least light anything gets. This was a flat .075, which is more than any indoor map's own ambient comes to (.46 of it is
   // .06): every unlit corner in the game was the same grey, whatever its map said and however shut in it was. Now the map's
   // ambient moves it, and a corner is darker than the middle of the wall.
@@ -3616,9 +3619,15 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  };
  std::array<std::vector<const Clutter*>,36> resting;
  for(const auto&c:game.chunkClutter(level)){if(c.model>=0&&c.sleeping&&!c.broken&&m_gpuFrame&&&c!=gloveTarget&&!c.liquid.holds()){int cell=std::clamp(int(c.pos.y/4),0,5)*6+std::clamp(int(c.pos.x/4),0,5);resting[cell].push_back(&c);}else drawClutter(c);}
+ int cellBakes=0;
  if(m_gpuFrame)for(int cell=0;cell<36;++cell){if(resting[cell].empty()){m_gpu->dropStaticCache(4*Game::MaxChunks+level*36+cell);continue;} // nothing rests there now: its old props gofloat bottom=1000,top=-1000;for(const auto*c:resting[cell]){bottom=std::min(bottom,c->z);top=std::max(top,c->z+c->height());}if(!sphereVisible({(cell%6)*4.f+2,(cell/6)*4.f+2,(bottom+top)*.5f},3.f+(top-bottom)*.5f))continue;
   auto key=geometryKey;auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};for(const auto*c:resting[cell]){hash(c->model);for(float v:{c->pos.x,c->pos.y,c->z,c->yaw,c->pitch,c->roll,c->dims[0],c->dims[1],c->dims[2]})hash(std::uint64_t(std::llround(v*4096)));if(const auto*p=softPadOf(*c))hash(0x9e3779b97f4a7c15ull+p->version);}
-  if(m_gpu->beginStaticCache(4*Game::MaxChunks+level*36+cell,key)){++m_propGeometryBuilds;m_staticGeometryBuild=true;for(const auto*c:resting[cell])drawClutter(*c);m_gpu->endStaticCache();m_staticGeometryBuild=false;}
+  // Baking a cell lights every corner of its props the slow static way. A neighbour that has just loaded puts everything
+  // in it to sleep at once and rebaked all 36 cells in one frame: 37 ms in the Cable Gallery, from the locker room. Off the
+  // player's map two cells a frame bake; the rest are drawn live, as they were while they moved, until their turn comes.
+  const int cellSlot=4*Game::MaxChunks+level*36+cell;
+  if(level!=game.level()&&cellBakes>=2&&!m_gpu->staticCacheCurrent(cellSlot,key)){m_gpu->dropStaticCache(cellSlot);for(const auto*c:resting[cell])drawClutter(*c);continue;}
+  if(m_gpu->beginStaticCache(cellSlot,key)){++cellBakes;++m_propGeometryBuilds;m_staticGeometryBuild=true;for(const auto*c:resting[cell])drawClutter(*c);m_gpu->endStaticCache();m_staticGeometryBuild=false;}
  }
  // Liquid out of its bottle (Liquids.cpp). A stream is drawn as one translucent ribbon through its drops (in the order
  // they left the mouth or hole), turned to face the eye, tapering as it falls and thins, its edges catching the light;

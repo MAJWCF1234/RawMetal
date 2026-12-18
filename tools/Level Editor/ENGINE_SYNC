@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit d531811e51a6877a9e8eb3e7546f6875024ba51b
-# 2026-12-17 05:42, release: v1.9.15, the silent acre
+commit dad8324ad7c37d4720db773b08dce4b5e8152afc
+# 2026-12-18 00:01, fix: the packager knows the game by its projector, now the title rows are pictures

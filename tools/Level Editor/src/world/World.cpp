@@ -206,6 +206,7 @@ namespace {const SkyboxDef* skyRow(const World& w){return w.authored()?findSkybo
 bool World::driftingClouds()const{if(definition().clouds>=0)return definition().clouds>0;const auto* sky=skyRow(*this);return sky&&sky->clouds;}
 bool World::wildlife()const{if(definition().wildlife>=0)return definition().wildlife>0;const auto* sky=skyRow(*this);return sky&&sky->wildlife;}
 float World::musicLevel()const{if(definition().musicLevel>=0)return definition().musicLevel;const auto* sky=skyRow(*this);return sky?sky->music:1.f;}
+float World::displayGrade()const{if(definition().grade>=0)return definition().grade;return outdoors()?0.f:1.f;}
 float World::skyViewDistance()const{const auto* sky=skyRow(*this);return sky?std::max(0.f,sky->viewDistance):0.f;}
 float World::skyWetness()const{const auto* sky=skyRow(*this);return sky?sky->wetness:-1.f;}
 SunLight World::sun()const{
