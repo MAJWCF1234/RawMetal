@@ -76,7 +76,7 @@ std::vector<int> Game::settingsRows()const{
 
 std::vector<MenuItem> Game::settingsItems()const{
  std::vector<MenuItem> items;const auto& s=m_settings;
- for(int t=0;t<=TabCount;++t){MenuItem m;m.kind=t<TabCount?MenuItem::Tab:MenuItem::Back;m.x=SettingsLayout::TabX;m.y=SettingsLayout::tabY(t);m.w=SettingsLayout::TabWidth;m.h=SettingsLayout::TabHeight;
+ for(int t=0;t<=TabCount;++t){MenuItem m;m.kind=t<TabCount?MenuItem::Tab:MenuItem::Back;m.x=SettingsLayout::tabX(t);m.y=SettingsLayout::TabY;m.w=SettingsLayout::tabW(t);m.h=SettingsLayout::TabHeight;
   m.label=settingsTabName(SettingsTab(t));m.current=t==int(m_settingsTab);m.id=1000+t;
   static const char* tabHelp[]={"How loud the dark is: the world, the music, the others' voices.","What the lens does to what you see.","Your hands on the mouse, and the keys.",
    "A game controller for hands that shake, tire or tire quickly: speed, steadiness, toggles and button layout.",
@@ -88,7 +88,7 @@ std::vector<MenuItem> Game::settingsItems()const{
  const std::vector<net::AudioDevice> inputs=m_netSession?m_netSession->inputDevices():std::vector<net::AudioDevice>{},outputs=m_netSession?m_netSession->outputDevices():std::vector<net::AudioDevice>{};
  const auto names=mutedListNames(*this);
  const float meter=micMeter();
- for(size_t i=0;i<rows.size();++i){const int id=rows[i];MenuItem m;m.x=SettingsLayout::RowX;m.y=SettingsLayout::rowY(int(i));m.w=SettingsLayout::RowWidth;m.h=SettingsLayout::RowHeight;m.id=id;m.kind=MenuItem::Toggle;
+ for(size_t i=0;i<rows.size();++i){const int id=rows[i];MenuItem m;m.x=SettingsLayout::RowX;m.y=SettingsLayout::rowY(int(i),m_settingsFirst);m.w=SettingsLayout::RowWidth;m.h=int(i)>=m_settingsFirst&&int(i)<m_settingsFirst+SettingsLayout::Visible?SettingsLayout::RowHeight:0;m.id=id;m.kind=MenuItem::Toggle;
   m.armed=m_menuArmed==int(i);
   float low=0,high=1,step=.1f;
   auto value=[&]()->float{switch(id){case RMaster:return s.master;case RMusic:return s.music;case REffects:return s.effects;case RVoiceVolume:return s.voiceVolume;case RMicVolume:return s.micVolume;
@@ -208,6 +208,7 @@ void Game::settingsDrag(int id,float fraction){
 
 // One row's change: direction -1/+1 from left and right (or a click), activate from Enter or a click.
 void Game::settingsChange(int id,int direction,bool activate){
+ if(activate)uiSound(true);else if(direction)uiSound(false);
  auto& s=m_settings;const int step=direction?direction:activate?1:0;
  float low=0,high=1,inc=.1f;
  if(slider(id,low,high,inc)){
@@ -284,16 +285,17 @@ void Game::settingsChange(int id,int direction,bool activate){
 
 void Game::updateSettingsMenu(const InputState& input){
  auto pressed=[](bool now,bool previous){return now&&!previous;};
+ const int px=studyFromPointer(input.pointerX),py=studyFromPointer(input.pointerY);   // the study's pixels
  const auto rows=settingsRows();const int rowCount=int(rows.size());
  const bool click=pressed(input.fire,m_menuPrevious.fire),moved=input.pointerX!=m_pointerX||input.pointerY!=m_pointerY;
  if(!input.fire)m_dragSlider=-1;
  // A held slider follows the pointer wherever it goes until the button is let go.
- if(m_dragSlider>=0&&m_dragSlider<rowCount){m_settingsOnTabs=false;m_menuSelection=m_dragSlider;settingsDrag(rows[size_t(m_dragSlider)],float(input.pointerX-SettingsLayout::SliderX)/SettingsLayout::SliderWidth);
+ if(m_dragSlider>=0&&m_dragSlider<rowCount){m_settingsOnTabs=false;m_menuSelection=m_dragSlider;settingsDrag(rows[size_t(m_dragSlider)],float(px-SettingsLayout::SliderX)/SettingsLayout::SliderWidth);
   m_pointerX=input.pointerX;m_pointerY=input.pointerY;m_menuPrevious=input;return;}
  int tabUnder=-1,rowUnder=-1;
- for(int t=0;t<=TabCount;++t){const int y=SettingsLayout::tabY(t);if(input.pointerX>=SettingsLayout::TabX-12&&input.pointerX<SettingsLayout::TabX+SettingsLayout::TabWidth&&input.pointerY>=y&&input.pointerY<y+SettingsLayout::TabHeight)tabUnder=t;}
- if(input.pointerX>=SettingsLayout::RowX-12&&input.pointerX<SettingsLayout::RowX+SettingsLayout::RowWidth&&input.pointerY>=SettingsLayout::RowY&&input.pointerY<SettingsLayout::rowY(rowCount))
-  rowUnder=(input.pointerY-SettingsLayout::RowY)/SettingsLayout::RowHeight;
+ for(int t=0;t<=TabCount;++t)if(input.pointerX>=0&&px>=SettingsLayout::tabX(t)&&px<SettingsLayout::tabX(t)+SettingsLayout::tabW(t)&&py>=SettingsLayout::TabY&&py<SettingsLayout::TabY+SettingsLayout::TabHeight)tabUnder=t;
+ if(input.pointerX>=0&&px>=SettingsLayout::RowX&&px<SettingsLayout::RowX+SettingsLayout::RowWidth&&py>=SettingsLayout::RowY&&py<SettingsLayout::rowY(std::min(rowCount,m_settingsFirst+SettingsLayout::Visible),m_settingsFirst))
+  rowUnder=m_settingsFirst+(py-SettingsLayout::RowY)/SettingsLayout::RowHeight;
  m_pointerX=input.pointerX;m_pointerY=input.pointerY;
  if(tabUnder>=0&&click){
   m_menuArmed=-1;
@@ -304,7 +306,7 @@ void Game::updateSettingsMenu(const InputState& input){
  if(rowUnder>=0&&(moved||click)){if(m_settingsOnTabs||m_menuSelection!=rowUnder)m_menuArmed=-1;m_settingsOnTabs=false;m_menuSelection=rowUnder;}
  if(rowUnder>=0&&click){
   const int id=rows[size_t(rowUnder)];float low,high,step;
-  if(slider(id,low,high,step)){if(input.pointerX>=SettingsLayout::SliderX-6&&input.pointerX<=SettingsLayout::SliderX+SettingsLayout::SliderWidth+6){m_dragSlider=rowUnder;settingsDrag(id,float(input.pointerX-SettingsLayout::SliderX)/SettingsLayout::SliderWidth);}}
+  if(slider(id,low,high,step)){if(px>=SettingsLayout::SliderX-6&&px<=SettingsLayout::SliderX+SettingsLayout::SliderWidth+6){m_dragSlider=rowUnder;settingsDrag(id,float(px-SettingsLayout::SliderX)/SettingsLayout::SliderWidth);}}
   else settingsChange(id,0,true);
   m_menuPrevious=input;return;
  }
@@ -323,16 +325,54 @@ void Game::updateSettingsMenu(const InputState& input){
   if(accept)settingsChange(id,0,true);
  }
  m_menuPrevious=input;
+ keepSettingsInView();
 }
 
+// The hologram's voice: a kerchunk when a choice is made, a swish (two takes, in turn) when the lit row moves.
+// In the ears, not the room.
+void Game::uiSound(bool select){
+ m_sounds.push_back({select?Sound::UiSelect:m_uiFlip?Sound::UiMove2:Sound::UiMove1,m_player.pos,select?.6f:.42f});if(!select)m_uiFlip=!m_uiFlip;
+}
+// Watches what the menus show: a new page (or leaving them) is a choice made; a new lit row is a move. The settings'
+// pages count as rows of the tab bar, so walking along it swishes. The pack is a case in Claire's hands, not the
+// hologram, and stays quiet; so does the first frame, which has nothing to compare with.
+void Game::menuSounds(float dt){
+ // The hologram's clock runs while the title's main page is up; coming back to it strikes it up again.
+ const bool holoUp=m_titleScreen&&m_titlePage==TitlePage::Main&&!m_customMapsOpen;
+ auto roll=[&]{m_holo.seed=m_holo.seed*1664525u+1013904223u;return float(m_holo.seed>>8)/16777216.f;};
+ if(holoUp){
+  if(!m_holo.shown){m_holo.shown=true;m_holo.boot=m_holo.time;m_holo.row=m_titleSelection;}
+  m_holo.time+=std::clamp(dt,0.f,.1f);
+  if(m_titleSelection!=m_holo.row){m_holo.row=m_titleSelection;m_holo.rowAt=m_holo.time;}
+  // Now and then the picture loses horizontal hold for a few frames, and crackles as it does.
+  if(m_holo.time>=m_holo.nextTear){m_holo.tearFrom=m_holo.time;m_holo.tearTo=m_holo.time+.11f+roll()*.09f;m_holo.nextTear=m_holo.time+3.8f+roll()*5.2f;
+   m_sounds.push_back({Sound::UiStatic,m_player.pos,.07f});}
+  // The projector spits: bzzzzzitttszzzm.
+  if(roll()<std::clamp(dt,0.f,.1f)*.55f)m_sounds.push_back({Sound(int(Sound::UiSpit1)+int(roll()*6.99f)),m_player.pos,.05f+roll()*.07f,.85f+roll()*.4f});
+ }else m_holo.shown=false;
+ const bool menu=m_titleScreen||m_paused;
+ const int page=!menu?-1:m_titleScreen?(m_customMapsOpen?100:int(m_titlePage)):300+int(m_menuPage)*2+(m_settingsMuted?1:0);
+ const int row=!menu?-1:m_titleScreen?m_titleSelection:m_menuPage==MenuPage::Options?(m_settingsOnTabs?1000+int(m_settingsTab):m_menuSelection):m_menuSelection;
+ const bool chose=std::any_of(m_sounds.begin(),m_sounds.end(),[](const SoundEvent& s){return s.sound==Sound::UiSelect;});   // a press already said so
+ if(m_uiPage!=-2){if(page!=m_uiPage){if(!chose)uiSound(true);}else if(menu&&row!=m_uiRow)uiSound(false);}
+ m_uiPage=page;m_uiRow=row;
+}
+// The six-row window follows the chosen row; a fresh page starts at its top.
+void Game::keepSettingsInView(){
+ const int n=int(settingsRows().size()),v=SettingsLayout::Visible;
+ if(m_settingsOnTabs)m_settingsFirst=0;
+ else{if(m_menuSelection<m_settingsFirst)m_settingsFirst=m_menuSelection;if(m_menuSelection>=m_settingsFirst+v)m_settingsFirst=m_menuSelection-v+1;}
+ m_settingsFirst=std::clamp(m_settingsFirst,0,std::max(0,n-v));
+}
 void Game::updatePauseMenu(const InputState& input){
  auto pressed=[](bool now,bool previous){return now&&!previous;};
  const bool match=m_matchView.active;const int rows=PauseMenuLayout::rows(match);
  m_menuSelection=std::clamp(m_menuSelection,0,rows-1);const int before=m_menuSelection;
  if(pressed(input.menuUp,m_menuPrevious.menuUp))m_menuSelection=(m_menuSelection+rows-1)%rows;
  if(pressed(input.menuDown,m_menuPrevious.menuDown))m_menuSelection=(m_menuSelection+1)%rows;
- const bool across=input.pointerX>=PauseMenuLayout::X-14&&input.pointerX<PauseMenuLayout::X+PauseMenuLayout::Width;
- const int under=across?PauseMenuLayout::rowAt(input.pointerY,match):-1;
+ const int sx=studyFromPointer(input.pointerX),sy=studyFromPointer(input.pointerY);
+ const bool across=input.pointerX>=0&&sx>=PauseMenuLayout::X&&sx<PauseMenuLayout::X+PauseMenuLayout::Width;
+ const int under=across?PauseMenuLayout::rowAt(sy,match):-1;
  const bool click=pressed(input.fire,m_menuPrevious.fire);
  if(under>=0&&(input.pointerX!=m_pointerX||input.pointerY!=m_pointerY||click))m_menuSelection=under;
  m_pointerX=input.pointerX;m_pointerY=input.pointerY;
@@ -416,18 +456,18 @@ bool Game::testSettingsMenu(std::ostream& report){
  key(game,&InputState::escape);
  check(game.paused()&&game.menuPage()==MenuPage::Pause&&game.menuRows()==6,"Esc opens PAUSE with six rows");
  // The pointer finds every pause row where PauseMenuLayout puts it.
- {bool all=true;for(int r=0;r<6;++r){game.update({},.02f);InputState i{};i.pointerX=PauseMenuLayout::X+40;i.pointerY=PauseMenuLayout::rowY(r,false)+8;game.update(i,.02f);all&=game.menuSelection()==r;}
+ {bool all=true;for(int r=0;r<6;++r){game.update({},.02f);InputState i{};i.pointerX=PauseMenuLayout::clickX();i.pointerY=PauseMenuLayout::clickY(r,false);game.update(i,.02f);all&=game.menuSelection()==r;}
   check(all,"hovering each pause row selects it");}
- clickAt(game,PauseMenuLayout::X+40,PauseMenuLayout::rowY(PauseSettings,false)+8);
+ clickAt(game,PauseMenuLayout::clickX(),PauseMenuLayout::clickY(PauseSettings,false));
  check(game.menuPage()==MenuPage::Options&&game.settingsTab()==SettingsTab::Audio&&game.settingsOnTabs(),"SETTINGS opens on AUDIO with the page column chosen");
  // Down the column: each page opens as it is reached, BACK last.
  {bool pages=true;for(int t=1;t<TabCount;++t){key(game,&InputState::menuDown);pages&=int(game.settingsTab())==t;}
   key(game,&InputState::menuDown);check(pages&&game.menuSelection()==TabCount&&game.settingsTab()==SettingsTab::Vr,"down the column turns every page, then BACK");}
- clickAt(game,SettingsLayout::TabX+20,SettingsLayout::tabY(int(SettingsTab::Audio))+6);
+ clickAt(game,pointerFromStudy(SettingsLayout::tabX(int(SettingsTab::Audio))+20),pointerFromStudy(SettingsLayout::TabY+20));
  key(game,&InputState::menuRight);check(!game.settingsOnTabs()&&game.menuSelection()==0,"right goes into the rows");
  key(game,&InputState::menuLeft);check(std::fabs(game.settings().master-.95f)<.001f,"left lowers MASTER VOLUME a step");
  // Drag the music slider to its left end.
- {game.update({},.02f);InputState i{};i.fire=true;i.pointerX=SettingsLayout::SliderX+30;i.pointerY=SettingsLayout::rowY(1)+8;game.update(i,.02f);i.pointerX=SettingsLayout::SliderX-40;i.pointerY+=40;game.update(i,.02f);
+ {game.update({},.02f);InputState i{};i.fire=true;i.pointerX=pointerFromStudy(SettingsLayout::SliderX+30);i.pointerY=pointerFromStudy(SettingsLayout::rowY(1)+30);game.update(i,.02f);i.pointerX=pointerFromStudy(SettingsLayout::SliderX-40);i.pointerY+=40;game.update(i,.02f);
   check(game.settings().music==0&&game.menuSelection()==1,"the music slider drags to 0 and holds its row while the pointer strays");i.fire=false;game.update(i,.02f);}
  // RESET TO DEFAULTS asks twice.
  {const auto rows=game.settingsRows();const int reset=int(rows.size())-1;game.m_menuSelection=reset;key(game,&InputState::menuAccept);

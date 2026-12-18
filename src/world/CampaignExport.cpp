@@ -517,7 +517,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.eq("musicCue",p.musicCue,q.musicCue);d.eq("spawnYaw",p.spawnYaw,q.spawnYaw);d.eq("spawnPitch",p.spawnPitch,q.spawnPitch);d.eq("startUnarmed",p.startUnarmed,q.startUnarmed);
   for(int k=0;k<4;++k)d.eq("haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);d.eq("wetness",p.wetness,q.wetness);d.eq("viewDistance",p.viewDistance,q.viewDistance);
   d.eq("sunTurn",p.sunTurn,q.sunTurn);d.eq("sunHeight",p.sunHeight,q.sunHeight);d.eq("sunStrength",p.sunStrength,q.sunStrength);for(int k=0;k<3;++k)d.eq("sunColour"+std::to_string(k),p.sunColour[size_t(k)],q.sunColour[size_t(k)]);
-  d.eq("clouds",p.clouds,q.clouds);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);}
+  d.eq("clouds",p.clouds,q.clouds);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);d.eq("grade",p.grade,q.grade);}
  d.eq("visibleResidencyGroups",a.visibleResidencyGroups==b.visibleResidencyGroups,true);
  d.eq("openNorth",a.openNorth,b.openNorth);d.eq("openSouth",a.openSouth,b.openSouth);d.eq("openWest",a.openWest,b.openWest);d.eq("openEast",a.openEast,b.openEast);
  d.eq("wallSurface",a.wallSurface,b.wallSurface);d.eq("floorSurface",a.floorSurface,b.floorSurface);d.eq("ceilingSurface",a.ceilingSurface,b.ceilingSurface);

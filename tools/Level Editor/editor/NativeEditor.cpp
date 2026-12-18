@@ -1115,6 +1115,7 @@ struct Editor {
     if (f.size() > 8 && f[0] == "MAP") {
       if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife"};
       offered.push_back("music");
+      offered.push_back("grade");
       offered.push_back("horizon");
     }
     if (!f.empty() && f[0] == "HORIZON")

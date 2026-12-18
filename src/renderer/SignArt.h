@@ -26,16 +26,16 @@ namespace retro::signart {
 // ---- Type: installed Windows faces rasterised once per size into coverage.
 struct Glyph{int advance=0;std::vector<std::uint8_t> alpha;};
 struct Face{int width=0,height=0;std::array<Glyph,96> glyphs;};
-// 0-3 are the UI's faces; 4 is a hand (chalk and marker); 5 a heavy stencil-like face.
-inline constexpr int FaceCount=6;
+// 0-3 are the UI's faces; 4 is a hand (chalk and marker); 5 a heavy stencil-like face; 6 the UI's bold mono (small capitals).
+inline constexpr int FaceCount=11;   // 7-9: the study's Tahoma, Tahoma bold and plain Consolas; 10 its handwriting
 inline const Face& face(int which,int size){
  static std::map<int,Face> faces;static std::mutex guard;std::lock_guard lock(guard);
  which=std::clamp(which,0,FaceCount-1);
  if(auto found=faces.find(which*1024+size);found!=faces.end())return found->second;
  auto& out=faces[which*1024+size];
- static const wchar_t* names[FaceCount]={L"Bahnschrift SemiBold SemiConden",L"Bahnschrift Light SemiCondensed",L"Impact",L"Bahnschrift SemiCondensed",L"Ink Free",L"Bahnschrift Bold Condensed"};
+ static const wchar_t* names[FaceCount]={L"Bahnschrift SemiBold SemiConden",L"Bahnschrift Light SemiCondensed",L"Impact",L"Bahnschrift SemiCondensed",L"Ink Free",L"Bahnschrift Bold Condensed",L"Consolas",L"Tahoma",L"Tahoma",L"Consolas",L"Segoe Print"};
  HDC dc=CreateCompatibleDC(nullptr);
- HFONT font=CreateFontW(-size,0,0,0,which==5?FW_BOLD:FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,names[which]);
+ HFONT font=CreateFontW(-size,0,0,0,which==5||which==6||which==8?FW_BOLD:FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,names[which]);
  auto oldFont=SelectObject(dc,font);TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
  out.height=metrics.tmHeight;out.width=size*2+8;
  BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=out.width;info.bmiHeader.biHeight=-out.height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;

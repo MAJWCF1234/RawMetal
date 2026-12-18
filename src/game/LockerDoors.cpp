@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Game.h"
 #include "../world/ModelIds.h"
 #include <cmath>
@@ -115,7 +116,35 @@ float Game::lockerShutView()const{
  if(shut>=1&&index>=0&&std::max(lockerDoorOpen(m_level,index,0),lockerDoorOpen(m_level,index,1))>4*Degree/FullSwing)shut=.999f;
  return shut;
 }
+// The title's CCTV mounts. A camera wants a wall at its back and a room in front of it: walk a grid around where the
+// player stands, measure how far each spot can see along twelve bearings, and keep the three with the longest view
+// that sit hard by a wall, well apart. Mounted under the ceiling (or three metres up outdoors), tipped down 16
+// degrees. Where a map is too tight for that, the player's own spot looks the other ways from up high instead.
+// Found once per world; the title asks the first time the feed is changed.
+const std::vector<Player>& Game::titleCameras()const{
+ const long long key=(long long)m_sessionRevision*1024+m_level;
+ if(key==m_titleCamsFor&&m_titleCams.size()==size_t(TitleCameras))return m_titleCams;
+ m_titleCamsFor=key;m_titleCams.assign(1,m_player);
+ const auto& w=m_world;const Vec2 start=m_player.pos;const float base=w.floorHeight(start.x,start.y);
+ auto stand=[&](Vec2 p,float& floor){floor=w.floorHeight(p.x,p.y);return std::isfinite(floor)&&std::fabs(floor-base)<6&&w.fits(p.x,p.y,floor,1.7f,false);};
+ struct Mount{Vec2 at;float angle,score,floor;};std::vector<Mount> mounts;
+ for(float dy=-22;dy<=22;dy+=2)for(float dx=-22;dx<=22;dx+=2){const Vec2 p=start+Vec2{dx,dy};float floor=0;if(!stand(p,floor))continue;
+  float longest=0,angle=0,wall=99;
+  for(int k=0;k<12;++k){const float a=float(k)*kPi/6;const Vec2 d{std::cos(a),std::sin(a)};float run=0,f=0;
+   while(run<18&&stand(p+d*(run+.75f),f)&&std::fabs(f-floor)<1.2f)run+=.75f;
+   if(run>longest){longest=run;angle=a;}wall=std::min(wall,run);}
+  if(longest>=6&&wall<=1.6f)mounts.push_back({p,angle,longest-wall*2,floor});}
+ std::sort(mounts.begin(),mounts.end(),[](const Mount& a,const Mount& b){return a.score>b.score;});
+ constexpr float Down=-16*140*Degree;   // view pitch is 140 units a radian
+ auto mount=[&](Vec2 at,float floor,float angle){Player c=m_player;c.pos=at;c.z=floor;const float ceiling=w.ceilingHeight(at.x,at.y);
+  c.eye=std::clamp(std::isfinite(ceiling)&&ceiling>floor+1.8f?ceiling-floor-.35f:3.f,1.6f,3.2f);c.angle=angle;c.pitch=Down;m_titleCams.push_back(c);};
+ for(const auto& m:mounts){if(m_titleCams.size()>=size_t(TitleCameras))break;bool apart=length(m.at-start)>=7;
+  for(size_t i=1;i<m_titleCams.size();++i)apart=apart&&length(m.at-m_titleCams[i].pos)>=7;if(apart)mount(m.at,m.floor,m.angle);}
+ for(int turn=1;m_titleCams.size()<size_t(TitleCameras);++turn)mount(start,base,m_player.angle+float(turn)*kPi/2);
+ return m_titleCams;
+}
 Player Game::view()const{
+ if(m_titleScreen&&m_holo.camera>0&&!m_vrInputActive){const auto& cams=titleCameras();if(size_t(m_holo.camera)<cams.size())return cams[size_t(m_holo.camera)];}
  Player v=m_player;if(dead()||m_vrInputActive)return v;
  const auto&fixtures=m_world.fixtures();const int hidden=hiddenLocker();
  auto inside=[&](int index,Player p){const auto&f=fixtures[size_t(index)];p.pos=front(f,-LockerInset);p.eye=ventEye(f,m_world.floorHeight(f.position.x,f.position.y)+f.base)-p.z;return p;};

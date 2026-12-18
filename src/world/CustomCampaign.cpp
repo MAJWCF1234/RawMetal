@@ -275,7 +275,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     if(map->definition.haze[3]<0||!validHaze(map->definition.haze))throw std::runtime_error("map haze channels must be 0 through 1 and density 0 through 0.1");}
    // |wetness: the floors' sheen and puddles, 0 dry through 1 flooded (empty for the default).
    if(f.size()>=28&&!f[27].empty()){map->definition.wetness=number(f,27,"wetness");if(!(map->definition.wetness>=0&&map->definition.wetness<=1))throw std::runtime_error("map wetness must be 0 through 1");}
-   // sun_turn= sun_height= sun_strength= sun_colour= clouds= wildlife= music=: the sky, changed for this map.
+   // sun_turn= sun_height= sun_strength= sun_colour= clouds= wildlife= music= grade=: the sky and the grade, changed for this map.
    auto skyNumber=[&](const char* key,float& value,float lo,float hi){const auto* field=findNamedField(namedFields,key);if(!field)return;
     float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=lo&&v<=hi)){std::ostringstream why;why<<key<<"="<<t<<" is not a number from "<<lo<<" to "<<hi;throw std::runtime_error(why.str());}
@@ -283,7 +283,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    auto skySwitch=[&](const char* key,int& value){const auto* field=findNamedField(namedFields,key);if(!field)return;
     if(field->value!="0"&&field->value!="1")throw std::runtime_error(std::string(key)+"="+field->value+" is not 1 or 0");value=field->value=="1";};
    skyNumber("sun_turn",map->definition.sunTurn,-360,360);skyNumber("sun_height",map->definition.sunHeight,1,90);skyNumber("sun_strength",map->definition.sunStrength,0,6);
-   skySwitch("clouds",map->definition.clouds);skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);
+   skySwitch("clouds",map->definition.clouds);skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);skyNumber("grade",map->definition.grade,0,1);
    if(const auto* field=findNamedField(namedFields,"sun_colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
     unsigned value=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),value,16);
     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())throw std::runtime_error("sun_colour="+field->value+" is not a colour; use RRGGBB, like FFD9A0");

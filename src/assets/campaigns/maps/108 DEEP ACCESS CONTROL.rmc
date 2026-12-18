@@ -310,7 +310,7 @@ LIGHT|0|9|17|-12.2|1|0|0.34|4.2|3000|0||||1.4|0.7|||||||1|0.12|0.06
 LIGHT|0|1.19|9.15|-12.4|2|0|0.75|6|4300|0.03|||||||||||||||0
 LIGHT|0|11.6|4.45|-12.2|2|0|0.75|5|3600|0
 LIGHT|0|22.2|9.5|-13.7|2|0|0.3|3.5|6500|0||||||||||||0.3|0.55|1|0
-LIGHT|0|19|9.5|-9.3|0|0|0.34|5|6200|0||||||||336|0.44|1.04|0.17
+LIGHT|0|19|9.5|-9.3|0|0|0.68|5|6200|0||||||||336|0.44|1.04|0.17
 LIGHT|0|16.3|10.45|-13.8|2|0|2|3.2|2700|0|||||||||||||||0
 LIGHT|0|16.5|10.05|-12.400001|2|0|1.6|5|3100|0
 LIGHT|0|17.4|2.9|-22.8|2|0|1.4|8|6500|0||||||||||||0.62|0.22|1|0
@@ -479,4 +479,5 @@ SCRIPT_ACTION|0|dr_inv_door_shut|RAW|5||0|1|0|0|0|-999|0|27|
 SCRIPT_ACTION|0|dr_inv_door_shut|STATE|dr_inv_down|1
 SCRIPT_EVENT|0|dr_inv_gone_save|0|0|24|24|-100|100|dr_inv_gone|1|0
 SCRIPT_ACTION|0|dr_inv_gone_save|CHECKPOINT
+# BOARD CONTRAST: cold overhead lamps doubled (tools/campaign/board_contrast.py)
 --- CUSTOM_CAMPAIGN_DATA_END ---

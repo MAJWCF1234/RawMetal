@@ -163,6 +163,9 @@ struct ChunkDefinition {
     float sunTurn=-999,sunHeight=-1,sunStrength=-1;std::array<float,3> sunColour{-1,-1,-1};
     int clouds=-1,wildlife=-1;
     float musicLevel=-1;
+    // How much of the board's display grade (composite.frag displayGrade: teal shadows, more colour) lies over
+    // this map, 0 none to 1 full (MAP grade=). Below zero: full indoors, none outdoors (World::displayGrade).
+    float grade=-1;
 };
 inline constexpr int CampaignChunkCount=204;
 inline constexpr int AshfallChunkCount=15;

@@ -14,11 +14,13 @@
 #include "../world/SkyboxCatalog.h"
 #include "SignArt.h"
 #include "../world/CustomCampaign.h"
+#include "../world/CampaignExport.h"
 #include <filesystem>
 #include <fstream>
 #include "../core/PackedResource.h"
 #include "../core/Math.h"
 #include <algorithm>
+#include <climits>
 #include <array>
 #include <cmath>
 #include <cctype>
@@ -1071,14 +1073,30 @@ void SoftwareRenderer::clear(std::uint32_t c){
  if(m_gpuFrame&&hardwarePresentsWindow())return;
  std::fill(m_pixels.begin(),m_pixels.end(),c);
 }
-void SoftwareRenderer::put(int x,int y,std::uint32_t c){if(x>=0&&y>=0&&x<m_width&&y<m_height)m_pixels[size_t(y*m_width+x)]=c;}
+void SoftwareRenderer::put(int x,int y,std::uint32_t c){if(m_ui!=1.f){rect(x,y,1,1,c);return;}if(x>=0&&y>=0&&x<m_width&&y<m_height)m_pixels[size_t(y*m_width+x)]=c;}
 void SoftwareRenderer::rect(int x,int y,int w,int h,std::uint32_t c){
  if(w<=0||h<=0)return;
- int left=std::max(0,x),top=std::max(0,y);
- int right=int(std::min<int64_t>(m_width,int64_t(x)+w)),bottom=int(std::min<int64_t>(m_height,int64_t(y)+h));
+ const int W=canvasW(),H=canvasH();
+ int left=std::max(0,cx(x)),top=std::max(0,cy(y));
+ int right=std::min(W,cx(int(std::min<int64_t>(INT_MAX/4,int64_t(x)+w)))),bottom=std::min(H,cy(int(std::min<int64_t>(INT_MAX/4,int64_t(y)+h))));
+ if(m_ui!=1.f){right=std::max(right,std::min(W,left+1));bottom=std::max(bottom,std::min(H,top+1));}   // a layout pixel never rounds away
  if(left>=right||top>=bottom)return;
- for(int row=top;row<bottom;++row)std::fill_n(m_pixels.data()+size_t(row)*m_width+left,right-left,c);
+ for(int row=top;row<bottom;++row)std::fill_n(m_pixels.data()+size_t(row)*W+left,right-left,c);
 }
+// A picture into a layout rectangle, nearest texel, at whatever the canvas is.
+void SoftwareRenderer::blitLayout(const std::uint32_t* src,int srcW,int srcH,int srcStride,int x,int y,int w,int h,bool opaque){
+ const int W=canvasW(),H=canvasH(),x0=cx(x),y0=cy(y),x1=cx(x+w),y1=cy(y+h);if(x1<=x0||y1<=y0)return;
+ for(int py=std::max(0,y0);py<std::min(H,y1);++py){const int sy=std::min(srcH-1,(py-y0)*srcH/(y1-y0));auto*row=m_pixels.data()+size_t(py)*W;
+  for(int px=std::max(0,x0);px<std::min(W,x1);++px){const int sx=std::min(srcW-1,(px-x0)*srcW/(x1-x0));const auto s=src[size_t(sy)*srcStride+sx];row[px]=opaque?(0xff000000u|s):s;}}
+}
+SoftwareRenderer::StudySaved SoftwareRenderer::beginStudy(){
+ StudySaved s{m_width,m_height,m_pw,m_ph,m_ui};
+ if(m_ui==1.f){m_pw=m_width;m_ph=m_height;}
+ m_ui=float(m_pw)/1600.f;m_width=1600;m_height=900;
+ if(m_ui==1.f)m_ui=1.0001f;   // HACK: 1 means "no canvas" to the primitives; a 1600 canvas is one, so nudge it
+ return s;
+}
+void SoftwareRenderer::endStudy(const StudySaved& s){m_width=s.w;m_height=s.h;m_pw=s.pw;m_ph=s.ph;m_ui=s.ui;}
 std::uint32_t SoftwareRenderer::shade(std::uint32_t c,float s)const{int r=int(((c>>16)&255)*s),g=int(((c>>8)&255)*s),b=int((c&255)*s);return rgb(std::clamp(r,0,255),std::clamp(g,0,255),std::clamp(b,0,255));}
 void SoftwareRenderer::text(int x,int y,const char* s,std::uint32_t c,int sc){for(;*s;++s,x+=4*sc){auto g=glyphs[size_t(gi(char(std::toupper((unsigned char)*s))))];for(int yy=0;yy<5;++yy)for(int xx=0;xx<3;++xx)if(g[size_t(yy)]&(1<<(2-xx)))rect(x+xx*sc,y+yy*sc,sc,sc,c);}}
 // UI type: installed Windows faces rasterised once per size into grayscale
@@ -1087,11 +1105,20 @@ void SoftwareRenderer::text(int x,int y,const char* s,std::uint32_t c,int sc){fo
 // The cache is SignArt.h's, shared with the sign plates and the builder's designer.
 namespace {
 using UiFace=signart::Face;
-const UiFace& uiFace(int face,int size){return signart::face(std::clamp(face,0,3),size);}
+const UiFace& uiFace(int face,int size){return signart::face(face>=6?std::min(face,10):std::clamp(face,0,3),size);}   // 6: bold mono; 7-9: the study's Tahoma, Tahoma bold, mono
 unsigned uiGlyphIndex(char c){return signart::glyphIndex(c);}
 }
-int SoftwareRenderer::uiTextWidth(const char* s,int face,int size,int tracking)const{auto&f=uiFace(face,size);int w=0;for(;*s;++s)w+=f.glyphs[uiGlyphIndex(*s)].advance+tracking;return w;}
+// On a canvas the face is set at the canvas size and the pen walks canvas pixels; widths come back in layout pixels.
+int SoftwareRenderer::uiTextWidth(const char* s,int face,int size,int tracking)const{
+ if(m_ui!=1.f){auto&f=uiFace(face,std::max(4,int(size*m_ui+.5f)));float w=0;for(;*s;++s)w+=f.glyphs[uiGlyphIndex(*s)].advance+tracking*m_ui;return int(w/m_ui+.5f);}
+ auto&f=uiFace(face,size);int w=0;for(;*s;++s)w+=f.glyphs[uiGlyphIndex(*s)].advance+tracking;return w;}
 int SoftwareRenderer::uiText(int x,int y,const char* s,std::uint32_t c,int face,int size,float alpha,int tracking){
+ if(m_ui!=1.f){auto&f=uiFace(face,std::max(4,int(size*m_ui+.5f)));
+  float pen=float(cx(x));const int top=cy(y),start=cx(x);
+  for(;*s;++s){auto&g=f.glyphs[uiGlyphIndex(*s)];const int px=int(pen+.5f);
+   for(int yy=0;yy<f.height;++yy)for(int xx=0;xx<f.width;++xx)if(auto cover=g.alpha[size_t(yy)*f.width+xx])blendCanvas(px-4+xx,top+yy,c,alpha*cover/255.f);
+   pen+=g.advance+tracking*m_ui;}
+  return int((pen-start)/m_ui+.5f);}
  auto&f=uiFace(face,size);int pen=x;
  for(;*s;++s){auto&g=f.glyphs[uiGlyphIndex(*s)];
   for(int yy=0;yy<f.height;++yy)for(int xx=0;xx<f.width;++xx)if(auto cover=g.alpha[size_t(yy)*f.width+xx])blend(pen-4+xx,y+yy,c,alpha*cover/255.f);
@@ -1103,21 +1130,35 @@ void SoftwareRenderer::label(int x,int y,const char* s,std::uint32_t c,int scale
  if(scale>=3)uiText(x,y-7,s,c,0,26);else if(scale==2)uiText(x,y-4,s,c,0,17);else uiText(x,y-3,s,c,0,11,1,1);
 }
 void SoftwareRenderer::blend(int x,int y,std::uint32_t c,float alpha){
- if(alpha<=0||x<0||y<0||x>=m_width||y>=m_height)return;alpha=std::min(alpha,1.f);
- auto& d=m_pixels[size_t(y)*m_width+x];float below=float(d>>24)/255.f*(1-alpha),out=alpha+below;
+ if(m_ui!=1.f){fill(x,y,1,1,c,alpha);return;}
+ blendCanvas(x,y,c,alpha);
+}
+void SoftwareRenderer::blendCanvas(int x,int y,std::uint32_t c,float alpha){
+ const int W=canvasW(),H=canvasH();
+ if(alpha<=0||x<0||y<0||x>=W||y>=H)return;
+ if(m_wearOn&&(alpha*=wearAt(x,y))<=0)return;
+ if(m_scanOn&&int(float(y)/m_ui)%3==2)alpha*=.54f;alpha=std::min(alpha,1.f);
+ auto& d=m_pixels[size_t(y)*W+x];float below=float(d>>24)/255.f*(1-alpha),out=alpha+below;
  auto channel=[&](int shift){return std::uint32_t(std::clamp((float((c>>shift)&255)*alpha+float((d>>shift)&255)*below)/std::max(out,1e-4f),0.f,255.f)+.5f);};
  d=(std::uint32_t(out*255.f+.5f)<<24)|(channel(16)<<16)|(channel(8)<<8)|channel(0);
 }
 void SoftwareRenderer::fill(int x,int y,int w,int h,std::uint32_t c,float alpha){
- if(alpha<=0)return;alpha=std::min(alpha,1.f);
- const int x0=std::max(0,x),x1=std::min(m_width,x+w),y0=std::max(0,y),y1=std::min(m_height,y+h);if(x0>=x1)return;
+ if(alpha<=0||w<=0||h<=0)return;alpha=std::min(alpha,1.f);
+ const int W=canvasW(),H=canvasH();
+ int X0=cx(x),X1=cx(x+w),Y0=cy(y),Y1=cy(y+h);if(m_ui!=1.f){X1=std::max(X1,X0+1);Y1=std::max(Y1,Y0+1);}   // a hairline stays a line
+ const int x0=std::max(0,X0),x1=std::min(W,X1),y0=std::max(0,Y0),y1=std::min(H,Y1);if(x0>=x1)return;
  // What blend() writes for c at full alpha over anything, or at any alpha over the
  // cleared (transparent black) HUD canvas, without its per-pixel float maths.
  const std::uint32_t over=(std::uint32_t(alpha*255.f+.5f)<<24)|(c&0xffffffu);const bool opaque=alpha>=1.f,exact=alpha>=1e-4f;
- for(int yy=y0;yy<y1;++yy){auto*row=m_pixels.data()+size_t(yy)*m_width;
-  for(int xx=x0;xx<x1;++xx){auto&d=row[xx];if(opaque||(d==0&&exact))d=over;else blend(xx,yy,c,alpha);}}
+ for(int yy=y0;yy<y1;++yy){auto*row=m_pixels.data()+size_t(yy)*W;
+  for(int xx=x0;xx<x1;++xx){auto&d=row[xx];if(opaque||(d==0&&exact))d=over;else blendCanvas(xx,yy,c,alpha);}}
 }
 void SoftwareRenderer::gradient(int x,int y,int w,int h,std::uint32_t c,float from,float to,bool horizontal){
+ if(m_ui!=1.f){   // on a canvas: the same fade, a canvas pixel at a time
+  const float s=m_ui;const auto saved=m_ui;const int X0=cx(x),X1=cx(x+w),Y0=cy(y),Y1=cy(y+h),W=canvasW(),H=canvasH();(void)s;
+  m_ui=1.f;const int lw=m_width,lh=m_height;m_width=W;m_height=H;
+  struct Back{SoftwareRenderer&r;float ui;int w,h;~Back(){r.m_ui=ui;r.m_width=w;r.m_height=h;}} back{*this,saved,lw,lh};
+  gradient(X0,Y0,X1-X0,Y1-Y0,c,from,to,horizontal);return;}
  // Vertical fades have constant coverage across each scanline. fill handles
  // clear HUD pixels in bulk and blends over existing art and software frames.
  if(!horizontal){
@@ -1182,7 +1223,8 @@ void SoftwareRenderer::wornPanel(int x,int y,int width,int height,bool recess,bo
   auto pixel=shade(c,light);if(retained)retained->pixels[size_t(yy)*width+xx]=pixel;else put(x+xx,y+yy,pixel);
  }
  }
- if(retained){int left=std::max(0,x),right=std::min(m_width,x+width);
+ if(retained&&m_ui!=1.f)blitLayout(retained->pixels.data(),width,height,width,x,y,width,height,false);
+ else if(retained){int left=std::max(0,x),right=std::min(m_width,x+width);
   if(right>left)for(int yy=std::max(0,y);yy<std::min(m_height,y+height);++yy)
    std::copy_n(retained->pixels.data()+size_t(yy-y)*width+left-x,right-left,m_pixels.data()+size_t(yy)*m_width+left);
  }
@@ -1228,33 +1270,14 @@ void SoftwareRenderer::drawHud(const Game& game){
  const float hud=game.lockerViewFixture()>=0?1-game.lockerShutView():1.f;const bool shut=hud<=.5f;
  char b[80];
  if(hud>0){gradient(0,0,m_width,46,black,.55f*hud,0.f,false);
- std::string place(mapLabel);for(auto&c:place)c=char(std::toupper((unsigned char)c));fill(14,13,3,13,red,hud);uiText(22,10,place.c_str(),bone,0,15,hud,2);
- std::snprintf(b,sizeof(b),"%d CONTACTS REMAIN",game.enemiesRemaining());if(!game.enemies().empty())uiText(22,28,b,muted,0,10,hud,1);
- if(game.world().hasLift()&&game.world().liftPhase()!=World::LiftPhase::Crashed)uiText(22,41,game.world().liftStatus(),amber,0,10,hud,1);}
+ drawStudyHudCard(game,hud);}
  drawMinimap(game);
- // Status: type over a floor shadow, no slab. Vitals left, weapon right.
+ // Under the radar, the keys worth knowing (the study's belt).
+ if(hud>0&&!shut)drawStudyBelt(game,hud);
+ // Status: type over a floor shadow, no slab. Vitals left, weapon right, as Half-Life's suit drew them.
  if(hud>0){gradient(0,m_height-74,m_width,74,black,0.f,.8f*hud,false);
- const bool critical=p.health<30;const auto vital=critical?red:bone;
- std::snprintf(b,sizeof(b),"%d",std::max(0,int(p.health)));int healthWidth=uiText(22,m_height-52,b,vital,0,40,hud);
- int barX=30+healthWidth;uiText(barX,m_height-41,"HEALTH",muted,0,10,hud,2);
- fill(barX,m_height-25,100,4,bone,.15f*hud);fill(barX,m_height-25,int(std::clamp(p.health,0.f,100.f)),4,critical?red:bone,(critical&&(int(game.elapsed()*4)&1)?.5f:1.f)*hud);
- // How lit you are: five pips under the health bar. Guards make out a lit
- // shape from across the room and a dark one only close up.
- {const int lit=int(std::lround(game.playerExposure()*5.f));for(int pip=0;pip<5;++pip)fill(barX+pip*21,m_height-16,18,3,amber,(pip<lit?.85f:.15f)*hud);}
- // How far your last step carried, under it: a pip for every 2.4 m (a crouch is
- // one, a walk on concrete two, a sprint four, five on steel or gravel).
- {const int loud=int(std::ceil(game.playerNoise()*5.f-.01f));for(int pip=0;pip<5;++pip)fill(barX+pip*21,m_height-10,18,3,bone,(pip<loud?.85f:.15f)*hud);}
- for(int i=1;i<10;++i)fill(barX+i*10,m_height-25,1,4,black,.7f*hud);
- if(game.unarmed()){const char* hands=game.guarding()?"GUARD":"FISTS";uiText(m_width-24-uiTextWidth(hands,0,30,1),m_height-44,hands,bone,0,30,hud,1);uiText(m_width-24-uiTextWidth("UNARMED",0,10,2),m_height-56,"UNARMED",muted,0,10,hud,2);}
- else{const auto ammo=game.hudAmmo();std::snprintf(b,sizeof(b),"%02d",ammo.loaded);int loadedWidth=uiTextWidth(b,0,40);int reserveX=m_width-24-uiTextWidth("/ 00",0,16);
-  uiText(reserveX-6-loadedWidth,m_height-52,b,ammo.loaded==0?red:bone,0,40,hud);
-  std::snprintf(b,sizeof(b),"/ %02d",ammo.reserve);uiText(reserveX,m_height-31,b,muted,0,16,hud);
-  uiText(reserveX,m_height-46,ammo.caliber,muted,0,10,hud,2);
-  // One pip a round in the magazine: six shells, twelve 9 mm in two groups of six, or
-  // the MAC-11's thirty-two .380 in two rows of sixteen, groups of eight.
-  const bool narrow=ammo.capacity>8;const int pitch=narrow?5:6,right=reserveX-6-loadedWidth-12;
-  if(ammo.capacity>16){const int row=(ammo.capacity+1)/2;for(int i=0;i<ammo.capacity;++i){const int c=i%row,r=i/row;fill(right-c*4-(c>=8?3:0),m_height-37+r*7,2,5,i<ammo.loaded?amber:bone,(i<ammo.loaded?1.f:.15f)*hud);}}
-  else for(int i=0;i<ammo.capacity;++i)fill(right-i*pitch-(narrow&&i>=6?4:0),m_height-34,3,10,i<ammo.loaded?amber:bone,(i<ammo.loaded?1.f:.15f)*hud);
+ drawStudyVitals(game,hud);drawStudyAmmo(game,hud);
+ if(!game.unarmed()){const auto ammo=game.hudAmmo();
   // A magazine reads 0 until it seats: no prompt while the change is under way.
   if(ammo.loaded==0&&!game.reloading())uiText(m_width/2-uiTextWidth("RELOAD  [R]",0,12,2)/2,m_height/2+24,"RELOAD  [R]",red,0,12,hud,2);}
  std::snprintf(b,sizeof(b),"PURGED  %02d / %02d",game.kills(),int(game.enemies().size()));if(!game.enemies().empty())uiText(m_width/2-uiTextWidth(b,0,10,2)/2,m_height-20,b,muted,0,10,.8f*hud,2);
@@ -1297,9 +1320,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  for(const auto& door:game.world().doors())if(door.transfer&&(door.requireEnemiesClear||door.requireControl||door.requireState)&&!game.doorLocked(door))transferReleased=true;
  if(shut)transferReleased=false;
  if(transferReleased){const char* m="TRANSFER INTERLOCK RELEASED";int w=uiTextWidth(m,0,11,2);gradient(cx-w/2-30,86,w/2+30,16,black,0.f,.7f,true);gradient(cx,86,w/2+30,16,black,.7f,0.f,true);uiText(cx-w/2,87,m,amber,0,11,1,2);}
- if(auto goal=game.activeObjectiveText();!goal.empty()&&!game.dead()&&!game.won()&&hud>0){std::string line(goal);int w=std::min(m_width-140,uiTextWidth(line.c_str(),1,13));int left=cx-w/2;
-  gradient(left-40,60,w/2+40,20,black,0.f,.7f*hud,true);gradient(cx,60,w/2+40,20,black,.7f*hud,0.f,true);
-  uiText(cx-uiTextWidth("OBJECTIVE",0,9,3)/2,50,"OBJECTIVE",red,0,9,hud,3);uiText(left,62,line.c_str(),bone,1,13,hud);}
+ // The objective lives on the card at the top left now.
  // Under the objective: ALERT while a guard here has you, EVASION and its
  // clock while his squad still hunts you out of sight, then their CAUTION
  // clock running down while they keep looking.
@@ -1320,18 +1341,24 @@ void SoftwareRenderer::drawHud(const Game& game){
   int size=std::max(22,m_height/14),track=size/3,w=uiTextWidth(title,1,size,track),x=cx-w/2,y=m_height/6;
   for(auto [dx,dy]:{std::pair{-2,0},{2,0},{0,-2},{0,2}})uiText(x+dx,y+dy,title,bone,1,size,a*.08f,track);
   uiText(x+1,y+2,title,black,1,size,a*.45f,track);uiText(x,y,title,rgb(250,248,242),1,size,a,track);}
- if(game.dead()||game.won()){fill(0,0,m_width,m_height,black,game.dead()?.55f:.35f);gradient(0,cy-50,m_width,50,black,0.f,.8f,false);gradient(0,cy,m_width,50,black,.8f,0.f,false);
-  const char* headline=game.won()?"SECTOR CLEARED":"YOU DIED";int w=uiTextWidth(headline,2,64,4);uiText(cx-w/2+3,cy-40,headline,black,2,64,.8f,4);uiText(cx-w/2,cy-42,headline,game.won()?amber:red,2,64,1,4);
-  const std::string restart=game.padPrompt("PRESS ESC TO RESTART");const char* hint=restart.c_str();uiText(cx-uiTextWidth(hint,0,11,3)/2,cy+30,hint,paper,0,11,.85f,3);}
- if(game.damageFlash()>0){auto tint=rgb(150,37,25);rect(0,0,m_width,2,tint);rect(0,0,2,m_height,tint);rect(m_width-2,0,2,m_height,tint);}
+ if(game.dead()||game.won()){const std::string restart=game.padPrompt(game.won()?"ESC  CONTINUE":"ESC  RETRY");
+  const auto saved=beginStudy();
+  studyEnd(mapLabel,game.won()?"Sector cleared":"You died",game.dead(),game.won()?"The interlock lets go. The way down is open.":"Signal lost. Restore the last checkpoint or start again.",restart.c_str(),game.dead()?.55f:.35f);
+  endStudy(saved);}
+ // Hurt: the edges of the frame go red and close in, as the study's does.
+ if(const float hurt=std::min(1.f,game.damageFlash()*2.f);hurt>0){const auto tint=rgb(150,22,14);const int ew=m_width/7,eh=m_height/5;
+  gradient(0,0,ew,m_height,tint,.55f*hurt,0.f,true);gradient(m_width-ew,0,ew,m_height,tint,0.f,.55f*hurt,true);
+  gradient(0,0,m_width,eh,tint,.45f*hurt,0.f,false);gradient(0,m_height-eh,m_width,eh,tint,0.f,.45f*hurt,false);}
  if(shut){}
- else if(game.audioMuted())uiText(22,54,"AUDIO MUTED  [M]",muted,0,10,1,1);
- else if(!game.musicEnabled())uiText(22,54,"MUSIC OFF  [N]",muted,0,10,1,1);
+ else if(game.audioMuted())uiText(36,78,"AUDIO MUTED  [M]",muted,6,8,1,1);
+ else if(!game.musicEnabled())uiText(36,78,"MUSIC OFF  [N]",muted,6,8,1,1);
  auto promptPanel=[&](int bottom,const char* message,std::uint32_t color){
+  if(game.talking())return;   // the speaker's card is the only thing asking you anything
+  if(m_ui!=1.f&&std::strlen(message)<90){drawStudyPrompt(bottom,message,color);return;}   // the study's projected prompt
   int maxWidth=std::max(24,m_width-120);auto rows=wrapUiText(message,size_t(std::max(1,(maxWidth-28)/6)));
   int longest=0;for(const auto&line:rows)longest=std::max(longest,uiTextWidth(line.c_str(),1,13));
   int width=std::min(maxWidth,longest+28),height=8+int(rows.size())*15,left=cx-width/2,top=bottom-height;
-  fill(left,top,width,height,rgb(6,5,5),.72f);fill(left,top,2,height,color==paper?red:color,1);
+  fill(left,top,width,height,rgb(10,17,19),.72f);frame(left,top,width,height,rgb(181,199,190),.12f);fill(left,top,2,height,color==paper?rgb(255,173,57):color,1);
   for(size_t i=0;i<rows.size();++i)uiText(left+14,top+3+int(i)*15,rows[i].c_str(),color,1,13);
  };
  // A notice never sits on a locker's vent band (BODY STOWED, said facing the
@@ -1397,69 +1424,13 @@ SoftwareRenderer::Texture SoftwareRenderer::makePaperProp(Readable kind){
 // Paper is read in the hand, not on a screen: the sheet fills the middle of the
 // view with the room dimmed behind it. A printout is typed, a note or log book
 // is in pen on ruled paper, a sticky note is in marker.
-void SoftwareRenderer::drawPaper(const Game& game,int index){
- const auto& paper=game.world().terminals()[size_t(index)];
- const bool letter=paper.readable==Readable::Letter,sticky=paper.readable==Readable::Sticky;
- fill(0,0,m_width,m_height,rgb(0,0,0),.62f);
- const int sheetH=std::max(160,std::min(m_height-80,sticky?300:470)),sheetW=sticky?sheetH:int(sheetH*(letter?.71f:.74f));
- const int left=(m_width-sheetW)/2,top=std::max(12,(m_height-sheetH)/2-14);
- const std::uint32_t stock=sticky?rgb(233,208,92):letter?rgb(232,228,214):rgb(226,222,204);
- fill(left+6,top+8,sheetW,sheetH,rgb(0,0,0),.45f);
- fill(left,top,sheetW,sheetH,stock,1.f);
- // A printout was folded to fit a pocket; every sheet darkens toward its edges.
- if(letter)fill(left,top+sheetH/3,sheetW,1,rgb(180,176,160),.8f);
- for(int ring=0;ring<6;++ring)frame(left+ring,top+ring,sheetW-ring*2,sheetH-ring*2,rgb(120,110,90),.05f*(6-ring));
- const int face=letter?3:sticky?0:1;int size=letter?15:sticky?24:19,lineH=letter?20:sticky?30:26;
- const int margin=sticky?22:letter?32:54,width=sheetW-margin-(sticky?22:28);
- const std::uint32_t ink=letter?rgb(38,38,42):sticky?rgb(24,24,24):rgb(30,44,104);
- auto wrap=[&](const std::string& text,int textSize){
-  std::vector<std::string> rows;std::string line,word;
-  auto place=[&]{if(word.empty())return;const std::string next=line.empty()?word:line+' '+word;
-   if(!line.empty()&&uiTextWidth(next.c_str(),face,textSize)>width){rows.push_back(line);line=word;}else line=next;word.clear();};
-  for(char c:text){if(c==' ')place();else word+=c;}
-  place();if(!line.empty())rows.push_back(line);return rows;
- };
- // Whoever wrote this had to fit it on the page, so a long one is written smaller. It used to run off the bottom
- // and take the point of the note with it.
- const int firstRow=sticky?24:letter?36:38,fullSize=size,fullLine=lineH;
- for(;size>9;--size){lineH=std::max(size+2,fullLine*size/fullSize);
-  const int rows=int(wrap(paper.title,size+4).size()+wrap(paper.line1,size).size()+wrap(paper.line2,size).size());
-  if(firstRow+rows*lineH+lineH/2+lineH/3<=sheetH-8)break;}
- int row=top+firstRow;
- if(!letter&&!sticky){ // ruled notepad: a red margin and blue rules under each line
-  fill(left+margin-12,top,2,sheetH,rgb(200,120,120),.8f);
-  for(int y=row+size+4;y<top+sheetH-8;y+=lineH)fill(left+6,y,sheetW-12,1,rgb(150,170,200),.7f);
- }
- // Pen does not keep a straight margin; type and marker do.
- auto write=[&](const std::string& text,int textSize){for(const auto& line:wrap(text,textSize)){if(row>top+sheetH-lineH)return;
-   const int drift=letter||sticky?0:(row*7)%5-2;uiText(left+margin+drift,row,line.c_str(),ink,face,textSize);row+=lineH;}};
- write(paper.title,size+4);row+=lineH/2;
- write(paper.line1,size);row+=lineH/3;
- write(paper.line2,size);
- uiText(left,top+sheetH+12,m_vrRendering?"GRIP / PUT IT DOWN":"E / PUT IT DOWN",rgb(214,208,190),0,16);
-}
+void SoftwareRenderer::drawPaper(const Game& game,int index){drawStudyPaper(game,index);}
 void SoftwareRenderer::drawTerminal(const Game& game){
- const int cx=m_width/2;
- if(game.logTime()>0&&game.activeLog()>=0&&game.world().terminals()[size_t(game.activeLog())].paper()){drawPaper(game,game.activeLog());return;}
- if(game.logTime()>0&&game.activeLog()>=0&&!game.world().terminals()[size_t(game.activeLog())].control&&game.world().terminals()[size_t(game.activeLog())].reactorAction<2){
-  drawComputer(game,game.activeLog());
- }else if(game.logTime()>0&&game.activeLog()>=0){auto&log=game.world().terminals()[size_t(game.activeLog())];
-  const int left=cx-180,top=48,width=360,height=154;
-  wornPanel(left,top,width,height,false,true);
-  // Inset screen inside the existing metal housing, with a recessed bevel.
-  rect(left+8,top+8,width-16,height-16,rgb(18,22,20));
-  rect(left+9,top+9,width-18,1,rgb(0,0,0));rect(left+9,top+9,1,height-18,rgb(0,0,0));
-  rect(left+10,top+10,width-20,height-20,rgb(2,5,3));
-  rect(left+10,top+height-11,width-20,1,rgb(76,83,78));rect(left+width-11,top+10,1,height-20,rgb(76,83,78));
-  const auto green=rgb(87,225,123),bright=rgb(144,255,166),dimGreen=rgb(47,136,76);
-  text(left+18,top+17,terminalHeader(log),dimGreen);
-  text(left+18,top+31,log.title,bright);rect(left+18,top+43,width-36,1,rgb(24,66,36));
-  int row=top+51;
-  auto lines=[&](const char* value){std::string remaining=value;while(!remaining.empty()&&row<top+114){size_t n=std::min(size_t(52),remaining.size());if(n<remaining.size()){auto space=remaining.rfind(' ',n);if(space!=std::string::npos&&space>0)n=space;}text(left+18,row,remaining.substr(0,n).c_str(),green);remaining.erase(0,n);while(!remaining.empty()&&remaining.front()==' ')remaining.erase(0,1);row+=11;}};
-  lines(log.line1);row+=3;lines(log.line2);
-  text(left+18,top+117,terminalStatus(game,log),green);
-  text(left+18,top+132,"> E TO CLOSE TERMINAL _",bright);
- }
+ if(game.logTime()<=0||game.activeLog()<0)return;
+ const auto& log=game.world().terminals()[size_t(game.activeLog())];
+ if(log.paper()){drawPaper(game,game.activeLog());return;}
+ // Logs, controls and personnel computers all come up on the study's CRT now.
+ drawStudyTerminal(game,game.activeLog(),terminalHeader(log),terminalStatus(game,log));
 }
 
 // Personnel computers open full screen: the CRT front from the OFFICE atlas,
@@ -1471,7 +1442,9 @@ void SoftwareRenderer::drawComputer(const Game& game,int index){
  constexpr int CropW=129,CropH=112,GlassX=14,GlassY=17,GlassW=99,GlassH=79,Scale=3;
  const int left=(m_width-CropW*Scale)/2,top=std::max(0,(m_height-CropH*Scale)/2);
  rect(0,0,m_width,m_height,0xb4000000u);
- for(int y=0;y<CropH*Scale;++y)for(int x=0;x<CropW*Scale;++x){
+ if(m_ui!=1.f){std::vector<std::uint32_t> crop(size_t(CropW*CropH));for(int y=0;y<CropH;++y)for(int x=0;x<CropW;++x)crop[size_t(y*CropW+x)]=atlas.pixels[size_t(std::min(atlas.height-1,y))*atlas.width+std::min(atlas.width-1,x)];
+  blitLayout(crop.data(),CropW,CropH,CropW,left,top,CropW*Scale,CropH*Scale,true);}
+ else for(int y=0;y<CropH*Scale;++y)for(int x=0;x<CropW*Scale;++x){
   int px=left+x,py=top+y;if(px<0||py<0||px>=m_width||py>=m_height)continue;
   int sx=std::min(atlas.width-1,x/Scale),sy=std::min(atlas.height-1,y/Scale);
   m_pixels[size_t(py)*m_width+px]=0xff000000u|(atlas.pixels[size_t(sy)*atlas.width+sx]&0xffffffu);
@@ -1566,79 +1539,71 @@ void SoftwareRenderer::prepareVrDisplays(const Game& game){
 // A save is being rebuilt on a worker: the frame goes dark under a bar that
 // fills as its chunks are built, instead of the window hanging.
 void SoftwareRenderer::drawLoading(const Game& game){
- const auto bone=rgb(236,228,214),dim=rgb(146,138,128),red=rgb(214,32,26),black=rgb(0,0,0);
+ const auto bone=rgb(236,233,222),dim=rgb(160,174,172),paint=rgb(255,173,57),black=rgb(0,0,0);
  if(!hardwarePresentsWindow())for(auto&p:m_pixels)p=shade(p,.1f);
- fill(0,0,m_width,m_height,black,.82f);
- const int w=std::min(420,m_width-80),x=(m_width-w)/2,y=m_height/2+10;
- const char* label=game.loadLabel();uiText((m_width-uiTextWidth(label,0,14))/2,y-34,label,bone,0,14);
- fill(x,y,w,6,bone,.12f);
- char text[16];
+ fill(0,0,m_width,m_height,black,.86f);for(int y=0;y<m_height;y+=2)fill(0,y,m_width,1,black,.18f);
+ (void)bone;(void)dim;
+ // The study's loading card, low on the left: the mark and where it is going, the place in worn capitals, the bar.
+ const auto saved=beginStudy();struct Back{SoftwareRenderer&r;StudySaved s;~Back(){r.endStudy(s);}} back{*this,saved};
+ constexpr int Mono=9,Bold=6,Impact=2;
+ uiBakeAt(Bake_s_logo,85,550,1,62,56);uiTextIn(157,554,48,"DEPTHWORKS  /  LOADING",rgb(232,174,92),Bold,17,1,3);
+ std::string label=game.loadLabel();for(auto&c:label)c=char(std::toupper((unsigned char)c));
+ while(label.size()>4&&uiTextWidth(label.c_str(),Impact,78,1)>1426)label=label.substr(0,label.size()-4)+"...";
+ uiWorn(87,622,78,label.c_str(),rgb(226,223,202),Impact,78,1);
+ fill(87,744,1426,6,rgb(131,143,141),.333f);
+ char text[24];
  if(game.loadIndeterminate()){
   static const auto began=std::chrono::steady_clock::now();
   const float phase=float(std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count(),1.5)/1.5);
-  fill(x+int(float(w-w/5)*phase),y,w/5,6,red,1);std::snprintf(text,sizeof text,"PLEASE WAIT");
- }else{fill(x,y,std::max(2,int(float(w)*game.loadProgress())),6,red,1);std::snprintf(text,sizeof text,"%d%%",int(game.loadProgress()*100.f+.5f));}
- uiText((m_width-uiTextWidth(text,3,11))/2,y+18,text,dim,3,11);
+  const int seg=1426/5;fill(87+int(float(1426-seg)*phase),744,seg,6,paint,1);std::snprintf(text,sizeof text,"PLEASE WAIT");
+ }else{fill(87,744,std::max(6,int(1426.f*game.loadProgress())),6,rgb(240,180,90),1);std::snprintf(text,sizeof text,"%d%%",int(game.loadProgress()*100.f+.5f));}
+ uiTextIn(87,775,20,"PREPARING SCENE",rgb(226,223,202),Mono,17,1,1);uiTextRight(1513,775,20,text,rgb(232,174,92),Bold,17,1,1);
+ (void)black;
 }
 // drawTitle: FrontEnd.cpp.
 
 void SoftwareRenderer::drawSettings(const Game& game){
  if(game.menuPage()==Game::MenuPage::Pause){drawPauseMenu(game);return;}
  if(game.menuPage()==Game::MenuPage::Options){drawSettingsMenu(game);return;}
- if(!hardwarePresentsWindow())for(auto&pixel:m_pixels)pixel=shade(pixel,.25f);
- constexpr int x=MenuLayout::X,y=MenuLayout::Y;
- const auto bone=rgb(236,228,214),dim=rgb(146,138,128),red=rgb(214,32,26),black=rgb(0,0,0);
- fill(0,0,m_width,m_height,black,.45f);
- fill(x,y,MenuLayout::Width,MenuLayout::Height,rgb(6,5,5),.9f);frame(x,y,MenuLayout::Width,MenuLayout::Height,bone,.10f);fill(x,y,MenuLayout::Width,2,red,1);
- // The save and load pages and their confirmations (PAUSE and SETTINGS are drawn in FrontEnd.cpp).
- auto page=game.menuPage();
- const char* title=page==Game::MenuPage::Save?"SAVE GAME":page==Game::MenuPage::Load?"LOAD GAME":page==Game::MenuPage::Overwrite?"CONFIRM OVERWRITE":"CONFIRM LOAD";
- uiText(x+16,y+9,title,bone,0,20,1,2);
- const char* subtitle=game.menuFromTitle()?"SELECT SAVE SLOT":"GAMEPLAY IS PAUSED";
- uiText(x+MenuLayout::Width-16-uiTextWidth(subtitle,0,10,1),y+16,subtitle,red,0,10,1,1);
- for(int row=0;row<game.menuRows();++row){int top=MenuLayout::RowTop+row*MenuLayout::RowHeight;bool selected=row==game.menuSelection();
-  if(selected){gradient(x+10,top,MenuLayout::Width-20,19,red,.5f,0.f,true);fill(x+10,top,2,19,red,1);}
-  else fill(x+10,top+18,MenuLayout::Width-20,1,bone,.05f);
-  const char* label=page==Game::MenuPage::Save?(row==3?(game.menuFromTitle()?"BACK TO TITLE":"BACK"):game.slotLabel(row).c_str()):page==Game::MenuPage::Load?(row==4?(game.menuFromTitle()?"BACK TO TITLE":"BACK"):row==3?game.checkpointLabel().c_str():game.slotLabel(row).c_str()):(row==0?"CANCEL":page==Game::MenuPage::Overwrite?"OVERWRITE SAVED GAME":"LOAD / REPLACE CURRENT PROGRESS");
-  uiText(x+20,top+2,label,selected?bone:dim,0,13,1.f,1);
- }
- uiText(x+16,y+150,game.menuMessage().c_str(),red,0,11,1,1);if(page==Game::MenuPage::Overwrite)uiText(x+16,y+172,"The previous slot will be replaced.",dim,1,12);if(page==Game::MenuPage::ConfirmLoad)uiText(x+16,y+172,"Unsaved progress will be lost.",dim,1,12);
- fill(x+10,y+MenuLayout::Height-28,MenuLayout::Width-20,1,bone,.10f);
- uiText(x+16,y+MenuLayout::Height-22,game.padPrompt("CLICK / ARROWS / ENTER").c_str(),dim,0,10,1,1);
- const std::string backText=game.padPrompt("ESC  BACK");const char* back=backText.c_str();uiText(x+MenuLayout::Width-16-uiTextWidth(back,0,10,1),y+MenuLayout::Height-22,back,red,0,10,1,1);
- (void)black;
+ drawStudySaves(game);
 }
-// A conversation: the speaker's line over the bottom of the view, the
-// replies numbered under it (Game::DialogueFirstReplyY is where the mouse
-// finds them). The world stays visible above; the panel is the only frame.
+// A conversation, as a hologram: the card hangs beside the speaker's head (Game::dialogueCard says where; the pointer
+// uses the same numbers), a thin throw of light back to the head, the name, the line typing itself out, the replies
+// in the title's amber hologram rows with the chosen one hot. Scanlines over all of it, a flicker under.
 void SoftwareRenderer::drawDialogue(const Game& game){
- auto view=game.dialogueView();if(!view)return;
- const auto paper=rgb(236,228,214),amber=rgb(214,32,26),muted=rgb(146,138,128),bright=rgb(255,206,120);
- if(view->floating){   // a menu beside the body, its line above it
-  const float ux=m_width/float(DisplayWidth),uy=m_height/float(DisplayHeight);auto U=[&](float v){return int(v*ux);};auto V=[&](float v){return int(v*uy);};
-  const int mx=U(DisplayWidth*.60f),mw=U(190);
-  for(size_t i=0;i<view->replies.size();++i){const int ry=V(float(Game::FloatMenuY+int(i)*Game::FloatRowHeight));const bool on=int(i)==view->selected;
-   fill(mx,ry,mw,V(Game::FloatRowHeight-2),on?rgb(40,22,18):rgb(6,8,7),on?.9f:.68f);
-   if(on)label(mx-U(12),ry+V(4),">",amber);
-   const std::string text=std::to_string(i+1)+". "+wrapUiText(view->replies[i],size_t((mw-U(12))/6),1).front();label(mx+U(6),ry+V(4),text.c_str(),on?bright:paper);}
-  const std::string said=view->line.substr(0,std::min(view->line.size(),size_t(view->age*60.f)+1));
-  const auto lines=wrapUiText(said,46,3);const int cw=U(300),cx=U(DisplayWidth*.5f)-cw/2-U(40),cy=V(62); // under the room title
-  fill(cx,cy,cw,V(18.f+13.f*float(lines.size())),rgb(6,8,7),.72f);fill(cx,cy,cw,2,amber,1);label(cx+U(8),cy+V(6),view->speaker.c_str(),amber);
-  int row=cy+V(19);for(const auto&line:lines){label(cx+U(8),row,line.c_str(),paper);row+=V(13);}
-  return;
- }
- // Laid out in DisplayWidth x DisplayHeight units and scaled to this HUD, so the mouse rows match.
- const float sx=m_width/float(DisplayWidth),sy=m_height/float(DisplayHeight);auto X=[&](int v){return int(v*sx);};auto Y=[&](int v){return int(v*sy);};
- const int x=X(40),y=Y(Game::DialoguePanelY),w=m_width-2*X(40),h=m_height-y-Y(4);
- fill(x,y,w,h,rgb(6,8,7),.72f);uiPanel(x,y,w,h);fill(x,y,w,2,amber,1);
- label(x+X(10),y+Y(9),view->speaker.c_str(),amber);
- // The line types itself out, quickly: about 90 characters a second.
- std::string said=view->line.substr(0,std::min(view->line.size(),size_t(view->age*90.f)+1));
- int row=y+Y(22);for(const auto&line:wrapUiText(said,size_t((w-X(20))/6),2)){label(x+X(10),row,line.c_str(),paper);row+=Y(12);}
- for(size_t i=0;i<view->replies.size();++i){int ry=Y(Game::DialogueFirstReplyY+int(i)*Game::DialogueReplyRowHeight);bool on=int(i)==view->selected;
-  if(on)fill(x+X(4),ry-Y(3),w-X(8),Y(Game::DialogueReplyRowHeight)-1,rgb(40,22,18),.85f);
-  std::string text=std::to_string(i+1)+". "+wrapUiText(view->replies[i],size_t((w-X(30))/6),1).front();
-  label(x+X(14),ry+Y(2),text.c_str(),on?bright:muted);}
+ auto talk=game.dialogueView();if(!talk)return;const auto card=game.dialogueCard();
+ const auto saved=beginStudy();struct Back{SoftwareRenderer&r;StudySaved s;~Back(){r.endStudy(s);r.m_scanOn=false;}} back{*this,saved};
+ constexpr int Mono=9,Bold=6,Tahoma=7,TahomaBold=8,W=Game::DialogueCard::Width;
+ (void)Bold;
+ const auto holo=rgb(255,176,74),hot=rgb(255,224,166),cream=rgb(240,228,200);
+ const float t=game.elapsed(),flick=.88f+.12f*std::sin(t*23.f)*std::sin(t*3.7f),open=std::clamp(talk->age/.18f,0.f,1.f);
+ const int x=card.x,y=card.y,h=card.height();
+ // The throw: from the head to the card's near edge, a fan of faint light and two bright edges.
+ if(card.onScreen){const int ex=card.headX<x?x:x+W;
+  auto ray=[&](int x0,int y0,int x1,int y1,float a){const int n=std::max(std::abs(x1-x0),std::abs(y1-y0));for(int i=0;i<=n;i+=2){const float k=float(i)/std::max(1,n);fill(x0+int((x1-x0)*k),y0+int((y1-y0)*k),2,2,holo,a*(.35f+.65f*k));}};
+  for(int i=0;i<=8;++i)ray(card.headX,card.headY,ex,y+h*i/8,.06f*open*flick);
+  ray(card.headX,card.headY,ex,y,.35f*open);ray(card.headX,card.headY,ex,y+h,.35f*open);
+  for(int r=6;r>0;--r)fill(card.headX-r,card.headY-r,2*r,2*r,holo,.08f*open);fill(card.headX-2,card.headY-2,4,4,hot,.9f*open);}
+ m_scanOn=!m_vrRendering;   // the headset's own pass scans everything
+ // The card: a breath of amber and the title's corner brackets.
+ fill(x,y,W,h,rgb(255,157,46),.07f*flick*open);fill(x,y,W,h,rgb(8,6,3),.35f*open);
+ const auto edge=holo;const float ea=.55f*open;
+ fill(x,y,22,1,edge,ea);fill(x,y,1,22,edge,ea);fill(x+W-22,y,22,1,edge,ea);fill(x+W-1,y,1,22,edge,ea);
+ fill(x,y+h-1,22,1,edge,ea);fill(x,y+h-22,1,22,edge,ea);fill(x+W-22,y+h-1,22,1,edge,ea);fill(x+W-1,y+h-22,1,22,edge,ea);
+ auto glowText=[&](int tx,int ty,int th,const char* s,std::uint32_t c,int face,int size,float a,int tracking){
+  uiTextIn(tx-1,ty,th,s,holo,face,size,.22f*a,tracking);uiTextIn(tx+1,ty,th,s,holo,face,size,.22f*a,tracking);return uiTextIn(tx,ty,th,s,c,face,size,a,tracking);};
+ std::string who=talk->speaker;for(auto& c:who)c=char(std::toupper((unsigned char)c));
+ glowText(x+26,y+14,20,who.c_str(),holo,Bold,17,flick*open,3);fill(x+26,y+38,40,2,holo,.8f*open);
+ // The line types itself out, about ninety letters a second, on the card's own breaks.
+ size_t left=size_t(talk->age*90.f)+1;int ly=y+Game::DialogueCard::Top;
+ for(const auto& l:card.lines){if(!left)break;const std::string part=l.substr(0,std::min(left,l.size()));left-=std::min(left,l.size());
+  glowText(x+26,ly,Game::DialogueCard::LineH,part.c_str(),cream,Tahoma,21,open,0);ly+=Game::DialogueCard::LineH;}
+ for(int i=0;i<card.count;++i){const int ry=card.rowsY+i*Game::DialogueCard::Step;const bool on=i==talk->selected;
+  if(on){for(int k=0;k<W-12;k+=6)fill(x+6+k,ry,6,Game::DialogueCard::RowH,rgb(255,157,46),.30f*open*(1.f-float(k)/float(W)));fill(x+6,ry,3,Game::DialogueCard::RowH,hot,open);}
+  char n[4];std::snprintf(n,sizeof n,"%d",i+1);uiTextIn(x+22,ry,Game::DialogueCard::RowH,n,on?hot:holo,Mono,15,(on?1.f:.6f)*open);
+  std::string reply=talk->replies[size_t(i)];while(reply.size()>4&&uiTextWidth(reply.c_str(),TahomaBold,21,1)>W-90)reply=reply.substr(0,reply.size()-4)+"...";
+  glowText(x+48,ry,Game::DialogueCard::RowH,reply.c_str(),on?hot:holo,TahomaBold,21,(on?1.f:.82f)*flick*open,1);
+  if(on)uiTextIn(x+W-40,ry,Game::DialogueCard::RowH,">",hot,Mono,19,open);}
 }
 void SoftwareRenderer::drawInventory(const Game& game){
  if(!hardwarePresentsWindow())for(auto&pixel:m_pixels)pixel=shade(pixel,.22f);
@@ -1676,46 +1641,104 @@ void SoftwareRenderer::drawInventory(const Game& game){
    default:icon(m_nineMesh,m_nineTexture,x,y,w,h,false);break;}return;}
   if(it.key==2)icon(m_medkitMesh,m_medkitTexture,x,y,w,h,true);
  };
- auto box=[&](int x,int y,int w,int h,std::uint32_t body,float alpha,std::uint32_t edge){fill(x,y,w,h,body,alpha);rect(x,y,w,1,edge);rect(x,y+h-1,w,1,edge);rect(x,y,1,h,edge);rect(x+w-1,y,1,h,edge);};
+ // The pack, to the study (the interface study's locker, which MJ called almost perfect: a physical case, never a
+ // hologram). The case, its panels and keys are the study's own pixels (p_base); the mounts, cargo boxes, badge and
+ // DRAW plate are its pictures put where Game::Inv says; the rest is set in its type at its measured boxes.
+ (void)paper;(void)amber;(void)red;(void)muted;(void)slate;(void)steel;
+ const auto saved=beginStudy();struct Back{SoftwareRenderer&r;StudySaved s;~Back(){r.endStudy(s);}} back{*this,saved};
+ constexpr int Mono=9,Bold=6,Tahoma=7,TahomaBold=8,Impact=2;
+ const auto cream=rgb(224,217,191),sand=rgb(195,187,163),ice=rgb(174,201,172),label=rgb(219,208,181);
  const auto items=game.inventoryItems();const int chosen=std::clamp(game.inventoryCursor(),0,std::max(0,int(items.size())-1));
- label(I::SlotX,14,"BACKPACK",paper,2);
- box(I::CloseX,I::CloseY,I::CloseW,I::CloseH,slate,.9f,steel);label(I::CloseX+10,I::CloseY+8,game.padPrompt("I  CLOSE").c_str(),muted);
- // Slots, empty or not.
- for(int s=0;s<I::Slots;++s){const auto r=Game::inventorySlotRect(s);box(r.x,r.y,r.w,r.h,slate,.9f,steel);label(r.x+5,r.y+4,s<I::LargeSlots?"LARGE":"SMALL",muted);}
- // The grid.
- for(int y=0;y<I::Rows;++y)for(int x=0;x<I::Cols;++x)box(I::GridX+x*I::Cell,I::GridY+y*I::Cell,I::Cell-2,I::Cell-2,slate,.85f,steel);
- float weight=0;
- for(int i=0;i<int(items.size());++i){const auto&it=items[size_t(i)];weight+=it.weight;const auto r=Game::inventoryRect(it);if(!r.w)continue;
-  box(r.x,r.y,r.w,r.h,it.held?rgb(60,46,26):rgb(44,48,42),.97f,i==chosen?amber:rgb(86,92,80));
-  if(i==chosen){rect(r.x+1,r.y+1,r.w-2,1,amber);rect(r.x+1,r.y+r.h-2,r.w-2,1,amber);}
-  picture(it,r.x+2,r.y+(it.weapon?12:2),r.w-4,r.h-(it.weapon?14:4));
-  if(!it.weapon&&it.key==100)label(r.x+3,r.y+r.h/2-4,it.name.substr(0,size_t((r.w-4)/6)).c_str(),paper);   // a thing with no picture says what it is
-  if(it.weapon){label(r.x+5,r.y+4,it.name.substr(0,size_t((r.w-8)/6)).c_str(),paper);if(it.held)label(r.x+r.w-30,r.y+r.h-11,"OUT",amber);}
-  else if(it.count>1||it.key>=2000){const std::string n=std::to_string(it.count);label(r.x+r.w-3-6*int(n.size()),r.y+r.h-10,n.c_str(),paper);}}
- // What the chosen one is.
- box(I::InfoX,I::SlotY,I::InfoW,I::UseY-I::SlotY-8,slate,.9f,steel);
+ auto up=[](std::string s){for(auto&c:s)c=char(std::toupper((unsigned char)c));return s;};
+ uiBake(Bake_p_base);
+ float weight=0;int used=0;for(const auto&it:items){weight+=it.weight;if(it.cell>=0)used+=it.w*it.h;}
+ char b[96];
+ uiBake(Bake_p_weight);std::snprintf(b,sizeof b,"%.2f KG",weight);uiTextIn(1192,61,32,b,rgb(223,216,189),Mono,22);
+ uiKeylink(I::CloseX,I::CloseY+1,game.padPrompt("I").c_str(),"Close",16);
+ // The wearer's tag: the badge, name, job, health, heartbeat, ten cells.
+ {const int c=std::clamp(game.settings().character,0,3);uiBake(Bake_p_badge0+c);
+  const char* who=c==3?"KIT":c==2?"LEON":c==1?"THE LIMITATOR":"CLAIRE";const char* job=c==0?"PRIVATE SECURITY":c==1?"CLEANUP FORCE":"MULTIPLAYER";   // the study's crew list
+  uiTextIn(300,185,33,who,rgb(7,8,7),Impact,32,.6f,1);uiTextIn(298,182,33,who,cream,Impact,32,1,1);uiTextIn(298,224,21,job,sand,Mono,17,1,1);
+  const int hp=std::clamp(int(game.player().health),0,100);const auto tone=hp<30?rgb(255,86,69):ice;
+  fill(306,272,6,20,tone,1);fill(299,279,20,6,tone,1);
+  std::snprintf(b,sizeof b,"%d",hp);const int hw=uiTextIn(327,263,38,b,tone,Mono,31);uiTextIn(327+hw+8,272,20,"/ 100",sand,Mono,17);
+  uiEkg(423,267,90,29,tone,.95f,game.elapsed(),float(hp));
+  for(int i=0;i<10;++i)fill(297+int(i*17.6f),310,14,6,hp>i*10?rgb(174,194,161):rgb(193,210,205),hp>i*10?1.f:.28f);}
+ // The mounts: what is on each, whether it is in the hand, its rounds.
+ auto rounds=[&](const Game::InvItem& it){const auto w=WeaponId(it.key-1000);const auto& pool=game.player().pool(w);std::snprintf(b,sizeof b,"%02d / %02d",pool.loaded,std::max(0,pool.total-pool.loaded));return std::string(b);};
+ for(int s=0;s<I::Slots;++s){const auto r=Game::inventorySlotRect(s);const Game::InvItem* on=nullptr;int index=-1;
+  for(int i=0;i<int(items.size());++i)if(items[size_t(i)].slot==s){on=&items[size_t(i)];index=i;}
+  const bool lit=index==chosen&&on;uiBakeAt(lit?Bake_p_mount_s:Bake_p_mount,r.x-8,r.y-(lit?9:8));
+  uiTextIn(r.x+21,r.y+17,20,s<I::LargeSlots?"LONG GUN":"SIDEARM",label,Mono,17,1,1);
+  if(!on){uiTextRight(r.x+393,r.y+17,20,"EMPTY",sand,Mono,17,.7f,1);continue;}
+  uiTextRight(r.x+393,r.y+17,20,on->held?"IN HAND":"HOLSTERED",ice,Mono,17,1,1);
+  picture(*on,r.x+19,r.y+32,375,131);
+  uiTextIn(r.x+20,r.y+156,23,up(on->name).c_str(),cream,Mono,19,1,1);uiTextRight(r.x+393,r.y+156,23,rounds(*on).c_str(),ice,Mono,19,1,1);}
+ // The backpack: lamps a cell in four, the count, then what rides in it.
+ {const int lamps=I::Cols*I::Rows/4,lit=(used+3)/4;for(int i=0;i<lamps;++i)fill(819+i*8,177,6,9,i<lit?rgb(233,177,92):rgb(58,52,39),1);
+  std::snprintf(b,sizeof b,"%d / %d",used,I::Cols*I::Rows);uiTextRight(1012,165,22,b,sand,Mono,17,1,1);}
+ for(int i=0;i<int(items.size());++i){const auto&it=items[size_t(i)];if(it.slot>=0||it.cell<0)continue;const auto r=Game::inventoryRect(it);const bool on=i==chosen;
+  const int kind=it.w>=5?Bake_p_cargo52:it.w>=2?Bake_p_cargo22:Bake_p_cargo11;
+  if(it.w==it.h||it.w>=5)uiBakeAt(kind+(on?1:0),r.x-5,r.y-5,1,r.w+10,r.h+10);
+  else{fill(r.x,r.y,r.w,r.h,on?rgb(131,99,59):rgb(90,85,70),1);frame(r.x,r.y,r.w,r.h,on?rgb(228,179,97):rgb(118,106,80),1);}
+  picture(it,r.x+5,r.y+5,r.w-10,r.h-10);
+  if(!it.weapon&&it.key==100)uiTextIn(r.x+6,r.y,r.h,up(it.name).substr(0,size_t(r.w/10)).c_str(),cream,Mono,15);
+  std::string n=it.weapon?rounds(it).substr(0,2):(it.count>1||it.key>=2000)?std::to_string(it.count):"";
+  if(it.weapon&&n=="00")n.clear();
+  if(!n.empty()){const int nw=uiTextWidth(n.c_str(),Mono,17)+6;fill(r.x+r.w-3-nw,r.y+r.h-23,nw,20,rgb(18,16,12),1);uiTextIn(r.x+r.w-nw,r.y+r.h-23,20,n.c_str(),rgb(226,220,198),Mono,17);}}
+ // What is chosen: its kind and weight, its picture on the bench, its name, what it is, what it holds.
  if(!items.empty()){const auto&it=items[size_t(chosen)];
-  int row=I::SlotY+8;for(const auto&line:wrapUiText(it.name,size_t((I::InfoW-14)/6),2)){label(I::InfoX+7,row,line.c_str(),amber);row+=12;}
-  picture(it,I::InfoX+7,row+2,I::InfoW-14,74);row+=82;
-  for(const auto&line:wrapUiText(it.text,size_t((I::InfoW-14)/6),7)){label(I::InfoX+7,row,line.c_str(),paper);row+=11;}
-  char info[48];std::snprintf(info,sizeof info,it.count>1?"%d  /  %.1f KG":"%.0s%.1f KG",it.count,it.weight);
-  if(it.count<=1)std::snprintf(info,sizeof info,"%.1f KG",it.weight);
-  label(I::InfoX+7,I::UseY-20,info,muted);
+  uiTextIn(1081,166,21,it.weapon?"WEAPON":it.key>=2000?"AMMUNITION":"ITEM",cream,Bold,17,1,1);
+  std::snprintf(b,sizeof b,"%.2f KG",it.weight);uiTextRight(1475,163,21,b,sand,Mono,17,1,1);
+  picture(it,1106,212,343,173);
+  std::string name=up(it.name);while(name.size()>4&&uiTextWidth(name.c_str(),Impact,42,1)>395)name=name.substr(0,name.size()-4)+"...";
+  uiTextIn(1083,424,43,name.c_str(),rgb(7,8,7),Impact,42,.6f,1);uiTextIn(1081,421,43,name.c_str(),rgb(221,220,209),Impact,42,1,1);
+  const WeaponId gun=WeaponId(it.key-1000);
+  if(it.weapon){const auto& pool=game.player().pool(gun);const auto& def=playerWeaponDef(gun);std::snprintf(b,sizeof b,"%s / %d LOADED",up(def.cycle.caliber).c_str(),pool.loaded);}
+  else if(it.key>=2000)std::snprintf(b,sizeof b,"%d ROUNDS",it.count);else std::snprintf(b,sizeof b,"%d CARRIED",it.count);
+  uiTextIn(1081,472,21,b,rgb(239,184,110),Mono,17,1,1);
+  // The blurb, wrapped to the panel at the study's 19 px Tahoma.
+  {std::vector<std::string> lines;std::string line,word;std::string text=it.text+' ';
+   for(char ch:text){if(ch!=' '){word+=ch;continue;}const std::string next=line.empty()?word:line+' '+word;if(uiTextWidth(next.c_str(),Tahoma,19)>395&&!line.empty()){lines.push_back(line);line=word;}else line=next;word.clear();}
+   if(!line.empty())lines.push_back(line);if(lines.size()>3){lines.resize(3);lines.back()+="...";}
+   for(size_t i=0;i<lines.size();++i)uiTextIn(1081,509+int(i)*24,24,lines[i].c_str(),cream,Tahoma,19);}
+  if(it.weapon){const auto& pool=game.player().pool(gun);const int cap=std::max(1,playerWeaponDef(gun).cycle.tubeCapacity);
+   fill(1081,579,395,1,rgb(168,183,172),.26f);fill(1081,619,395,1,rgb(168,183,172),.26f);
+   uiTextIn(1081,590,19,"MAGAZINE",cream,Mono,15,1,1);const int shown=std::min(cap,16);for(int i=0;i<shown;++i)fill(1262+int(i*10.2f),602,8,6,i*cap/shown<pool.loaded?rgb(174,194,161):rgb(193,210,205),i*cap/shown<pool.loaded?1.f:.28f);
+   std::snprintf(b,sizeof b,"%d / %d",pool.loaded,cap);uiTextRight(1476,590,19,b,cream,Mono,15,1,1);
+   uiTextIn(1081,631,19,"RESERVE",cream,Mono,15,1,1);std::snprintf(b,sizeof b,"%d ROUNDS",std::max(0,pool.total-pool.loaded));uiTextRight(1476,631,19,b,cream,Mono,15,1,1);}
   const bool usable=it.weapon||it.key==2;
-  box(I::InfoX,I::UseY,I::InfoW,I::ButtonH,usable?rgb(60,30,20):slate,.95f,usable?red:steel);
-  label(I::InfoX+8,I::UseY+9,game.padPrompt(it.weapon?(it.held?"E  PUT AWAY":"E  DRAW"):it.key==2?"E  USE  (+35)":"NOTHING TO DO WITH IT").c_str(),usable?paper:muted);}
- // Health and load.
- const int hp=std::clamp(int(game.player().health),0,100);
- label(I::SlotX,236,"HEALTH",muted);fill(I::SlotX,247,I::SlotW,8,steel,1);fill(I::SlotX,247,I::SlotW*hp/100,8,hp<35?red:rgb(150,160,110),1);
- char load[32];std::snprintf(load,sizeof load,"CARRIED  %.1f KG",weight);label(I::SlotX,264,load,muted);
- label(I::GridX,I::GridY+I::Rows*I::Cell+6,game.padPrompt("DRAG TO ARRANGE / DOUBLE CLICK TO USE").c_str(),muted);
+  uiBake(Bake_p_solid,0,0,usable?1.f:.35f);
+  const std::string verb=it.weapon?(it.held?"PUT AWAY":"DRAW"):usable?"USE  +35":"NO USE";
+  uiTextIn(I::UseX+23,I::UseY,I::ButtonH,verb.c_str(),rgb(19,17,14),TahomaBold,20,usable?1.f:.5f,2);
+  if(usable)uiArrow(1238,716,rgb(19,17,14));
+  if(it.weapon&&it.slot>=0)uiTextIn(I::StowX+14,I::UseY+2,I::ButtonH,"STOW",rgb(221,220,209),Bold,17,1,1);}
+ // Where you are, at the foot of the case.
+ {const auto& p=game.player();const char* zone=game.world().zoneName(p.pos,p.z);
+  std::string place=zone?zone:game.world().custom()?game.world().customMapName():!game.world().campaign()?"ASHFALL":CampaignMapNames[game.level()];
+  uiTextRight(1494,813,23,up(place).c_str(),rgb(198,190,167),Mono,17,1,1);}
+ // A drag, over everything (field.js): where it came from fades to a third, the grid shows where it would land in
+ // green or red, a slot of its size lights in brass, and the thing itself rides under the pointer.
+ if(const auto drag=game.inventoryDrag();drag.item>=0&&drag.item<int(items.size())){
+  const auto& it=items[size_t(drag.item)];
+  const auto from=it.slot>=0?Game::inventorySlotRect(it.slot):Game::inventoryRect(it);
+  fill(from.x,from.y,from.w,from.h,rgb(24,24,20),.62f);
+  if(drag.slot>=0){const auto r=Game::inventorySlotRect(drag.slot);fill(r.x,r.y,r.w,r.h,rgb(130,90,40),.42f);frame(r.x,r.y,r.w,r.h,rgb(251,186,95),1);}
+  else if(drag.cellX>=0)fill(I::GridX+drag.cellX*I::Cell,I::GridY+drag.cellY*I::Cell,it.w*I::Cell,it.h*I::Cell,drag.fits?rgb(84,236,198):rgb(251,60,42),drag.fits?.29f:.36f);
+  picture(it,drag.x-drag.grabX,drag.y-drag.grabY,it.w*I::Cell,it.h*I::Cell);}
 }
 void SoftwareRenderer::drawConsole(const Game& game){
- rect(0,0,m_width,152,rgb(10,14,16));rect(0,150,m_width,2,rgb(202,150,67));
- text(12,9,"DEPTHWORKS / DEVELOPER CONSOLE",rgb(218,172,89),2);
- auto&log=game.consoleLog();size_t first=log.size()>9?log.size()-9:0;
- int y=28;for(size_t i=first;i<log.size();++i,y+=11)text(12,y,log[i].substr(0,150).c_str(),rgb(188,204,196));
- text(12,132,("> "+game.consoleLine()+"_").c_str(),rgb(245,212,142));
+ // The study's console box, bottom left, grown to hold the last few lines of the log over its field.
+ const auto saved=beginStudy();struct Back{SoftwareRenderer&r;StudySaved s;~Back(){r.endStudy(s);}} back{*this,saved};
+ constexpr int Mono=9,Bold=6;
+ auto&log=game.consoleLog();const size_t shown=std::min<size_t>(log.size(),7),first=log.size()-shown;
+ const int h=31+20+16+int(shown)*22+12+49+15+28+27,x=70,w=780,y=815-h;
+ uiNine(Bake_s_chat,x-12,y-12,w+24,h+24,16);
+ uiTextIn(98,y+31,20,"CONSOLE",rgb(232,174,92),Bold,17,1,3);uiTextRight(822,y+31,20,"DEPTHWORKS / RAWMETAL",rgb(184,181,164),Mono,15,1,2);
+ int ly=y+31+20+16;for(size_t i=first;i<log.size();++i,ly+=22){std::string l=log[i].substr(0,160);while(l.size()>4&&uiTextWidth(l.c_str(),Mono,15)>724)l.resize(l.size()-1);uiTextIn(98,ly,22,l.c_str(),rgb(195,201,198),Mono,15);}
+ const int fy=ly+12;uiBakeAt(Bake_s_field,96,fy-2,1,728,53);
+ const std::string typed="> "+game.consoleLine()+(int(game.elapsed()*2)&1?"_":" ");uiTextIn(112,fy,49,typed.c_str(),rgb(245,233,200),Mono,17);
+ const int k=uiKeylink(98,fy+64,"ENTER","Run");uiKeylink(98+k+14,fy+64,"ESC","Close");
 }
 // The plants' springs for this frame: the bodies lying among them push too.
 void SoftwareRenderer::updatePlants(const Game& game){
@@ -1959,6 +1982,12 @@ void SoftwareRenderer::render(const Game& game){
   const float darkness=game.darkness();for(int c=0;c<3;++c)atmosphere[size_t(c)]*=1.f-darkness;
   const float gloom=std::min(1.f,darkness+game.stormIntensity()*.5f);
   m_gpu->setDarkness(gloom,.045f-.033f*gloom,game.weaponFlashes());
+  // The board's grade belongs indoors (World::displayGrade). Walking out of a door it fades over a second or so;
+  // a load, a capture jump or a stall snaps it, or a map shot comes out half in the last map's look.
+  {const auto now=std::chrono::steady_clock::now();const float target=world.displayGrade(),dt=std::chrono::duration<float>(now-m_gradeAt).count();
+   const float dx=m_view.pos.x-m_gradeX,dy=m_view.pos.y-m_gradeY;
+   m_grade=m_grade<0||!(dt<1.f)||dx*dx+dy*dy>16.f?target:m_grade+(target-m_grade)*(1.f-std::exp(-dt/.6f));
+   m_gradeAt=now;m_gradeX=m_view.pos.x;m_gradeY=m_view.pos.y;m_gpu->setGrade(m_grade);}
   m_gpu->setAtmosphere(atmosphere);{const auto fade=game.viewFade(m_view.pos,m_view.angle,.9f);m_gpu->setViewFade(fade.start,fade.end,fade.voidTone);}m_gpu->setActorEmitCaching(m_actorEmitCaching);m_gpuFrame=true;auto a=std::chrono::steady_clock::now();perf::costs[perf::RenderSetup]+=std::chrono::duration<double,std::milli>(a-start).count();if(!m_vrReuseScene)scene();if(!m_vrReuseScene)updatePlants(game);m_gpu->setPlants(m_plants.gpu().data(),m_plants.gpu().size());auto b=std::chrono::steady_clock::now();
   // The vertices are all in; packing and recording them needs nothing more from the game, and the HUD nothing from them.
   finishing=directPresentation&&m_animationWorker&&!m_vrRendering&&!m_environmentInspection&&!debuglayer::visible&&!m_editorMapDiagnostics;
@@ -1999,17 +2028,36 @@ void SoftwareRenderer::render(const Game& game){
   }
  }
  if(nativeTarget){m_width=logicalWidth;m_height=logicalHeight;}
- if(directPresentation)std::fill(m_pixels.begin(),m_pixels.end(),0u);
+ // The HUD canvas (m_ui): as wide as the window, 1280 to 1920, or the study's own 1600 for --ui-inspection, which
+ // lays the scene under it. Swapped back however the frame ends; m_hud keeps the last canvas for uiCanvas().
+ struct CanvasBack{SoftwareRenderer&r;bool on=false;~CanvasBack(){if(on){r.m_pixels.swap(r.m_hud);r.m_ui=1;}}} canvasBack{*this};
+ // VR takes the study canvas only while a panel or a conversation is up: 1600 x 900 sent every frame costs the headset.
+ const bool vrPanel=m_vrRendering&&VrRuntime::active()&&(VrRuntime::active()->titlePanel()||game.talking());
+ if(!m_environmentInspection&&(vrPanel||(!m_vrRendering&&(directPresentation||m_uiCapture)))){
+  int cw=1600;if(!m_vrRendering&&!m_uiCapture&&m_gpu&&m_gpu->hasSurface())cw=std::clamp(int(m_gpu->surfaceExtent().first),1280,1920);
+  const int ch=cw*m_height/m_width;m_hud.resize(size_t(cw)*size_t(ch));m_hudW=cw;m_hudH=ch;
+  if(directPresentation||m_vrRendering)std::fill(m_hud.begin(),m_hud.end(),0u);
+  else for(int y=0;y<ch;++y){const auto*src=m_pixels.data()+size_t(y*m_height/ch)*m_width;auto*row=m_hud.data()+size_t(y)*cw;for(int x=0;x<cw;++x)row[x]=src[x*m_width/cw];}
+  m_pixels.swap(m_hud);m_pw=cw;m_ph=ch;m_ui=float(cw)/float(m_width);canvasBack.on=true;
+ }
+ else if(directPresentation)std::fill(m_pixels.begin(),m_pixels.end(),0u);
 #include "DebugLayer.inc"
- if(!m_environmentInspection){if(game.titleScreen())drawTitle(game);else {if(m_vrRendering){std::fill(m_pixels.begin(),m_pixels.end(),0xff000000u);drawTerminal(game);}else if(!(game.paused()&&(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Options))){if(!game.remotePlayers().empty())drawNameTags(game);drawHud(game);if(game.inMatch())drawMatchHud(game);}if(game.consoleOpen())drawConsole(game);else if(game.paused())drawSettings(game);else if(game.inventoryOpen())drawInventory(game);else if(game.talking())drawDialogue(game);}if(game.loading())drawLoading(game);}
+ if(!m_environmentInspection){if(game.titleScreen())drawTitle(game);else {if(m_vrRendering){std::fill(m_pixels.begin(),m_pixels.end(),0u);drawTerminal(game);}else if(!(game.paused()&&(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Options))){if(!game.remotePlayers().empty())drawNameTags(game);if(!game.inventoryOpen()&&!game.paused()&&!game.consoleOpen())drawHud(game);/* the study's pages stand alone */if(game.inMatch())drawMatchHud(game);}if(game.consoleOpen())drawConsole(game);else if(game.paused())drawSettings(game);else if(game.inventoryOpen())drawInventory(game);else if(game.talking())drawDialogue(game);}if(game.loading())drawLoading(game);}
  if(m_vrRendering){auto [x,y]=VrRuntime::active()->pointer();if(x>=0&&y>=0){rect(x-4,y-4,9,9,0xff101010u);rect(x-3,y-1,7,3,0xfff4f4f0u);rect(x-1,y-3,3,7,0xfff4f4f0u);}}
+ // In the headset the interface is light thrown into the room, not a screen: what is dark thins out to nothing (a
+ // projector cannot draw black), what is bright stays, and every third line of the study's own scan drops back.
+ if(vrPanel&&m_pw>0){const float k=float(m_ph)/900.f;
+  for(int y=0;y<m_ph;++y){const bool scan=int(float(y)/k)%3==2;auto* row=m_pixels.data()+size_t(y)*m_pw;
+   for(int x=0;x<m_pw;++x){auto& p=row[x];const unsigned a=p>>24;if(!a)continue;
+    const float lit=float(std::max({(p>>16)&255u,(p>>8)&255u,p&255u}))/255.f,keep=std::min(1.f,.18f+1.5f*lit)*(scan?.55f:1.f);
+    p=(p&0xffffffu)|(std::uint32_t(float(a)*keep)<<24);}}}
  auto overlayEnd=std::chrono::steady_clock::now();perf::costs[perf::Overlay]+=std::chrono::duration<double,std::milli>(overlayEnd-afterSubmission).count();float ms=std::chrono::duration<float,std::milli>(overlayEnd-start).count();m_frameMs=m_frameMs==0?ms:m_frameMs*.9f+ms*.1f;
  if(game.showFps()){char info[96];std::snprintf(info,sizeof(info),"%s %dX%d RENDER %.1F MS / %.0F FPS",m_gpu?"VULKAN":"CPU",sceneWidth,sceneHeight,m_frameMs,1000.f/std::max(.01f,m_frameMs));text(12,m_height-50,info,rgb(225,200,130));}
  m_presentMs=0;
  if(finishing)try{const auto from=std::chrono::steady_clock::now();m_animationWorker->wait();perf::costs[perf::PoseWait]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();m_submitMs=m_finishMs;for(size_t i=0;i<m_finishCosts.size();++i)perf::costs[i]+=m_finishCosts[i];}
   catch(const std::exception&e){m_gpu.reset();m_gpuName="Software fallback: "+std::string(e.what());std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
    std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<e.what()<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";directPresentation=false;}
- if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?.17f:game.paused()?.25f:game.inventoryOpen()?.22f:1.f;float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);m_gpu->present(m_pixels.data(),m_width,m_height,underwater,sceneDim,game.damageFlash(),shotKick,game.alarmPulse());m_presentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();}
+ if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?.17f:game.paused()?.25f:game.inventoryOpen()?.22f:1.f;float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);m_gpu->present(m_pixels.data(),canvasW(),canvasH(),underwater,sceneDim,game.damageFlash(),shotKick,game.alarmPulse());m_presentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();}
 }
 }
 

@@ -88,9 +88,15 @@ static std::uint32_t referencePixel(float r,float g,float b){
  auto display=[](float value){value=std::max(0.f,value)*1.05f;float mapped=std::clamp((value*(2.51f*value+.03f))/(value*(2.43f*value+.59f)+.14f),0.f,1.f);return uint32_t(std::clamp(int(std::lround(std::pow(mapped,1.f/2.2f)*255.f)),0,255));};
  return 0xff000000u|(display(r)<<16)|(display(g)<<8)|display(b);
 }
+// How much of the grade this frame gets (setGrade). A file static and not an Impl member because gradePixel
+// below is a free function the capture paths call with no renderer in hand. There is one renderer. Mostly.
+static float g_gradeStrength=1.f;
+static float gradeTeal(){return lookGradeTeal()*g_gradeStrength;}
+static float gradeContrast(){return 1.f+(lookGradeContrast()-1.f)*g_gradeStrength;}
+static float gradeSaturation(){return 1.f+(lookGradeSaturation()-1.f)*g_gradeStrength;}
 // composite.frag displayGrade, for the pixels that never reach the composite (captures, map shots).
 static void gradePixel(float c[3]){
- const float teal=lookGradeTeal(),contrast=lookGradeContrast(),saturation=lookGradeSaturation();
+ const float teal=gradeTeal(),contrast=gradeContrast(),saturation=gradeSaturation();
  if(teal==0.f&&contrast==1.f&&saturation==1.f)return;
  auto luma=[&]{return .2126f*c[0]+.7152f*c[1]+.0722f*c[2];};
  float l=luma(),t=std::clamp((l-.25f)/.5f,0.f,1.f),w=teal*(1.f-t*t*(3.f-2.f*t))*(1.f-std::clamp((c[0]-c[2])/std::max(l,.02f)*1.5f,0.f,1.f));const float tint[3]={-.30f,.06f,.10f};
@@ -2099,6 +2105,7 @@ void GpuRenderer::setLampPowers(const std::vector<float>& powers){
   m->lampPowers[i]=power;float intensity=m->lamps[i][4]*power;std::memcpy(m->lampData.data()+sizeof(Impl::LampHeader)+i*32+16,&intensity,4);changed=true;}
  if(changed)++m->lampPowerGeneration;
 }
+void GpuRenderer::setGrade(float strength){g_gradeStrength=std::isfinite(strength)?std::clamp(strength,0.f,1.f):1.f;}
 void GpuRenderer::setDarkness(float darkness,float muzzleFalloff,const std::array<electric::Flash,4>& flashes){
  m->darkness=std::clamp(darkness,0.f,1.f);m->vrProjection[24]=1.f-m->darkness;m->vrProjection[25]=muzzleFalloff;
  for(size_t i=0;i<flashes.size();++i){const auto&f=flashes[i];float*at=m->weaponFlashes.data()+i*4,*tone=at+16;at[0]=f.at.x;at[1]=f.at.y;at[2]=f.at.z;at[3]=f.strength;tone[0]=f.tone.x;tone[1]=f.tone.y;tone[2]=f.tone.z;tone[3]=f.reach;}
@@ -2651,7 +2658,7 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
  const bool lensReady=m->postRan&&m->exposureImages[size_t(m->exposureWrite)].view;
  // Rendering below full size? Blow it up with hard square pixels. Smearing them is not retro, it's a dirty window.
  const VkSampler enlarge=!m->vrMode&&!m->taaRan&&uint32_t(m->width)<m->swapExtent.width?m->pointSampler:m->sceneSampler;
- VkDescriptorImageInfo images[3]={{enlarge,m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,m->overlay.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,lensReady?m->exposureImages[size_t(m->exposureWrite)].view:m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+ VkDescriptorImageInfo images[3]={{enlarge,m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->overlayWidth<=640||uint32_t(m->overlayWidth)==m->swapExtent.width?m->pointSampler:m->sceneSampler,m->overlay.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{m->pointSampler,lensReady?m->exposureImages[size_t(m->exposureWrite)].view:m->finalImage().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
  VkWriteDescriptorSet writes[3]{};for(uint32_t i=0;i<3;++i){writes[i].sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;writes[i].dstSet=m->compositeSets[m->frameIndex];writes[i].dstBinding=i;writes[i].descriptorCount=1;writes[i].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;writes[i].pImageInfo=&images[i];}
  vkUpdateDescriptorSets(m->device,3,writes,0,nullptr);
  // Acquire swapchain image — use this slot's semaphore.
@@ -2683,7 +2690,7 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
  vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->compositeLayout,0,1,&m->compositeSets[m->frameIndex],0,nullptr);
  float params[16]={underwater?1.f:0.f,sceneDim,damageFlash,shotKick,m->hdrScene?1.f:0.f,m->vrMode?1.f:0.f,alarm,m->postRan?1.f:0.f,
   m->tiltShift&&!m->vrMode&&lensReady?m->lensDepthOfField:0.f,m->viewState[10],m->tiltShift&&!m->vrMode&&lensReady?m->lensEffects:0.f,float(m->width)/float(std::max(1,m->height)),
-  m->vrMode?float(m->sceneWidth())/float(std::max(1,m->width)):1.f,lookGradeTeal(),lookGradeContrast(),lookGradeSaturation()};
+  m->vrMode?float(m->sceneWidth())/float(std::max(1,m->width)):1.f,gradeTeal(),gradeContrast(),gradeSaturation()};
  vkCmdPushConstants(cmd,m->compositeLayout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(params),params);
  vkCmdDraw(cmd,6,1,0,0);
  vkCmdEndRenderPass(cmd);

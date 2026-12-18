@@ -18,7 +18,7 @@ bool copyTextToClipboard(const std::string& text);
 namespace {
 enum Action:int{ActNone,ActQuick,ActBrowse,ActHost,ActJoin,ActCharacter,ActPlayerName,ActBack,ActQuickDeathmatch,ActQuickCoop,ActRefresh,ActMode,ActHideFull,
  ActLobby,ActHostMode,ActHostMap,ActHostPlayers,ActHostPrivate,ActHostName,ActHostGo,ActCopy,ActLeave,ActJoinField,ActJoinGo,ActClaire,ActLimitator,ActLeon,ActKit,ActNameKey};
-constexpr int BrowseTop=190,BrowseRow=18,BrowseRows=6;
+constexpr int BrowseTop=355,BrowseRow=66,BrowseRows=6;   // the study's table: rows under the header at 326
 constexpr int NameColumns=10,NameRows=4;
 constexpr std::string_view NameLetters="1234567890abcdefghijklmnopqrstuvwxyz";
 constexpr int NameSpace=int(NameLetters.size()),NameShift=NameSpace+1,NameDelete=NameSpace+2,NameDone=NameSpace+3;
@@ -127,11 +127,11 @@ void Game::leaveMatch(){
 
 std::vector<TitleItem> Game::titleItems()const{
  std::vector<TitleItem> items;const bool usable=sessionUsable();
- constexpr int X=TitleMenuLayout::X,Y=TitleMenuLayout::Y,H=TitleMenuLayout::RowHeight,G=TitleMenuLayout::Gap,W=280;
+ constexpr int X=TitleMenuLayout::X,Y=TitleMenuLayout::Y,H=TitleMenuLayout::RowHeight,G=TitleMenuLayout::Gap,W=TitleMenuLayout::Width,T=TitleMenuLayout::Tall;
  auto add=[&](TitleItem::Kind kind,int x,int y,int w,int h,std::string label,std::string value,bool enabled,int action,int lobby=-1){
   TitleItem t;t.kind=kind;t.x=x;t.y=y;t.w=w;t.h=h;t.label=std::move(label);t.value=std::move(value);t.enabled=enabled;t.action=action;t.lobby=lobby;items.push_back(std::move(t));};
- auto row=[&](int y,std::string label,std::string value,bool enabled,int action){add(TitleItem::Row,X,y,W,H,std::move(label),std::move(value),enabled,action);};
- auto back=[&](int y){add(TitleItem::Back,X,y,W,H,"BACK","",true,ActBack);};
+ auto row=[&](int y,std::string label,std::string value,bool enabled,int action){add(TitleItem::Row,X,y,W,T,std::move(label),std::move(value),enabled,action);};
+ auto back=[&](int y){add(TitleItem::Back,X,y,W,T,"BACK","",true,ActBack);};
  const bool busy=m_netSession&&m_netSession->state()==net::SessionState::Busy;
  switch(m_titlePage){
   case TitlePage::Main:break;
@@ -149,16 +149,16 @@ std::vector<TitleItem> Game::titleItems()const{
     else if(key==NameShift)label=m_nameUpper?"ABC":"abc";
     else if(key==NameDelete)label="DEL";
     else label="DONE";
-    add(TitleItem::Chip,X+key%NameColumns*54,180+key/NameColumns*30,50,25,std::move(label),"",key!=NameDone||m_nameDraft.size()>=2,ActNameKey);
+    add(TitleItem::Chip,X+key%NameColumns*108,340+key/NameColumns*62,100,52,std::move(label),"",key!=NameDone||m_nameDraft.size()>=2,ActNameKey);
    }
    break;
   case TitlePage::QuickMatch:
    row(Y,"DEATHMATCH",busy&&m_quickSearching&&m_quickMode==1?"SEARCHING":"",usable,ActQuickDeathmatch);
    row(Y+H,"CO-OP",busy&&m_quickSearching&&m_quickMode==2?"SEARCHING":"",usable,ActQuickCoop);back(Y+2*H+G);break;
   case TitlePage::Browse:{
-   add(TitleItem::Chip,X,Y,78,18,"REFRESH","",usable,ActRefresh);
-   add(TitleItem::Chip,X+84,Y,128,18,"MODE",m_browseMode==0?"ANY":m_browseMode==1?"DEATHMATCH":"CO-OP",true,ActMode);
-   add(TitleItem::Chip,X+218,Y,108,18,"HIDE FULL",m_browseHideFull?"ON":"OFF",true,ActHideFull);
+   add(TitleItem::Chip,X,Y,214,50,"REFRESH","",usable,ActRefresh);
+   add(TitleItem::Chip,X+240,Y,280,50,"MODE",m_browseMode==0?"ANY":m_browseMode==1?"DEATHMATCH":"CO-OP",true,ActMode);
+   add(TitleItem::Chip,X+540,Y,250,50,"HIDE FULL",m_browseHideFull?"ON":"OFF",true,ActHideFull);
    if(m_netSession){const auto& found=m_netSession->results();int shown=0,listed=0;
     // Nearest first (by ping; unknown last), as the browser promises.
     std::vector<size_t> order(found.size());for(size_t i=0;i<order.size();++i)order[i]=i;
@@ -167,22 +167,22 @@ std::vector<TitleItem> Game::titleItems()const{
      if(m_browseMode&&int(l.mode)!=m_browseMode)continue;
      const bool full=l.players>=l.maxPlayers;if(full&&m_browseHideFull)continue;
      if(listed++<m_browseScroll)continue;if(shown>=BrowseRows)continue;
-     add(TitleItem::Lobby,X,BrowseTop+shown*BrowseRow,DisplayWidth-2*X,BrowseRow,l.name,l.map,usable&&!full,ActLobby,int(i));++shown;}}
-   add(TitleItem::Back,X,BrowseTop+BrowseRows*BrowseRow+8,120,18,"BACK","",true,ActBack);break;}
+     add(TitleItem::Lobby,X,BrowseTop+shown*BrowseRow,1600-2*X,BrowseRow-4,l.name,l.map,usable&&!full,ActLobby,int(i));++shown;}}
+   add(TitleItem::Back,X,BrowseTop+BrowseRows*BrowseRow+8,214,50,"BACK","",true,ActBack);break;}
   case TitlePage::Host:{
    const auto maps=hostableMaps(m_hostDraft.mode);const bool haveMap=std::find(maps.begin(),maps.end(),m_hostDraft.map)!=maps.end();
    row(Y,"MODE",net::modeName(m_hostDraft.mode),true,ActHostMode);
    row(Y+H,"MAP",haveMap?customCampaignName(m_hostDraft.map):"NONE ALLOWS THIS MODE",!maps.empty(),ActHostMap);
    row(Y+2*H,"PLAYERS",std::to_string(m_hostDraft.maxPlayers),true,ActHostPlayers);
    row(Y+3*H,"PRIVATE",m_hostDraft.privateGame?"ON":"OFF",true,ActHostPrivate);
-   add(TitleItem::Field,X,Y+4*H,W,H,"NAME",m_hostDraft.name,true,ActHostName);
+   add(TitleItem::Field,X,Y+4*H,W,T,"NAME",m_hostDraft.name,true,ActHostName);
    row(Y+5*H+G,busy?"OPENING THE LOBBY":"HOST GAME","",usable&&haveMap&&!m_hostDraft.name.empty(),ActHostGo);back(Y+6*H+G);break;}
   case TitlePage::Lobby:{
    const bool code=m_netSession&&m_netSession->state()==net::SessionState::InLobby&&!m_netSession->lobby().joinCode.empty();
-   row(Y+76,"COPY CODE",m_joinCopied>0?"COPIED":"",code,ActCopy);row(Y+76+H,"LEAVE","",true,ActLeave);break;}
+   add(TitleItem::Row,X,722,300,T,"COPY CODE",m_joinCopied>0?"COPIED":"",code,ActCopy);add(TitleItem::Row,X+330,722,260,T,"LEAVE LOBBY","",true,ActLeave);break;}
   case TitlePage::JoinCode:
-   add(TitleItem::Field,X,Y,220,34,"CODE",m_joinTyped,true,ActJoinField);
-   row(Y+46,busy?"JOINING":"JOIN",net::normaliseJoinCode(m_joinTyped).empty()?"":net::normaliseJoinCode(m_joinTyped),usable&&!net::normaliseJoinCode(m_joinTyped).empty(),ActJoinGo);back(Y+46+H+G);break;
+   add(TitleItem::Field,X,Y,600,72,"CODE",m_joinTyped,true,ActJoinField);
+   row(Y+96,busy?"JOINING":"JOIN",net::normaliseJoinCode(m_joinTyped).empty()?"":net::normaliseJoinCode(m_joinTyped),usable&&!net::normaliseJoinCode(m_joinTyped).empty(),ActJoinGo);back(Y+96+H+G);break;
   case TitlePage::Character:
    row(Y,"CLAIRE",m_settings.character==0?"IN USE":"",true,ActClaire);row(Y+H,"THE LIMITATOR",m_settings.character==1?"IN USE":"",true,ActLimitator);row(Y+2*H,"LEON",m_settings.character==2?"IN USE":"",true,ActLeon);row(Y+3*H,"KIT",m_settings.character==3?"IN USE":"",true,ActKit);back(Y+4*H+G);break;
  }
@@ -210,7 +210,8 @@ void Game::updatePlayerNameKeyboard(const InputState& input){
   const auto keys=titleItems();
   for(int i=0;i<int(keys.size());++i){
    const auto& key=keys[size_t(i)];
-   if(input.pointerX>=key.x&&input.pointerX<key.x+key.w&&input.pointerY>=key.y&&input.pointerY<key.y+key.h){clicked=i;break;}
+   const int px=studyFromPointer(input.pointerX),py=studyFromPointer(input.pointerY);   // the keys are in the study's pixels
+   if(input.pointerX>=0&&px>=key.x&&px<key.x+key.w&&py>=key.y&&py<key.y+key.h){clicked=i;break;}
   }
   if(clicked>=0)m_titleSelection=clicked;
  }
@@ -266,7 +267,8 @@ void Game::updateMultiplayerMenu(const InputState& input){
  // The browser's strip: left and right walk along it.
  if(direction&&items[size_t(m_titleSelection)].kind==TitleItem::Chip){const int to=m_titleSelection+direction;if(to>=0&&to<countNow&&items[size_t(to)].kind==TitleItem::Chip&&items[size_t(to)].enabled)m_titleSelection=to;direction=0;}
  // The pointer: hovering picks a usable row, a click on it uses it.
- int under=-1;for(int i=0;i<countNow;++i){const auto& t=items[size_t(i)];if(input.pointerX>=t.x-14&&input.pointerX<t.x+t.w&&input.pointerY>=t.y&&input.pointerY<t.y+t.h){under=i;break;}}
+ const int px=studyFromPointer(input.pointerX),py=studyFromPointer(input.pointerY);   // the rows are in the study's pixels
+ int under=-1;for(int i=0;i<countNow;++i){const auto& t=items[size_t(i)];if(input.pointerX>=0&&px>=t.x&&px<t.x+t.w&&py>=t.y&&py<t.y+t.h){under=i;break;}}
  const bool click=pressed(input.fire,m_titlePrevious.fire);
  if(under>=0&&items[size_t(under)].enabled&&(input.pointerX!=m_pointerX||input.pointerY!=m_pointerY||click))m_titleSelection=under;
  m_pointerX=input.pointerX;m_pointerY=input.pointerY;

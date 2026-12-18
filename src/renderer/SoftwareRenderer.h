@@ -75,6 +75,11 @@ public:
     void setEditorMapDiagnostics(bool enabled){m_editorMapDiagnostics=enabled;}
     void prepareMapDiagnostics(const Game& game);
     const std::uint32_t* pixels() const { return m_pixels.data(); }
+    // --ui-inspection: draw the overlay on a 1600 x 900 canvas over the scene and keep it for uiCanvas().
+    void captureUi(bool on){m_uiCapture=on;}
+    const std::uint32_t* uiCanvas()const{return m_hud.data();}
+    int uiCanvasWidth()const{return m_hudW;}
+    int uiCanvasHeight()const{return m_hudH;}
     int width() const { return m_width; }
     int height() const { return m_height; }
     std::string modelReport()const{auto report=m_weaponMesh.description+m_armsMesh.description+m_enemyMesh.description+m_waspMesh.description+m_bruteMesh.description+m_wardenMesh.description+m_mutantMesh.description+m_snatcherMesh.description+m_chimeraMesh.description+m_cursedMesh.description+m_minerMesh.description+m_pointerMesh.description+m_transformedMesh.description+m_barrelMesh.description+m_crateMesh.description+m_medkitMesh.description+m_shellsMesh.description+m_nineMesh.description+m_pumpMesh.description+m_compressorMesh.description+m_pipeMesh.description+m_gateMesh.description;for(auto&mesh:m_facilityMeshes)report+=mesh.description;return report;}
@@ -209,6 +214,8 @@ private:
     bool m_vrRendering=false;
     // This frame's camera (Game::view): the player, or a locker's path in or out.
     Player m_view;
+    // The grade the view has now (World::displayGrade eased), where and when it was last set; below zero: not yet.
+    float m_grade=-1,m_gradeX=0,m_gradeY=0;std::chrono::steady_clock::time_point m_gradeAt{};
     bool m_vrReuseScene=false; // second eye: replay the first eye's geometry
     // The VR avatar (game/Avatar.h, docs/Systems/avatar.md): her body from the first-person body pass (legs and
     // torso, leaned and turned by the solve), her arms (the viewmodel's, resource 111) bent by two-bone IK onto
@@ -831,11 +838,91 @@ private:
     void gradient(int x,int y,int w,int h,std::uint32_t c,float from,float to,bool horizontal);
     void frame(int x,int y,int w,int h,std::uint32_t c,float alpha);
     void uiPanel(int x,int y,int w,int h);
+    // The interface kit (UiKit.cpp): the interface study's language drawn on this canvas. Amber paint marks what is
+    // chosen, Impact sets titles, Bahnschrift labels, face 6 (bold Consolas) the small capitals.
+    void uiMark(int x,int y,int h,float alpha=1);
+    void uiBrand(int x,int y,const char* sub);
+    void uiCrumbs(int right,int y,const char* a,const char* b,bool dot=false);
+    void uiHeadline(int x,int y,const char* s,int size,std::uint32_t c=0xffece9deu,float alpha=1);
+    int uiEyebrow(int x,int y,const char* s,std::uint32_t c=0xffffad39u,bool rule=false,float alpha=1);
+    void uiChoice(int x,int y,int w,int h,const char* index,const char* label,bool selected,float alpha=1,const char* value=nullptr,int size=15);
+    void uiSolid(int x,int y,int w,int h,const char* label,bool selected,bool arrow=true);
+    void uiPlate(int x,int y,int w,int h,float alpha=.93f);
+    int uiKeycap(int x,int y,const char* key,const char* what,float alpha=1);
+    void uiFooter(const std::vector<std::pair<std::string,std::string>>& keys,const char* build);
+    void uiShell(const char* sub,const char* crumbA,const char* crumbB,const char* title,const char* line=nullptr);
+    void uiArrow(int x,int y,std::uint32_t c,float alpha=1);
+    void uiEkg(int x,int y,int w,int h,std::uint32_t c,float alpha,float seconds,float health);
+    int uiHolo(int x,int y,const char* s,std::uint32_t c,int face,int size,float alpha=1,int tracking=0);
+    void drawHologramTitle(const Game& game,unsigned tick);
+    // The title hologram's live parts (UiStudy.cpp): the projector model, its light and its glass.
+    void drawStudyEmitter(float time,float glow);
+    void bakeHxFrame(int frame);
+    // The emitter's sprites: a frame of its collar's turn each, baked the first time it is shown, at this canvas scale.
+    struct HxSprite {int x=0,y=0,w=0,h=0;bool ready=false;std::vector<std::uint32_t> px;};
+    std::vector<HxSprite> m_hxFrames;float m_hxScale=0,m_hxLampX=0,m_hxLampY=0,m_hxLabelX=0,m_hxLabelY=0;
+    void drawHoloAir(float ms,float flick,float lx,float ly);
+    void drawHoloLens(float lx,float ly,float flick);
+    // The last CCTV picture, a quarter size, for the ghost a feed change leaves on the phosphor.
+    std::vector<std::uint32_t> m_holoLast,m_holoGhost;int m_holoLastW=0,m_holoLastH=0,m_holoGhostW=0,m_holoGhostH=0,m_holoSeenCamera=-1;float m_holoGhostAt=-10;
+    // The study's own pieces (UiStudy.cpp), baked from it by tools/ui/bake_study.js; drawn in study space.
+    enum UiBake{
+#define UI_BAKE(n,id,x,y,w,h) Bake_##n,
+#include "UiBakes.inc"
+#undef UI_BAKE
+     BakeCount};
+    std::array<Texture,BakeCount> m_bakes;std::array<bool,BakeCount> m_bakeTried{};
+    const Texture& bake(int which);
+    static const char* titleBuild();
+    void uiBake(int which,int dx=0,int dy=0,float alpha=1,bool light=false);            // where the study had it
+    void uiBakeAt(int which,int x,int y,float alpha=1,int w=-1,int h=-1,bool light=false); // its picture at x,y; light adds
+    void uiNine(int which,int x,int y,int w,int h,int border,float alpha=1);
+    int uiKbd(int x,int y,const char* key,bool projected=false,float alpha=1);   // a study keycap; returns its width
+    int uiKeylink(int x,int y,const char* key,const char* what,int size=16,float alpha=1);
+    int uiTextIn(int x,int y,int h,const char* s,std::uint32_t c,int face,int size,float alpha=1,int tracking=0);
+    int uiTextRight(int right,int y,int h,const char* s,std::uint32_t c,int face,int size,float alpha=1,int tracking=0);
+    void drawStudyHudCard(const Game& game,float hud);
+    void drawStudyBelt(const Game& game,float hud);
+    void drawStudyVitals(const Game& game,float hud);
+    void drawStudyAmmo(const Game& game,float hud);
+    void drawStudyPrompt(int bottom,const char* message,std::uint32_t accent);
+    // The plate pages' kit (UiStudy.cpp), in study pixels. Worn: the study's paper-wear mask over what is drawn
+    // while it is on, tiled from (m_wearX, m_wearY) the way CSS tiles a mask from its element's corner.
+    int m_bakeClip=1<<30,m_bakeClipL=0;   // canvas columns a bake is kept between (a slider's parts)
+    bool m_wearOn=false,m_scanOn=false;int m_wearX=0,m_wearY=0;   // scan: the hologram's lines, every third at half
+    float wearAt(int x,int y);
+    int uiWorn(int x,int y,int h,const char* s,std::uint32_t c,int face,int size,int tracking=1,float shadow=.68f);
+    void studyPlate(const char* sub,const char* crumbA,const char* crumbB,const char* heading,const std::vector<std::pair<std::string,std::string>>& keys);
+    void studyChoice(int x,int y,int w,const char* index,const char* label,bool selected,const char* value=nullptr);
+    void studyArrow(int x,int y,std::uint32_t c,float alpha=1);
+    void studyBracket(int x,int y,int w);
+    void studySpread(int x,int y,int w,const char* key,const char* value,std::uint32_t tone);
+    int studyKey(int x,int y,const char* key,const char* label,bool lit=false);
+    void studyEnd(const char* where,const char* headline,bool red,const char* line,const char* button,float dim);
+    void drawStudyTerminal(const Game& game,int index,const char* header,const char* status);
+    void drawStudyPaper(const Game& game,int index);
+    std::vector<std::string> studyWrap(const std::string& text,int face,int size,int width,size_t lines);
+    void drawStudySaves(const Game& game);
     void drawMinimap(const Game& game); // Minimap.cpp
     static int minimapSize(const Game& game); // its width on the HUD canvas, 0 when it is off
     std::uint32_t shade(std::uint32_t c,float s) const;
     int m_width, m_height;
     std::vector<std::uint32_t> m_pixels;
+    // The HUD canvas. Layouts keep their 640 x 360 numbers (m_width, m_height); where a GPU presents the frame the
+    // overlay is drawn onto a canvas the size of the window (m_pw x m_ph, up to 1920 wide) at m_ui canvas pixels per
+    // layout pixel, so type is set at the screen's own size instead of being blown up from 640. 1 means no canvas.
+    float m_ui=1;int m_pw=0,m_ph=0;std::vector<std::uint32_t> m_hud;bool m_uiCapture=false;int m_hudW=0,m_hudH=0;
+    int canvasW()const{return m_ui==1.f?m_width:m_pw;}
+    int canvasH()const{return m_ui==1.f?m_height:m_ph;}
+    int cx(int x)const{return m_ui==1.f?x:int(std::floor(float(x)*m_ui+.5f));}   // layout x to canvas x
+    int cy(int y)const{return m_ui==1.f?y:int(std::floor(float(y)*m_ui+.5f));}
+    void blendCanvas(int x,int y,std::uint32_t c,float alpha);   // one canvas pixel
+    void blitLayout(const std::uint32_t* src,int srcW,int srcH,int srcStride,int x,int y,int w,int h,bool opaque);
+    // The interface study's own space: 1600 x 900, the size the study was drawn at. Screens ported from it give
+    // its numbers straight; the canvas scales them. Pointer layouts stay in 640 x 360 (study / 2.5).
+    struct StudySaved{int w,h,pw,ph;float ui;};
+    StudySaved beginStudy();
+    void endStudy(const StudySaved& saved);
     std::vector<float> m_depth;
     std::vector<float> m_zbuffer;
     std::vector<std::uint32_t> m_scenePixels;

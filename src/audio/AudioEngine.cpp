@@ -80,6 +80,7 @@ constexpr int LeadArcResource=2347;
 constexpr int WaterSplashResource=248;
 constexpr int SkinbotSoundResource=3401;
 constexpr int CitySoundResource=3500;   // import_city_sfx.py
+constexpr int UiSoundResource=3600;     // import_ui_sfx.py
 constexpr int MacSoundResource=3346;   // the MAC-11 and spent-case block (Sound::MacShot on)
 // The sound bank (SoundBank.h): Horror SFX by YourPalRob, purchased; tools/audio/import_horror_sfx.py.
 constexpr int BankSoundResource=2370;
@@ -135,6 +136,7 @@ void AudioEngine::configureMask(MaskFilter& mask,int kind){
 }
 int soundResourceId(Sound sound){
  const auto i=size_t(sound);
+ if(i>=size_t(Sound::UiHum))return UiSoundResource+int(i-size_t(Sound::UiHum));
  if(i>=size_t(Sound::CityBirds))return CitySoundResource+int(i-size_t(Sound::CityBirds));
  if(i>=size_t(Sound::SkinbotBlade))return SkinbotSoundResource+int(i-size_t(Sound::SkinbotBlade));
  return i>=size_t(Sound::MacShot)?MacSoundResource+int(i-size_t(Sound::MacShot)):i==size_t(Sound::WaterSplash)?WaterSplashResource:i>=size_t(Sound::VoxTransformedDeath1)?VoxSoundResource+int(i-size_t(Sound::VoxTransformedDeath1)):i>=size_t(Sound::AmbVent)?BankSoundResource+int(i-size_t(Sound::AmbVent)):i==size_t(Sound::LeadArc)?LeadArcResource:i>=size_t(Sound::GlassShatter)?2255+int(i-size_t(Sound::GlassShatter)):i==size_t(Sound::MusicAlert)?AlertMusicResource:i>=size_t(Sound::DetectSting)?DetectionSoundResource+int(i-size_t(Sound::DetectSting)):i>=size_t(Sound::LockerLatch)?LockerSoundResource+int(i-size_t(Sound::LockerLatch)):i==size_t(Sound::AreaTitle)?AreaTitleResource:i>=size_t(Sound::ZoneWind)?ZoneSoundResource+int(i-size_t(Sound::ZoneWind)):i==size_t(Sound::FreightMusic)?271:i==size_t(Sound::WorkerDying)?283:i==size_t(Sound::Alarm)?396:i==size_t(Sound::AlarmDistant)?397:int(200+i);
@@ -418,6 +420,14 @@ void AudioEngine::update(const Game& game,bool focused){
    for(auto& v:m_voices)if(v.emitter==skinbotId)v.pitch=(burst?1.08f:.96f)+.10f*effort;
   }else if(voice!=m_voices.end()&&target<.012f)m_voices.erase(voice);
  }
+ // The hologram hums while the title's main menu is up, in the ears rather than in the room. Negative, so the
+ // chunk sweep above never takes it for a bed of some unloaded level.
+ {constexpr std::int64_t Hum=-0x4855;const auto it=std::find_if(m_voices.begin(),m_voices.end(),[&](auto&v){return v.emitter==Hum;});
+  const bool want=game.titleScreen()&&game.titlePage()==Game::TitlePage::Main&&!game.customMapsOpen();
+  if(want&&it==m_voices.end())play({Sound::UiHum,game.player().pos,.3f},Hum,true);else if(!want&&it!=m_voices.end())m_voices.erase(it);
+  // Under it, much lower, the hiss of the light (the study's bus has it at a tenth of the hum).
+  constexpr std::int64_t Hiss=-0x4856;const auto hiss=std::find_if(m_voices.begin(),m_voices.end(),[&](auto&v){return v.emitter==Hiss;});
+  if(want&&hiss==m_voices.end())play({Sound::UiHiss,game.player().pos,.05f},Hiss,true);else if(!want&&hiss!=m_voices.end())m_voices.erase(hiss);}
  // The room answers: the reverb eases toward what the game measures or the map sets.
  {const auto room=game.acoustics();m_reverbWetTarget=std::clamp(room.wet,0.f,1.f);m_reverbFeedbackTarget=Reverb::feedbackFor(room.seconds);}
  std::erase_if(m_voices,[&](auto&v){int level=int((std::uint64_t(v.emitter)>>32)&0xffffu);return v.emitter>0&&!game.chunkResident(level);});

@@ -46,12 +46,41 @@ Game Game::bodyInspection(){
 // UI captures: 0 title, 1 HUD armed, 2 pause menu, 3 death, 4 inventory, 5 prologue objective.
 Game Game::uiInspection(int view){
  if(view==5)return prologueInspection(0);
+ // A conversation: the Silent Acre's camp elder by his fire (ZonePeopleTest's spot), from a pace and a half.
+ if(view==10){auto g=zoneInspection(15,{13,14},0,0);int elder=-1;float nearest=1.5f;
+  for(size_t i=0;i<g.m_friendlyActors.size();++i){const auto& npc=g.m_friendlyActors[i];if(npc.level!=g.level())continue;const float d=length(npc.pose.position-Vec2{19.5f,12.8f});if(d<nearest){nearest=d;elder=int(i);}}
+  if(elder>=0){const auto at=g.m_friendlyActors[size_t(elder)].pose.position;g.m_player.pos=at+Vec2{.5f,-1.6f};g.m_player.z=g.groundHeight(g.m_player.pos,float(World::TerrainMaxZ+1));
+   g.m_player.angle=std::atan2(at.y-g.m_player.pos.y,at.x-g.m_player.pos.x);g.m_player.pitch=0;g.equipWeapon(WeaponId::Fists);for(int i=0;i<30;++i)g.update({},1.f/60);
+   InputState use{};use.use=true;g.update(use,1.f/60);for(int i=0;i<90;++i)g.update({},1.f/60);}
+  return g;}
  Game g;
- if(view==0){g.showTitleScreen();g.update({},1.f/60);return g;}
+ // The title, settled (its hologram struck up long ago); 19 to 21 the other three CCTV feeds; 22 a feed changing,
+ // a fifth of a second in: the last picture still burning, the new one rolling.
+ if(view==0||(view>=19&&view<=22)){g.showTitleScreen();g.update({},1.f/60);g.m_holo.time=9.3f;g.m_holo.boot=-10;g.m_holo.nextTear=99;
+  if(view>=19&&view<=21){g.m_holo.camera=view-18;g.m_holo.cameraAt=-10;}
+  if(view==22){g.m_holo.camera=0;g.m_holo.cameraAt=-10;InputState right{};right.menuRight=true;g.update(right,1.f/60);g.m_holo.cameraAt=g.m_holo.time-.21f;}
+  return g;}
  for(int i=0;i<30;++i)g.update({},1.f/60);
  if(view==2)g.m_paused=true;
  if(view==3)g.m_player.health=0;
- if(view==4)g.m_inventoryOpen=true;
+ if(view==4||view==23)g.m_inventoryOpen=true;
+ // 23: the pack mid-drag, the long gun taken off its mount and carried over the grid.
+ if(view==23){auto press=[&](int x,int y,bool held){InputState c{};c.fire=held;c.pointerX=Inv::pointer(x);c.pointerY=Inv::pointer(y);g.update(c,1.f/60);};
+  const auto r=inventorySlotRect(0);press(r.x+60,r.y+70,false);press(r.x+60,r.y+70,true);press(r.x+200,r.y+20,true);press(Inv::GridX+90,Inv::GridY+130,true);}
+ // The plate pages: save (two slots filled), load, the overwrite question, then the console.
+ if(view>=6&&view<=8){g.m_paused=true;g.m_menuPage=view==6?MenuPage::Save:view==7?MenuPage::Load:MenuPage::Overwrite;g.m_menuSelection=view==8?1:0;
+  g.m_slotLabels[0]="SLOT 1 / MAP 14 / 42 MIN / HP 82";g.m_slotLabels[1]="SLOT 2 / MAP 3 / 12 MIN / HP 100";g.m_slotLabels[2]="SLOT 3 / EMPTY";g.m_checkpointLabel="AUTOSAVE / MAP 14 / 40 MIN / HP 90";}
+ // The custom map archive, then the multiplayer page with no link.
+ if(view==13){g.showTitleScreen();if(!g.m_customMapDirectory.empty())g.loadCustomCampaignDirectory(g.m_customMapDirectory);g.m_customMapsOpen=true;g.m_titleSelection=0;g.update({},1.f/60);return g;}
+ if(view==14){g.showTitleScreen();g.openTitlePage(TitlePage::Multiplayer);g.update({},1.f/60);return g;}
+ // In play: the run won, a log terminal up, a note in hand, a hit just taken.
+ if(view==15)g.m_won=true;
+ if(view==16||view==17){const auto& all=g.world().terminals();for(size_t i=0;i<all.size();++i)if(all[i].paper()==(view==17)){g.m_activeLog=int(i);g.m_logTime=5;break;}}
+ if(view==18)g.m_damageFlash=.5f;
+ // Settings: AUDIO with its first row lit, then CONTROLS scrolled to its last row.
+ if(view==11||view==12){g.m_paused=true;g.openSettings(view==11?SettingsTab::Audio:SettingsTab::Controls);g.m_settingsOnTabs=false;
+  g.m_menuSelection=view==11?0:int(g.settingsRows().size())-1;g.keepSettingsInView();}
+ if(view==9){g.m_consoleOpen=true;g.m_consoleLog.push_back("> where");g.m_consoleLog.push_back("MAP 0 FOUNDRY / 12.4 3.1 0.0");}
  return g;
 }
 // Plays the Security Office prologue with real input: open the chat, wait out

@@ -173,7 +173,7 @@ A stroke `width` metres wide from one point to the other. Both ends the same mak
   - Stores against a wall: crates on pallets, drums, a cable reel with a toolbox, a stocked shelf, a jerrycan rack, a generator with its fuel, cement and a bucket, bins and bags, a pump left between cones.
   - Out on the floor of a big hall: the same groups, or a road barrier and cones.
   - In offices: two cubicle desks back to back with their screens and chairs.
-  - On the walls: pipe and conduit runs at about 2.6 m with boxes, switches and meters dropped off them; heavy mains at 4.5-5 m in tall halls. Extinguishers, notice boards, clocks and first aid go in only where a map has none.
+  - On the walls: pipe and conduit runs at about 2.6 m with boxes, switches and meters dropped off them; heavy mains at 4.5-5 m in tall halls. Extinguishers, notice boards, clocks and first aid go in only where a map has none. The packs' only notice board is printed with clinic posters, so works rooms get a shift clock instead (`tools/campaign/works_boards.py` made the same swap in what was already dressed).
   - Overhead: pipes across a long hall, so there is something between the eye and the far wall.
   - Floor drains where a works or medical floor gets hosed down.
   - A bulkhead lamp over a store with no light within 3.8 m. Never in a map with switched lights (a LIGHT with a group name), where the dark is part of the puzzle.
@@ -336,6 +336,7 @@ A sky's row in `src/world/SkyboxCatalog.h` supplies its sun, haze, clouds, outdo
 
 - `sun_turn=` (degrees, 0 east, 90 south), `sun_height=` (1 to 90), `sun_strength=` (0 to 6), `sun_colour=#RRGGBB`.
 - `clouds=1`: sunbeams and ground mist, and moving clouds where the sky has no picture. `wildlife=1`: wind, birds, crickets and frogs, and fires and anomalies that are heard. `music=` (0 to 1): how loud the score sits.
+- `grade=` (0 to 1): how much of the board's cold indoor grade (teal shadows, stronger colour; [visual-direction](../Design/visual-direction.md)) lies over the map. Left out, it is full indoors and none outdoors. Walking between maps that differ, it fades over about a second; a load or a jump snaps it.
 - Haze, wetness and view distance are the MAP's positional fields, as before.
 - The Builder lists these as empty rows on every map (the sky ones outdoors only). An empty row writes nothing.
 - Nothing in the engine asks for a sky by name any more. `World::driftingClouds`, `wildlife`, `musicLevel`, `sun` and `skyViewDistance` answer from the map, then the sky's row. A new sky that should behave like the Exclusion Zone's is a new row (`tools/library/register_skyboxes.py` writes the file).

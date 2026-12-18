@@ -47,15 +47,18 @@ const MinimapCache::Plan* MinimapCache::plan(int level,const World& world,float 
  // A map swapped for another (a new campaign) has nothing to do with the plan on show.
  return e.shown.ready&&e.shown.map==map?&e.shown:nullptr;
 }
-int SoftwareRenderer::minimapSize(const Game& game){static constexpr int size[]={0,84,124};return size[std::clamp(game.settings().minimap,0,2)];}
+// Its diameter in the study's 1600 x 900 (the instrument is 153 there; large is the study's grown by half).
+int SoftwareRenderer::minimapSize(const Game& game){static constexpr int size[]={0,153,214};return size[std::clamp(game.settings().minimap,0,2)];}
 
 // A round plan, you in the middle and (unless GAMEPLAY says north) facing up. It runs on into the maps next door.
 void SoftwareRenderer::drawMinimap(const Game& game){
  const int size=minimapSize(game);if(!size)return;
+ const auto study=beginStudy();struct Back{SoftwareRenderer&r;StudySaved s;~Back(){r.endStudy(s);}} back{*this,study};
+ if(size==153)uiBake(Bake_h_disc);
  static thread_local MinimapCache cache;cache.begin();
  const auto bone=rgb(236,228,214),muted=rgb(146,138,128),amber=rgb(232,160,60),red=rgb(214,32,26),water=rgb(70,130,150),black=rgb(6,5,5);
  const auto& p=game.player();const World& here=game.world();
- const float r=size*.5f,cx=m_width-8-r,cy=8+r,scale=here.outdoors()?2.f:4.f,z=p.z;
+ const float r=size*.5f,cx=1520-r,cy=22+r,scale=here.outdoors()?5.f:10.f,z=p.z;   // study pixels a metre
  const Vec2 forward=game.settings().minimapTurns?Vec2{std::cos(p.angle),std::sin(p.angle)}:Vec2{0,-1},right{-forward.y,forward.x};
  const Vec2 origin=game.chunkOffset(game.level()),centre=p.pos+origin;
  struct Near {const MinimapCache::Plan* plan;Vec2 at;const World* world;int level;float away;int x=0,y=0;};std::vector<Near> near;
@@ -77,7 +80,7 @@ void SoftwareRenderer::drawMinimap(const Game& game){
   // Four samples round the pixel: how much of it is floor. Half and half is the foot of a wall, and that is the line.
   int open=0,low=0,wet=0;float rise=0;const float gx=w.x*4-.5f,gy=w.y*4-.5f;
   for(int k=0;k<4;++k){Spot s;cell(whole(gx+(k&1?.5f:-.5f)*step+.5f),whole(gy+(k&2?.5f:-.5f)*step+.5f),s);if(s.kind){++open;rise+=s.rise;low+=s.kind==MinimapCache::Furniture;wet+=s.kind==MinimapCache::Water;}}
-  blend(sx,sy,black,.62f*rim);if(!open)continue;
+  blend(sx,sy,black,(size==153?.42f:.62f)*rim);if(!open)continue;   // the instrument's iron shows through
   rise/=open;const float lift=here.outdoors()?rise*.02f:rise*.10f;
   blend(sx,sy,wet*2>=open&&wet?water:bone,std::clamp(.13f+lift+(wet?.12f:0.f),.05f,.30f)*fade);
   if(low)blend(sx,sy,bone,.14f*low*fade/2);
@@ -89,26 +92,26 @@ void SoftwareRenderer::drawMinimap(const Game& game){
  auto line=[&](Vec2 a,Vec2 b,std::uint32_t tone,float alpha,float margin=2){const int steps=std::max(1,int(std::ceil(std::max(std::fabs(b.x-a.x),std::fabs(b.y-a.y)))));int lx=-1,ly=-1;
   for(int i=0;i<=steps;++i){const Vec2 s=a+(b-a)*(float(i)/steps);const int x=int(std::floor(s.x)),y=int(std::floor(s.y));if((x!=lx||y!=ly)&&inside(s,margin))blend(x,y,tone,alpha);lx=x;ly=y;}};
  auto dot=[&](Vec2 s,int half,std::uint32_t tone,float alpha){if(inside(s,float(half)+1))fill(int(std::floor(s.x))-half,int(std::floor(s.y))-half,half*2+1,half*2+1,tone,alpha);};
- {const Vec2 n{cx+right.y*-(r-5),cy+forward.y*(r-5)};uiText(int(std::lround(n.x))-uiTextWidth("N",0,9)/2,int(std::lround(n.y))-5,"N",red,0,9);}
+ {const Vec2 n{cx+right.y*-(r-5),cy+forward.y*(r-5)};uiText(int(std::lround(n.x))-uiTextWidth("N",6,14)/2,int(std::lround(n.y))-9,"N",rgb(226,223,202),6,14);}
  // Doors on this storey: amber to walk through, red while locked, faint when they stand open.
  for(const auto& n:near)for(const auto& door:n.world->doors()){if(std::fabs(door.z-z)>(here.outdoors()?4.f:1.6f))continue;
   const bool locked=n.level==game.level()&&!door.entry&&door.open<.5f&&game.doorLocked(door);
   line(screen(door.world(door.left,door.y)+n.at),screen(door.world(door.right,door.y)+n.at),locked?red:amber,door.open>.5f?.35f:.95f);}
  // The way on: on the map when it is on the map, on the rim when it is not.
  {Vec2 s=screen(here.exitPoint()+origin);const float d=std::hypot(s.x-cx,s.y-cy),edge=r-4;if(d>edge)s=Vec2{cx+(s.x-cx)*edge/d,cy+(s.y-cy)*edge/d};
-  const auto tone=game.enemiesRemaining()==0?rgb(225,183,70):muted;fill(int(s.x)-1,int(s.y),3,1,tone,1);fill(int(s.x),int(s.y)-1,1,3,tone,1);}
+  const auto tone=game.enemiesRemaining()==0?rgb(225,183,70):muted;fill(int(s.x)-3,int(s.y)-1,7,2,tone,1);fill(int(s.x)-1,int(s.y)-3,2,7,tone,1);}
  // What is near enough to hear, and on your floor. The map is a map, not a sixth sense.
- for(const auto& n:near)for(const auto& e:game.chunkEnemies(n.level)){const Vec2 at=e.pos+n.at;if(e.alive&&e.rise<HollowedRise&&lengthSq(at-centre)<36)dot(screen(at),1,red,1);}
+ for(const auto& n:near)for(const auto& e:game.chunkEnemies(n.level)){const Vec2 at=e.pos+n.at;if(e.alive&&e.rise<HollowedRise&&lengthSq(at-centre)<36)dot(screen(at),2,red,1);}
  // Once the CCTV patch is made, the Cleanup detail in this map: a dot by what each man makes of you (the yellow of the
  // "?" over his head), and a faint wedge as far and wide as he sees. The headset draws no minimap yet.
  for(const auto& c:game.radarContacts()){const auto tone=c.state==GuardState::Alert?red:c.state==GuardState::Patrol?bone:rgb(255,208,64);const Vec2 at=c.position+origin;
   auto reach=[&](float yaw){return screen(at+Vec2{std::sin(yaw),std::cos(yaw)}*c.range);};
   line(screen(at),reach(c.yaw-c.cone),tone,.35f);line(screen(at),reach(c.yaw+c.cone),tone,.35f);
   for(int i=0;i<12;++i)line(reach(c.yaw-c.cone+c.cone*float(i)/6),reach(c.yaw-c.cone+c.cone*float(i+1)/6),tone,.35f);
-  dot(screen(at),1,tone,1);}
+  dot(screen(at),2,tone,1);}
  // You: an arrowhead, so the map says which way as well as where.
  {const Vec2 f=game.settings().minimapTurns?Vec2{0,-1}:Vec2{std::cos(p.angle),std::sin(p.angle)},side{-f.y,f.x};
-  for(int y=-5;y<=5;++y)for(int x=-5;x<=5;++x){const float a=x*f.x+y*f.y,b=std::fabs(x*side.x+y*side.y);const float k=std::clamp((4.2f-a)*.42f-b+.5f,0.f,1.f)*std::clamp(a+3.2f,0.f,1.f);if(k>0)blend(int(cx)+x,int(cy)+y,amber,k);}}
+  for(int y=-10;y<=10;++y)for(int x=-10;x<=10;++x){const float a=(x*f.x+y*f.y)*.5f,b=std::fabs(x*side.x+y*side.y)*.5f;const float k=std::clamp((4.2f-a)*.42f-b+.5f,0.f,1.f)*std::clamp(a+3.2f,0.f,1.f);if(k>0)blend(int(cx)+x,int(cy)+y,amber,k);}}
 }
 
 bool MinimapCache::test(){

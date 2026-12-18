@@ -53,18 +53,35 @@ std::vector<Game::InvItem> Game::inventoryItems()const{
  for(auto& it:items){if(it.slot>=0||it.cell>=0)continue;for(int cell=0;cell<Inv::Cols*Inv::Rows;++cell)if(fits(cell,it.w,it.h)){take(it,cell);break;}}
  return items;
 }
-Game::InvRect Game::inventorySlotRect(int slot){
- if(slot<Inv::LargeSlots)return {Inv::SlotX,Inv::SlotY+slot*(Inv::SlotH+6),Inv::SlotW,Inv::SlotH};
- const int half=Inv::SlotW/2-2;return {Inv::SlotX+(slot-Inv::LargeSlots)*(half+4),Inv::SlotY+Inv::LargeSlots*(Inv::SlotH+6),half,Inv::SlotH};
-}
+Game::InvRect Game::inventorySlotRect(int slot){return {Inv::SlotX,Inv::SlotY+slot*(Inv::SlotH+Inv::SlotGap),Inv::SlotW,Inv::SlotH};}
 Game::InvRect Game::inventoryRect(const InvItem& it){
  if(it.slot>=0)return inventorySlotRect(it.slot);
  if(it.cell<0)return {};
- return {Inv::GridX+it.cell%Inv::Cols*Inv::Cell,Inv::GridY+it.cell/Inv::Cols*Inv::Cell,it.w*Inv::Cell-2,it.h*Inv::Cell-2};
+ return {Inv::GridX+1+it.cell%Inv::Cols*Inv::Cell,Inv::GridY+1+it.cell/Inv::Cols*Inv::Cell,it.w*Inv::Cell-4,it.h*Inv::Cell-4};
 }
 void Game::useItem(const InvItem& it){
  if(it.weapon){const WeaponId id=WeaponId(it.key-FirstWeaponKey);equipWeapon(it.held?WeaponId::Fists:id);return;}
  if(it.key==MedkitKey&&m_medkits>0&&m_player.health<100){--m_medkits;m_player.health=std::min(100.f,m_player.health+35);sound(Sound::Pickup,.6f);}
+}
+// Where a dragged thing would land: its top-left cell, the nearest to where its picture is (field.js placeHere),
+// kept inside the grid while the pointer is over it.
+void Game::inventoryLanding(const InvItem& it,int px,int py,int grabX,int grabY,int& cx,int& cy){
+ const float X=float(px-Inv::GridX)/Inv::Cell,Y=float(py-Inv::GridY)/Inv::Cell;
+ cx=int(std::floor(X-float(grabX)/Inv::Cell+.5f));cy=int(std::floor(Y-float(grabY)/Inv::Cell+.5f));
+ if(X>=0&&X<Inv::Cols&&Y>=0&&Y<Inv::Rows){cx=std::clamp(cx,0,Inv::Cols-it.w);cy=std::clamp(cy,0,Inv::Rows-it.h);}
+}
+Game::InvDrag Game::inventoryDrag()const{
+ InvDrag d;if(!m_inventoryOpen||m_inv.drag<0||!m_inv.moved||m_inv.lastX<0)return d;
+ const auto items=inventoryItems();if(m_inv.drag>=int(items.size()))return d;const InvItem& it=items[size_t(m_inv.drag)];
+ d.item=m_inv.drag;d.x=m_inv.lastX;d.y=m_inv.lastY;d.grabX=m_inv.grabX;d.grabY=m_inv.grabY;
+ auto in=[&](const InvRect& r){return d.x>=r.x&&d.x<r.x+r.w&&d.y>=r.y&&d.y<r.y+r.h;};
+ if(it.weapon)for(int s=0;s<Inv::Slots;++s)if(in(inventorySlotRect(s))&&(s>=Inv::LargeSlots)==it.smallArm)d.slot=s;
+ inventoryLanding(it,d.x,d.y,d.grabX,d.grabY,d.cellX,d.cellY);
+ if(d.cellX>=0&&d.cellY>=0&&d.cellX+it.w<=Inv::Cols&&d.cellY+it.h<=Inv::Rows){d.fits=true;
+  for(const auto& other:items){if(&other==&it||other.slot>=0||other.cell<0)continue;const int ox=other.cell%Inv::Cols,oy=other.cell/Inv::Cols;
+   if(d.cellX<ox+other.w&&ox<d.cellX+it.w&&d.cellY<oy+other.h&&oy<d.cellY+it.h)d.fits=false;}}
+ else d.cellX=d.cellY=-1;
+ return d;
 }
 // One frame of the backpack. Arrows and stick move, click selects, drag moves, double click uses.
 // The pointer is remembered because a pad (or a hand off the panel) lets go with no position.
@@ -86,17 +103,22 @@ void Game::updateInventory(const InputState& input){
   if(best>=0){m_inv.selected=best;sound(Sound::Exit,.12f,1.6f);}}
  if(use)useItem(items[size_t(m_inv.selected)]);
  // Where the pointer last was: letting go may arrive without one (a pad, a hand off the panel).
- if(input.pointerX>=0){m_inv.lastX=input.pointerX;m_inv.lastY=input.pointerY;}
- const int px=input.pointerX>=0?input.pointerX:m_inv.lastX,py=input.pointerX>=0?input.pointerY:m_inv.lastY;
+ if(input.pointerX>=0){m_inv.lastX=Inv::study(input.pointerX);m_inv.lastY=Inv::study(input.pointerY);}
+ const int px=input.pointerX>=0?Inv::study(input.pointerX):m_inv.lastX,py=input.pointerX>=0?Inv::study(input.pointerY):m_inv.lastY;
  auto inside=[&](const InvRect& r){return r.w>0&&px>=r.x&&px<r.x+r.w&&py>=r.y&&py<r.y+r.h;};
  if(click){
   if(inside({Inv::CloseX,Inv::CloseY,Inv::CloseW,Inv::CloseH})){m_inventoryOpen=false;m_suppressFire=true;m_inv.drag=-1;return;}
-  if(inside({Inv::InfoX,Inv::UseY,Inv::InfoW,Inv::ButtonH})){useItem(items[size_t(m_inv.selected)]);return;}
+  if(inside({Inv::UseX,Inv::UseY,Inv::UseW,Inv::ButtonH})){useItem(items[size_t(m_inv.selected)]);return;}
+  // STOW: a gun off its mount and into the pack (and out of the hand, if it was in it).
+  if(const auto& it=items[size_t(m_inv.selected)];it.weapon&&it.slot>=0&&inside({Inv::StowX,Inv::UseY,Inv::StowW,Inv::ButtonH})){
+   if(it.held)equipWeapon(WeaponId::Fists);setState(stateId(slotState(it.key)),Stowed);return;}
   m_inv.drag=-1;
   for(int i=0;i<int(items.size());++i){const InvRect r=inventoryRect(items[size_t(i)]);if(!inside(r))continue;
    if(m_inv.selected==i&&m_inv.clickAge<30){useItem(items[size_t(i)]);m_inv.clickAge=100;return;}   // twice quickly: use it
-   m_inv.selected=i;m_inv.clickAge=0;m_inv.drag=i;m_inv.grabX=(px-r.x)/Inv::Cell;m_inv.grabY=(py-r.y)/Inv::Cell;return;}
+   m_inv.selected=i;m_inv.clickAge=0;m_inv.drag=i;m_inv.grabX=px-r.x;m_inv.grabY=py-r.y;m_inv.downX=px;m_inv.downY=py;m_inv.moved=false;return;}
  }
+ // Five study pixels of travel and it is a drag, not a click (field.js).
+ if(down&&m_inv.drag>=0&&std::hypot(float(px-m_inv.downX),float(py-m_inv.downY))>=5)m_inv.moved=true;
  // Let go: onto a slot of its size it goes in the slot (the one there swaps out), onto the grid it goes there if it fits.
  if(release&&m_inv.drag>=0&&m_inv.drag<int(items.size())){const InvItem& it=items[size_t(m_inv.drag)];m_inv.drag=-1;
   if(it.weapon)for(int s=0;s<Inv::Slots;++s)if(inside(inventorySlotRect(s))&&(s>=Inv::LargeSlots)==it.smallArm){
@@ -104,7 +126,7 @@ void Game::updateInventory(const InputState& input){
     setState(stateId(slotState(other.key)),it.slot>=0?it.slot+1:Stowed);}
    setState(stateId(slotState(it.key)),s+1);return;}
   if(px<Inv::GridX||py<Inv::GridY)return;
-  const int cx=(px-Inv::GridX)/Inv::Cell-m_inv.grabX,cy=(py-Inv::GridY)/Inv::Cell-m_inv.grabY;
+  int cx=0,cy=0;inventoryLanding(it,px,py,m_inv.grabX,m_inv.grabY,cx,cy);
   if(cx<0||cy<0||cx+it.w>Inv::Cols||cy+it.h>Inv::Rows)return;
   for(const auto& other:items){if(&other==&it||other.slot>=0||other.cell<0)continue;const int ox=other.cell%Inv::Cols,oy=other.cell/Inv::Cols;
    if(cx<ox+other.w&&ox<cx+it.w&&cy<oy+other.h&&oy<cy+it.h)return;}
@@ -123,7 +145,7 @@ bool Game::testInventory(){
  check(find(FirstWeaponKey+int(WeaponId::Shotgun)).second.slot==0,"the shotgun sits in the first large slot");
  auto press=[&](int x,int y,bool held){InputState c{};c.fire=held;c.pointerX=x;c.pointerY=y;g.update(c,.02f);};
  const auto r=inventoryRect(find(MedkitKey).second);
- press(-1,-1,false);press(r.x+4,r.y+4,true);press(Inv::GridX+4*Inv::Cell+4,Inv::GridY+3*Inv::Cell+4,true);press(Inv::GridX+4*Inv::Cell+4,Inv::GridY+3*Inv::Cell+4,false);
+ press(-1,-1,false);press(Inv::pointer(r.x+8),Inv::pointer(r.y+8),true);press(Inv::pointer(Inv::GridX+4*Inv::Cell+8),Inv::pointer(Inv::GridY+3*Inv::Cell+8),true);press(Inv::pointer(Inv::GridX+4*Inv::Cell+8),Inv::pointer(Inv::GridY+3*Inv::Cell+8),false);
  check(find(MedkitKey).second.cell==3*Inv::Cols+4,"drag moves it in the grid");
  {InputState e{};e.use=true;g.update(e,.02f);g.update({},.02f);}
  check(g.medkits()==1&&g.player().health==75,"first aid is used");

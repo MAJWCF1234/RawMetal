@@ -136,6 +136,7 @@ struct VrRuntime::Impl {
  vr::VRActionSetHandle_t set=0;vr::VRActionHandle_t skeleton[2]{};vr::IVROverlay* overlay=nullptr;vr::VROverlayHandle_t panel=0;bool titlePanel=false;
  std::array<vr::TrackedDevicePose_t,vr::k_unMaxTrackedDeviceCount> poses{};
  std::array<VrHand,2> hands{};uint32_t width=0,height=0;float yaw=0,headStartY=0;Point3 previousHead{};bool calibrated=false,trackingInterrupted=false,menuWasOpen=false;int pointerX=-1,pointerY=-1;
+ vr::VROverlayHandle_t talk=0;bool talkShown=false;float holoTime=0;   // the conversation's own hologram; the panels' flicker clock
  // The gun hand's grip, held from the last frame; a draw from a holster, and whether the hand has left it since
  // (a release back at the holster puts the gun away only then).
  std::array<bool,2> previousGrip{},consumed{},gripDown{};int drawnFrom=0;bool leftHolster=false;
@@ -157,7 +158,7 @@ struct VrRuntime::Impl {
   const float target=avatarArmFit(fit,scale,cfg.vrArmLength),step=.35f*lastDt;armFit+=std::clamp(target-armFit,-step,step);}
  VrTiming timing;int timingFrames=0;float displayHz=0;
  Point3 world(Point3 point,const Game&game)const{auto head=translation(poses[0].mDeviceToAbsoluteTracking);auto offset=rotateTracking(point-head,yaw)*scale;auto origin=game.chunkOffset(game.level());return offset+Point3{game.player().pos.x+origin.x,game.player().pos.y+origin.y,game.player().z+game.player().eye};}
- ~Impl(){if(overlay&&panel)overlay->DestroyOverlay(panel);if(shutdown&&system)shutdown();if(dll)FreeLibrary(dll);}
+ ~Impl(){if(overlay&&talk)overlay->DestroyOverlay(talk);if(overlay&&panel)overlay->DestroyOverlay(panel);if(shutdown&&system)shutdown();if(dll)FreeLibrary(dll);}
 };
 VrRuntime::VrRuntime():m(std::make_unique<Impl>()){}
 VrRuntime::~VrRuntime(){if(current==this)current=nullptr;}
@@ -229,7 +230,7 @@ VrDetection VrRuntime::detectHeadset(){
  return detect(probe);
 }
 bool VrRuntime::headsetPresent(){return detectHeadset().offered;}
-void VrRuntime::shutdownGraphics(){if(m->overlay&&m->panel){m->overlay->DestroyOverlay(m->panel);m->panel=0;}if(m->shutdown&&m->system)m->shutdown();m->system=nullptr;m->compositor=nullptr;m->input=nullptr;m->overlay=nullptr;if(current==this)current=nullptr;}
+void VrRuntime::shutdownGraphics(){if(m->overlay&&m->talk){m->overlay->DestroyOverlay(m->talk);m->talk=0;m->talkShown=false;}if(m->overlay&&m->panel){m->overlay->DestroyOverlay(m->panel);m->panel=0;}if(m->shutdown&&m->system)m->shutdown();m->system=nullptr;m->compositor=nullptr;m->input=nullptr;m->overlay=nullptr;if(current==this)current=nullptr;}
 bool VrRuntime::initialize(std::string& error){
  try{
   // Load only the Steam installation's runtime, never an arbitrary current-directory DLL.
@@ -250,6 +251,10 @@ bool VrRuntime::initialize(std::string& error){
   if(!m->overlay||m->overlay->CreateOverlay("rawmetal.menu","Depthworks",&m->panel)!=vr::VROverlayError_None)throw std::runtime_error("SteamVR menu overlay is unavailable.");
   vr::HmdMatrix34_t panelPose{};panelPose.m[0][0]=panelPose.m[1][1]=panelPose.m[2][2]=1;panelPose.m[2][3]=-2.f;
   m->overlay->SetOverlayTransformTrackedDeviceRelative(m->panel,vr::k_unTrackedDeviceIndex_Hmd,&panelPose);m->overlay->SetOverlayWidthInMeters(m->panel,1.4f);m->overlay->ShowOverlay(m->panel);
+  m->overlay->SetOverlayCurvature(m->panel,.12f);   // a projection, so it bends a little round you; old runtimes just say no
+  // Conversations get their own hologram beside the speaker: the same picture as the panel, cropped to the card.
+  if(m->overlay->CreateOverlay("rawmetal.talk","Depthworks conversation",&m->talk)==vr::VROverlayError_None){m->overlay->SetOverlayWidthInMeters(m->talk,.62f);m->overlay->SetOverlayCurvature(m->talk,.08f);m->overlay->HideOverlay(m->talk);}
+  else m->talk=0;
   m->compositor->SetTrackingSpace(vr::TrackingUniverseStanding);m->system->GetRecommendedRenderTargetSize(&m->width,&m->height);
   if(!m->width||!m->height||m->width>8192||m->height>8192)throw std::runtime_error("SteamVR returned an invalid eye render size.");
   m->displayHz=m->system->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd,vr::Prop_DisplayFrequency_Float);if(!(m->displayHz>30&&m->displayHz<200))m->displayHz=90;m->timing.hz=m->displayHz;
@@ -387,6 +392,22 @@ bool VrRuntime::update(Game&game,InputState&input,float dt){
  }else if(!panelOpen&&m->menuWasOpen){vr::HmdMatrix34_t panelPose{};panelPose.m[0][0]=panelPose.m[1][1]=panelPose.m[2][2]=1;panelPose.m[2][3]=-2.f;m->overlay->SetOverlayTransformTrackedDeviceRelative(m->panel,vr::k_unTrackedDeviceIndex_Hmd,&panelPose);}
  m->menuWasOpen=panelOpen;m->titlePanel=panelOpen;
  if(m->titlePanel)m->overlay->ShowOverlay(m->panel);else m->overlay->HideOverlay(m->panel);
+ // The projector is never quite steady: a breath and, now and then, a stutter.
+ m->holoTime+=dt;{const float t=m->holoTime,flick=.93f+.05f*std::sin(t*2.1f)+.02f*std::sin(t*23.f)*(std::sin(t*.7f)>.92f?3.f:1.f);
+  if(m->titlePanel)m->overlay->SetOverlayAlpha(m->panel,std::clamp(flick,0.f,1.f));if(m->talk)m->overlay->SetOverlayAlpha(m->talk,std::clamp(flick+.02f,0.f,1.f));}
+ // The conversation's card hangs beside the speaker's face, turned to you: game space back to tracking space is
+ // world() run backwards (rotateTracking undone, the room's scale taken off), from the head where you stand now.
+ Game::DialogueCard card;const bool talk=m->talk&&!panelOpen&&game.talking()&&m->poses[0].bPoseIsValid;
+ if(talk){card=game.dialogueCard();const auto said=game.dialogueView();
+  if(said&&card.count>0){const auto& hp=m->poses[0].mDeviceToAbsoluteTracking;const Point3 hmd{hp.m[0][3],hp.m[1][3],hp.m[2][3]};
+   const auto& p=game.player();const Point3 d=said->at-Point3{p.pos.x,p.pos.y,p.z+p.eye};const float flat=std::hypot(d.x,d.y);
+   const Point3 side=flat>.01f?Point3{-d.y/flat,d.x/flat,0}:Point3{};const Point3 q=(d+side*.55f+Point3{0,0,-.12f})*(1.f/std::max(.01f,m->scale));
+   const float c=std::cos(m->yaw),s=std::sin(m->yaw);const Point3 at=hmd+Point3{-q.x*s+q.y*c,q.z,-(q.x*c+q.y*s)};
+   float fx=at.x-hmd.x,fz=at.z-hmd.z;const float fl=std::hypot(fx,fz);if(fl>.001f){fx/=fl;fz/=fl;}else{fx=0;fz=-1;}
+   vr::HmdMatrix34_t pose{};pose.m[0][0]=-fz;pose.m[2][0]=fx;pose.m[1][1]=1;pose.m[0][2]=-fx;pose.m[2][2]=-fz;pose.m[0][3]=at.x;pose.m[1][3]=at.y;pose.m[2][3]=at.z;
+   m->overlay->SetOverlayTransformAbsolute(m->talk,vr::TrackingUniverseStanding,&pose);
+   vr::VRTextureBounds_t crop{card.x/1600.f,card.y/900.f,(card.x+Game::DialogueCard::Width)/1600.f,(card.y+card.height())/900.f};m->overlay->SetOverlayTextureBounds(m->talk,&crop);}}
+ if(talk!=m->talkShown&&m->talk){if(talk)m->overlay->ShowOverlay(m->talk);else m->overlay->HideOverlay(m->talk);m->talkShown=talk;}
  input.pointerX=input.pointerY=-1;
  // The panel takes a pointer from either hand (the gun hand's first); there is nothing on her hands or wrists.
  if(m->titlePanel){
@@ -394,6 +415,10 @@ bool VrRuntime::update(Game&game,InputState&input,float dt){
   int first=offTrigger&&!gunTrigger?0:1;
   for(int n=0;n<2&&focused;++n){const int role=n?1-first:first,side=m->side[size_t(role)];auto device=devices[side];if(device>=m->poses.size()||!m->hands[size_t(role)].tracked)continue;const auto&controllerPose=m->poses[device].mDeviceToAbsoluteTracking;vr::VROverlayIntersectionParams_t ray{};ray.eOrigin=vr::TrackingUniverseStanding;ray.vSource={{controllerPose.m[0][3],controllerPose.m[1][3],controllerPose.m[2][3]}};ray.vDirection={{-controllerPose.m[0][2],-controllerPose.m[1][2],-controllerPose.m[2][2]}};vr::VROverlayIntersectionResults_t hit{};
    if(m->overlay->ComputeOverlayIntersection(m->panel,&ray,&hit)){input.pointerX=std::clamp(int(hit.vUVs.v[0]*DisplayWidth),0,DisplayWidth-1);input.pointerY=std::clamp(int((1.f-hit.vUVs.v[1])*DisplayHeight),0,DisplayHeight-1);if(menuOpen){input.fire|=states[side].rAxis[1].x>.65f;input.menuAccept=desktopAccept;}break;}
+  }
+ }else if(m->talkShown){   // point at a reply on the speaker's card; the trigger picks it
+  for(int n=0;n<2&&focused;++n){const int role=n?1:0,side=m->side[size_t(role)];auto device=devices[side];if(device>=m->poses.size()||!m->hands[size_t(role)].tracked)continue;const auto&controllerPose=m->poses[device].mDeviceToAbsoluteTracking;vr::VROverlayIntersectionParams_t ray{};ray.eOrigin=vr::TrackingUniverseStanding;ray.vSource={{controllerPose.m[0][3],controllerPose.m[1][3],controllerPose.m[2][3]}};ray.vDirection={{-controllerPose.m[0][2],-controllerPose.m[1][2],-controllerPose.m[2][2]}};vr::VROverlayIntersectionResults_t hit{};
+   if(m->overlay->ComputeOverlayIntersection(m->talk,&ray,&hit)){input.pointerX=pointerFromStudy(card.x+int(hit.vUVs.v[0]*Game::DialogueCard::Width));input.pointerY=pointerFromStudy(card.y+int((1.f-hit.vUVs.v[1])*card.height()));input.fire=states[side].rAxis[1].x>.65f;break;}
   }
  }
  m->pointerX=input.pointerX;m->pointerY=input.pointerY;
@@ -466,7 +491,7 @@ void VrRuntime::submit(int eye,VkInstance instance,VkPhysicalDevice physical,VkD
  vr::Texture_t texture{&data,vr::TextureType_Vulkan,vr::ColorSpace_Gamma};auto result=m->compositor->Submit(vr::EVREye(eye),&texture,bounds<1.f?&area:nullptr);if(result!=vr::VRCompositorError_None){logCompositor(result);m->trackingInterrupted=true;m->poses[0].bPoseIsValid=false;if(transientCompositor(result)||m->system->IsTrackedDeviceConnected(vr::k_unTrackedDeviceIndex_Hmd))return;throw std::runtime_error("SteamVR Vulkan eye submission failed ("+std::to_string(result)+").");}if(eye==1)m->compositor->PostPresentHandoff();
 }
 void VrRuntime::submitPanel(VkInstance instance,VkPhysicalDevice physical,VkDevice device,VkQueue queue,uint32_t family,VkImage image,int width,int height){
- if(!m->titlePanel)return;vr::VRVulkanTextureData_t data{};data.m_nImage=reinterpret_cast<uint64_t>(image);data.m_pDevice=device;data.m_pPhysicalDevice=physical;data.m_pInstance=instance;data.m_pQueue=queue;data.m_nQueueFamilyIndex=family;data.m_nWidth=width;data.m_nHeight=height;data.m_nFormat=VK_FORMAT_B8G8R8A8_UNORM;data.m_nSampleCount=1;vr::Texture_t texture{&data,vr::TextureType_Vulkan,vr::ColorSpace_Gamma};auto result=m->overlay->SetOverlayTexture(m->panel,&texture);if(result!=vr::VROverlayError_None)throw std::runtime_error("SteamVR menu texture failed ("+std::to_string(result)+").");
+ if(!m->titlePanel&&!m->talkShown)return;vr::VRVulkanTextureData_t data{};data.m_nImage=reinterpret_cast<uint64_t>(image);data.m_pDevice=device;data.m_pPhysicalDevice=physical;data.m_pInstance=instance;data.m_pQueue=queue;data.m_nQueueFamilyIndex=family;data.m_nWidth=width;data.m_nHeight=height;data.m_nFormat=VK_FORMAT_B8G8R8A8_UNORM;data.m_nSampleCount=1;vr::Texture_t texture{&data,vr::TextureType_Vulkan,vr::ColorSpace_Gamma};auto result=m->overlay->SetOverlayTexture(m->titlePanel?m->panel:m->talk,&texture);if(result!=vr::VROverlayError_None)throw std::runtime_error("SteamVR menu texture failed ("+std::to_string(result)+").");
 }
 bool VrRuntime::shoulderSlot(Point3 offset,Point3 forward){float horizontal=std::hypot(forward.x,forward.y);if(horizontal<.1f)return false;forward.x/=horizontal;forward.y/=horizontal;float behind=offset.x*forward.x+offset.y*forward.y,side=-offset.x*forward.y+offset.y*forward.x;return behind<-.12f&&behind>-.65f&&std::fabs(side)<.55f&&offset.z>-.45f&&offset.z<.25f;}
 bool VrRuntime::foregripSupport(Point3 right,Point3 left,Point3 rightForward,bool gripped){

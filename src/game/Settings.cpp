@@ -53,14 +53,24 @@ void Game::updateTitle(const InputState& input){
   }
   titleRowCount=titleRows();
  }else{
+  // Left and right change the CCTV feed behind the hologram, as do the card's arrows and its four bars.
+  {const int sx=studyFromPointer(input.pointerX),sy=studyFromPointer(input.pointerY);const bool tap=pressed(input.fire,m_titlePrevious.fire)&&input.pointerX>=0;
+   auto in=[&](int x,int y,int w,int h){return tap&&sx>=x&&sx<x+w&&sy>=y&&sy<y+h;};
+   int to=m_holo.camera;
+   if(pressed(input.menuLeft,m_titlePrevious.menuLeft)||in(1193,721,41,39))to=(m_holo.camera+TitleCameras-1)%TitleCameras;
+   if(pressed(input.menuRight,m_titlePrevious.menuRight)||in(1449,723,46,42))to=(m_holo.camera+1)%TitleCameras;
+   constexpr int barX[TitleCameras]={1247,1296,1346,1397},barW[TitleCameras]={35,36,37,38};
+   for(int i=0;i<TitleCameras;++i)if(in(barX[i],728,barW[i],27))to=i;
+   if(to!=m_holo.camera){(void)titleCameras();m_holo.lastCamera=m_holo.camera;m_holo.camera=to;m_holo.cameraAt=m_holo.time;m_sounds.push_back({Sound::UiStatic,m_player.pos,.14f});}}
   if(pressed(input.menuUp,m_titlePrevious.menuUp))m_titleSelection=(m_titleSelection+titleRowCount-1)%titleRowCount;
   if(pressed(input.menuDown,m_titlePrevious.menuDown))m_titleSelection=(m_titleSelection+1)%titleRowCount;
  }
  // The pointer: the archive's rows are evenly spaced; the main menu's come in groups (TitleMenuLayout::rowAt).
- const bool across=input.pointerX>=TitleMenuLayout::X-14&&input.pointerX<TitleMenuLayout::X+TitleMenuLayout::Width;
+ const int spx=studyFromPointer(input.pointerX),spy=studyFromPointer(input.pointerY);
+ const bool across=input.pointerX>=0&&spx>=TitleMenuLayout::X&&spx<TitleMenuLayout::X+TitleMenuLayout::Width;
  int under=-1;
- if(across&&m_customMapsOpen){if(input.pointerY>=TitleMenuLayout::Y&&input.pointerY<TitleMenuLayout::Y+titleRowCount*TitleMenuLayout::RowHeight)under=(input.pointerY-TitleMenuLayout::Y)/TitleMenuLayout::RowHeight;}
- else if(across)under=TitleMenuLayout::rowAt(input.pointerY);
+ if(across&&m_customMapsOpen){if(spy>=TitleMenuLayout::Y&&spy<TitleMenuLayout::Y+titleRowCount*TitleMenuLayout::RowHeight&&(spy-TitleMenuLayout::Y)%TitleMenuLayout::RowHeight<TitleMenuLayout::Tall)under=(spy-TitleMenuLayout::Y)/TitleMenuLayout::RowHeight;}
+ else if(!m_customMapsOpen)under=TitleMenuLayout::mainRowAt(studyFromPointer(input.pointerX),studyFromPointer(input.pointerY));
  const bool inside=under>=0&&under<titleRowCount;
  bool click=pressed(input.fire,m_titlePrevious.fire);
  if(inside&&(input.pointerX!=m_pointerX||input.pointerY!=m_pointerY||click))m_titleSelection=under;
@@ -88,9 +98,11 @@ void Game::updateMenu(const InputState& input){
  int rows=menuRows();
  if(pressed(input.menuUp,m_menuPrevious.menuUp))m_menuSelection=(m_menuSelection+rows-1)%rows;
  if(pressed(input.menuDown,m_menuPrevious.menuDown))m_menuSelection=(m_menuSelection+1)%rows;
- bool inside=input.pointerX>=MenuLayout::X+12&&input.pointerX<MenuLayout::X+MenuLayout::Width-12&&input.pointerY>=MenuLayout::RowTop&&input.pointerY<MenuLayout::RowTop+rows*MenuLayout::RowHeight;
+ const bool confirm=m_menuPage==MenuPage::Overwrite||m_menuPage==MenuPage::ConfirmLoad;
+ const int under=input.pointerX<0?-1:MenuLayout::rowAt(studyFromPointer(input.pointerX),studyFromPointer(input.pointerY),rows,MenuLayout::strips(m_menuPage==MenuPage::Save,m_menuPage==MenuPage::Load),confirm);
+ bool inside=under>=0;
  bool click=pressed(input.fire,m_menuPrevious.fire);
- if(inside&&(input.pointerX!=m_pointerX||input.pointerY!=m_pointerY||click))m_menuSelection=(input.pointerY-MenuLayout::RowTop)/MenuLayout::RowHeight;
+ if(inside&&(input.pointerX!=m_pointerX||input.pointerY!=m_pointerY||click))m_menuSelection=under;
  m_pointerX=input.pointerX;m_pointerY=input.pointerY;
  bool activate=pressed(input.menuAccept,m_menuPrevious.menuAccept)||(inside&&click);
  if(activate){
@@ -184,7 +196,7 @@ bool Game::testComfortMenu(std::ostream& report){
  auto pick=[&](int row){game.m_menuSelection=row;key(&InputState::menuAccept);};
  check(rows.size()==10,"the VR page: turn speed, vignette, seated, height, your height, arm length, left-handed, render scale, frame-rate readout, reset");
  game.m_menuSelection=0;key(&InputState::menuRight);check(std::fabs(game.settings().vrTurnSpeed-1.125f)<.001f,"turn speed steps up");
- {game.update({},.02f);InputState click{};click.fire=true;click.pointerX=SettingsLayout::SliderX;click.pointerY=SettingsLayout::rowY(1)+8;game.update(click,.02f);click.fire=false;game.update(click,.02f);}
+ {game.update({},.02f);InputState click{};click.fire=true;click.pointerX=pointerFromStudy(SettingsLayout::SliderX-2);click.pointerY=pointerFromStudy(SettingsLayout::rowY(1)+30);game.update(click,.02f);click.fire=false;game.update(click,.02f);}
  check(game.settings().vrVignette==0,"the vignette slider drags to off");
  pick(2);pick(6);pick(8);pick(7);pick(7);check(game.settings().vrSeated&&game.settings().vrLeftHanded&&game.settings().vrFrameRate&&std::fabs(game.settings().vrRenderScale-.9f)<.001f,"seated, left-handed, readout on, render scale AUTO -> 100 -> 90");
  pick(3);check(game.takeVrRecalibrate()&&!game.takeVrRecalibrate(),"recalibrate is taken once");
@@ -245,15 +257,15 @@ bool Game::testSettings(){
  game.update(escape,.02f);if(!game.paused())return false;game.update({},.02f);
  // Into SETTINGS by the pointer: the music slider pressed at its left end.
  auto clickAt=[&](int x,int y){game.update({},.02f);InputState i{};i.pointerX=x;i.pointerY=y;i.fire=true;game.update(i,.02f);i.fire=false;game.update(i,.02f);};
- clickAt(PauseMenuLayout::X+40,PauseMenuLayout::rowY(PauseSettings,false)+8);if(game.menuPage()!=MenuPage::Options||game.settingsTab()!=SettingsTab::Audio)return false;
- InputState click{};click.pointerX=SettingsLayout::SliderX;click.pointerY=SettingsLayout::rowY(1)+8;click.fire=true;game.update(click,.02f);if(game.settings().music!=0)return false;
+ clickAt(PauseMenuLayout::clickX(),PauseMenuLayout::clickY(PauseSettings,false));if(game.menuPage()!=MenuPage::Options||game.settingsTab()!=SettingsTab::Audio)return false;
+ InputState click{};click.pointerX=pointerFromStudy(SettingsLayout::SliderX-2);click.pointerY=pointerFromStudy(SettingsLayout::rowY(1)+30);click.fire=true;game.update(click,.02f);if(game.settings().music!=0)return false;
  auto settingsPath=(std::filesystem::current_path()/"settings-roundtrip.ini").wstring();game.saveSettings(settingsPath);Game restored;restored.loadSettings(settingsPath);
  if(std::fabs(restored.settings().master-.95f)>.001f||restored.settings().music!=0)return false;
  // Hold the handle, leave its row, then release: the original slider owns the drag.
- click.pointerX=SettingsLayout::SliderX+SettingsLayout::SliderWidth/2;click.pointerY=SettingsLayout::rowY(3)+4;game.update(click,.02f);
+ click.pointerX=pointerFromStudy(SettingsLayout::SliderX+SettingsLayout::SliderWidth/2);click.pointerY=pointerFromStudy(SettingsLayout::rowY(3)+30);game.update(click,.02f);
  if(std::fabs(game.settings().music-.5f)>.02f||game.menuSelection()!=1)return false;
- click.pointerX=SettingsLayout::SliderX+SettingsLayout::SliderWidth+40;game.update(click,.02f);if(game.settings().music!=1)return false;
- click.fire=false;game.update(click,.02f);click.pointerX=SettingsLayout::SliderX;game.update(click,.02f);if(game.settings().music!=1)return false;
+ click.pointerX=pointerFromStudy(SettingsLayout::SliderX+SettingsLayout::SliderWidth+40);game.update(click,.02f);if(game.settings().music!=1)return false;
+ click.fire=false;game.update(click,.02f);click.pointerX=pointerFromStudy(SettingsLayout::SliderX);game.update(click,.02f);if(game.settings().music!=1)return false;
  // Mouse settings must change actual aiming, independent of frame rate.
  auto normal=validationScene(Enemy::Kind::Huntsman,3),inverted=normal;inverted.m_settings.sensitivity=2;inverted.m_settings.invertMouse=true;
  InputState aim{};aim.mouseDx=10;aim.mouseDy=10;normal.update(aim,.02f);inverted.update(aim,.02f);
@@ -267,21 +279,21 @@ bool Game::testSettings(){
  if(std::fabs(looking.player().pitch+210.f)>.001f)return false;
  // Each slider dragged from 15 px to 60 px along: AUDIO's three volumes, then CONTROLS' sensitivity.
  const float at60=60.f/SettingsLayout::SliderWidth;
- auto drag=[&](int row){game.update({},.02f);InputState d{};d.fire=true;d.pointerX=SettingsLayout::SliderX+15;d.pointerY=SettingsLayout::rowY(row)+8;game.update(d,.02f);
-  d.pointerX=SettingsLayout::SliderX+60;d.pointerY+=50;game.update(d,.02f);const bool held=game.menuSelection()==row;d.fire=false;game.update(d,.02f);return held;};
+ auto drag=[&](int row){game.update({},.02f);InputState d{};d.fire=true;d.pointerX=pointerFromStudy(SettingsLayout::SliderX+15);d.pointerY=pointerFromStudy(SettingsLayout::rowY(row)+30);game.update(d,.02f);
+  d.pointerX=pointerFromStudy(SettingsLayout::SliderX+60);d.pointerY+=50;game.update(d,.02f);const bool held=game.menuSelection()==row;d.fire=false;game.update(d,.02f);return held;};
  for(int row=0;row<3;++row){if(!drag(row))return false;const float value=row==0?game.settings().master:row==1?game.settings().music:game.settings().effects;if(std::fabs(value-at60)>.001f)return false;}
- clickAt(SettingsLayout::TabX+20,SettingsLayout::tabY(int(SettingsTab::Controls))+6);if(game.settingsTab()!=SettingsTab::Controls)return false;
+ clickAt(pointerFromStudy(SettingsLayout::tabX(int(SettingsTab::Controls))+20),pointerFromStudy(SettingsLayout::TabY+20));if(game.settingsTab()!=SettingsTab::Controls)return false;
  if(!drag(0)||std::fabs(game.settings().sensitivity-(.2f+2.8f*at60))>.001f)return false;
  // VIDEO's lens sliders run 0-200 %, and the values survive a settings save and load.
- clickAt(SettingsLayout::TabX+20,SettingsLayout::tabY(int(SettingsTab::Video))+6);
+ clickAt(pointerFromStudy(SettingsLayout::tabX(int(SettingsTab::Video))+20),pointerFromStudy(SettingsLayout::TabY+20));
  for(int row:{1,2}){if(!drag(row))return false;const float value=row==1?game.settings().depthOfField:game.settings().lensEffects;if(std::fabs(value-2*at60)>.001f)return false;}
  {auto path=std::filesystem::temp_directory_path()/"rawmetal-settings-test.txt";game.saveSettings(path.wstring());Game reloaded;reloaded.loadSettings(path.wstring());
   std::error_code error;std::filesystem::remove(path,error);
   if(std::fabs(reloaded.settings().depthOfField-2*at60)>.001f||std::fabs(reloaded.settings().lensEffects-2*at60)>.001f)return false;}
  // GAMEPLAY: the minimap's size steps NORMAL, LARGE, OFF and its turning is a switch; the pull highlight row toggles
  // SUBTLE / NONE. All three survive a save and load.
- clickAt(SettingsLayout::TabX+20,SettingsLayout::tabY(int(SettingsTab::Gameplay))+6);
- {auto press=[&](int row){clickAt(SettingsLayout::RowX+30,SettingsLayout::rowY(row)+6);return game.menuSelection()==row;};
+ clickAt(pointerFromStudy(SettingsLayout::tabX(int(SettingsTab::Gameplay))+20),pointerFromStudy(SettingsLayout::TabY+20));
+ {auto press=[&](int row){clickAt(pointerFromStudy(SettingsLayout::RowX+30),pointerFromStudy(SettingsLayout::rowY(row,game.settingsFirst())+30));return game.menuSelection()==row;};
   if(game.settings().minimap!=1||!game.settings().minimapTurns)return false;
   if(!press(0)||game.settings().minimap!=2||!press(1)||game.settings().minimapTurns||!press(2)||game.settings().pullHighlight!=0)return false;
   auto path=std::filesystem::temp_directory_path()/"rawmetal-settings-highlight.txt";game.saveSettings(path.wstring());Game reloaded;reloaded.loadSettings(path.wstring());
@@ -289,15 +301,15 @@ bool Game::testSettings(){
   if(reloaded.settings().pullHighlight!=0||reloaded.settings().minimap!=2||reloaded.settings().minimapTurns)return false;
   if(!press(0)||game.settings().minimap!=0||!press(0)||game.settings().minimap!=1||!press(1)||!game.settings().minimapTurns||!press(2)||game.settings().pullHighlight!=1)return false;}
  // BACK to PAUSE; RESTART asks twice, then the game starts over.
- clickAt(SettingsLayout::TabX+20,SettingsLayout::tabY(int(SettingsTab::Count))+6);
+ clickAt(pointerFromStudy(SettingsLayout::tabX(int(SettingsTab::Count))+20),pointerFromStudy(SettingsLayout::TabY+20));
  if(game.menuPage()!=MenuPage::Pause||!game.paused()||!game.takeSettingsSave())return false;
  game.m_player.health=40;
- clickAt(PauseMenuLayout::X+40,PauseMenuLayout::rowY(PauseRestart,false)+8);if(!game.paused()||game.menuArmed()!=PauseRestart||game.player().health!=40)return false;
- clickAt(PauseMenuLayout::X+40,PauseMenuLayout::rowY(PauseRestart,false)+8);if(game.paused()||game.player().health!=100)return false;
+ clickAt(PauseMenuLayout::clickX(),PauseMenuLayout::clickY(PauseRestart,false));if(!game.paused()||game.menuArmed()!=PauseRestart||game.player().health!=40)return false;
+ clickAt(PauseMenuLayout::clickX(),PauseMenuLayout::clickY(PauseRestart,false));if(game.paused()||game.player().health!=100)return false;
  // QUIT TO TITLE asks twice too.
  InputState reopen{};reopen.escape=true;game.update(reopen,.02f);game.update({},.02f);
- clickAt(PauseMenuLayout::X+40,PauseMenuLayout::rowY(PauseQuit,false)+8);if(game.titleScreen())return false;
- clickAt(PauseMenuLayout::X+40,PauseMenuLayout::rowY(PauseQuit,false)+8);
+ clickAt(PauseMenuLayout::clickX(),PauseMenuLayout::clickY(PauseQuit,false));if(game.titleScreen())return false;
+ clickAt(PauseMenuLayout::clickX(),PauseMenuLayout::clickY(PauseQuit,false));
  if(!game.titleScreen()||game.quitRequested())return false;
  game.update({},.02f);game.m_titleSelection=TitleQuit;InputState quit{};quit.menuAccept=true;game.update(quit,.02f);if(!game.quitRequested())return false;
  {std::ofstream menuReport("settings-menu-test.txt");if(!testSettingsMenu(menuReport))return false;}
