@@ -1193,7 +1193,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(commandArguments().find(L"--ui-inspection")){
      auto renderer=std::make_unique<retro::SoftwareRenderer>(W,H);if(!renderer->enableHardware())return 36;
      std::filesystem::create_directories(".build/ui-preview");
-     for(int view=0;view<6;++view){auto scene=retro::Game::uiInspection(view);renderer->render(scene);std::ofstream out(".build/ui-preview/view-"+std::to_string(view)+".ppm",std::ios::binary);out<<"P6\n"<<W<<' '<<H<<"\n255\n";for(int i=0;i<W*H;++i){auto p=renderer->pixels()[i];char rgb[]={char(p>>16),char(p>>8),char(p)};out.write(rgb,3);}}
+     renderer->captureUi(true);   // the overlay at the study's 1600 x 900, over the scene
+     for(int view=0;view<24;++view){auto scene=retro::Game::uiInspection(view);if(view==22){auto before=retro::Game::uiInspection(0);renderer->render(before);}renderer->render(scene);const int cw=renderer->uiCanvasWidth(),ch=renderer->uiCanvasHeight();std::ofstream out(".build/ui-preview/view-"+std::to_string(view)+".ppm",std::ios::binary);out<<"P6\n"<<cw<<' '<<ch<<"\n255\n";for(int i=0;i<cw*ch;++i){auto p=renderer->uiCanvas()[i];char rgb[]={char(p>>16),char(p>>8),char(p)};out.write(rgb,3);}}
      return 0;
     }
     if(auto pack=commandArguments().valueOf(L"--map-walk=");!pack.empty())return retro::Game::walkCampaign(pack);
@@ -2132,8 +2133,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
         save("repair-stairs-top.ppm",retro::Game::mapInspection({21.8f,18.5f},-2.1f,-35,3,false,-6,true));
         save("repair-sign.ppm",retro::Game::liftInspection(0,3));
         auto menu=retro::Game::liftInspection(retro::World::LiftRideComplete);menu.setSaveDirectory(L"inspection-empty-saves");retro::InputState input{};input.escape=true;menu.update(input,.01f);save("repair-pause.ppm",menu);
-        auto click=[&](int row){menu.update({},.01f);retro::InputState i{};i.fire=true;i.pointerX=retro::MenuLayout::X+30;i.pointerY=retro::MenuLayout::RowTop+row*retro::MenuLayout::RowHeight+7;menu.update(i,.01f);};
-        auto pauseClick=[&](int row){menu.update({},.01f);retro::InputState i{};i.fire=true;i.pointerX=retro::PauseMenuLayout::X+40;i.pointerY=retro::PauseMenuLayout::rowY(row,false)+8;menu.update(i,.01f);};
+        auto click=[&](int row){menu.update({},.01f);retro::InputState i{};i.fire=true;i.pointerX=retro::MenuLayout::clickX(row,retro::MenuLayout::strips(menu.menuPage()==retro::Game::MenuPage::Save,menu.menuPage()==retro::Game::MenuPage::Load),(menu.menuPage()==retro::Game::MenuPage::Overwrite||menu.menuPage()==retro::Game::MenuPage::ConfirmLoad));i.pointerY=retro::MenuLayout::clickY(row,retro::MenuLayout::strips(menu.menuPage()==retro::Game::MenuPage::Save,menu.menuPage()==retro::Game::MenuPage::Load),(menu.menuPage()==retro::Game::MenuPage::Overwrite||menu.menuPage()==retro::Game::MenuPage::ConfirmLoad));menu.update(i,.01f);};
+        auto pauseClick=[&](int row){menu.update({},.01f);retro::InputState i{};i.fire=true;i.pointerX=retro::PauseMenuLayout::clickX();i.pointerY=retro::PauseMenuLayout::clickY(row,false);menu.update(i,.01f);};
         pauseClick(retro::PauseSave);save("repair-save.ppm",menu);click(3);pauseClick(retro::PauseLoad);save("repair-load.ppm",menu);click(0);save("repair-confirm.ppm",menu);return 0;
     }
     if(commandArguments().find(L"--console-test"))return retro::Game::testConsole()?0:34;
@@ -2524,7 +2525,10 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
      {auto game=retro::Game::exclusionInspection(0);for(int i=0;i<30;++i)game.update({},1.f/60.f);
       retro::InputState esc{};esc.escape=true;game.update(esc,1.f/60.f);game.update({},1.f/60.f);
       for(int i=0;i<11;++i){retro::InputState down{};down.menuDown=true;game.update(down,1.f/60.f);game.update({},1.f/60.f);}
-      retro::InputState held{};held.menuAccept=true;held.fire=true;held.pointerX=retro::TitleMenuLayout::X+20;held.pointerY=retro::TitleMenuLayout::rowY(retro::TitleQuit)+10;
+      retro::InputState held{};held.menuAccept=true;held.fire=true;held.pointerX=retro::pointerFromStudy(retro::TitleMenuLayout::MainX+20);held.pointerY=retro::pointerFromStudy(retro::TitleMenuLayout::mainRowY(retro::TitleQuit)+20);
+      // QUIT TO TITLE asks again: the first press only arms it.
+      {retro::InputState once{};once.menuAccept=true;game.update(once,1.f/60.f);game.update({},1.f/60.f);}
+      report<<"armed by the first press: "<<(game.menuArmed()==retro::PauseQuit?"yes":"no")<<"\n";
       for(int i=0;i<10;++i){game.update(held,1.f/60.f);renderer->render(game);}
       const bool open=game.titleScreen()&&!game.quitRequested();report<<"held click on quit-to-title over the title QUIT row: "<<(open?"title stays":"GAME QUIT")<<"\n";
       if(!open){report<<"FAIL\n";return 12;}}
