@@ -4,6 +4,14 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.17 - Room dressing and the pack (2026-12-20)
+
+- On the console, the four security cameras in the Foundry have their own places now: Intake / Freight, the Furnace Floor, the Upper Gantry and Containment. On other maps the cameras look for different rooms and bearings, and the card names the district and the room.
+- In the pack, ammunition boxes show the total rounds you carry, and each weapon shows what is loaded and what is in reserve. The weapon pictures on the bench and in the slots are lit from above with a soft shadow behind them.
+- For map makers: rooms have fuller sets of furniture across all six styles (Office, Lounge, Storage, Lab & clinic, Locker bay and Generator hall), and larger rooms group lockers, shelves, crates and barrels into banks and place islands in the middle of the floor.
+- For map makers: lab benches pair with a chair, sofas pair with an armchair, and moving the bench or sofa brings its seat with it.
+- For map makers: Shift+V shuffles the automatic furniture in a room, Ctrl+Shift+V steps through the six room styles, and Ctrl+Shift+K keeps the room's automatic furniture as yours so another shuffle leaves it where it is. Automatic pieces are drawn with a dotted box on the plan and marked `auto` until you move or keep them.
+
 ## v1.9.16 - The projector (2026-12-17)
 
 - There is a projector on the console now, an old HX-4 bolted to the lip, and the menu is what it throws into the air. It warms up when you arrive, a line at a time. It hums. Every so often the picture loses its hold and tears sideways, and something in it spits. Behind the light the security cameras are still running.
