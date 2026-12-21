@@ -359,7 +359,11 @@ struct Clutter {
 
 // One firearm's rounds: total counts the loaded ones too, so the reserve is
 // total-loaded and loaded<=total always.
-struct AmmoPool {int total=0,loaded=0;bool operator==(const AmmoPool&)const=default;};
+struct AmmoPool {
+ int total=0,loaded=0; // Carried total includes the rounds already in the gun.
+ int reserve()const{return std::max(0,total-loaded);}
+ bool operator==(const AmmoPool&)const=default;
+};
 // A spent case in the world (Casings.cpp): thrown from a gun's ejection port, it
 // tumbles, bounces off floors, walls and props with a clink, then lies a while.
 // In the active chunk's coordinates; kind 0 a shotgun shell, 1 9 mm brass, 2 .380
@@ -1341,9 +1345,10 @@ public:
     // and the crackle that goes with it happen on the same frame.
     struct HoloTitle {float time=0,boot=-10,tearFrom=-10,tearTo=-10,nextTear=4.2f,cameraAt=-10,rowAt=-10;int camera=0,lastCamera=0,row=-1;unsigned seed=0x9e3779b9u;bool shown=false;};
     const HoloTitle& holo()const{return m_holo;}
-    // The title's CCTV: the first is where the player stands, the rest are mounts found high on the walls nearby.
+    // The title's CCTV: fixed Foundry views, or local mounts in the current world.
     static constexpr int TitleCameras=4;
     const std::vector<Player>& titleCameras()const;
+    std::string titleCameraLocation()const;
     // True while a path holds the controls (enter, step out, the first half second of being pulled out).
     bool lockerViewLocked()const;
     // How much of the view the shut leaves cover from inside: 0 open, 1 shut in.
@@ -1627,7 +1632,7 @@ public:
     // The ammo counter: only the firearm in hand (none with fists or holstered),
     // its loaded and reserve rounds, magazine size and caliber.
     struct HudAmmo {bool shown=false;WeaponId weapon=WeaponId::Fists;int loaded=0,reserve=0,capacity=0;const char* caliber="";};
-    HudAmmo hudAmmo()const{if(unarmed()||!m_weaponEquipped)return {};const auto&rounds=firearmPool();const auto&cycle=equippedWeaponDef().cycle;return {true,m_equippedWeapon,rounds.loaded,std::max(0,rounds.total-rounds.loaded),cycle.tubeCapacity,cycle.caliber};}
+    HudAmmo hudAmmo()const{if(unarmed()||!m_weaponEquipped)return {};const auto&rounds=firearmPool();const auto&cycle=equippedWeaponDef().cycle;return {true,m_equippedWeapon,rounds.loaded,rounds.reserve(),cycle.tubeCapacity,cycle.caliber};}
     const MeleeDef& unarmedMelee()const{return kUnarmedMelee;}
     // Immediate: holsters (Fists) or puts an owned firearm in hand, raised when it has rounds.
     void equipWeapon(WeaponId id);

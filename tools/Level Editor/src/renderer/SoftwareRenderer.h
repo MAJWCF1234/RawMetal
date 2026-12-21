@@ -803,6 +803,10 @@ private:
     void prepareVrDisplays(const Game& game);
     void drawComputer(const Game& game,int terminal);
     void drawHud(const Game& game);
+    // Same exposure in the swapchain presentation and the offline UI canvas.
+    static float titleExposure(const Game& game){
+        return game.titlePage()==Game::TitlePage::Main&&!game.customMapsOpen()?.93f:.25f;
+    }
     void drawTitle(const Game& game);
     // The title's multiplayer pages and a match's HUD: scoreboard, kill feed, status, respawn (FrontEnd.cpp).
     void drawTitleItems(const Game& game);
@@ -834,6 +838,10 @@ private:
     void drawConsole(const Game& game);
     float m_frameMs=0;
     void drawSettings(const Game& game);
+    // The weapon meshes and materials are fixed for the renderer lifetime. Keep the
+    // prelit cutouts in study pixels so dragging only composites a small image.
+    struct InventoryIcon {WeaponId id;int width,height;std::vector<std::uint32_t> pixels;};
+    std::vector<InventoryIcon> m_inventoryIcons;
     void drawInventory(const Game& game);
     void drawDialogue(const Game& game);
     void text(int x,int y,const char* s,std::uint32_t c,int scale=1);

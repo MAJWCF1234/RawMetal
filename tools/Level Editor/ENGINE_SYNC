@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit dad8324ad7c37d4720db773b08dce4b5e8152afc
-# 2026-12-18 00:01, fix: the packager knows the game by its projector, now the title rows are pictures
+commit 2fd3653a7cfbe6a9d310731418809d5822126246
+# 2026-12-20 22:17, feat: upgrade autodressing themes, anchors, islands, shuffle and room pinning
