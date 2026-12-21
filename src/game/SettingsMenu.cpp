@@ -173,7 +173,7 @@ void Game::openSettings(SettingsTab tab){
 }
 void Game::leaveSettings(){
  m_settingsSaveDue=true;m_micTest=false;m_micMonitor.reset();m_settingsMuted=false;m_menuArmed=-1;m_dragSlider=-1;
- if(m_menuFromTitle){showTitleScreen();m_titleSelection=TitleSettings;return;}
+ if(m_menuFromTitle){showTitleScreen();m_titleSelection=titleRows()-2;return;}
  m_menuPage=MenuPage::Pause;m_menuSelection=PauseSettings;m_menuMessage.clear();
 }
 void Game::settingsEscape(){
@@ -528,9 +528,9 @@ bool Game::testSettingsMenu(std::ostream& report){
  check(game.paused()&&game.menuRows()==4,"in a match PAUSE has RESUME, SETTINGS, JOIN CODE and LEAVE MATCH");
  game.m_matchView={};game.m_paused=false;
  // Settings from the title: Esc in the column returns to the title.
- game.showTitleScreen();game.m_titleSelection=TitleSettings;key(game,&InputState::menuAccept);
+ game.showTitleScreen();game.m_titleSelection=game.titleRows()-2;key(game,&InputState::menuAccept);
  check(!game.titleScreen()&&game.paused()&&game.menuPage()==MenuPage::Options,"the title's SETTINGS opens SETTINGS");
- key(game,&InputState::escape);check(game.titleScreen(),"Esc from its column returns to the title");
+ key(game,&InputState::escape);check(game.titleScreen()&&game.titleSelection()==game.titleRows()-2,"Esc from its column returns to the title on SETTINGS");
  // The settings round trip: everything new survives; an older file keeps the new defaults.
  {auto path=std::filesystem::temp_directory_path()/"rawmetal-settings-comms.txt";auto& s=game.m_settings;
   s.textChat=false;s.chatFilter=false;s.voiceMode=2;s.pushToTalkKey=0x14;s.openMicThreshold=.4f;s.micVolume=1.3f;s.voiceVolume=.6f;s.proximityVoice=false;

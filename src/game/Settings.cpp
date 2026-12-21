@@ -221,6 +221,22 @@ bool Game::testComfortMenu(std::ostream& report){
  return ok;
 }
 bool Game::testSettings(){
+ // A tour must come back to camera one without moving the player. The four
+ // labels belong to distinct mounts, including when reached by the panel.
+ {Game title;title.showTitleScreen();title.update({},.02f);
+  const auto start=title.player().pos;
+  std::array<Vec2,TitleCameras> positions{};std::array<std::string,TitleCameras> labels{};
+  for(int i=0;i<TitleCameras;++i){
+   positions[i]=title.view().pos;labels[i]=title.titleCameraLocation();
+   if(title.holo().camera!=i||labels[i].empty())return false;
+   for(int j=0;j<i;++j)if(length(positions[i]-positions[j])<2||labels[i]==labels[j])return false;
+   InputState next{};next.menuRight=true;title.update(next,.02f);title.update({},.02f);
+  }
+  if(title.holo().camera!=0||length(title.view().pos-positions[0])>.001f||length(title.player().pos-start)>.001f)return false;
+  InputState press{};press.pointerX=Inv::pointer(1354);press.pointerY=Inv::pointer(740);press.fire=true;
+  title.update(press,.02f);
+  if(title.holo().camera!=2||title.titleCameraLocation()!=labels[2]||length(title.view().pos-positions[2])>.001f)return false;
+ }
  {Game title;title.m_level=3;title.showTitleScreen();InputState accept{};accept.menuAccept=true;title.update(accept,.02f);
  if(title.titleScreen()||title.paused()||title.level()!=PrologueChunk||title.worldId()!=WorldId::Campaign)return false;
  }

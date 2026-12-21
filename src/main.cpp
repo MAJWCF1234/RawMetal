@@ -1219,7 +1219,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
      auto renderer=std::make_unique<retro::SoftwareRenderer>(W,H);if(!renderer->enableHardware())return 36;
      std::filesystem::create_directories(".build/ui-preview");
      renderer->captureUi(true);   // the overlay at the study's 1600 x 900, over the scene
-     for(int view=0;view<24;++view){auto scene=retro::Game::uiInspection(view);if(view==22){auto before=retro::Game::uiInspection(0);renderer->render(before);}renderer->render(scene);const int cw=renderer->uiCanvasWidth(),ch=renderer->uiCanvasHeight();std::ofstream out(".build/ui-preview/view-"+std::to_string(view)+".ppm",std::ios::binary);out<<"P6\n"<<cw<<' '<<ch<<"\n255\n";for(int i=0;i<cw*ch;++i){auto p=renderer->uiCanvas()[i];char rgb[]={char(p>>16),char(p>>8),char(p)};out.write(rgb,3);}}
+     for(int view=0;view<28;++view){auto scene=retro::Game::uiInspection(view);if(view==22){auto before=retro::Game::uiInspection(0);renderer->render(before);}renderer->render(scene);const int cw=renderer->uiCanvasWidth(),ch=renderer->uiCanvasHeight();std::ofstream out(".build/ui-preview/view-"+std::to_string(view)+".ppm",std::ios::binary);out<<"P6\n"<<cw<<' '<<ch<<"\n255\n";for(int i=0;i<cw*ch;++i){auto p=renderer->uiCanvas()[i];char rgb[]={char(p>>16),char(p>>8),char(p)};out.write(rgb,3);}}
      return 0;
     }
     if(auto pack=commandArguments().valueOf(L"--map-walk=");!pack.empty())return retro::Game::walkCampaign(pack);

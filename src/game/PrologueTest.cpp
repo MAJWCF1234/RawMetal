@@ -64,6 +64,18 @@ Game Game::uiInspection(int view){
  if(view==2)g.m_paused=true;
  if(view==3)g.m_player.health=0;
  if(view==4||view==23)g.m_inventoryOpen=true;
+ // 24-27: every weapon and its ammunition in the same pack, including
+ // a three-digit count, a partial magazine and a completely loaded pool.
+ if(view>=24&&view<=27){
+  g.grantHandgun(36);g.grantMachinePistol(130);g.grantSniper(5);
+  g.m_player.pool(WeaponId::Handgun)={view==25?1000:36,7};
+  g.m_player.pool(WeaponId::MachinePistol)={130,24};
+  g.m_player.pool(WeaponId::Sniper)={5,5};
+  g.m_inventoryOpen=true;
+  const int key[]={2000+int(WeaponId::Shotgun),1000+int(WeaponId::Handgun),1000+int(WeaponId::MachinePistol),1000+int(WeaponId::Sniper)};
+  const auto items=g.inventoryItems();
+  for(int i=0;i<int(items.size());++i)if(items[size_t(i)].key==key[view-24])g.m_inv.selected=i;
+ }
  // 23: the pack mid-drag, the long gun taken off its mount and carried over the grid.
  if(view==23){auto press=[&](int x,int y,bool held){InputState c{};c.fire=held;c.pointerX=Inv::pointer(x);c.pointerY=Inv::pointer(y);g.update(c,1.f/60);};
   const auto r=inventorySlotRect(0);press(r.x+60,r.y+70,false);press(r.x+60,r.y+70,true);press(r.x+200,r.y+20,true);press(Inv::GridX+90,Inv::GridY+130,true);}

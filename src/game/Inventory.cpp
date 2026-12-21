@@ -30,7 +30,7 @@ std::vector<Game::InvItem> Game::inventoryItems()const{
  if(m_medkits>0){InvItem it;it.key=MedkitKey;it.w=it.h=2;it.count=m_medkits;it.weight=.8f*m_medkits;it.name="FIRST AID KIT";it.text="Dressings and a stimulant. Gives back 35 health.";items.push_back(it);}
  weapons([&](const WeaponDef& def){
   const int n=m_player.pool(def.id).total;if(n<=0)return;
-  InvItem it;it.key=FirstAmmoKey+int(def.id);it.count=n;it.w=it.h=1;it.weight=n*.02f;it.name=std::string(def.cycle.caliber)+" ROUNDS";it.text=std::string("Ammunition for the ")+def.label+".";items.push_back(it);});
+  InvItem it;it.key=FirstAmmoKey+int(def.id);it.count=n;it.w=it.h=1;it.weight=n*.02f;it.name=std::string(def.cycle.caliber)+" ROUNDS";it.text=std::string("For the ")+def.label+". Total includes loaded rounds.";items.push_back(it);});
  for(const auto& q:m_questItems){
   if(q.id==HandgunItem||q.id==MachinePistolItem||q.id==SniperItem)continue;
   InvItem it;it.key=QuestKey;it.quest=q.id;it.count=q.count;it.w=it.h=1;it.weight=.1f*q.count;it.name=questItemName(q.id);it.text="Kept for the job it belongs to.";
@@ -141,6 +141,14 @@ bool Game::testInventory(){
  g.update(i,.02f);i={};i.forward=true;i.mouseDx=100;g.update(i,.02f);check(length(g.player().pos-pos)==0,"the world holds still");
  g.m_medkits=2;g.m_player.health=40;g.giveQuestItem(stateId("keycard"),1);
  auto find=[&](int key){const auto items=g.inventoryItems();for(int n=0;n<int(items.size());++n)if(items[size_t(n)].key==key)return std::pair{n,items[size_t(n)]};return std::pair{-1,InvItem{}};};
+ {auto& pool=g.m_player.pool(WeaponId::Shotgun);const auto saved=pool;
+  for(int loaded:{0,4,6}){
+   pool={6,loaded};const auto ammo=find(FirstAmmoKey+int(WeaponId::Shotgun)).second;
+   const auto hud=g.hudAmmo();
+   check(ammo.count==6&&hud.shown&&hud.loaded==loaded&&hud.reserve==6-loaded&&ammo.count==hud.loaded+hud.reserve,
+         "pack total includes loaded shells, HUD reserve excludes them");
+  }
+  pool=saved;}
  check(find(QuestKey).first>=0&&find(QuestKey).second.name=="KEYCARD","a quest item is listed by name");
  check(find(FirstWeaponKey+int(WeaponId::Shotgun)).second.slot==0,"the shotgun sits in the first large slot");
  auto press=[&](int x,int y,bool held){InputState c{};c.fire=held;c.pointerX=x;c.pointerY=y;g.update(c,.02f);};

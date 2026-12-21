@@ -38,5 +38,67 @@
     paintNativeFloor(10,10,11,11,15);
     require(std::find(doc.lines.begin(),doc.lines.end(),visualLine)!=doc.lines.end()&&std::find(doc.lines.begin(),doc.lines.end(),shapedLine)!=doc.lines.end(),"Floor painting cuts unrelated decorative geometry");
     require(validateDocument(),"Engine rejected native architecture after floor painting");
-    report<<"PASS: decorative/non-solid native structures are not full-cell floors and survive floor painting\n";
+    report<<"PASS: decorative/non-solid native structures are not full-cell floors and survive floor painting\n"<<std::flush;
+
+    reset();autoDressingEnabled=true;richDetail=autoDetail=true;
+    for(int y=0;y<24;++y)for(int x=0;x<24;++x)doc.paint(0,0,x,y,x>=4&&x<=14&&y>=4&&y<=12?'.':'#');
+    lastRoomX=8;lastRoomY=8;
+    auto roomCells=roomAt(8,8);
+    int bench=retro::model::lab_clean_bench;const auto& benchDim=retro::model::size[bench];
+    doc.add({"FIXTURE","0",std::to_string(bench),"8","6","0",nativeNumber(benchDim[0]),nativeNumber(benchDim[1]),nativeNumber(benchDim[2]),"0","1"});
+    auto userBench=doc.lines[doc.records("FIXTURE",0).back()];
+    require(dressingTheme(roomCells)==3,"User lab clean bench did not infer Lab & clinic theme");
+    dressRoomCells(roomCells);
+    bool labChair=false;
+    for(auto i:doc.records("FIXTURE",0)){auto f=NativeDocument::fields(doc.lines[i]);
+      if(int(number(f[2],-1))==retro::model::scrap_chair){
+        require(std::abs(number(f[3],0)-8)<.35f&&number(f[4],0)>6&&number(f[4],0)<9&&std::cos(number(f[9],0))<-.9f,"Lab bench chair did not sit facing the clean bench");
+        labChair=true;
+      }
+    }
+    require(labChair,"Autodressing did not pair a chair with the lab clean bench");
+    auto beforeShuffle=doc.text();
+    shuffleRoomDressing();
+    require(doc.text()!=beforeShuffle&&dressingSeedFor(roomCells)==1,"Shuffle room did not advance seed and re-layout automatic pieces");
+    require(std::find(doc.lines.begin(),doc.lines.end(),userBench)!=doc.lines.end(),"Shuffle room altered a user-placed fixture");
+    cycleRoomTheme();
+    require(dressingStoredTheme(roomCells)==4,"Cycle room theme did not advance from Lab & clinic (3) to Locker bay (4)");
+    require(std::find(doc.lines.begin(),doc.lines.end(),userBench)!=doc.lines.end(),"Cycle room theme altered a user-placed fixture");
+    require(validateDocument(),"Engine rejected room after shuffle and theme cycle");
+    report<<"PASS: lab clean bench anchor pairing, room shuffle seed, and theme cycling preserve user pieces and pass engine validation\n"<<std::flush;
+
+    reset();autoDressingEnabled=true;richDetail=autoDetail=true;
+    for(int y=0;y<24;++y)for(int x=0;x<24;++x)doc.paint(0,0,x,y,x>=3&&x<=16&&y>=3&&y<=13?'.':'#');
+    lastRoomX=9;lastRoomY=8;
+    auto bigCells=roomAt(9,8);
+    dressRoomCells(bigCells,1);
+    int loungeSofas=0,loungeArmchairs=0;
+    for(auto i:doc.records("FIXTURE",0)){auto f=NativeDocument::fields(doc.lines[i]);
+      int m=int(number(f[2],-1));
+      if(m==retro::model::office_couch_green||m==retro::model::fur_sofa)++loungeSofas;
+      if(m==retro::model::office_armchair_green||m==retro::model::fur_armchair)++loungeArmchairs;
+    }
+    require(loungeSofas==2&&loungeArmchairs==2,"Large lounge did not pair both sofas with their matching armchairs");
+    clearAutomaticRoom(bigCells,"FIXTURE");
+    dressRoomCells(bigCells,2);
+    auto wallsNow=barriers();bool hasIsland=false;
+    for(auto i:doc.records("FIXTURE",0)){auto f=NativeDocument::fields(doc.lines[i]);
+      int m=int(number(f[2],-1));
+      if(auto box=creationBox(f);box&&dressingIslandPiece(m)&&dressingIsIslandSpot(*box,wallsNow))hasIsland=true;
+    }
+    require(hasIsland,"Spacious storage room did not place any center-room island piece");
+    size_t autoCountBeforePin=0;
+    for(auto i:doc.records("FIXTURE",0))autoCountBeforePin+=doc.automatic(i,0);
+    require(autoCountBeforePin>0,"Room had no automatic fixtures before pinning");
+    pinRoomDressing();
+    size_t autoCountAfterPin=0;
+    for(auto i:doc.records("FIXTURE",0))autoCountAfterPin+=doc.automatic(i,0);
+    require(autoCountAfterPin==0,"Pin room dressing left automatic fixtures unclaimed");
+    std::vector<std::string> pinnedLines;
+    for(auto i:doc.records("FIXTURE",0))pinnedLines.push_back(doc.lines[i]);
+    shuffleRoomDressing();
+    for(const auto& line:pinnedLines)
+      require(std::find(doc.lines.begin(),doc.lines.end(),line)!=doc.lines.end(),"Shuffling after pinRoomDressing removed or altered a pinned fixture");
+    require(validateDocument(),"Engine rejected spacious room after multi-sofa pairing, center islands, and pinning");
+    report<<"PASS: multi-sofa lounge pairing, spacious center-room island placement, and pinRoomDressing preserve claimed decor and pass engine validation\n";
   }

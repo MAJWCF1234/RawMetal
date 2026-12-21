@@ -455,12 +455,24 @@ void SoftwareRenderer::drawHologramTitle(const Game& game,unsigned tick){
    const auto& s=Spots[which];uiTextRight(s.x+s.w-38+dx,s.y+s.h/2-10+dy,20,word.c_str(),ok?rgb(255,176,74):word=="OFFLINE"?rgb(255,86,69):rgb(255,176,74),Mono,13,(on?1.f:.7f)*alpha,2);}}
  // The feed's card: which camera of four, where; it rolls when the feed changes.
  {int dx=0,dy=0;holoRoll(time-h.cameraAt,.4f,dx,dy);
+  // Keep the brass lettering legible even over the pool of molten metal.
+  // Feather the shadow out across the scene, leaving the live feed visible.
+  for(int y=std::max(0,int(510*k));y<std::min(Hc,int(890*k));++y){
+   const float v=(y/k-700.f)/190.f;
+   for(int x=std::max(0,int(970*k));x<W;++x){
+    const float u=(x/k-1490.f)/520.f,a=std::clamp(1-u*u-v*v,0.f,1.f);
+    if(a>0)blendCanvas(x,y,rgb(6,6,5),.75f*a*a*(3-2*a));
+   }
+  }
   piece(Bake_t_cam,dx,dy,1,1);
-  std::string place=game.world().custom()?game.world().customMapName():!game.world().campaign()?"Ashfall":CampaignMapNames[game.level()];
+  std::string place=game.titleCameraLocation();
+  std::string district=game.world().custom()?game.world().customMapName():!game.world().campaign()?"Ashfall":CampaignMapNames[game.level()];
   place=title(place);while(place.size()>4&&uiTextWidth(place.c_str(),Tahoma,28,1)>303)place=place.substr(0,place.size()-4)+"...";
   char numbers[24];std::snprintf(numbers,sizeof numbers,"%02d / %02d",h.camera+1,Game::TitleCameras);
   const int width=uiTextRight(1496+dx,644+dy,23,numbers,rgb(255,176,74),Mono,16,1,2);
-  uiTextRight(1496+dx-width-14,644+dy,23,"CCTV",rgb(232,174,92),Mono,16,1,2);
+  district=upper(district);
+  while(district.size()>4&&uiTextWidth(district.c_str(),Mono,16,2)>145)district=district.substr(0,district.size()-4)+"...";
+  uiTextRight(1496+dx-width-14,644+dy,23,(district+"  CCTV").c_str(),rgb(232,174,92),Mono,16,1,2);
   uiTextRight(1496+dx,672+dy,35,place.c_str(),rgb(255,224,166),Tahoma,28,1,1);
   piece(Bake_t_feed,dx,dy,1,1);
   // The lit bar: the feed being shown, with its glow (#ffb04a, 0 0 8px).
@@ -523,8 +535,9 @@ void SoftwareRenderer::drawStudyAmmo(const Game& game,float hud){
  const auto ammo=game.hudAmmo();const auto w=ammo.weapon;
  const char* gun=w==WeaponId::Shotgun?"SHOTGUN":w==WeaponId::Handgun?"HANDGUN":w==WeaponId::MachinePistol?"MAC-11":w==WeaponId::Sniper?"SNIPER":"";
  std::snprintf(b,sizeof b,"%s%s%s",upper(ammo.caliber).c_str(),*gun?" / ":"",gun);uiTextIn(1443,795,13,b,paint,Bold,13,hud);
- std::snprintf(b,sizeof b,"%02d",ammo.loaded);const int lw=uiTextIn(1443,808,49,b,ammo.loaded==0?rgb(255,86,69):paint,Impact,45,hud,2);
- std::snprintf(b,sizeof b,"/ %02d",ammo.reserve);uiTextIn(1443+lw+8,833,22,b,rgb(193,187,164),Mono,19,hud);
+ std::snprintf(b,sizeof b,"%02d",ammo.loaded);uiTextIn(1443,808,49,b,ammo.loaded==0?rgb(255,86,69):paint,Impact,45,hud,2);
+ uiTextRight(1558,814,14,"RESERVE",rgb(210,201,175),Bold,12,hud,1);
+ std::snprintf(b,sizeof b,"%02d",ammo.reserve);uiTextRight(1558,830,25,b,rgb(225,218,192),Mono,22,hud);
  // A pip a round across the study's 115: six shells at its own size, longer magazines finer, the MAC-11 in two rows.
  const int cap=std::max(1,ammo.capacity),rows=cap>16?2:1,per=(cap+rows-1)/rows;const float pitch=std::min(19.6f,116.f/per);const int pw=std::max(2,int(pitch*.86f)),ph=rows>1?3:6;
  for(int i=0;i<cap;++i){const int c=i%per,r=i/per;fill(1443+int(c*pitch),860+r*4,pw,ph,i<ammo.loaded?paint:rgb(193,210,205),(i<ammo.loaded?1.f:.28f)*hud);}
