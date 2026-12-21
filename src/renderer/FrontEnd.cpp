@@ -29,7 +29,7 @@ std::string upper(std::string s){for(auto& c:s)c=char(std::toupper(static_cast<u
 const char* SoftwareRenderer::titleBuild(){return "V1.9.16  CHAPTER 1";}   // the build line on the title and every menu
 void SoftwareRenderer::drawTitle(const Game& game){
  static unsigned tick=0;++tick;const bool blink=(tick/30)%2==0;
- if(!hardwarePresentsWindow())for(auto&p:m_pixels)p=shade(p,.45f);
+ if(!hardwarePresentsWindow()){const float exposure=titleExposure(game);for(auto&p:m_pixels)p=shade(p,exposure);}
  const auto bone=rgb(236,228,214),dim=rgb(160,174,172),red=rgb(255,86,69),amber=rgb(255,173,57);
  const auto page=game.customMapsOpen()?Game::TitlePage::Main:game.titlePage();
  const bool main=page==Game::TitlePage::Main&&!game.customMapsOpen();

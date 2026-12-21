@@ -1673,7 +1673,7 @@ struct Editor {
   void ideasFor(int after) {
     ideas.clear();
     if (after == 1 || after == CorridorTool)
-      ideas = {{L"Light it evenly", 1}, {L"Make it cosy", 6}, {L"Join with a corridor", 4}};
+      ideas = {{L"Shuffle room", 15}, {L"Cycle room style", 16}, {L"Join with a corridor", 4}};
     else if (after == 6)
       ideas = {{L"Light the room evenly", 1}, {L"Make it eerie", 7}, {L"Cold lab light", 9}};
     else if (after == 16)
@@ -1681,9 +1681,9 @@ struct Editor {
     else if (after == ShapeDrawTool)
       ideas = {{L"Make walls", 11}, {L"Make a block", 12}, {L"Make terraces", 13}};
     else if (after == 13 || after == CreatureTool)
-      ideas = {{L"Alarm red", 8}, {L"Furnish as a lab", 2}};
+      ideas = {{L"Alarm red", 8}, {L"Furnish as a lab", 2}, {L"Shuffle room", 15}};
     else if (after == 8 || after == 20)
-      ideas = {{L"Furnish as a lab", 2}, {L"Furnish as an office", 3}};
+      ideas = {{L"Shuffle room", 15}, {L"Cycle room style", 16}, {L"Keep room decor", 17}};
     for (size_t i = 0; i < ideaButtons.size(); ++i)
       if (i < ideas.size())
         SetWindowTextW(ideaButtons[i], (L"\u2192 " + ideas[i].label).c_str());
@@ -1722,6 +1722,15 @@ struct Editor {
       break;
     case 11: case 12: case 13:
       makeFromOutline(action - 11);
+      break;
+    case 15:
+      shuffleRoomDressing();
+      break;
+    case 16:
+      cycleRoomTheme();
+      break;
+    case 17:
+      pinRoomDressing();
       break;
     }
     celebrate();
@@ -5344,6 +5353,8 @@ struct Editor {
         return true;
     }
     if(ctrl&&shift&&(msg.wParam=='N'||msg.wParam=='D')){handleLayerCommand(msg.wParam=='N'?LayerNew:LayerDuplicate,0);return true;}
+    if(ctrl&&shift&&msg.wParam=='V'){cycleRoomTheme();return true;}
+    if(ctrl&&shift&&msg.wParam=='K'){pinRoomDressing();return true;}
     if (ctrl) {
       int id = msg.wParam == 'Z'   ? (shift ? Redo : Undo)
                : msg.wParam == 'Y' ? Redo
@@ -5389,7 +5400,10 @@ struct Editor {
       return true;
     }
     if (msg.wParam == 'V' && !ctrl) {
-      varySelected();
+      if (shift)
+        shuffleRoomDressing();
+      else
+        varySelected();
       return true;
     }
     if (msg.wParam == 'P' && !ctrl) {
@@ -9595,7 +9609,8 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
     // Skirtings, rails and cornices (thin boxes you walk through) are drawn faint, or a dressed room's plan is a bar code.
     if (f[0] == "STRUCT" && f.size() > 10 && f[10] == "0" && std::min(object.width, object.depth) < .2f)
       color = RGB(GetRValue(color) * 28 / 100, GetGValue(color) * 28 / 100, GetBValue(color) * 28 / 100);
-    bool dotted = f[0] == "ZONE" || f[0] == "SCRIPT_EVENT";
+    bool dotted = f[0] == "ZONE" || f[0] == "SCRIPT_EVENT" ||
+                  (f[0] == "FIXTURE" && e->doc.automatic(index, e->recordFloor(index)));
     auto p = pen(1, color, dotted ? PS_DOT : PS_SOLID);
     auto oldPen = SelectObject(dc, p),
          oldBrush = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
@@ -9773,6 +9788,8 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
     }
     hw = int(std::max(4.f, halfW * cell)), hd = int(std::max(4.f, halfD * cell));
     name = plainKind(NativeDocument::fields(e->doc.lines[size_t(index)])[0]);
+    if (e->doc.automatic(size_t(index), e->recordFloor(size_t(index))))
+      name += L" · auto";
     return true;
   };
   locate(e->record, pickedX, pickedY, pickedW, pickedD, pickedName);
@@ -11249,6 +11266,15 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     wchar_t executable[32768]{};
     GetModuleFileNameW(nullptr, executable, 32768);
     e.root = fs::path(executable).parent_path();
+    for (fs::path probe = e.root; !probe.empty() && !fs::exists(e.root / L"custom maps" / L"GUIDE.html");
+         probe = probe.parent_path()) {
+      if (fs::exists(probe / L"custom maps" / L"GUIDE.html")) {
+        e.root = probe;
+        break;
+      }
+      if (probe == probe.root_path())
+        break;
+    }
     {
       std::error_code ec;
       fs::create_directories(e.root / L".build", ec);
