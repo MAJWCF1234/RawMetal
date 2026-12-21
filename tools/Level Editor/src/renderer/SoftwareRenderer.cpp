@@ -1610,30 +1610,118 @@ void SoftwareRenderer::drawInventory(const Game& game){
  const auto paper=rgb(226,220,205),amber=rgb(214,150,60),red=rgb(214,32,26),muted=rgb(138,132,118),slate=rgb(16,18,16),steel=rgb(40,44,40);
  using I=Game::Inv;
  fill(0,0,m_width,m_height,rgb(0,0,0),.55f);
- // Orthographic thumbnails use the same textured meshes as the world items.
- auto icon=[&](Mesh&mesh,const Texture&texture,int ix,int iy,int iw,int ih,bool gun){
-  if(iw<4||ih<4||mesh.triangles.empty())return;
-  auto center=(mesh.minimum+mesh.maximum)*.5f;
-  auto project=[&](Point3 p){p=p-center;return gun?Point3{-p.z,p.y,p.x}:Point3{p.x*.94f+p.z*.34f,p.y,p.z*.94f-p.x*.34f};};
-  float rx=.001f,ry=.001f;for(auto&t:mesh.triangles)for(auto&v:t.v){auto p=project(v.p);rx=std::max(rx,std::fabs(p.x));ry=std::max(ry,std::fabs(p.y));}
-  float scale=std::min((iw-4)/(2*rx),(ih-4)/(2*ry));std::vector<float> depth(iw*ih,1e9f);
-  for(auto&t:mesh.triangles){Point3 p[3];for(int k=0;k<3;++k){p[k]=project(t.v[k].p);p[k].x=iw*.5f+p[k].x*scale;p[k].y=ih*.5f-p[k].y*scale;}
+ // Render the weapon's resting pose once per fixed slot, drag or inspection
+ // size. The supersampled depth buffer also gives us an edge light and contact
+ // shadows between the grip, receiver and barrel without a second mesh pass.
+ auto icon=[&](const Mesh& mesh,const Texture& texture,int ix,int iy,int width,int height,bool profile,WeaponId id=WeaponId::Fists){
+  if(width<12||height<12||mesh.triangles.empty())return;
+  const bool weapon=id!=WeaponId::Fists;
+  auto composite=[&](const InventoryIcon& art){
+   for(int y=0;y<height;++y)for(int x=0;x<width;++x){
+    const auto pixel=art.pixels[size_t(y*width+x)];
+    if(pixel)blend(ix+x,iy+y,pixel,float(pixel>>24)/255.f);
+   }
+  };
+  if(weapon)for(const auto& art:m_inventoryIcons)if(art.id==id&&art.width==width&&art.height==height){composite(art);return;}
+  const auto& tris=weapon&&!mesh.bindTriangles().empty()?mesh.bindTriangles():mesh.triangles;
+  // The loose ejection shell belongs to the pump animation.
+  auto visible=[&](const MeshTriangle& t){return id!=WeaponId::Shotgun||t.part!=3;};
+  const int ss=weapon?3:1,iw=width*ss,ih=height*ss;
+  const auto center=(mesh.minimum+mesh.maximum)*.5f;
+  auto project=[&](Point3 p){
+   p=p-center;
+   if(!profile)return Point3{p.x*.94f+p.z*.34f,p.y,p.z*.94f-p.x*.34f};
+   if(!weapon)return Point3{-p.z,p.y,p.x};
+   // The MAC is authored muzzle-forward on the opposite axis.
+   if(id==WeaponId::MachinePistol){p.x=-p.x;p.z=-p.z;}
+   // Slightly above and behind the stock. Leave the sights clear of the barrel.
+   const float x=-.9781f*p.z-.2079f*p.x,z=-.2079f*p.z+.9781f*p.x;
+   const float y=.9613f*p.y+.2756f*z;
+   return Point3{.9986f*x-.0523f*y,.0523f*x+.9986f*y,.9613f*z-.2756f*p.y};
+  };
+  float x0=1e9f,x1=-1e9f,y0=1e9f,y1=-1e9f;
+  for(const auto& t:tris)if(visible(t))for(const auto& v:t.v){
+   const auto p=project(v.p);x0=std::min(x0,p.x);x1=std::max(x1,p.x);y0=std::min(y0,p.y);y1=std::max(y1,p.y);
+  }
+  const int pad=weapon?5:2;
+  const float scale=std::min(float(iw-2*pad*ss)/std::max(.001f,x1-x0),float(ih-2*pad*ss)/std::max(.001f,y1-y0));
+  std::vector<float> depth(size_t(iw*ih),1e9f);
+  std::vector<std::uint32_t> color(weapon?size_t(iw*ih):0);
+  for(const auto& t:tris){
+   if(!visible(t))continue;
+   Point3 p[3];for(int k=0;k<3;++k)p[k]=project(t.v[k].p);
+   float diffuse=1,strip=0;
+   if(weapon){
+    const auto u=p[1]-p[0],v=p[2]-p[0];
+    Point3 n{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
+    const float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);if(len<1.e-12f)continue;
+    n=n*((n.z>0?-1.f:1.f)/len);
+    // Broad overhead work light, narrow cool reflection, low bounce from the case.
+    const float key=std::max(0.f,-.38f*n.x+.84f*n.y-.39f*n.z);
+    diffuse=.57f+1.16f*key+.20f*std::max(0.f,n.x);
+    const float reflectY=-2*n.z*n.y;
+    strip=std::pow(std::max(0.f,1-std::fabs(reflectY-.85f)),6.f)*106
+         +std::pow(std::max(0.f,1-std::fabs(reflectY+.68f)),5.f)*43;
+   }
+   for(auto& q:p){q.x=iw*.5f+(q.x-(x0+x1)*.5f)*scale;q.y=ih*.5f-(q.y-(y0+y1)*.5f)*scale;q.z*=scale;}
    float det=(p[1].y-p[2].y)*(p[0].x-p[2].x)+(p[2].x-p[1].x)*(p[0].y-p[2].y);if(std::fabs(det)<.001f)continue;
    int left=std::max(0,int(std::floor(std::min({p[0].x,p[1].x,p[2].x})))),right=std::min(iw-1,int(std::ceil(std::max({p[0].x,p[1].x,p[2].x}))));
    int top=std::max(0,int(std::floor(std::min({p[0].y,p[1].y,p[2].y})))),bottom=std::min(ih-1,int(std::ceil(std::max({p[0].y,p[1].y,p[2].y}))));
    for(int py=top;py<=bottom;++py)for(int px=left;px<=right;++px){float a=((p[1].y-p[2].y)*(px+.5f-p[2].x)+(p[2].x-p[1].x)*(py+.5f-p[2].y))/det,b=((p[2].y-p[0].y)*(px+.5f-p[2].x)+(p[0].x-p[2].x)*(py+.5f-p[2].y))/det,c=1-a-b;
     if(a<0||b<0||c<0)continue;float z=a*p[0].z+b*p[1].z+c*p[2].z;if(z>=depth[py*iw+px])continue;depth[py*iw+px]=z;
-    put(ix+px,iy+py,sample(texture,a*t.v[0].u+b*t.v[1].u+c*t.v[2].u,a*t.v[0].v+b*t.v[1].v+c*t.v[2].v));
+    const auto albedo=sample(texture,a*t.v[0].u+b*t.v[1].u+c*t.v[2].u,a*t.v[0].v+b*t.v[1].v+c*t.v[2].v);
+    if(!weapon){put(ix+px,iy+py,albedo);continue;}
+    const float r=float((albedo>>16)&255),g=float((albedo>>8)&255),blue=float(albedo&255);
+    // The stock and steel share an atlas. Preserve the grain in warm texels
+    // while letting the cooler blued metal carry the narrow reflection.
+    const float wood=std::clamp((r-blue-5.f)/30.f,0.f,1.f);
+    // A broad softbox reflection breaks up large, flat, dark metal faces.
+    const float across=(float(px)/iw-.42f)*3.4f;
+    const float sheen=std::max(0.f,1-across*across)*std::min(1.f,diffuse);
+    const float glint=(strip+sheen*16.f)*(1-.85f*wood);
+    const float light=diffuse*(1+.19f*wood);
+    // Roll off polished highlights instead of clipping the pistol slide.
+    auto byte=[](float x){return int(x<180.f?x:180.f+75.f*(x-180.f)/(x-105.f));};
+    color[size_t(py*iw+px)]=rgb(byte(r*light+.88f*glint),byte(g*light+glint),byte(blue*light+1.1f*glint));
    }
   }
+  if(!weapon)return;
+  auto& art=m_inventoryIcons.emplace_back(InventoryIcon{id,width,height,std::vector<std::uint32_t>(size_t(width*height))});
+  for(int y=0;y<height;++y)for(int x=0;x<width;++x){
+   int r=0,g=0,b=0,coverage=0;
+   for(int sy=0;sy<ss;++sy)for(int sx=0;sx<ss;++sx){
+    const int j=(y*ss+sy)*iw+x*ss+sx;
+    auto c=color[size_t(j)];if(!c)continue;
+    const float z=depth[size_t(j)];
+    const float occlusion=(depth[j-ss*iw]<z-ss? .23f:0.f)+(depth[j-ss]<z-ss? .15f:0.f);
+    const float edge=(depth[j-ss*iw]>z+ss? .76f:0.f)+(depth[j-ss]>z+ss? .24f:0.f);
+    const int cr=(c>>16)&255,cg=(c>>8)&255,cb=c&255;
+    const float rim=edge*(cr>cb+15?54.f:86.f);
+    auto edgeLight=[&](int value){return int(value*(1-occlusion)+rim*(1-value/255.f));};
+    r+=edgeLight(cr);g+=edgeLight(cg);b+=edgeLight(cb);
+    ++coverage;
+   }
+   if(coverage)art.pixels[size_t(y*width+x)]=(rgb(r/coverage,g/coverage,b/coverage)&0xffffffu)|(std::uint32_t(coverage*255/(ss*ss))<<24);
+  }
+  // Soft drop shadow baked into the transparent margin, independent of panel colour.
+  for(int y=4;y<height;++y)for(int x=3;x<width-1;++x){
+   auto& pixel=art.pixels[size_t(y*width+x)];if(pixel)continue;
+   int opacity=0;
+   for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){
+    const auto above=art.pixels[size_t((y-3+dy)*width+x-2+dx)];
+    if(above&0xffffffu)opacity+=int(above>>24);
+   }
+   pixel=std::uint32_t(opacity/16)<<24;
+  }
+  composite(art);
  };
  // No picture for this gun yet? Write its name in the box and get on with your life.
  auto picture=[&](const Game::InvItem&it,int x,int y,int w,int h){
-  if(it.weapon){switch(WeaponId(it.key-1000)){
-   case WeaponId::Shotgun:icon(m_weaponMesh,m_weaponTexture,x,y,w,h,true);break;
-   case WeaponId::Sniper:icon(m_sniperMesh,m_sniperTexture,x,y,w,h,true);break;
-   case WeaponId::Handgun:icon(m_handgunMesh,m_handgunTexture,x,y,w,h,true);break;
-   case WeaponId::MachinePistol:icon(m_macMesh,m_macTexture,x,y,w,h,true);break;
+  if(it.weapon){const auto id=WeaponId(it.key-1000);switch(id){
+   case WeaponId::Shotgun:icon(m_weaponMesh,m_weaponTexture,x,y,w,h,true,id);break;
+   case WeaponId::Sniper:icon(m_sniperMesh,m_sniperTexture,x,y,w,h,true,id);break;
+   case WeaponId::Handgun:icon(m_handgunMesh,m_handgunTexture,x,y,w,h,true,id);break;
+   case WeaponId::MachinePistol:icon(m_macMesh,m_macTexture,x,y,w,h,true,id);break;
    default:break;}return;}
   if(it.key>=2000){switch(WeaponId(it.key-2000)){
    case WeaponId::Shotgun:icon(m_shellsMesh,m_shellsTexture,x,y,w,h,false);break;
@@ -1665,15 +1753,19 @@ void SoftwareRenderer::drawInventory(const Game& game){
   uiEkg(423,267,90,29,tone,.95f,game.elapsed(),float(hp));
   for(int i=0;i<10;++i)fill(297+int(i*17.6f),310,14,6,hp>i*10?rgb(174,194,161):rgb(193,210,205),hp>i*10?1.f:.28f);}
  // The mounts: what is on each, whether it is in the hand, its rounds.
- auto rounds=[&](const Game::InvItem& it){const auto w=WeaponId(it.key-1000);const auto& pool=game.player().pool(w);std::snprintf(b,sizeof b,"%02d / %02d",pool.loaded,std::max(0,pool.total-pool.loaded));return std::string(b);};
+ auto rounds=[&](const Game::InvItem& it){
+  const auto& pool=game.player().pool(WeaponId(it.key-1000));
+  std::snprintf(b,sizeof b,"%d LOADED   %d RES",pool.loaded,pool.reserve());
+  return std::string(b);
+ };
  for(int s=0;s<I::Slots;++s){const auto r=Game::inventorySlotRect(s);const Game::InvItem* on=nullptr;int index=-1;
   for(int i=0;i<int(items.size());++i)if(items[size_t(i)].slot==s){on=&items[size_t(i)];index=i;}
   const bool lit=index==chosen&&on;uiBakeAt(lit?Bake_p_mount_s:Bake_p_mount,r.x-8,r.y-(lit?9:8));
   uiTextIn(r.x+21,r.y+17,20,s<I::LargeSlots?"LONG GUN":"SIDEARM",label,Mono,17,1,1);
   if(!on){uiTextRight(r.x+393,r.y+17,20,"EMPTY",sand,Mono,17,.7f,1);continue;}
   uiTextRight(r.x+393,r.y+17,20,on->held?"IN HAND":"HOLSTERED",ice,Mono,17,1,1);
-  picture(*on,r.x+19,r.y+32,375,131);
-  uiTextIn(r.x+20,r.y+156,23,up(on->name).c_str(),cream,Mono,19,1,1);uiTextRight(r.x+393,r.y+156,23,rounds(*on).c_str(),ice,Mono,19,1,1);}
+  picture(*on,r.x+19,r.y+33,375,123);
+  uiTextIn(r.x+20,r.y+156,23,up(on->name).c_str(),cream,Mono,19,1,1);uiTextRight(r.x+393,r.y+156,23,rounds(*on).c_str(),ice,Mono,16,1,1);}
  // The backpack: lamps a cell in four, the count, then what rides in it.
  {const int lamps=I::Cols*I::Rows/4,lit=(used+3)/4;for(int i=0;i<lamps;++i)fill(819+i*8,177,6,9,i<lit?rgb(233,177,92):rgb(58,52,39),1);
   std::snprintf(b,sizeof b,"%d / %d",used,I::Cols*I::Rows);uiTextRight(1012,165,22,b,sand,Mono,17,1,1);}
@@ -1681,11 +1773,24 @@ void SoftwareRenderer::drawInventory(const Game& game){
   const int kind=it.w>=5?Bake_p_cargo52:it.w>=2?Bake_p_cargo22:Bake_p_cargo11;
   if(it.w==it.h||it.w>=5)uiBakeAt(kind+(on?1:0),r.x-5,r.y-5,1,r.w+10,r.h+10);
   else{fill(r.x,r.y,r.w,r.h,on?rgb(131,99,59):rgb(90,85,70),1);frame(r.x,r.y,r.w,r.h,on?rgb(228,179,97):rgb(118,106,80),1);}
-  picture(it,r.x+5,r.y+5,r.w-10,r.h-10);
+  if(it.key>=2000)picture(it,r.x+3,r.y+13,r.w-6,r.h-17);
+  else picture(it,r.x+5,r.y+5,r.w-10,r.h-10);
   if(!it.weapon&&it.key==100)uiTextIn(r.x+6,r.y,r.h,up(it.name).substr(0,size_t(r.w/10)).c_str(),cream,Mono,15);
-  std::string n=it.weapon?rounds(it).substr(0,2):(it.count>1||it.key>=2000)?std::to_string(it.count):"";
-  if(it.weapon&&n=="00")n.clear();
-  if(!n.empty()){const int nw=uiTextWidth(n.c_str(),Mono,17)+6;fill(r.x+r.w-3-nw,r.y+r.h-23,nw,20,rgb(18,16,12),1);uiTextIn(r.x+r.w-nw,r.y+r.h-23,20,n.c_str(),rgb(226,220,198),Mono,17);}}
+  if(it.key>=2000){
+   // The pack counts every round carried. Keep label and count on separate lines even when
+   // everything is loaded and the HUD quite correctly says zero reserve.
+   fill(r.x+2,r.y+2,r.w-4,14,rgb(18,16,12),.92f);
+   uiTextIn(r.x+(r.w-uiTextWidth("TOTAL",Bold,12,1))/2,r.y+2,14,"TOTAL",sand,Bold,12,1,1);
+   const auto n=std::to_string(it.count);
+   const int nw=uiTextWidth(n.c_str(),Mono,17)+6;
+   fill(r.x+r.w-2-nw,r.y+r.h-20,nw,18,rgb(18,16,12),.98f);
+   uiTextRight(r.x+r.w-5,r.y+r.h-20,18,n.c_str(),cream,Mono,17);
+  }else if(it.weapon||it.count>1){
+   const auto n=it.weapon?std::to_string(game.player().pool(WeaponId(it.key-1000)).loaded)+" LOADED":std::to_string(it.count);
+   const int nw=uiTextWidth(n.c_str(),Mono,15)+8;
+   fill(r.x+r.w-3-nw,r.y+r.h-23,nw,20,rgb(18,16,12),1);uiTextIn(r.x+r.w+1-nw,r.y+r.h-23,20,n.c_str(),cream,Mono,15);
+  }
+ }
  // What is chosen: its kind and weight, its picture on the bench, its name, what it is, what it holds.
  if(!items.empty()){const auto&it=items[size_t(chosen)];
   uiTextIn(1081,166,21,it.weapon?"WEAPON":it.key>=2000?"AMMUNITION":"ITEM",cream,Bold,17,1,1);
@@ -1693,20 +1798,23 @@ void SoftwareRenderer::drawInventory(const Game& game){
   picture(it,1106,212,343,173);
   std::string name=up(it.name);while(name.size()>4&&uiTextWidth(name.c_str(),Impact,42,1)>395)name=name.substr(0,name.size()-4)+"...";
   uiTextIn(1083,424,43,name.c_str(),rgb(7,8,7),Impact,42,.6f,1);uiTextIn(1081,421,43,name.c_str(),rgb(221,220,209),Impact,42,1,1);
-  const WeaponId gun=WeaponId(it.key-1000);
-  if(it.weapon){const auto& pool=game.player().pool(gun);const auto& def=playerWeaponDef(gun);std::snprintf(b,sizeof b,"%s / %d LOADED",up(def.cycle.caliber).c_str(),pool.loaded);}
-  else if(it.key>=2000)std::snprintf(b,sizeof b,"%d ROUNDS",it.count);else std::snprintf(b,sizeof b,"%d CARRIED",it.count);
+  const bool hasRounds=it.weapon||it.key>=2000;
+  const WeaponId gun=hasRounds?WeaponId(it.key-(it.weapon?1000:2000)):WeaponId::Fists;
+  if(hasRounds){
+   const auto& pool=game.player().pool(gun);
+   std::snprintf(b,sizeof b,"%s   /   %d TOTAL",up(playerWeaponDef(gun).cycle.caliber).c_str(),pool.total);
+  }else std::snprintf(b,sizeof b,"%d CARRIED",it.count);
   uiTextIn(1081,472,21,b,rgb(239,184,110),Mono,17,1,1);
   // The blurb, wrapped to the panel at the study's 19 px Tahoma.
   {std::vector<std::string> lines;std::string line,word;std::string text=it.text+' ';
    for(char ch:text){if(ch!=' '){word+=ch;continue;}const std::string next=line.empty()?word:line+' '+word;if(uiTextWidth(next.c_str(),Tahoma,19)>395&&!line.empty()){lines.push_back(line);line=word;}else line=next;word.clear();}
    if(!line.empty())lines.push_back(line);if(lines.size()>3){lines.resize(3);lines.back()+="...";}
    for(size_t i=0;i<lines.size();++i)uiTextIn(1081,509+int(i)*24,24,lines[i].c_str(),cream,Tahoma,19);}
-  if(it.weapon){const auto& pool=game.player().pool(gun);const int cap=std::max(1,playerWeaponDef(gun).cycle.tubeCapacity);
+  if(hasRounds){const auto& pool=game.player().pool(gun);const int cap=std::max(1,playerWeaponDef(gun).cycle.tubeCapacity);
    fill(1081,579,395,1,rgb(168,183,172),.26f);fill(1081,619,395,1,rgb(168,183,172),.26f);
-   uiTextIn(1081,590,19,"MAGAZINE",cream,Mono,15,1,1);const int shown=std::min(cap,16);for(int i=0;i<shown;++i)fill(1262+int(i*10.2f),602,8,6,i*cap/shown<pool.loaded?rgb(174,194,161):rgb(193,210,205),i*cap/shown<pool.loaded?1.f:.28f);
+   uiTextIn(1081,590,19,"LOADED",cream,Mono,15,1,1);const int shown=std::min(cap,16);for(int i=0;i<shown;++i)fill(1262+int(i*10.2f),602,8,6,i*cap/shown<pool.loaded?rgb(174,194,161):rgb(193,210,205),i*cap/shown<pool.loaded?1.f:.28f);
    std::snprintf(b,sizeof b,"%d / %d",pool.loaded,cap);uiTextRight(1476,590,19,b,cream,Mono,15,1,1);
-   uiTextIn(1081,631,19,"RESERVE",cream,Mono,15,1,1);std::snprintf(b,sizeof b,"%d ROUNDS",std::max(0,pool.total-pool.loaded));uiTextRight(1476,631,19,b,cream,Mono,15,1,1);}
+   uiTextIn(1081,631,19,"RESERVE",cream,Mono,15,1,1);std::snprintf(b,sizeof b,"%d ROUNDS",pool.reserve());uiTextRight(1476,631,19,b,cream,Mono,15,1,1);}
   const bool usable=it.weapon||it.key==2;
   uiBake(Bake_p_solid,0,0,usable?1.f:.35f);
   const std::string verb=it.weapon?(it.held?"PUT AWAY":"DRAW"):usable?"USE  +35":"NO USE";
@@ -2058,7 +2166,7 @@ void SoftwareRenderer::render(const Game& game){
  if(finishing)try{const auto from=std::chrono::steady_clock::now();m_animationWorker->wait();perf::costs[perf::PoseWait]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();m_submitMs=m_finishMs;for(size_t i=0;i<m_finishCosts.size();++i)perf::costs[i]+=m_finishCosts[i];}
   catch(const std::exception&e){m_gpu.reset();m_gpuName="Software fallback: "+std::string(e.what());std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
    std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<e.what()<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";directPresentation=false;}
- if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?.17f:game.paused()?.25f:game.inventoryOpen()?.22f:1.f;float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);m_gpu->present(m_pixels.data(),canvasW(),canvasH(),underwater,sceneDim,game.damageFlash(),shotKick,game.alarmPulse());m_presentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();}
+ if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?titleExposure(game):game.paused()?.25f:game.inventoryOpen()?.22f:1.f;float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);m_gpu->present(m_pixels.data(),canvasW(),canvasH(),underwater,sceneDim,game.damageFlash(),shotKick,game.alarmPulse());m_presentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();}
 }
 void SoftwareRenderer::drawEditorGuides(const Game& game){
  const auto& eye=game.player();float ca=std::cos(eye.angle),sa=std::sin(eye.angle),cp=std::cos(eye.pitch/140.f),sp=std::sin(eye.pitch/140.f);
