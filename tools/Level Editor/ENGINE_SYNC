@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 2fd3653a7cfbe6a9d310731418809d5822126246
-# 2026-12-20 22:17, feat: upgrade autodressing themes, anchors, islands, shuffle and room pinning
+commit 9fa46109f122c71b9e9ef7843da63ec58ceaee7c
+# 2026-12-20 22:37, release: v1.9.17, room dressing and the pack
