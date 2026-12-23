@@ -1140,7 +1140,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     // The builder's hidden test modes, run here so the engine picture is this process
     // (in-memory document and status) rather than RawMetalEditor.exe's separate engine.
     {const auto& values=commandArguments().values;
-     if(!values.empty())for(const wchar_t* mode:{L"--sound-tool-test",L"--sign-designer-test",L"--selftest",L"--background-test",L"--layout-test",L"--editing-test",L"--fun-test",L"--simulate-test",L"--remake-test",L"--growth-test"})
+     if(!values.empty())for(const wchar_t* mode:{L"--sound-tool-test",L"--sign-designer-test",L"--selftest",L"--background-test",L"--layout-test",L"--editing-test",L"--fun-test",L"--simulate-test",L"--remake-test",L"--growth-test",L"--weather-test",L"--shots"})
       if(values[0]==mode)return runNativeEditor(GetModuleHandleW(nullptr));}
     // The game menu's New campaign path, headless: the editor session as the menu opens it.
     if(auto arg=commandArguments().find(L"--menu-editor-test")){

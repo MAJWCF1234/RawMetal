@@ -86,6 +86,7 @@ using std::min;
 #pragma warning(pop)
 
 namespace fs = std::filesystem;
+static int savedLook(); // down by runEditorFromMenu
 struct EditorDoor {
   bool fresh = true;
   fs::path project;
@@ -10767,6 +10768,10 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         KillTimer(h, 9);
         trace(std::string("menu test: ") + (e->renderedRevision >= 0 ? "engine picture ready" : "no engine picture yet") +
               (e->menuTestAction ? ", playing the full game" : ", closing"));
+        if (skin::current != savedLook()) { // the menu's way in once skipped the look, and only the download goes that way
+          std::ofstream("native-editor-error.txt") << "the menu opened the editor in the wrong look";
+          ExitProcess(1);
+        }
         e->dirty = false;
         if (e->menuTestAction)
           SendMessageW(h, WM_COMMAND, FullGame, 0);
@@ -12655,8 +12660,27 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
   }
 }
 
+// theme.txt beside the program names one of the looks in NativeSkin.inc; no file means Lantern.
+static int savedLook() {
+  wchar_t exe[32768]{};
+  GetModuleFileNameW(nullptr, exe, 32768);
+  std::ifstream themeFile(fs::path(exe).parent_path() / L"theme.txt");
+  std::string word, picked;
+  themeFile >> word >> picked;
+  skin::picked = picked == "picked";
+  // The old default wrote itself down as if somebody had chosen it. Only a look a person clicked says "picked".
+  const int known = skin::fromWord(word);
+  return known < 0 || (word == "dark" && !skin::picked) ? skin::fromWord("lantern") : known;
+}
+// Every way into the editor calls this. The game's menu didn't, so the download forgot your colours for weeks and nobody here saw it.
+static void loadLook() {
+  skin::apply(savedLook());
+  skin::darkMenus();
+}
+
 int runEditorFromMenu(HINSTANCE instance, bool fresh, const wchar_t *project,
                       wchar_t *playFile, int playFileChars) {
+  loadLook();
   EditorDoor door;
   door.fresh = fresh;
   if (project && *project)
@@ -12871,20 +12895,7 @@ static int frontDoor(HINSTANCE instance, const fs::path &root, EditorDoor &out) 
 }
 
 int runNativeEditor(HINSTANCE instance) {
-  {  // theme.txt beside the editor names one of the looks in NativeSkin.inc; no file means Monochrome.
-    wchar_t exe[32768]{};
-    GetModuleFileNameW(nullptr, exe, 32768);
-    std::ifstream themeFile(fs::path(exe).parent_path() / L"theme.txt");
-    std::string word;
-    themeFile >> word;
-    std::string picked;
-    themeFile >> picked;
-    skin::picked = picked == "picked";
-    // The old default wrote itself down as if somebody had chosen it. Only a look a person clicked says "picked".
-    const int known = skin::fromWord(word);
-    skin::apply(known < 0 || (word == "dark" && picked != "picked") ? skin::fromWord("lantern") : known);
-    skin::darkMenus();
-  }
+  loadLook();
   int argc = 0;
   auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   bool interactive = argv && argc <= 1;
