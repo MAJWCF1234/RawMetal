@@ -4,6 +4,21 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.18 - Let your eyes adjust (2026-12-22)
+
+- Some rooms down here have no light at all. Stand still in one. After a quarter of a minute the black turns to grey, and the grey turns into a doorway, a shelf, something that might be a coat. Look straight at it and it goes soft. A torch takes it all away again. If you would rather not wait, or do not like the shimmer, both are under Settings, Video.
+- Turn the torch on and look down the corridor. Some of what lives here has eyes that give the light back.
+- You can see into the water now. Clean coolant shows you the bed, ditch water shows you your hand and nothing past it, and light moves on the walls above. Wade in and the waves go out, meet the wall and come back. What floats rides on them.
+- Fire was a drawing of fire. It has weight now. It climbs curtains, eats holes in them and drops the pieces still burning. It takes hold of wood, of spilled oil, of people, and of most creatures. Water puts it out. The dead stay charred.
+- The liquid in a bottle is in the bottle. Tilt it and it leans.
+- Shove a man and he has to catch himself. Sometimes he takes a step. Sometimes there is a crate behind his heel.
+- In co-op, everyone gets the same night. A guest can take hold of a guard, put him to sleep, talk to the workers and give them orders, and put a shoulder to a crate. They hear the monsters, the radio and the guards calling out, see and feel the fires, and find broken glass where it was broken. Everyone in a match needs this version.
+- The great door is still shut.
+- For map makers, the Builder has been redone to be a nicer place to spend an evening. Every page of tools has its own colour. Whatever you pick introduces itself by name. You drag numbers instead of typing them, and one drag is one undo. People, creatures and plants are chosen from their pictures, and buttons stay out of the way until they have something to do. The old look is still there, first swatch at the top right.
+- For map makers: Growth paints ivy, moss, creepers, grass and bracken, and the slab cracks and gives up soil where they come through. Weathering paints dirt, cracks, damp, rust, wear and oil onto floors, walls and ceilings.
+- For map makers: water takes a clarity, a colour, waves and foam. Curtains can be set to burn, or not to. A map can turn the slow eyes off.
+- For map makers: people placed in the Builder were coming out the height of children. New ones stand as tall as they should. Anyone you have already placed keeps the size they have.
+
 ## v1.9.17 - Room dressing and the pack (2026-12-20)
 
 - On the console, the four security cameras in the Foundry have their own places now: Intake / Freight, the Furnace Floor, the Upper Gantry and Containment. On other maps the cameras look for different rooms and bearings, and the card names the district and the room.

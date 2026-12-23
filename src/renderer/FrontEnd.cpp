@@ -26,7 +26,7 @@ const char* weaponWord(int weapon){return weapon==1?"SHOTGUN":weapon==2?"9MM":we
 std::string upper(std::string s){for(auto& c:s)c=char(std::toupper(static_cast<unsigned char>(c)));return s;}
 }
 
-const char* SoftwareRenderer::titleBuild(){return "V1.9.17  CHAPTER 1";}   // the build line on the title and every menu
+const char* SoftwareRenderer::titleBuild(){return "V1.9.18  CHAPTER 1";}   // the build line on the title and every menu
 void SoftwareRenderer::drawTitle(const Game& game){
  static unsigned tick=0;++tick;const bool blink=(tick/30)%2==0;
  if(!hardwarePresentsWindow()){const float exposure=titleExposure(game);for(auto&p:m_pixels)p=shade(p,exposure);}
