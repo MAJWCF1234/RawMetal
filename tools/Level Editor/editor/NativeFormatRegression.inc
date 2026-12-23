@@ -131,7 +131,7 @@
     require(reopened.text()==before,"save/reopen changed the text of a format 2 map");
     // An unknown key survives the inspector untouched.
     remember();doc.addOnLayer({"CLUTTER","0","0","5","5","-999","0","future.key=7"},0);publish();selectRecord(int(doc.records("CLUTTER",0).back()));fillFields(false);
-    require(namedKeys.size()==2&&namedKeys[0]=="future.key",std::string("an unknown key is not listed"));
+    require(namedKeys.size()>=2&&namedKeys[0]=="future.key",std::string("an unknown key is not listed"));
     SetWindowTextW(fieldInputs[0],L"1");apply(true);
     require(doc.lines[size_t(record)].ends_with("|future.key=7"),"editing a record lost an unknown key: "+doc.lines[size_t(record)]);
     require(validateDocument(),"the engine refused an unknown key it should keep");

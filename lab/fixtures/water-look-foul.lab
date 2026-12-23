@@ -1,0 +1,6 @@
+# Standing water: field measurement, .85 murk (tubes: water-look).
+map 84
+camera 10 10.8 -999 90 -34
+scenery-only
+size 960 540
+frames 6

@@ -47,7 +47,7 @@ static bool sameMapName(const std::string& a,const std::string& b){
 }
 
 Match::Match(Game& game):m_game(game),m_session(game.m_netSession){}
-Match::~Match(){if(m_skinbotHeld)m_game.m_grabbed=0;m_game.m_remoteBodies.clear();m_game.m_netSounds.clear();m_game.m_netHurts.clear();m_game.m_netUses.clear();m_game.m_scriptFx.clear();m_game.m_netPropIntents.clear();m_game.m_netPropEvents.clear();m_game.m_netForeign.clear();m_game.m_netKeep.clear();}
+Match::~Match(){clearWorld();if(m_skinbotHeld)m_game.m_grabbed=0;m_game.m_remoteBodies.clear();m_game.m_netSounds.clear();m_game.m_netHurts.clear();m_game.m_netUses.clear();m_game.m_scriptFx.clear();m_game.m_netPropIntents.clear();m_game.m_netPropEvents.clear();m_game.m_netForeign.clear();m_game.m_netKeep.clear();}
 
 void Match::send(const PeerId& to,std::uint8_t channel,const wire::Writer& w,bool reliable){
  if(!m_session||to.empty()||to==m_self)return;
@@ -159,7 +159,7 @@ void Match::startWorld(std::shared_ptr<const CustomCampaign> campaign,int level)
  m_campaign=campaign;m_mapName=campaign?campaign->name:std::string("Main campaign");
  if(m_mode==Mode::Deathmatch)clearCreatures();
  m_spawns.clear();buildSpawns();
- m_pickupSeen.clear();m_doorSeen.clear();m_doorTouched.clear();m_doorLevel=-1;m_creatureTargets.clear();m_creatureLevel=-1;clearCoop();clearProps();
+ m_pickupSeen.clear();m_doorSeen.clear();m_doorTouched.clear();m_doorLevel=-1;m_creatureTargets.clear();m_creatureLevel=-1;clearCoop();clearProps();clearWorld();
  m_lastLevel=g.m_level;m_phase=Phase::Playing;m_played=true;
 }
 

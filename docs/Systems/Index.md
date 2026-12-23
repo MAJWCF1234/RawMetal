@@ -15,6 +15,8 @@ aliases: [Systems]
 - [[Systems/save-format|Save format]]
 - [[Systems/map-format|Map format 2]]
 - [[Systems/live-views|Live views]] (cameras, monitors, mirrors, lenses, portals: design, phases, edge cases)
+- [[Systems/water|Water]] (WATER fields, see-through drawing, waves, caustics, underwater)
+- [[Systems/dark-vision|Dark vision]] (the dark as an eye has it: adapting, shimmer, eyes in the torch, `dark_vision=`, `eyeshine=`)
 - [[Systems/minimap|The minimap]] (floor plans from collision, what is marked, settings, how to check it)
 - [[Systems/shipping|Shipping]]
 - [[Systems/console|Developer console]] (summon, allegiances, kill, freeze, ai)

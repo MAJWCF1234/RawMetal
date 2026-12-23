@@ -27,8 +27,8 @@ bool shared(std::uint32_t id){if(id&0x80000000u)return false;for(auto p:Personal
 constexpr const char* ActorFields[]={"crouched","restraint","walking","weapon_raise","weapon_target","weapon_x","weapon_y","weapon_z",
  "weapon_flash","weapon_recoil","weapon_reload","weapon_reloading","weapon_action","weapon_action_ms","weapon_bash","weapon_bash_pose",
  "grenade_windup","guard_mode","guard_recognition","guard_confirmed","guard_seen","guard_hold_ms","guard_haul","guard_target_kind",
- "headless","support_ms","engineer_pad_ms","engineer_pad_stage","drone_busy","drone_windup","drone_repair_target","guard_danger_ms"};
-constexpr int ActorFieldCount=int(sizeof(ActorFields)/sizeof(ActorFields[0]));
+ "headless","restraint_by","guard_stowed","guard_stowed_level","guard_stow_ms","hold","follow","support_ms","engineer_pad_ms","engineer_pad_stage","drone_busy","drone_windup","drone_repair_target","guard_danger_ms"};
+constexpr int ActorFieldCount=int(sizeof(ActorFields)/sizeof(ActorFields[0])),RestraintField=1;
 void varint(wire::Writer& w,int v){std::uint32_t z=(std::uint32_t(v)<<1)^std::uint32_t(v>>31);while(z>=0x80){w.u8((z&0x7Fu)|0x80u);z>>=7;}w.u8(z);}
 int readVarint(wire::Reader& r){std::uint32_t z=0;for(int shift=0;shift<35;shift+=7){const unsigned b=r.u8();z|=std::uint32_t(b&0x7Fu)<<shift;if(!(b&0x80u))break;}return int(z>>1)^-int(z&1u);}
 void writeAction(wire::Writer& w,const ScriptAction& a){w.u8(unsigned(a.type)).u32(a.id).u32(std::uint32_t(a.value)).u16(unsigned(a.sound)).f32(a.amount).str(a.text);}
@@ -125,7 +125,7 @@ void Match::remoteFootstep(Slot& slot,const NetPlayerState& state,float dt,bool 
  const Vec2 feet{state.world.x,state.world.y},here=feet-origin(m_game.m_level);
  auto emit=[&](Sound sound,float gain,float pitch,float radius,float heard){
   SoundEvent e{sound,here,gain,pitch,true,radius,state.world.z+.04f};
-  e.aiRadius=heardByAi?heard:-1.f;
+  e.aiRadius=heardByAi?heard:-1.f;e.told=true;
   m_game.m_netSounds.push_back(e);
  };
  if(!state.grounded){
@@ -288,6 +288,7 @@ bool Match::handleCoopState(unsigned type,wire::Reader& r){
  if(type!=Actors||m_mode!=Mode::Coop)return false;
  const std::uint32_t ms=r.u32();const int count=int(r.u8());if(r.bad)return true;
  if(m_lastActorsMs&&std::int32_t(ms-m_lastActorsMs)<0)return true;m_lastActorsMs=ms;
+ const int held=g.heldNpc(),choked=g.m_takedownActor,dragged=g.m_draggedNpc;
  for(int k=0;k<count;++k){
   const size_t i=r.u16();const int home=int(r.u8()),level=int(r.u8());Vec2 pos;pos.x=r.q16(256);pos.y=r.q16(256);const float z=r.q16(256);
   const float yaw=float(r.u8())/256.f*kTwoPi;const int clip=int(r.u8());const float phase=r.unit8();
@@ -296,6 +297,10 @@ bool Match::handleCoopState(unsigned type,wire::Reader& r){
   if(r.bad)break;
   if(i>=g.m_friendlyActors.size()||level>=g.chunkCount())continue;auto& npc=g.m_friendlyActors[i];if(npc.homeLevel!=home||npc.summon)continue;
   if(m_actorTargets.size()<=i)m_actorTargets.resize(i+1);auto& t=m_actorTargets[i];
+  // In this player's own hands he is where they have him; and for a moment after, the host has yet to hear of it.
+  if(handsOn(i)||choked==int(i)){t.set=false;continue;}
+  const bool mine=(held==int(i)||dragged==int(i))&&values[RestraintField]!=0;
+  if(mine){t.set=false;npc.level=level;for(int f=0;f<ActorFieldCount;++f)g.setState(g.friendlyKey(i,ActorFields[f]),values[f]);continue;}
   // A first sight, a change of map or a jump: put him there; otherwise he is eased toward it (smoothActors).
   if(!t.set||npc.level!=level||length(npc.pose.position-pos)>3.f){npc.pose.position=pos;npc.pose.z=z;npc.pose.yaw=yaw;}
   t={true,level,pos,z,yaw};npc.level=level;npc.pose.clip=clip;npc.pose.phase=phase;

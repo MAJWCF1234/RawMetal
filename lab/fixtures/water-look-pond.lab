@@ -1,0 +1,7 @@
+# Standing water: a stream in the Exclusion Zone, many boxes side by side (tubes: water-look).
+world custom "src/assets/campaigns/RawMetal-Ashfall-Exclusion-Zone.txt"
+map 1
+camera 3.2 14.4 5.2 100 -30
+scenery-only
+size 960 540
+frames 6

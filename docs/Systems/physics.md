@@ -411,6 +411,13 @@ Each body carries the joint's frame: an anchor (from its centre of mass, unturne
   a crate on a rope to shoot down, a seesaw, a sprung gate, a rope bridge, and a lift on a slider hung over a pulley against
   a counterweight. The tube `joints-room` plays each (fixtures `joints-*.lab`; `joints-shot-*.lab` take the 1600 x 900 pictures).
 
+### What a falling body costs (tube `body-fall-cost`)
+
+Five men falling at once: 2.8 ms a frame, a step 0.61 ms (it was 7.5 and 1.8). A joint's pose, its limits' axes and its masses only
+depend on where its two bodies are, and are kept until one of them moves (`Joint::Prep`): the rows go round six times, four times a
+substep, and used to work them all out again each time. The fall is the same to the last bit. What's left is the rows
+themselves (0.38), the world (0.12) and part against part (0.05).
+
 ### Curtains, straps and cables (src/game/Cloth.h, Cloth.cpp; tubes `cloth`, `cloth-room`)
 
 A map's `CLOTH` records (map-format.md) hang as beads in Vectra, each cloth in a `vectra::Space` of its own kept while the
@@ -443,10 +450,10 @@ level is played (as a corpse keeps its own), so warm starting, the joints' impul
   leather ribbon, a cable as a rubber tube with a steel clamp at each held end.
 - Not saved: a loaded game hangs it afresh from where the map fixes it, and it settles in a second.
 
-### Corpses on Vectra (opt-in)
+### Corpses on Vectra (the default)
 
-`Carcass::stepVectra` (RM_RAGDOLL=vectra, or the knob `carcass.vectra 1`; RM_RAGDOLL=legacy forces the position-based step)
-steps a corpse on Vectra:
+`Carcass::stepVectra` steps a corpse on Vectra. RM_RAGDOLL=legacy, or the knob `carcass.vectra 0`, goes back to the
+position-based step:
 - **One space a body keeps** (`Carcass::VectraState`): each section is a body for as long as the corpse lasts (its points'
   mass and inertia, 75 kg a man), so warm starting, sleep timers and the joints' impulses carry from step to step. A round,
   a blast or a cut pushes the points as before (`kickVectra`), and the bodies take their velocities from them.
@@ -462,13 +469,14 @@ steps a corpse on Vectra:
 - **The world**: each section's points, its hull points and its outermost skin (its vertices farthest out over 96 ways)
   meet the floor and the walls. A point more than 4 cm under what supports it (`carcass.vsunk`) is in it from its side and
   meets it as a wall, never lifted onto its top.
-- **Props** near it are kinematic boxes going at their share of their speed; one moving through it is a 12 Hz spring
-  (`carcass.vshoveHertz`), so it shoves the body without pressing one part into another.
+- **Props** in play near it: he is stepped in their solver instead, and the two push each other (Bodies and props, below).
+  A held prop, or a corpse with no prop solver near, still meets them as kinematic boxes going at their share of their speed;
+  one moving through it is a 12 Hz spring (`carcass.vshoveHertz`).
 - **Sleep** is Vectra's island sleep (5 cm/s and 0.15 rad/s for 0.4 s): it sleeps where it lies, nothing is moved on the way.
 
-Not the default yet. ragdoll-fall, 14 fixtures (lab, 2026-11-18):
+ragdoll-fall, 14 fixtures, when the two were compared (lab, 2026-11-18; Vectra has been the default since):
 
-| Fixture | Position-based (default) | Vectra |
+| Fixture | Position-based | Vectra |
 | --- | --- | --- |
 | bed | fails: volume 4.9% | passes |
 | brute | passes | passes |
@@ -498,9 +506,75 @@ Not the default yet. ragdoll-fall, 14 fixtures (lab, 2026-11-18):
 - **Never propped**: near rest (nothing moving a centimetre a frame), a man on knees bent past 40 degrees with his hips
   30 cm or more over what is under them has no joint friction, so he slumps as dead weight does; ragdoll-fall checks that
   no body rests in a crouch (hips over 0.35 m on knees bent past 45 degrees).
-- **Thrown**: the crate in the game does not feel the body (corpses are not in the props' solver), so it shoves him all
-  the way through.
 - No jump into sleep on Vectra (under 1 mm a frame; the position-based step's is 4-15 mm).
+
+### Bodies and props push each other
+
+A corpse with a prop in play within reach is a **guest** in the props' solver (`physics/BodyGuest.h`): `Carcass::Guest::join`
+lends his sections and joints to the props' `Space` for the step, `leave` takes them back. Alone, he steps in his own space and
+costs what he always did. The renderer owns the bodies and hands the game a weak handle (`Game::publishBody`); if the game
+stops taking him for .25 s he goes back to stepping himself, so a paused room or a lost handle never freezes him in the air.
+
+- **Rate.** The props step at 120 Hz, a corpse at 60: two prop steps are one of his. 60 and 144 frames a second end alike.
+- **What he meets as a guest**: props by his sections' boxes; the floor, the walls and himself exactly as he does alone.
+- **Weight on him.** A joint-held body under something heavier is taken in that one contact to weigh up to
+  `Settings::shockJointed` kg (`carcass.shock`, 60): a 150 kg slab used to go through a man to the floor and throw him eleven
+  metres; it lies on him. 0 (every other space): never scaled, as before.
+- **A hand on him** pulls with at most `carcass.holdForce` (900 N, `Joint::lockForce`): what lies on him holds him down.
+- **Sleep.** They wake each other by touch and sleep as one island.
+- **Made again.** A body a loose prop has pushed cannot be worked out from his death again, so when the renderer has thrown
+  him out he is laid from the pose book, as after a load (`Carcass::metProps`).
+- Not yet: a body by a chunk's edge does not see the next chunk's props; a prop broken from under a sleeping body does not
+  wake him.
+- Tubes: `body-push` (numbers), `body-push-film` (strips).
+
+### Heat, fire and current
+
+`game/Heat.h`, `Heat.cpp`, ten times a second. Each prop carries `heat::State` (degrees over the room, wet, burnt, alight,
+live); each material says what it does with it in `PropMaterialTraits` (`soaks skin passes ignites burns flame current`).
+
+- **Heat** goes by touch (the solver's own shapes, within 2 cm), by standing in a flame, and by the glare a little past it.
+  Wet things dry first. What passes its material's `ignites` catches, burns for `burns` by its mass, and ends as char: black, and one
+  knock from pieces. Steel gets hot and lights what leans on its far side. Glass cracks. 'B' drums go off after 4 s in it.
+- **Lit by** arcs and torn leads, explosions, gunfire into oil, another fire, or `alight=1`. **Put out by** water: a bottle
+  broken over it, a pool it is pushed into.
+- **Oil** is a puddle kind already; a round, a spark or a fire lights it and it burns away.
+- **People and creatures** catch after most of a second in flames, reel, lose 7.5% of their health each half second, and are
+  out by themselves in 9 s if that has not killed them. Water puts them out. The dead burn 42 s and stay charred, and catch
+  from what burns beside them. Machines and miners don't burn; a CREATURE's `burns=` says otherwise. Saves keep it.
+- **Curtains and straps** burn bead by bead, up faster than across. A burnt bead lets go of its neighbours, so what hung from it
+  falls, still alight. A cable doesn't burn. CLOTH `burns=0|1`, `alight=1`. Saves keep the holes.
+- Not done: doors, the player's own body, and oil puddles alight in a save.
+- **Current** starts at a torn live lead, or an active electric floor, and goes through every conducting prop that touches,
+  and through puddles and pools. A live floor only counts for props that were moved into it or say `conducts=1`: what the map's author stood there was
+  tried as it stands. A man or the player touching any of it is shocked.
+- **Drawn** by the particles and flash lights (`Game::fires`), heard by the existing fire banks (3 loudest). Every fire in the game, a
+  map's FIRE emitter and a fire hazard too, is made by `flames()` in `Particles.cpp`: a few big flames that stand where they burn, cut from a
+  32 frame film (`assets/effects/fire.png`), and a few loose tongues over them. The film is a small fluid simulation of our own:
+  `tools/library/make_fire_flipbook.py` burns it again in three seconds. It is heat in grey; `makeGlow` decides its colours.
+- **Nothing hot, nothing done**: a hundred cold props cost 0.0000 ms, forty burning 0.005 to 0.009 ms a frame.
+- Saved with the props. Puddles, and so burning oil, are not (they never were). Doors and the player do not burn.
+  A match's guests are sent the fires and what they burnt (docs/Systems/multiplayer.md).
+- Tubes: `heat`, `heat-film`.
+
+### Keeping his feet
+
+`game/Balance.h`, `Balance.cpp`: a living man is an upside-down pendulum on two feet, stepped at 120 Hz only while something has upset him.
+His weight goes on past his feet, he puts a foot where it will be when the foot lands, and then another; hands go out, a
+wall in reach is leant on, a hand goes to a wound. Up to about 1.7 m/s he saves himself; from 2 he goes over, or at less if his
+heel finds a crate. Then `balance::floor` hands him to the ragdoll from the pose and at the speed he fell, knocked out as
+a man knocked down always was.
+
+- **Upset by** `Game::upset`: a prop's knock (RigidClutter.cpp), a round or a blow (`damageFriendly`), a shock, a burn.
+- **Drawn** by `renderer/Limber.h`: the ragdoll's own part labels bend the clip's pose at waist, hips, knees, shoulders and
+  elbows after it has played. An armed man's hands stay on his gun.
+- **Walking**, the walk puts his feet down and every stride catches him: he sways and comes back over them, and never falls.
+- **A hand on a wound** goes by the torso as it is really bent (`Limber.h` `Bend::hole`), crouched or folded, not by a man
+  standing straight.
+- **His mind** keeps the wheel: a walking man's legs are the walk's. Only a forced step holds his fire (300 ms). A guard is
+  carried along by his steps and walks back; the staff, whose places are scripted, sway and step on the spot, and never go down.
+- Tubes: `balance`, `balance-film`. All three together, among the props of real campaign rooms: `physics-in-place`,
+  `physics-in-place-film`.
 
 ## How the rest of the game meets it
 
@@ -670,8 +744,10 @@ A/B tubes (`rigid-ab`, `rigid`, `rigid-legacy`, `vectra-emergence`). Vectra's ow
 - The surface is a plane in the bottle's frame. Its normal is a damped spring (water 2.4 Hz, damping 0.07; oil
   1.5 Hz, 0.35) toward the effective gravity (gravity less the bottle's acceleration, from its middle's own path);
   the bottle's turn carries the old surface with it by the liquid's thickness. Its offset is found from the volume
-  (the inner cylinder, 0.85 of the radius, mouth at the top). It is drawn as the inner cylinder cut by that plane
-  inside the bottle's glass, which is drawn clear while it holds liquid.
+  (the vessel's own inside, a profile of rings: narrow at a bottle's neck, mouth at the top). The scene shader traces the
+  eye's ray through that shape and the plane, so what is behind bends, thickness colours it and a shaken one froths; the
+  streams and drops it pours are bent the same way. The rings are in `Liquids.h` and again in `scene.frag` (`VesselRing`):
+  change both. VR and the software renderer keep the plain cylinder.
 - Past the mouth it pours at sqrt(2 g h) by the head over the mouth, times the kind's run (oil 0.32). A round
   holes a bottle that holds liquid (its first round; the next breaks it) and it leaks from the hole down to it.
   Broken, it spills all it held. Drops fly; on standing water they splash into it (`raiseWaterSplash`), on a floor

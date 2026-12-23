@@ -1,0 +1,6 @@
+# Standing water: water treatment, a metre and a quarter deep (tubes: water-look).
+map 47
+camera 8.9 16.6 -24.7 25 -34
+scenery-only
+size 960 540
+frames 6

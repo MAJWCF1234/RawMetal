@@ -137,6 +137,9 @@ struct Body {
  bool sleeping=false;    // takes part in collisions as an immovable body until woken
  bool ccd=false;         // swept against the world this step (set by the space for fast bodies)
  float sleepTime=0;      // seconds slow enough to sleep
+ // Its own idea of what still is and how hard an overlap throws it (0: the space's). A corpse in the props' space comes to
+ // rest by a corpse's rules: its island waits for the most patient body in it.
+ float sleepLinear=0,sleepAngular=0,sleepAfter=0,pushout=0;
  float linearDamping=.02f,angularDamping=.06f;
  V3 force{},torque{};    // accumulated this step (cleared by step)
  V3 gravity{0,0,-14.f};  // per body: water or a hand may change it
@@ -227,6 +230,10 @@ bool nearestPoint(const Body& body,int part,V3 point,V3& surface,V3& normal,floa
 // ---- Joints ---------------------------------------------------------------------------------------
 struct Space;
 struct Joint;
+// The pose of a joint's two frames: anchors (world) and the arms to them, and the frames' turns.
+struct JointPose {V3 rA{},rB{},pA{},pB{};Quat qA{},qB{};V3 zA{},zB{};};
+// A ball's bend, side and twist, and the world axis along which each changes at a unit rate of B's turn against A's.
+struct JointSplit {V3 f{};V3 axis[3]{};};
 struct Constraint {
  virtual ~Constraint()=default;
  virtual int bodyA()const=0;virtual int bodyB()const=0;   // -1: the world
@@ -291,13 +298,14 @@ struct Joint:Constraint {
  // rope's or rod's length under a hard blow. Ball: its anchors and swing-twist limits. Hinge: its anchors, its axis and
  // its angle's limits. Weld: its turn and anchors. Slider: its turn, B's anchor on A's line and within its travel.
  // Distance: its length; rope: no longer than it. Not spring or pulley, nor against a held (kinematic) partner.
- bool positionCorrection=false;
+ bool positionCorrection=false;float projectSlack=-1;   // (< 0: Settings::projectSlack)
  // A spring on the axis toward springTarget (hinge, slider), or on the length toward `length` (Spring). 0 Hz: none.
  float springHertz=0,springDamping=.7f,springTarget=0;
  JointMotor motor=JointMotor::Off;float motorSpeed=0,motorMaxForce=0,motorTarget=0,servoGain=6;
  float length=1;              // distance, rope, spring: the length (m); pulley: lengthA + ratio * lengthB
  V3 groundA{},groundB{};float ratio=1;   // pulley: where each rope goes over (world)
  float breakForce=0,breakTorque=0;bool broken=false;
+ float lockForce=0;                      // the most its anchors are held together by, N (0: whatever it takes; a hand has a limit)
  float lockHertz=0,lockDamping=0;        // the locked rows' stiffness (0: the space's)
  std::uint64_t key=0;         // a lasting name: warm starting across rebuilt spaces (Space::jointCache); 0 none
  // What it carried last step (N, N m).
@@ -325,7 +333,10 @@ struct Joint:Constraint {
  void prepare(Space&,float h)override;void warmStart(Space&)override;void solve(Space&,float h,bool useBias)override;
  void finish(Space&,float h)override;void project(Space&)override;Joint* joint()override{return this;}
  // Prepared each step.
- struct Prep {float mA=0,mB=0;M3 iA=M3::zero(),iB=M3::zero();M3 turnMass{};float h=1.f/480;} prep;
+ struct Prep {float mA=0,mB=0;M3 iA=M3::zero(),iB=M3::zero();M3 turnMass{};float h=1.f/480;
+  // What only depends on where the two bodies are, kept until one of them moves. The rows go round six times and are asked
+  // four times a substep, and none of it moves anything: a falling man was nine tenths this, worked out again each time.
+  bool posed=false,split=false,held=false;V3 xA{},xB{};Quat qA{},qB{};JointPose pose;JointSplit rows;float rowMass[3]{};M3 pointMass{};} prep;
 };
 // The mattress chain's springy hinge (the first joint), now a Joint: the two anchors held together, the turn
 // about every axis but the hinge held (soft, lockHertz), and about the hinge a spring of `hertz` (damping
@@ -357,6 +368,8 @@ struct Settings {
  // (its cosine) meets it as if the one under were as heavy as itself, so a heavy drum on a light crate stays on it instead
  // of pressing it into the floor over a step's few iterations through the crate's small mass. 0: off.
  float shockNormal=.7f;
+ // And a body a joint holds, under something heavier: never scaled (0), or taken to weigh up to this many kg.
+ float shockJointed=0;
  // Contacts with nothing to warm start from (a stack just woken, or set down whole) are iterated this many
  // more times on the step's first substep, so the weight reaches the floor before anything moves under it.
  int coldIterations=8;

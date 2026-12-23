@@ -42,8 +42,28 @@ struct FilmShape {
 std::vector<FilmShape> shapeFilms(const World& world);
 WetnessMask bakeWetness(const World& world,float originZ);
 // What its floors remember (WEAR records, and the dust and foot polish every room has), on the same squares:
-// r dust, g polish, b oil. The GPU draws it; the CPU rasteriser has enough to do.
+// r dust, g polish, b oil, a decay. The GPU draws it; the CPU rasteriser has enough to do.
 std::vector<std::uint32_t> bakeWear(const World& world);
+// Four RGBA layers per volume, 16 heights over the same span as the light probes.
+// Keep hanging and climbing plants separate from water streaks and floor wear.
+inline constexpr int GrowthSlices=4;
+std::vector<std::uint32_t> bakeWallGrowth(const World&,const std::vector<std::uint32_t>& wear,float originZ,float span);
+// What the plants have done to the floor they came up through: r how far it is cracked and lifted, g how far it is gone
+// and down to soil. Made from the plants themselves, so it goes where they go; only where there is decay (WEAR kind 3),
+// or every potted fern in the campaign would be in a crater.
+std::vector<std::uint32_t> bakeRoots(const World&,const std::vector<std::uint32_t>& wear);
+// What has been painted on by hand (WEAR kinds 4-7, and any with heights). floor: r cracks, g dirt, b rust, a damp, one
+// layer. walls: the same at WeatherLevels heights over the probes' span, then r worn and g oil at the same heights; read
+// just off the face, so the two sides of a wall keep their own dirt. Empty where nobody painted, and the shader skips it.
+inline constexpr int WeatherLevels=12;
+struct WeatherMasks {std::vector<std::uint32_t> floor,walls;int flags=0;}; // flags: 1 floor, 2 walls, 4 worn or oil on them
+WeatherMasks bakeWeather(const World&,float originZ,float span);
+// Layers of the wet atlas a map takes: wet, wear, its wall growth, its roots, its weather. scene.frag counts on the 32.
+inline constexpr int GroundLayers=2+GrowthSlices+1+1+2*WeatherLevels;
+static_assert(GroundLayers==32,"scene.frag divides by this");
+// All of it. A few milliseconds, where the light takes the best part of a second.
+struct GroundMasks {WetnessMask wet;std::vector<std::uint32_t> wear,wallGrowth,roots;WeatherMasks weather;std::uint64_t stamp=0;};
+GroundMasks bakeGround(const World&,float originZ,float span);
 // Rain on what sees the sky, outdoors (0 indoors): the map's wetness, or rainOverride when the lab
 // sets one (0 dry, 1 pouring).
 inline float& rainOverride(){static float v=-1;return v;}

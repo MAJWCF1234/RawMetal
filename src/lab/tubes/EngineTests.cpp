@@ -74,6 +74,8 @@ const bool registered=[]{
  engine("door-leaf","--each-test=door-leaf: gate leaves",&testDoorLeaves);
  engine("primitives","--each-test=primitives: every PRIM kind expands, scaled to the player; the new shapes walked",&testPrimitives);
  engine("human-ragdoll","--each-test=human-ragdoll: every Chapter 2 body at rest, a killed guard, a reload",&SoftwareRenderer::testHumanRagdoll);
+ engine("body-drag","--each-test=body-drag: a body taken by the hand, dragged, dropped, saved",&SoftwareRenderer::testBodyDrag);
+ engine("corpse-hitch","--each-test=corpse-hitch: frame spikes on the way into a room full of dead",&SoftwareRenderer::testCorpseHitch);
  engine("carcass","--carcass-test: creature carcasses fall, fold and come apart",&Carcass::test);
  engine("gore","--gore-test: the carcass test, then creatures shot and blown apart as the renderer draws them",+[]{std::ofstream r("gore-render-test.txt");return Carcass::test()&&SoftwareRenderer::testGore(r);});
  engine("chimera-hunt","--each-test=chimera-hunt: the bite, the meal, the return",&Game::testChimeraHunt);

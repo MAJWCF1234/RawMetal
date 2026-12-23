@@ -14,7 +14,7 @@
     static const char* l[] = {"deck", "edge", "railing"};
     return (stair ? s : l)[std::clamp(part, 0, 2)];
   }
-  static bool finishAllowed(int m) { return m >= 0 && m <= 51 && m != 1 && m != 4 && m != 6 && m != 9 && m != 17 && m != 30; }
+  static bool finishAllowed(int m) { return (m >= 0 && m <= 51 && m != 1 && m != 4 && m != 6 && m != 9 && m != 17 && m != 30) || (m >= 54 && m < 81) || (m >= 200 && m < 248); }
   // The STAIR under a point (z < -999: anywhere up the column, a plan click).
   bool stairAt(float x, float y, float z, size_t& at, int& part) const {
     for (auto i : doc.records("STAIR", map)) {

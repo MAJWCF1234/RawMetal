@@ -231,6 +231,7 @@ void Game::updateCreatureTalk(const InputState& input){
  if(picked<0)return;
  const auto reply=dialogueNode()->replies[size_t(shown[size_t(picked)])];
  for(auto [id,value]:reply.sets)setState(id,value);
+ if(m_netCreaturesRemote)m_netHands.push_back({net::NetHand::Kind::Reply,m_talk.creature,m_level,true,m_talk.node,shown[size_t(picked)]});
  if(!reply.next){closeDialogue();return;}
  m_talk.node=reply.next;m_talk.selected=0;m_talk.age=0;
  if(const auto*node=dialogueNode())for(size_t clip=0;clip<NpcVoiceClips.size();++clip)if(NpcVoiceClips[clip].line[0]&&stateId(NpcVoiceClips[clip].line)==node->id){speakLine(NpcVoiceClips[clip].line,{e.pos.x,e.pos.y,e.bodyTop()});break;}
@@ -266,6 +267,8 @@ void Game::updateDialogue(const InputState& input,float dt){
  if(shown.empty()){closeDialogue();return;}
  const auto&reply=dialogueNode()->replies[size_t(shown[size_t(picked)])];
  for(auto [id,value]:reply.sets)setState(id,value);
+ // A guest's answer counts: the host sets it too, for everyone.
+ if(m_netCreaturesRemote)m_netHands.push_back({net::NetHand::Kind::Reply,m_talk.actor,m_level,false,m_talk.node,shown[size_t(picked)]});
  size_t speaker=size_t(m_talk.actor);StateId next=reply.next;
  if(reply.stance>=0)setSquadStance(speaker,SquadStance(reply.stance));
  if(!talking())return; // the stance ended it

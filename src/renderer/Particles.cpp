@@ -58,11 +58,13 @@ enum Row {RowSmoke,RowSoot,RowSteam,RowDust,RowToxic,RowMist,RowArc,RowFire,RowS
 static_assert(Rows==Particles::AtlasRows);
 constexpr int Cell=Particles::AtlasCell,Frames=6,Variants=4,AtlasW=Cell*Variants*Frames,AtlasH=Cell*Rows;
 enum Solid {SolidChunk0,SolidChunk3=3,SolidDrop,SolidGrit=6,SolidMote=7};
-// The glow atlas: four flame tongues (64 x 128), an ember and a hot halo.
-constexpr int GlowW=320,GlowH=128;
+// The glow atlas: four flame tongues (64 x 128), an ember and a hot halo, and under them the film of a real fire
+// (assets/effects/fire.png, burned by tools/library/make_fire_flipbook.py): 32 frames that run round.
+constexpr int GlowW=768,GlowH=640,FireW=96,FireH=128,FireCols=8,FireFrames=32,FireTop=128;
 struct Rect {float u0,v0,u1,v1;};
 Rect cellRect(int row,int column){const float x0=float(column*Cell)+.5f,y0=float(row*Cell)+.5f;return {x0/AtlasW,y0/AtlasH,(x0+Cell-1.f)/AtlasW,(y0+Cell-1.f)/AtlasH};}
 Rect puffRect(int row,int variant,int frame){return cellRect(row,variant*Frames+frame);}
+Rect fireRect(int frame){frame%=FireFrames;const float x0=float(frame%FireCols*FireW)+.5f,y0=float(FireTop+frame/FireCols*FireH)+.5f;return {x0/GlowW,y0/GlowH,(x0+FireW-1.f)/GlowW,(y0+FireH-1.f)/GlowH};}
 Rect glowRect(int which){ // 0-3 flames, 4 ember, 5 halo
  if(which<4){const float x0=float(which*64)+.5f;return {x0/GlowW,.5f/GlowH,(x0+63.f)/GlowW,127.5f/GlowH};}
  const float y0=which==4?.5f:64.5f;return {256.5f/GlowW,y0/GlowH,319.5f/GlowW,(y0+63.f)/GlowH};}
@@ -151,19 +153,29 @@ Texture makeBlended(){
    else{a=std::exp(-r*r*5.f)*clamp01((1.f-r)*3.f);c={.95f,.9f,.8f};}
    t.pixels[size_t((y0+y)*AtlasW+x0+x)]=pack(c,a);}}
  return t;}
-Texture makeGlow(){
+Texture makeGlow(const Texture& film){
  Texture t{GlowW,GlowH,std::vector<std::uint32_t>(size_t(GlowW*GlowH),0u)};t.clampEdges=true;t.additive=true;
  for(int f=0;f<4;++f)for(int y=0;y<128;++y)for(int x=0;x<64;++x){
-  // A tongue of flame, its base on the last row (cards map their bottom edge to v=1): white-yellow at the
-  // root, orange up its body, a dark red lick at the tip, the edge torn by noise.
-  const float v=1-(y+.5f)/128,u=((x+.5f)/64-.5f)*2;const float tear=fbm(Point3{u*2.2f,v*3.4f,float(f)*5.f},71u,3);
-  const float width=std::pow(1-v,.7f)*.9f+.06f+.18f*tear;float body=clamp01(1-std::fabs(u)/std::max(.05f,width));body=body*body*(3-2*body)*std::pow(clamp01(1-v),.5f)*clamp01(v*9.f);
-  const float heat=clamp01(body*1.3f-.15f+.15f*tear-v*.35f);
+  // A tongue of flame, its base on the last row (cards map their bottom edge to v=1): white-yellow low in its belly,
+  // orange up its body, a dark red lick at the tip. Round at the root and bent up its length: it used to be widest at a
+  // flat bottom edge, and a big fire was a stack of traffic cones.
+  const float v=1-(y+.5f)/128,u=((x+.5f)/64-.5f)*2;
+  const float tear=fbm(Point3{u*2.6f,v*3.2f,float(f)*5.f},71u,3),holes=fbm(Point3{u*3.4f,v*4.6f,float(f)*3.f+40.f},73u,3);
+  const float bent=u-.34f*v*v*std::sin(v*4.6f+float(f)*1.9f)-.5f*v*(tear-.5f);
+  const float width=1.45f*std::pow(v+.05f,.4f)*std::pow(1-v,.9f)*(1-.3f*v*holes)+.02f,root=clamp01(v*2.1f);   // both ends thin, or a loose one is a falling comet
+  float body=clamp01(1-std::fabs(bent)/width);body=body*body*(3-2*body)*root*root*(3-2*root)*std::pow(clamp01(1-v),.45f)*clamp01(1.5f-2.1f*v*holes);
+  const float heat=clamp01(body*1.35f-.12f+.2f*(holes-.5f)-v*.3f);
   t.pixels[size_t(y*GlowW+f*64+x)]=pack({.55f+.45f*heat,.12f+.76f*heat*heat,.04f+.5f*heat*heat*heat},body);}
  for(int y=0;y<64;++y)for(int x=0;x<64;++x){const float dx=(x-31.5f)/31.5f,dy=(y-31.5f)/31.5f,r=std::min(1.f,std::sqrt(dx*dx+dy*dy));
   const float core=std::exp(-r*r*14.f),halo=(1-r)*(1-r);
   t.pixels[size_t(y*GlowW+256+x)]=pack({1,.78f+.2f*core,.45f+.5f*core},clamp01(core+.35f*halo));
   t.pixels[size_t((y+64)*GlowW+256+x)]=pack({1,.86f,.66f},halo*halo*.8f);}
+ // The film is heat in grey; this is what heat looks like: nothing, a dull red, orange, yellow, and white only where it is worst.
+ if(film.width==FireW*FireCols&&film.height==FireH*FireFrames/FireCols)for(int y=0;y<film.height;++y)for(int x=0;x<film.width;++x){
+  const float heat=float(film.pixels[size_t(y*film.width+x)]&255u)/255.f;if(heat<=0)continue;
+  // Its foot is rounded off: a fire on a crate has no ruled line under it.
+  const float across=(float(x%FireW)+.5f)/FireW*2-1,up=1-(float(y%FireH)+.5f)/FireH,foot=clamp01((up-.03f-.16f*across*across)*9.f);
+  t.pixels[size_t((FireTop+y)*GlowW+x)]=pack({clamp01(heat*2.8f),.95f*std::pow(clamp01((heat-.08f)*1.2f),1.35f),.75f*std::pow(clamp01((heat-.4f)*1.75f),1.8f)},clamp01(heat*3.f)*foot);}
  return t;}
 
 // What each kind of particle does in the air.
@@ -218,6 +230,7 @@ struct Source {
  float size=.1f,grow=.3f,life=2,strength=1;
  float rate=0;int count=0;float t0=0,spread=0,until=1e30f; // a stream of `rate` a second (from t0 until `until`), or a burst of `count` over `spread` s
  float floor=-1e9f;
+ bool stand=false;       // a flame that stays where it burns (the film), not a tongue thrown up off it
  float tall=1;           // the cards' height to their width (a dust ring's are low and wide)
  const std::vector<ParticleCrumb>* path=nullptr; // born along a thrown thing's flight instead of in the box
  Gate gate;
@@ -232,7 +245,7 @@ bool Particles::open(const World& w,Point3 p){
  if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)||p.x<.02f||p.y<.02f||p.x>23.98f||p.y>23.98f)return false;
  return w.fits(p.x,p.y,p.z,.01f,false,false);}
 const Texture& Particles::blendedAtlas(){static const Texture made=makeBlended();return made;}
-const Texture& Particles::glowAtlas(){static const Texture made=makeGlow();return made;}
+const Texture& Particles::glowAtlas(){static const Texture made=makeGlow(SoftwareRenderer::loadTexture(3615));return made;}
 
 namespace {
 // Which map, as built: its content's revision (a live edit bumps it), never where its moving parts are
@@ -322,7 +335,7 @@ const ParticleMemory::Path& flight(ParticleMemory& memory,const World& w,std::ui
   ++arc;path.arcs=arc+1;path.from[size_t(arc)]=at+n*.02f;path.velocity[size_t(arc)]=out;path.start[size_t(arc)]=t;}
  return memory.paths.emplace(key,path).first->second;}
 
-struct Live {bool bead=false;Species sp;std::uint32_t id;Point3 c{},velocity{};float r=0,alpha=0,turn=0,u=0,light=1,depth=0,tall=1;int variant=0,cell=-1;bool streak=false,resting=false,flat=false;};
+struct Live {bool bead=false,stand=false;Species sp;std::uint32_t id;Point3 c{},velocity{};float r=0,alpha=0,turn=0,u=0,light=1,depth=0,tall=1;int variant=0,cell=-1;bool streak=false,resting=false,flat=false;};
 // Where along a thrown thing's flight it was at `time` (held at the ends).
 Point3 alongPath(const std::vector<ParticleCrumb>& path,float time){
  if(path.empty())return {};if(time<=path.front().time)return path.front().at;if(time>=path.back().time)return path.back().at;
@@ -361,7 +374,7 @@ struct Frame {
    // only the flight's reach.)
    const Point3 within=s.path?Point3{.025f,.025f,.025f}:s.box;
    const Point3 spawn=(s.path?alongPath(*s.path,born):s.at)+Point3{within.x*(2*rnd(id,8)-1),within.y*(2*rnd(id,9)-1),within.z*(2*rnd(id,10)-1)}+(s.radial&&s.ring>0?Point3{base.x,base.y,0}*(s.ring*(.85f+.3f*rnd(id,19))):Point3{});
-   Live p;p.bead=s.bead;p.sp=s.species;p.id=id;p.u=u;p.variant=int(rnd(id,11)*Variants)%Variants;p.turn=rnd(id,12)*kTwoPi+b.spin*(rnd(id,13)*2-1)*age;p.tall=s.tall;p.flat=s.radial;
+   Live p;p.bead=s.bead;p.stand=s.stand;p.sp=s.species;p.id=id;p.u=u;p.variant=int(rnd(id,11)*Variants)%Variants;p.turn=rnd(id,12)*kTwoPi+b.spin*(rnd(id,13)*2-1)*age;p.tall=s.tall;p.flat=s.radial;
    // (A big billow, a cooling tower's vapour, keeps the swell it was given: only a small fast leak or
    // jet is held to a few times its own width.)
    const float swell=std::min(s.grow,std::max(s.grow*growScale(s.species),s.size*2.5f));
@@ -389,15 +402,16 @@ struct Frame {
     blended.push_back(p);return;}
    // Drifting: thrown along `dir` and slowed by the air, lifted by its heat (or sinking), turned by the swirl.
    const float k=b.drag,nominal=s.life;Point3 v0=k>1e-4f?dir*(reach*k/std::max(1e-3f,1-std::exp(-k*nominal))):dir*(reach/nominal);
-   const Point3 g{0,0,b.lift};Point3 c=motion(spawn,v0,g,k,age);
-   c=c+curl(c*b.swirlScale+Point3{0,0,-now*.22f},s.seed&0xffu)*(b.swirl*std::pow(u,.7f));
+   const Point3 g{0,0,s.stand?0.f:b.lift};Point3 c=motion(spawn,v0,g,k,age);
+   if(!s.stand)c=c+curl(c*b.swirlScale+Point3{0,0,-now*.22f},s.seed&0xffu)*(b.swirl*std::pow(u,.7f));
    p.velocity=velocityAt(v0,g,k,age);
    if(b.hug&&s.floor>-1e8f)c.z=std::max(c.z,s.floor+.5f*p.r);
    p.c=c;
    if(b.glow){
     // Fire flickers; an ember cools from white-yellow to a dull red dot.
     const float flicker=.78f+.22f*std::sin(now*(19.f+7.f*rnd(id,16))+rnd(id,17)*9.f);
-    if(s.species==Species::Flame){p.cell=p.variant;p.alpha*=flicker;p.r*=1.f-.35f*u;}
+    if(s.stand)p.alpha=b.peak*s.strength*smooth(0,.3f,u)*(1-smooth(.6f,1,u))*(.88f+.12f*flicker);
+    else if(s.species==Species::Flame){p.cell=p.variant;p.alpha*=flicker;p.r*=1.f-.35f*u;}
     else{p.cell=4;p.alpha*=(1-u*.7f)*(.6f+.4f*flicker);}
     glowing.push_back(p);return;}
    blended.push_back(p);};
@@ -415,6 +429,15 @@ void reachOf(const Source& s,Point3& lo,Point3& hi){
  const Behaviour& b=behaviour(s.species);const float t=span(s.travel)*(b.ballistic?.9f:1.3f)+std::max(0.f,s.size+s.grow)+b.swirl+std::max(0.f,b.lift)*s.life*.6f+.2f;
  const float down=(b.ballistic||b.lift<0)&&s.floor>-1e8f?std::max(t,s.at.z-s.floor):t;lo=s.at-s.box-Point3{t,t,down};hi=s.at+s.box+Point3{t,t,t};
  if(b.ballistic&&s.floor>-1e8f)lo.z=std::min(lo.z,s.floor-.1f);}
+
+// A fire `x` by `y` metres (half sizes) with flames `tall` high: a few big flames that stand on it, and round them the
+// tongues that come loose. The old one was all tongues, sixty a second, and looked like a gas ring.
+void flames(const Source& s,float x,float y,float tall,float rate,std::vector<Source>& out){
+ const float half=std::max(.03f,std::min(x,y));
+ Source stand=s;stand.species=Species::Flame;stand.stand=true;stand.seed^=0x51ed270bu;stand.box={std::max(0.f,x-half*.6f),std::max(0.f,y-half*.6f),s.box.z};stand.travel={0,0,.01f};stand.cone=0;
+ stand.size=std::clamp(half*1.05f+tall*.1f,.05f,.75f);stand.grow=0;stand.tall=std::clamp(tall*.62f/stand.size,.75f,1.9f);stand.life=2.1f;
+ const float many=std::clamp(2.6f+x*y*9.f,2.6f,9.f);stand.rate=many/stand.life;stand.strength=s.strength*2.1f/std::sqrt(many);out.push_back(stand);
+ Source tongue=s;tongue.species=Species::Flame;tongue.box={x*.8f,y*.8f,s.box.z};tongue.travel={s.travel.x,s.travel.y,tall*.5f};tongue.size=std::clamp(half*.3f+tall*.06f,.025f,.22f);tongue.grow=-tongue.size*.2f;tongue.life=.7f;tongue.rate=std::clamp(rate*.2f,2.f,12.f);tongue.strength=s.strength*.55f;out.push_back(tongue);}
 
 // The map's own sources, the same every frame (its EMITTER records and its hazards; their gates are
 // read as each particle is born): worked out once a map and kept (ParticleMemory::fixed), since
@@ -448,7 +471,7 @@ void gatherFixed(const World& w,int level,std::vector<Source>& out){
    case ParticleKind::Fire:{
     // radius is the fire's half width, growth how tall its flames stand.
     const float half=std::max(.08f,e.radius),tall=std::max(.2f,e.growth);
-    Source flame=s;flame.species=Species::Flame;flame.box={half*.7f,half*.7f,.02f};flame.travel={e.drift.x*.2f,e.drift.y*.2f,tall*.6f};flame.size=std::min(.45f,half*.5f+tall*.12f);flame.grow=-flame.size*.2f;flame.life=.75f;flame.rate=std::clamp(float(e.count)*2.f,8.f,60.f);out.push_back(flame);
+    Source flame=s;flame.box={half*.7f,half*.7f,.02f};flame.travel={e.drift.x*.2f,e.drift.y*.2f,0};flames(flame,half,half,tall,std::clamp(float(e.count)*2.f,8.f,60.f),out);
     Source ember=s;ember.species=Species::Ember;ember.seed^=0x85ebca6bu;ember.box=flame.box;ember.travel={e.drift.x,e.drift.y,tall*1.4f+.6f};ember.size=.012f;ember.grow=-.004f;ember.life=2.4f;ember.rate=std::clamp(float(e.count)*.4f,2.f,14.f);out.push_back(ember);
     Source smoke=s;smoke.species=Species::Soot;smoke.seed^=0xc2b2ae35u;smoke.at.z+=tall*.9f;smoke.box={half*.4f,half*.4f,.05f};smoke.travel={e.drift.x,e.drift.y,2.4f+tall};smoke.size=half*.5f;smoke.grow=1.f+half;smoke.life=6;smoke.rate=std::clamp(float(e.count)*.12f,1.f,6.f);smoke.strength*=.5f;out.push_back(smoke);break;}
    case ParticleKind::Toxic:{
@@ -479,7 +502,7 @@ void gatherFixed(const World& w,int level,std::vector<Source>& out){
    s.species=Species::Steam;s.at={centre.x,centre.y,bottom+.25f};s.box={hw*.45f,hd*.45f,.1f};s.travel={0,0,std::clamp(top-bottom,.8f,pressure?3.f:2.2f)};s.size=.1f;s.grow=pressure?1.3f:.9f;
    s.life=pressure?.9f:1.4f;s.rate=std::clamp(area*(pressure?16.f:10.f),8.f,pressure?60.f:40.f);s.strength=pressure?1.1f:.9f;out.push_back(s);}
   else if(h.kind==K::Fire){const float half=std::min(hw,hd);
-   Source flame=s;flame.species=Species::Flame;flame.at={centre.x,centre.y,floor+.05f};flame.box={hw*.6f,hd*.6f,.02f};flame.travel={0,0,.45f};flame.size=std::min(.4f,.12f+half*.4f);flame.grow=-flame.size*.2f;flame.life=.7f;flame.rate=std::clamp(area*30.f,14.f,48.f);out.push_back(flame);
+   Source flame=s;flame.at={centre.x,centre.y,floor+.05f};flame.box={hw*.6f,hd*.6f,.02f};flame.travel={};flames(flame,hw*.85f,hd*.85f,std::clamp(.5f+half*.5f,.5f,1.3f),std::clamp(area*30.f,14.f,48.f),out);
    Source ember=s;ember.species=Species::Ember;ember.seed^=0x85ebca6bu;ember.at=flame.at;ember.box=flame.box;ember.travel={0,0,1.6f};ember.size=.012f;ember.grow=-.004f;ember.life=2.4f;ember.rate=std::clamp(area*6.f,4.f,12.f);out.push_back(ember);
    Source smoke=s;smoke.species=Species::Soot;smoke.seed^=0xc2b2ae35u;smoke.at={centre.x,centre.y,floor+1.f};smoke.box={hw*.35f,hd*.35f,.05f};smoke.travel={0,0,2.6f};smoke.size=.3f;smoke.grow=1.4f;smoke.life=6;smoke.rate=3;smoke.strength=.5f;out.push_back(smoke);}
   else if(h.kind==K::Toxic){s.species=Species::Toxic;s.at={centre.x,centre.y,floor+.08f};s.box={hw*.85f,hd*.85f,.03f};s.travel={.2f,.1f,.25f};s.cone=2.6f;s.size=.3f;s.grow=.9f;s.life=7;s.rate=std::clamp(area*1.3f,4.f,24.f);s.strength=.85f;out.push_back(s);}
@@ -507,6 +530,15 @@ void gather(const Game& game,const World& w,const Particles::View& view,const Pa
   // Struck overhead, the ceiling sheds for a second or two.
   if(n.z<-.6f){Source pour=grit;pour.seed^=0x77u;pour.at=b.point+Point3{0,0,-.03f};pour.box={.08f,.08f,0};pour.travel={0,0,-.2f};pour.count=0;pour.rate=16;pour.until=b.time+1.4f;out.push_back(pour);}}};
  hits(game.hitBursts());if(extra)hits(extra->hits);
+ // What burns (game/Heat.cpp): the map's own FIRE emitter, but it walks about, spreads and goes out. Its streams have been
+ // running for as long as it has burned, so a fire carried through a door trails its smoke rather than starting it again.
+ for(const auto&f:game.fires()){if(f.level!=level)continue;Source s;s.seed=f.seed;s.at=f.at;s.t0=f.kind==heat::Kind::Flame?now-f.since:f.since;s.floor=floorUnder(f.at);
+  const float half=f.half,tall=f.tall;
+  if(f.kind==heat::Kind::Flame){
+   Source flame=s;flame.box={half*.95f,half*.95f,.02f+f.skirt};flame.travel={};flame.strength=.35f+.65f*f.strength;flames(flame,half,half,tall*(.55f+.45f*f.strength),std::clamp((14.f+90.f*half+60.f*f.skirt)*f.strength,10.f,80.f),out);
+   Source ember=s;ember.species=Species::Ember;ember.seed^=0x85ebca6bu;ember.box=flame.box;ember.travel={.1f,.05f,tall*1.3f+.5f};ember.size=.01f;ember.grow=-.004f;ember.life=1.8f;ember.rate=std::clamp(14.f*half*f.strength,1.f,9.f);out.push_back(ember);
+   Source smoke=s;smoke.species=Species::Soot;smoke.seed^=0xc2b2ae35u;smoke.at.z+=tall*.8f+f.skirt;smoke.box={half*.4f,half*.4f,.05f};smoke.travel={.08f,.04f,1.6f+tall};smoke.size=half*.5f+.03f;smoke.grow=.5f+half;smoke.life=4.5f;smoke.rate=std::clamp(5.f*half*f.strength+.5f,.6f,4.f);smoke.strength=.45f*f.strength;out.push_back(smoke);
+  }else{s.species=f.kind==heat::Kind::Steam?Species::Steam:Species::Soot;s.until=f.until;s.box={half*.6f,half*.6f,.03f};const bool steam=f.kind==heat::Kind::Steam;s.travel={.05f,.03f,steam?1.5f:.9f};s.size=half*.5f+.03f;s.grow=steam?.55f:.35f;s.life=steam?1.6f:4;s.rate=steam?16.f:2.5f;s.strength=steam?.8f:.35f;out.push_back(s);}}
  // Water meeting water (WaterSplash: Hitscan.cpp, WaterFx.cpp) throws clear beads, not sparks. A round:
  // a tight column and a small crown. A fall: the crown, a ring wall of beads rising out of the surface
  // and falling back inside its arc, then the jet out of its middle, and a low local puff. A step: a
@@ -599,7 +631,7 @@ ParticleStats Particles::draw(ParticleMemory& memory,const Game& game,const View
  for(size_t i=0;i<sources.size();++i){auto&s=sources[i];frame.noteGate(s.gate);Point3 lo,hi;reachOf(s,lo,hi);
   const Point3 nearest{std::clamp(view.eye.x,lo.x,hi.x),std::clamp(view.eye.y,lo.y,hi.y),std::clamp(view.eye.z,lo.z,hi.z)};const float d=span(nearest-view.eye);
   if(d>55.f||(visible&&!visible(lo,hi))){++stats.culled;continue;}
-  const float keep=1.f-.65f*smooth(10.f,40.f,d);plans.push_back({i,d,keep,alive(s),behaviour(s.species).glow});}
+  const float keep=s.stand?1.f:1.f-.65f*smooth(10.f,40.f,d);plans.push_back({i,d,keep,alive(s),behaviour(s.species).glow});}
  std::stable_sort(plans.begin(),plans.end(),[](const Plan&a,const Plan&b){return a.distance<b.distance;});
  float spent[2]{0,0};const float budget[2]={float(BlendedBudget),float(GlowBudget)};
  for(auto&p:plans){float&used=spent[p.glow?1:0];const float want=p.count*p.keep;if(used+want>budget[p.glow?1:0]*.92f)p.keep=std::max(0.f,(budget[p.glow?1:0]*.92f-used)/std::max(1.f,p.count));used+=p.count*p.keep;}
@@ -612,6 +644,9 @@ ParticleStats Particles::draw(ParticleMemory& memory,const Game& game,const View
    // does not crawl); the room is asked only that far and held to it, so the answer never depends on what
    // was asked before.
    const float depth=dot3(p.c-view.eye,view.forward);if(depth<.12f){++stats.culled;continue;}
+   // A standing flame has its foot on something, so of course there is no room there: ask at its middle, and only let a wall narrow it.
+   if(p.stand){const float need=p.r*.55f,room=clearance(memory,w,signature,p.c+Point3{0,0,p.r*p.tall*.9f},need,stats);if(room<0){++stats.inside;continue;}
+    p.r*=std::max(.5f,std::min(1.f,room/need));p.depth=depth;kept.push_back(p);continue;}
    const float least=view.pixel*depth*.75f,need=std::max(p.r,least)*.4f;
    float room=clearance(memory,w,signature,p.c,need,stats);if(room<0){++stats.inside;continue;}room=std::min(room,need);
    const Behaviour& b=behaviour(p.sp);const bool solid=b.ballistic||p.sp==Species::Drop;
@@ -676,11 +711,23 @@ ParticleStats Particles::draw(ParticleMemory& memory,const Game& game,const View
    if(p.sp==Species::Mote)scale=moteGlint;}
   else for(auto&c:q)c.light=lightAt(c.p,b.scatter*cardScatter);
   card(q,atlas,scale,look);++stats.blended;}
- for(const auto&p:frame.glowing){Point3 u,v;const bool flame=p.sp==Species::Flame;corners(p,flame?2.f:1.f,u,v);
+ for(const auto&p:frame.glowing){if(!p.stand)continue;
+  const Point3 f=unit(p.c-view.eye,view.forward),right=unit(cross(f,Up),{1,0,0}),v=Up*(p.r*p.tall*float(FireH)/float(FireW));Point3 u=right*p.r;
+  const Point3 base=p.c+v*.9f;if(!open(w,p.c+v*.3f))continue;
+  const float own=rnd(p.id,21),film=std::fmod(view.now*(15.f+5.f*rnd(p.id,22))+own*float(FireFrames),float(FireFrames)),mix=film-std::floor(film);
+  const bool mirrored=rnd(p.id,24)<.5f;const Point3 lean=u*(.16f*std::sin(view.now*(1.7f+rnd(p.id,25))+own*6.28f));
+  // Two frames at once, one going as the other comes, or thirty-two frames is a slide show.
+  for(int k=0;k<2;++k){Rect r=fireRect(int(film)+k);if(mirrored)std::swap(r.u0,r.u1);const float brightness=p.alpha*(k?mix:1-mix);if(brightness<.02f)continue;
+   const MeshVertex q[4]={{base-u-v,r.u0,r.v1,1},{base+u-v,r.u1,r.v1,1},{base+u+v+lean,r.u1,r.v0,1},{base-u+v+lean,r.u0,r.v0,1}};card(q,glow,brightness,{});++stats.glowing;}
+  // And the air round it glows.
+  const Rect h=glowRect(5);const Point3 at=p.c+v*.7f,hu=right*(p.r*2.6f),hv=Up*(p.r*2.6f);const MeshVertex halo[4]={{at-hu-hv,h.u0,h.v1,1},{at+hu-hv,h.u1,h.v1,1},{at+hu+hv,h.u1,h.v0,1},{at-hu+hv,h.u0,h.v0,1}};card(halo,glow,p.alpha*.07f,{});++stats.glowing;}
+ for(const auto&p:frame.glowing){if(p.stand)continue;Point3 u,v;const bool flame=p.sp==Species::Flame;corners(p,flame?2.f:1.f,u,v);
   if(flame){const Point3 f=unit(p.c-view.eye,view.forward),right=unit(cross(f,Up),{1,0,0});u=right*p.r;v=Up*(p.r*2.f);}
-  const Rect r=glowRect(flame?p.cell:4);const Point3 base=flame?p.c+v*.6f:p.c;
+  Rect r=glowRect(flame?p.cell:4);const Point3 base=flame?p.c+v*.6f:p.c;
   if(flame&&!open(w,base))continue;
-  const MeshVertex q[4]={{base-u-v,r.u0,r.v1,1},{base+u-v,r.u1,r.v1,1},{base+u+v,r.u1,r.v0,1},{base-u+v,r.u0,r.v0,1}};
+  // Four tongues are few: half of them are the other way round, and each tip licks about in its own time.
+  Point3 lick{};if(flame){const float own=rnd(p.id,23)*6.28f;if(rnd(p.id,24)<.5f)std::swap(r.u0,r.u1);lick=u*(.38f*std::sin(view.now*(7.f+4.f*rnd(p.id,25))+own));}
+  const MeshVertex q[4]={{base-u-v,r.u0,r.v1,1},{base+u-v,r.u1,r.v1,1},{base+u+v+lick,r.u1,r.v0,1},{base-u+v+lick,r.u0,r.v0,1}};
   const float brightness=std::clamp(p.alpha,0.f,1.f)*(flame?2.2f:2.6f);if(brightness<.02f)continue;card(q,glow,brightness,{});++stats.glowing;
   // A hot ember carries a soft halo.
   if(!flame&&p.u<.5f){const Rect h=glowRect(5);const Point3 hu=u*4.f,hv=v*4.f;const MeshVertex halo[4]={{p.c-hu-hv,h.u0,h.v1,1},{p.c+hu-hv,h.u1,h.v1,1},{p.c+hu+hv,h.u1,h.v0,1},{p.c-hu+hv,h.u0,h.v0,1}};card(halo,glow,brightness*.35f,{});}}

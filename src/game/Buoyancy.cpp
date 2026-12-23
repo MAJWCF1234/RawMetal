@@ -25,7 +25,7 @@ float density(const Clutter& c){
  return floats(c)?std::clamp(bulk,low,880.f):std::max(bulk,low);}
 float drag(const Clutter& c){const auto s=c.size();const float area=std::max({s[0]*s[1],s[0]*s[2],s[1]*s[2]});
  return std::clamp(.5f*WaterDensity*area/std::max(.05f,c.mass()),2.5f,14.f);}
-Result step(Clutter& c,float surface,float bed,float now,int seed,float dt){
+Result step(Clutter& c,float surface,float bed,float now,int seed,float dt,Vec2 lean){
  Result r;if(surface<-999.f||dt<=0)return r;
  const auto e=c.extent();const float h=std::max(.01f,e[2]*2);
  const float under=surface-c.z;r.immersed=std::clamp(under/h,0.f,1.f);if(r.immersed<=0)return r;
@@ -51,6 +51,7 @@ Result step(Clutter& c,float surface,float bed,float now,int seed,float dt){
   c.pitchSpeed+=(-34.f*(c.pitch-nearestFace(c.pitch))+1.5f*swell*std::sin(1.9f*now+phase))*dt;
   c.rollSpeed+=(-34.f*(c.roll-nearestFace(c.roll))+1.5f*swell*std::sin(1.6f*now+phase*1.7f+1.f))*dt;
   c.vz+=.45f*swell*std::sin(2.4f*now+phase*2.3f)*dt;
+  if(lengthSq(lean)>.0009f)c.velocity=c.velocity-lean*(Gravity*f*tune("water.ride",1.f)*dt);   // under two degrees is not a hill
   const float drift=tune("water.drift",.03f);
   c.velocity+=Vec2{std::cos(.23f*now+phase),std::sin(.19f*now+phase*1.3f)}*(drift*dt);
  }

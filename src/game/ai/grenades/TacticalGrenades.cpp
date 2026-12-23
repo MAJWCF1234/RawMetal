@@ -38,7 +38,8 @@ bool Game::spawnTacticalGrenade(Point3 origin,Point3 velocity,AiTargetRef attack
  m_sounds.push_back({Sound::JunkMetal,{origin.x,origin.y},.45f,.9f,true,17,origin.z});return true;
 }
 std::vector<TacticalGrenadePose> Game::tacticalGrenades(bool dangerOnly)const{
- std::vector<TacticalGrenadePose> poses;for(int i=0;i<GrenadeSlots;++i)if(state(grenadeKey(i,"active"))){
+ std::vector<TacticalGrenadePose> poses;if(m_netCreaturesRemote){for(const auto&g:m_netGrenades)if(!dangerOnly||g.danger)poses.push_back(g.pose);return poses;}
+ for(int i=0;i<GrenadeSlots;++i)if(state(grenadeKey(i,"active"))){
   // A fast outgoing throw is not yet a local explosion warning. Slow
   // projectiles and the final fuse second produce the bounded danger cue.
   if(dangerOnly&&state(grenadeKey(i,"fuse_us"))>1000000&&size3({state(grenadeKey(i,"vx"))*.001f,state(grenadeKey(i,"vy"))*.001f,state(grenadeKey(i,"vz"))*.001f})>2.f)continue;
@@ -56,7 +57,8 @@ void Game::explodeTacticalGrenade(int slot,Point3 globalPosition,AiTargetRef att
  for(int targetLevel=0;targetLevel<chunkCount();++targetLevel)if(chunkResident(targetLevel)){auto&enemies=targetLevel==m_level?m_enemies:m_chunks[targetLevel].enemies;for(size_t i=0;i<enemies.size();++i){const auto&e=enemies[i];if(e.alive)blast(ShotKind::Enemy,targetLevel,int(i),e.pos,e.bodyBottom(),e.bodyTop()-e.bodyBottom());}
   const auto&world=friendlyWorld(targetLevel);for(size_t i=0;i<world.actorTracks().size();++i){const auto&t=world.actorTracks()[i];const auto&p=world.actorPose(i);if(t.ai.mode==ActorAiMode::Scripted&&!t.platform&&t.health&&p.clip!=4&&(!t.deadState||!state(t.deadState))&&(!t.ai.enableState||state(t.ai.enableState)))blast(ShotKind::Actor,targetLevel,int(i),p.position,p.z,t.scale);}
  }
- auto offset=chunkOffset(level);m_barrelExplosions.push_back({{globalPosition.x-offset.x,globalPosition.y-offset.y},globalPosition.z,m_elapsed,level});if(m_barrelExplosions.size()>16)m_barrelExplosions.erase(m_barrelExplosions.begin());m_sounds.push_back({Sound::LiftCrash,{origin.x,origin.y},1,.9f,true,20,origin.z});
+ auto offset=chunkOffset(level);if(m_netPropsHost)m_netBlasts.push_back({level,0,0,false,{globalPosition.x-offset.x,globalPosition.y-offset.y,globalPosition.z}});
+ m_barrelExplosions.push_back({{globalPosition.x-offset.x,globalPosition.y-offset.y},globalPosition.z,m_elapsed,level});if(m_barrelExplosions.size()>16)m_barrelExplosions.erase(m_barrelExplosions.begin());m_sounds.push_back({Sound::LiftCrash,{origin.x,origin.y},1,.9f,true,20,origin.z});
  m_guardShots.push_back({{globalPosition.x,globalPosition.y},globalPosition.z,20,1,true,attacker.kind==ShotKind::Npc?attacker.index:-1});
 }
 void Game::updateTacticalGrenades(float dt){

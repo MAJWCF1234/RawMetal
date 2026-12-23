@@ -674,7 +674,7 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
   adoptSession(next);
   next.updateStreaming(0);
   for(int level=0;level<next.chunkCount();++level)if(next.chunkResident(level))next.settleLeads(level);
-  next.rebuildFriendlyActors();
+  next.rebuildFriendlyActors();next.heatSettled();
   int heldCount=0;
   for(size_t actor=0;actor<next.m_friendlyActors.size();++actor){const auto&npc=next.m_friendlyActors[actor];
    if(next.npcIncapacitated(actor)&&npc.track().deadState&&next.state(npc.track().deadState))return refuse("NPC "+std::to_string(actor)+" is both restrained and dead");

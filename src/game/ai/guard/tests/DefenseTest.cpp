@@ -20,7 +20,9 @@ bool Game::testGuardDefense(){
   // A confirmed hunt is searched at least HuntSearchMs: wait that out past the defense pause.
   tick(g,rate*(HuntSearchMs/1000+12),rate);if(decoded)tick(restored,rate*(HuntSearchMs/1000+12),rate);
   check(g.guardState(0)==GuardState::Patrol&&!g.guardTarget(0).valid()&&!g.state(g.friendlyKey(0,"guard_confirmed"))&&g.state("defense_guard_damage")==50,"Permanent low health cannot retain a hidden hostile forever after transient defense expires");
-  if(decoded)check(restored.guardState(0)==g.guardState(0)&&!restored.guardTarget(0).valid()&&length(restored.npcActors()[0].pose.position-g.npcActors()[0].pose.position)<.02f&&restored.player().health==g.player().health,"Saved and uninterrupted low-health defense both search, forget and resume patrol");
+  // To his post, not to the centimetre: being hit staggers him (Balance.cpp), and a stagger is not saved, so the two walk home from a step apart.
+  const auto atPost=[](const Game& who){return length(who.npcActors()[0].pose.position-Vec2{6.5f,6.5f})<.3f;};
+  if(decoded)check(restored.guardState(0)==g.guardState(0)&&!restored.guardTarget(0).valid()&&atPost(g)&&atPost(restored)&&restored.player().health==g.player().health,"Saved and uninterrupted low-health defense both search, forget and resume patrol");
  }
  {auto g=scene();tick(g,60,60);g.setState(g.friendlyKey(0,"weapon_rounds"),0);tick(g,60,60);
   check(g.state(g.friendlyKey(0,"weapon_reload"))>0&&g.state(g.friendlyKey(0,"weapon_reloading"))==1&&g.guardState(0)==GuardState::Investigate&&g.guardCovered(0,g.npcActors()[0].pose,g.guardTarget(0)),"A legitimate empty-tube reload retains cover despite losing personal visibility");

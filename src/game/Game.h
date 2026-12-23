@@ -8,6 +8,7 @@
 #include <memory>
 #include <functional>
 #include "NetBodyPose.h"
+#include "WaterField.h"
 #include "../world/SkinbotWalker.h"
 #include "../core/Math.h"
 #include "../world/World.h"
@@ -18,6 +19,8 @@
 #include "Combat.h"
 #include "SaveSections.h"
 #include "Liquids.h"
+#include "Heat.h"
+#include "../core/Held.h"
 #include "ai/guard/Config.h"
 #include "ai/guard/GuardCtx.h"
 #include "ai/Scheduler.h"
@@ -42,6 +45,8 @@ namespace retro::net{class Match;}
 #include "physics/Vectra.h"
 #include "Cloth.h"
 
+namespace retro::vectra {struct BodyGuest;}
+namespace retro::balance {struct Pose;}
 namespace retro {
 // Bumped once per chunk built while a save loads on a worker thread, so the
 // loading bar can move; null (no counting) everywhere else.
@@ -255,11 +260,11 @@ struct ShotRay {Point3 origin{},direction{};float range=0,time=0,damage=0,impuls
 // what it throws comes to rest; reach: how far along `direction` before a wall stops it.
 struct HitBurst {Point3 point{},direction{};float time=0;int level=0;ImpactMaterial material=ImpactMaterial::Concrete;int species=-1;float power=1;bool kill=false;float floor=0,reach=9;bool stump=false;};
 // Something meeting standing water (WaterFx.cpp): a round, a thing or a body falling in, a step, a
-// wake. Its splash (Particles) and its rings on the surface (WaterRipples) scale with power (a round
+// wake. Its splash (Particles) and the waves it sends off (WaterField) scale with power (a round
 // .65-1.5; a fall by the root of its energy, .25-3). A splash due later (a body collapsing) is not
 // yet sounded; Game::updateWater raises its sound when its time comes.
 enum class WaterSplashKind:int {Shot,Entry,Step,Wake,Body};
-struct WaterSplash {Point3 point{},direction{};float time=0;int level=0;float power=1;WaterSplashKind kind=WaterSplashKind::Shot;bool sounded=true;};
+struct WaterSplash {Point3 point{},direction{};float time=0;int level=0;float power=1;WaterSplashKind kind=WaterSplashKind::Shot;bool sounded=true,rung=false;/* its waves are away */};
 struct BarrelExplosion {Vec2 pos{};float z=0,time=0;int level=0;};
 struct PropTraits {PropMaterial material;float mass,health;std::array<float,3> size;};
 // model: the facility model that broke (its chips take its own sheet), or -1.
@@ -319,6 +324,7 @@ struct Clutter {
  bool pinned=false;
  // Liquid in it (Liquids.h: a bottle's water, oil or chemical, its sloshing surface, a hole): saved in the "liquids" section.
  liquid::State liquid;
+ heat::State heat;   // how hot it is, whether it burns and how much of it is left (Heat.h)
  // A match's name for it (docs/Systems/multiplayer.md "Props"): (map+1)<<16 | its CLUTTER record+1 for an
  // authored prop (seedClutter, the same on every machine), (map+1)<<16 | 0x8000+n for one the host spawned,
  // NetDebris for a shard or gib (each machine's own, never sent). netHolder: on a host, the slot of the guest
@@ -416,6 +422,7 @@ struct Settings {PadOptions pad;float master=1,music=.75f,effects=1,sensitivity=
  int vrHeightCm=0,vrArmLength=0;   // VR body fit overrides: YOUR HEIGHT (cm, 0 AUTO), ARM LENGTH (0 AUTO, 1 SHORT, 2 AVERAGE, 3 LONG)
  int pullHighlight=1;   // pullHighlight: the Physgloves target's outline, 1 subtle, 0 none
  bool postEffects=true;
+ float darkVision=1,darkNoise=1;   // VIDEO > DARK VISION and SHIMMER IN THE DARK (renderer/DarkVision.h): 0 the camera's black, 1 the intended look
  int minimap=1;bool minimapTurns=true;   // GAMEPLAY > MINIMAP: 0 off, 1 normal, 2 large; turned to your heading, or north up
  // VIDEO > FRAME CAP: 0 match the screen, 1 thirty, 2 sixty, 3 one-twenty, 4 let it scream.
  int frameCap=0;
@@ -520,6 +527,8 @@ struct AnimPreview {int level=-1;std::string clip;float time=0;Vec2 pos{};float 
 class Game {
     friend struct GuardCtx;
     friend struct CivilianMindView;
+    friend struct HeatWork;    // Heat.cpp's hands
+    friend struct BalanceWork; // Balance.cpp's
     friend struct LabAccess; // the feature lab (src/lab) stages scenes and snapshots them
 public:
     explicit Game(WorldId id=WorldId::Campaign);
@@ -826,6 +835,9 @@ public:
     // its pose back from here. (Kept by the game so a save holds them; written from the renderer's const view.)
     using CorpsePoses=std::map<std::tuple<bool,int,std::uint64_t>,CorpsePose>;
     CorpsePoses& corpsePoses()const{return m_corpsePoses;}
+    // The bodies themselves, lent by whoever draws them so the props' solver can step them (physics/BodyGuest.h). `ready`: he
+    // has a clock the game may turn (not one still being settled off screen before anybody saw him).
+    void publishBody(int level,std::uint64_t key,bool ready,std::weak_ptr<vectra::BodyGuest> body)const;
     // Taking a body by the part aimed at (BodyGrab.cpp). The ragdolls live in the renderer: the game asks (a serial a
     // press), the renderer finds the part under the aim and holds it at bodyGrabTarget(), and reports back through
     // reportBodyGrab. `npc` is a knocked-out man already taken (-1 none).
@@ -848,6 +860,10 @@ public:
     bool bodyInReach()const;
     const std::vector<HitBurst>& hitBursts()const{return m_hitBursts;}
     const std::vector<WaterSplash>& waterSplashes()const{return m_waterSplashes;}
+    // The waves on the water near here (WaterField.h), and the water's level at a map's own point with them on it.
+    // Under 4 mm they do not count: a crate would sit there rocking itself on its own ripples.
+    const WaterField& waterField()const{return m_waterField;}
+    float waterLevel(const World& w,float x,float y)const;
     const std::vector<BarrelExplosion>& barrelExplosions()const{return m_barrelExplosions;}
     bool holdingClutter()const{return m_heldClutter>=0;}
     int vrCarryHand()const{return m_vrCarryHand;}
@@ -887,9 +903,21 @@ public:
     // Liquids (Liquids.cpp): drops in the air and the puddles they made, this map's, in its own coordinates.
     // level: the map (chunk) it was spilt in; its places are that map's own, and it is drawn and kept only there.
     struct LiquidDrop {Point3 p{},v{};liquid::Kind kind=liquid::Kind::Water;float volume=0;int stream=0;int level=0;};   // stream: the mouth or hole it ran from (0: a spill), drops of one stream in the order they left
-    struct Puddle {Point3 at{};liquid::Kind kind=liquid::Kind::Water;float volume=0,radius=0;int level=0;};
+    struct Puddle {Point3 at{};liquid::Kind kind=liquid::Kind::Water;float volume=0,radius=0;int level=0;float alight=0;};   // alight: seconds it has been burning (oil: Heat.cpp)
     const std::vector<LiquidDrop>& liquidDrops()const{return m_liquidDrops;}
     const std::vector<Puddle>& puddles()const{return m_puddles;}
+    // Heat and fire (Heat.cpp): what burns now, every map's; heat put into a prop (joules); a prop, or the oil round a
+    // point, set alight (true if it caught).
+    const std::vector<heat::Fire>& fires()const;
+    void warmClutter(int level,size_t index,float joules);
+    bool igniteClutter(int level,size_t index);
+    // Somebody or a hanging cloth, set alight; how burnt somebody is (0 to 1), and a cloth bead by bead (null: not at all).
+    // (level: a figure's or a creature's map; a person has only his place in npcActors.)
+    bool igniteFlesh(heat::Flesh kind,int level,int index);bool fleshAlight(heat::Flesh kind,int level,int index)const;float fleshBurnt(heat::Flesh kind,int level,int index)const;
+    bool igniteCloth(int index,int bead);const std::vector<float>* clothBurnt(int index)const;
+    bool igniteOil(int level,Point3 at,float reach);
+    // How a man who has been shoved, shot or knocked is keeping his feet (Balance.cpp): null when he simply is.
+    const balance::Pose* npcBalance(size_t actor)const;
     // Fill a prop with liquid (a vessel only); a round holing it at a world point.
     bool fillLiquid(Clutter& c,liquid::Kind kind,float level);void holeLiquid(Clutter& c,Point3 at);
     static void registerLiquidSave();   // the "liquids" save section (at start-up)
@@ -1532,7 +1560,7 @@ public:
     bool darkZoneActive(const DarkZone& zone)const;
     // 0 lit .. 1 true darkness: the player's eye inside an active DarkZone of
     // the current map, eased over about .3 s (and immediate after a load).
-    float darkness()const;
+    float darkness()const;float darkVision()const;
     // The air the player's eye is in (World::haze: zone, map, environment),
     // eased over a second from the last; immediate after a load.
     Haze haze()const;
@@ -2015,6 +2043,8 @@ private:
     void updateLeads(int level,float dt);
     // Showers thrown as each burst of a torn live lead's crackle begins; old showers and arcs dropped.
     void updateElectricity(float dt);
+    void updateHeat(float dt);void blastHeat(Point3 origin);void seedHeat(Clutter& c);void heatSettled();Held m_heat;
+    void updateBalance(float dt);void upset(size_t actor,Point3 at,Vec2 push,float hurt);Held m_balance;
     // Hang a chunk's cables at rest where their clips now are (a fresh map, a load).
     void settleLeads(int level);
     void tearLead(int level,int index,bool quiet=false);
@@ -2069,6 +2099,10 @@ private:
     // frames set from where the map laid the props out; what snapped is marked, sounded and its state= set.
     std::map<int,std::vector<std::pair<std::uint64_t,vectra::Space::JointCached>>> m_jointCache;   // warm starting, per level
     mutable CorpsePoses m_corpsePoses;   // corpsePoses()
+    struct LentBody {std::uint64_t key=0;int level=0;bool ready=false;std::weak_ptr<vectra::BodyGuest> body;};
+    // publishBody, by key: the same order whoever was drawn first. (A copy of the game gets none: a body is stepped by one.)
+    struct LentBodies {std::vector<LentBody> list;LentBodies()=default;LentBodies(const LentBodies&){}LentBodies& operator=(const LentBodies&){list.clear();return *this;}LentBodies(LentBodies&&)=default;LentBodies& operator=(LentBodies&&)=default;};
+    mutable LentBodies m_lentBodies;
     std::vector<std::pair<int,int>> jointedProps(int level,const std::vector<Clutter>& list);           // each joint's props (list indices; -1 the room)
     void addPropJoints(int level,std::vector<Clutter>& list,const std::vector<int>& bodyOf,vectra::Space& space,std::deque<vectra::Joint>& out,std::vector<int>& which);
     void afterPropJoints(int level,std::vector<Clutter>& list,vectra::Space& space,std::deque<vectra::Joint>& joints,const std::vector<int>& which);
@@ -2076,7 +2110,7 @@ private:
     // A round along origin..end cuts every rope or chain it passes within its thickness of.
     void cutJointsByShot(Point3 origin,Point3 end);
     // One frame of the curtains, straps and cables (Cloth.cpp): built afresh when the level or its map changes.
-    void stepCloth(float dt);
+    void stepCloth(float dt);void clothAgain();
     void stashClothPoses(int level);     // copy live beads into m_clothPoses for a map (before rebuild or on save)
     void applyClothPoses(int level);     // put saved beads back onto m_cloths after they are built
     std::vector<std::shared_ptr<ClothRun>> m_cloths;const void* m_clothMap=nullptr;int m_clothLevel=-1;Point3 m_clothPlayerAt{};bool m_clothPlayerSeen=false;
@@ -2374,6 +2408,29 @@ private:
     void operateElevator(int lift,int stop);void updateElevators(float dt);
     struct NetUse {int level=0,terminal=0;};
     std::vector<NetUse> m_netUses;
+    // The rest of a match's world (net/MatchWorld.cpp). The host leaves here what its guests would otherwise miss; a guest
+    // leaves what its hands did. All of it is empty alone.
+    int m_netSlot=0;                               // this player's number (0 alone, and the host): who holds a held man
+    std::vector<net::NetHand> m_netHands;
+    struct NetHeard {int level=0;SoundEvent event;};
+    std::vector<NetHeard> m_netHeard;              // what sounded on another map while its minds ran
+    struct NetBlast {int level=0,x=0,y=0;bool barrel=false;Point3 at{};};
+    std::vector<NetBlast> m_netBlasts;
+    struct NetShove {int level=0,crate=0;Vec2 way{};};
+    std::vector<NetShove> m_netShoves;
+    struct NetUpset {size_t actor=0;Point3 at{};Vec2 push{};float hurt=0;bool fall=false;};
+    std::vector<NetUpset> m_netUpsets;
+    struct NetArc {int level=0;Point3 from{},to{};float seconds=0,strength=0;bool burst=false;};
+    std::vector<NetArc> m_netArcs;
+    struct NetGrenade {TacticalGrenadePose pose;bool danger=false;};
+    std::vector<NetGrenade> m_netGrenades;std::vector<EngineerDronePose> m_netDrones;   // a guest's: the host's, as told
+    heat::Told heatTold(int level);void hearHeat(int level,const heat::Told& told);void hearFires(int level,const std::vector<heat::Fire>& list);
+    void guestHeat(float dt);
+    bool shoveCrate(size_t crate,Vec2 way);
+    void seizeNpc(size_t actor,bool held,int player);void letGoNpc(size_t actor,bool unconscious,int player,Vec2 global,float feet);
+    void stowAt(size_t actor,int fixture);
+    void showBlast(int level,bool barrel,int x,int y,Point3 at);
+    struct WaterFeet {float feet=-1e9f,way=0;};std::array<WaterFeet,16> m_remoteWater{};
     // Match publishes the remote footfalls after the game update. The next update feeds them to hearing and audio.
     std::vector<SoundEvent> m_netSounds;
     bool m_padPrompts=false;   // the pad was the last thing touched (InputState::padActive)
@@ -2423,7 +2480,7 @@ private:
     std::vector<SoftPad> m_softPads;int m_softLevel=-1;bool m_softGrounded=true;float m_softAirSpeed=0;
     std::vector<BulletImpact> m_bulletImpacts;
     std::vector<ShotRay> m_shotRays;std::vector<HitBurst> m_hitBursts;
-    std::vector<WaterSplash> m_waterSplashes;
+    std::vector<WaterSplash> m_waterSplashes;WaterField m_waterField;float m_waterFieldTime=0;std::vector<Vec2> m_waveBodies;int m_waveLevel=-1;
     // Water (WaterFx.cpp), runtime only: the player's feet a frame ago (a fall into water), the way
     // waded since the last wake, the sounds already looked at for steps in water, and which
     // creatures and people were already down (a body falls into the water once).
@@ -2433,6 +2490,7 @@ private:
     void raiseWaterSplash(int level,Point3 point,Point3 direction,float power,WaterSplashKind kind,float delay=0);
     // Steps, wakes and falls into water; `bodies` the pass after the creatures moved (Game::update).
     void updateWater(float dt,bool bodies);
+    void updateWaves(float dt);
     // point and direction level-local to `level`.
     void hitBurst(int level,Point3 point,Point3 direction,ImpactMaterial material,int species,float power,bool kill);
     std::vector<BarrelExplosion> m_barrelExplosions;

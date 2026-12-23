@@ -1,0 +1,6 @@
+# Standing water: coolant return, straight down the bank (tubes: water-look).
+map 5
+camera 12 7.8 -999 90 -45
+scenery-only
+size 960 540
+frames 6

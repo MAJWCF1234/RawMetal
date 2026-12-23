@@ -11,6 +11,7 @@
 //    what closes within the step.
 #include "Vectra.h"
 #include "Queries.h"
+#include "BodyGuest.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -643,7 +644,7 @@ void Space::prepare(float h){
   m.scaleA=m.scaleB=1;
   if(B&&settings.shockNormal>0&&std::fabs(m.normal.z)>=settings.shockNormal&&A.movable()&&B->movable()&&A.softHertz<=0&&B->softHertz<=0&&m.surface.hertz<=0){
    const bool aUnder=m.normal.z>0;const float under=aUnder?A.invMass:B->invMass,over=aUnder?B->invMass:A.invMass;
-   if(under>over&&under>0&&supported[size_t(aUnder?m.a:m.b)]&&(jointed.empty()||!jointed[size_t(aUnder?m.a:m.b)])){const float s=over/under;if(aUnder){m.scaleA=s;mA*=s;iA=iA*s;}else{m.scaleB=s;mB*=s;iB=iB*s;}}}
+   if(under>over&&under>0&&supported[size_t(aUnder?m.a:m.b)]){float s=over/under;if(!jointed.empty()&&jointed[size_t(aUnder?m.a:m.b)]){const bool whole=!isGuest((aUnder?A:*B).user)||settings.shockJointed<=0||isGuest((aUnder?*B:A).user);s=whole?1.f:std::min(1.f,std::max(s,1/(under*settings.shockJointed)));}if(aUnder){m.scaleA=s;mA*=s;iA=iA*s;}else{m.scaleB=s;mB*=s;iB=iB*s;}}}
   // Against the world: the surface's own material, where the caller gave one (a puddle is slick, carpet grips).
   // Its bounce is the two together (the product): a floor of its own give does not let a prop's restitution override it
   // (a wooden crate on concrete, 0.3 and 0.3, bounces 0.09; rubber 0.25).
@@ -691,7 +692,7 @@ void Space::solve(float h,bool useBias,bool coldOnly){
  for(auto&m:manifolds){if(coldOnly&&!m.cold)continue;Body& A=bodies[size_t(m.a)];Body* B=m.b>=0?&bodies[size_t(m.b)]:nullptr;const bool ma=A.movable(),mb=B&&B->movable();
   const Soft s=m.surface.hertz>0?makeSoft(std::min(m.surface.hertz,.25f*inv),1.f,h):B&&B->movable()?soft:hard;
   const V3 dpA=A.dp,dpB=B?B->dp:V3{};const Quat dqA=A.dq,dqB=B?B->dq:Quat{};
-  float total=0;
+  float total=0;const float pushout=std::max(settings.pushout,std::max(A.pushout,B?B->pushout:0.f));
   // A face meeting a face (two to four points): first the approach at the manifold's middle, shared evenly by
   // its points. Point by point alone, the first corner solved takes the whole blow and tips the body under the
   // rest: a basket landing flat on four corners came up spinning at 7 rad/s.
@@ -713,7 +714,7 @@ void Space::solve(float h,bool useBias,bool coldOnly){
    const float sep=dot(d,m.normal)+c.separation;
    float bias=0,massScale=1,impulseScale=0;
    if(sep>0)bias=sep*inv;   // speculative: close the gap within the substep, no more
-   else if(useBias){bias=std::max(s.biasRate*std::min(0.f,sep+settings.linearSlop),-settings.pushout);massScale=s.massScale;impulseScale=s.impulseScale;}
+   else if(useBias){bias=std::max(s.biasRate*std::min(0.f,sep+settings.linearSlop),-pushout);massScale=s.massScale;impulseScale=s.impulseScale;}
    const V3 dv=velocityOf(B,c.rB,m.surface.velocity)-(A.v+cross(A.w,c.rA));const float vn=dot(dv,m.normal);
    float impulse=-c.normalMass*massScale*(vn+bias)-impulseScale*c.normalImpulse;
    const float next=std::max(c.normalImpulse+impulse,0.f);impulse=next-c.normalImpulse;c.normalImpulse=next;c.maxNormalImpulse=std::max(c.maxNormalImpulse,impulse);total+=next;
@@ -819,13 +820,13 @@ void Space::islands(float dt){
   // Touching a moving held body keeps it awake.
   if(a.kinematic&&(lenSq(a.v)>1e-6f||lenSq(a.w)>1e-6f))pinned[size_t(m.b)]=1;if(b.kinematic&&(lenSq(b.v)>1e-6f||lenSq(b.w)>1e-6f))pinned[size_t(m.a)]=1;}
  for(auto*c:constraints){const int a=c->bodyA(),b=c->bodyB();if(a>=0&&b>=0&&bodies[size_t(a)].movable()&&bodies[size_t(b)].movable())unite(a,b);}
- islandOf.assign(size_t(n),-1);std::vector<float> least(size_t(n),1e30f);
+ islandOf.assign(size_t(n),-1);std::vector<float> least(size_t(n),1e30f),patience(size_t(n),settings.sleepTime);
  for(int i=0;i<n;++i){auto&b=bodies[size_t(i)];if(!b.movable())continue;
   const float ang=b.shape?len(b.w)*b.shape->bound:0.f;
   const float speed=std::max(len(b.v),ang);
-  if(speed<settings.sleepLinear&&len(b.w)<settings.sleepAngular&&!pinned[size_t(i)])b.sleepTime+=dt;else b.sleepTime=0;
-  const int r=find(i);islandOf[size_t(i)]=r;least[size_t(r)]=std::min(least[size_t(r)],b.sleepTime);}
- for(int i=0;i<n;++i){auto&b=bodies[size_t(i)];if(!b.movable())continue;if(least[size_t(find(i))]>=settings.sleepTime){b.sleeping=true;b.v={};b.w={};}}
+  if(speed<(b.sleepLinear>0?b.sleepLinear:settings.sleepLinear)&&len(b.w)<(b.sleepAngular>0?b.sleepAngular:settings.sleepAngular)&&!pinned[size_t(i)])b.sleepTime+=dt;else b.sleepTime=0;
+  const int r=find(i);islandOf[size_t(i)]=r;least[size_t(r)]=std::min(least[size_t(r)],b.sleepTime);patience[size_t(r)]=std::max(patience[size_t(r)],b.sleepAfter);}
+ for(int i=0;i<n;++i){auto&b=bodies[size_t(i)];if(!b.movable())continue;if(const auto r=size_t(find(i));least[r]>=patience[r]){b.sleeping=true;b.v={};b.w={};}}
 }
 void Space::drive(int i,V3 targetX,Quat targetQ,float linearHertz,float angularHertz,float dt,float maxForce,float maxTorque){
  auto&b=bodies[size_t(i)];if(b.invMass<=0||dt<=0)return;b.sleeping=false;b.sleepTime=0;

@@ -156,6 +156,7 @@ void Match::hostFrame(float dt){
    if(m_followHost&&left>=0)for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i==m_selfSlot||!s.used||!s.ready||!s.spawned||!s.haveState||!s.alive||s.latest.level!=left)continue;
     const Spawn sp=besideHost(i);placePlayer(i,sp.level,sp.world);}}
  }
+ hostWorld(dt);   // fires, sounds, blasts, crates, and the guests' hands on people (MatchWorld.cpp)
  if((m_stateTimer-=dt)<=0){m_stateTimer=std::max(0.f,m_stateTimer+SnapshotInterval);sendSnapshot();}
  int count=0;for(const auto& s:m_slots)count+=s.used;m_session->setLobbyPlayers(count);
 }
@@ -255,7 +256,7 @@ void Match::resolveRay(int shooter,int weapon,int level,Point3 at,Point3 directi
  const Point3 end=hit.kind==ShotKind::None?o+direction*range:hit.point;
  {wire::Writer w;w.u8(ShotFx).u8(unsigned(shooter)).u8(unsigned(weapon)).u8(unsigned(g.m_level)).f32(o.x).f32(o.y).f32(o.z).f32(end.x).f32(end.y).f32(end.z)
    .u8(flesh?1:hit.kind==ShotKind::None?2:0);writeUnit(w,hit.normal);broadcast(Events,w,true);}
- if(shooter!=m_selfSlot&&!melee&&pellet<=0)g.m_sounds.push_back({gun.cycle.fireSound,{o.x,o.y},.9f,1,true,17,o.z});
+ if(shooter!=m_selfSlot&&!melee&&pellet<=0){SoundEvent bang{gun.cycle.fireSound,{o.x,o.y},.9f,1,true,17,o.z};bang.told=true;g.m_sounds.push_back(bang);}   // (told: ShotFx)
  if(player){
   if(!melee){g.m_shotRays.push_back({o,direction,hit.distance,g.m_elapsed,0,0,g.m_level});if(g.m_shotRays.size()>24)g.m_shotRays.erase(g.m_shotRays.begin());}
   g.hitBurst(g.m_level,hit.point,direction,ImpactMaterial::Flesh,-1,melee?.45f:.9f,false);
@@ -687,6 +688,7 @@ void Match::guestFrame(float dt){
  if(m_selfRespawnIn>0)m_selfRespawnIn=std::max(0.f,m_selfRespawnIn-dt);
  if(m_over&&m_restartIn>0)m_restartIn=std::max(0.f,m_restartIn-dt);
  if(m_mode==Mode::Coop){trackPickups();trackDoors(dt);smoothCreatures(dt);coopGuestFrame(dt);}else{clearCreatures();trackPickups();}
+ guestWorld(dt);   // the host's fires, sounds and crates; this player's hands (MatchWorld.cpp)
  guestProps(dt);   // the host's props, posed; this hand's carry and throws, sent (MatchProps.cpp)
 }
 void Match::sendGuestState(){
@@ -740,7 +742,7 @@ void Match::handleState(const Packet& p){
  Game& g=m_game;wire::Reader r(p.data);const unsigned type=r.u8();
  if(m_phase!=Phase::Playing)return;
  if(m_host){
-  const int sender=slotOf(p.from);if(sender>=0&&m_slots[size_t(sender)].ready&&handlePropState(sender,type,r))return;   // a guest's carry (MatchProps.cpp)
+  const int sender=slotOf(p.from);if(sender>=0&&m_slots[size_t(sender)].ready&&(handlePropState(sender,type,r)||handleWorldState(sender,type,r)))return;   // a guest's carry (MatchProps.cpp), and the man in its arms
   if(type==BodyPose){if(sender>=0&&m_slots[size_t(sender)].ready)readBodyPose(r,sender);return;}
   if(type!=GuestState)return;const int slot=sender;if(slot<0||!m_slots[size_t(slot)].ready)return;
   const unsigned seq=r.u16();const std::uint32_t echo=r.u32();const unsigned hold=r.u16();NetPlayerState s;if(!readPlayerState(r,s,true))return;
@@ -752,7 +754,7 @@ void Match::handleState(const Packet& p){
  if(p.from!=m_hostId)return;
  if(type==BodyPose){readBodyPose(r,-1);return;}
  if(handleCoopState(type,r))return;   // the people (MatchCoop.cpp)
- if(handlePropState(-1,type,r))return;   // the props (MatchProps.cpp)
+ if(handlePropState(-1,type,r)||handleWorldState(-1,type,r))return;   // the props (MatchProps.cpp), the rest (MatchWorld.cpp)
  if(type==SkinbotPose&&m_mode==Mode::Coop){readSkinbotPose(r);return;}
  if(type==SkinbotSound&&m_mode==Mode::Coop){readSkinbotSound(r);return;}
  if(type==Snapshot){
@@ -822,6 +824,7 @@ void Match::handleEvent(const Packet& p){
   if(type==BodyPose){if(m_slots[size_t(slot)].ready)readBodyPose(r,slot);return;}
   if(handleCoopEvent(slot,type,r))return;   // a guest's hand on a terminal (MatchCoop.cpp)
   if(handlePropEvent(slot,type,r))return;   // a guest's hand, fist or throw on a prop (MatchProps.cpp)
+  if(m_slots[size_t(slot)].ready&&handleWorldEvent(slot,type,r))return;
   if(type==Shot){
    const int weapon=int(r.u8());const int level=int(r.u8());Point3 o;o.x=r.f32();o.y=r.f32();o.z=r.f32();const Point3 d=readVec(r,32767);const std::uint32_t seed=r.u32();const std::uint32_t view=r.u32();
    if(r.bad||level>=g.chunkCount())return;resolveShot(slot,weapon,level,o,d,float(view)/1000.f,seed);
@@ -894,7 +897,7 @@ void Match::handleEvent(const Packet& p){
   break;}
  case RoundOver:{m_over=true;m_winner=r.str();m_restartIn=RestartAfter;break;}
  case RoundStart:{m_round=int(r.u8());m_over=false;m_winner.clear();m_feed.clear();m_restartIn=-1;break;}
- default:if(!handlePropEvent(-1,type,r))handleCoopEvent(-1,type,r);break;   // props (MatchProps.cpp); script effects, the state store (MatchCoop.cpp)
+ default:if(!handlePropEvent(-1,type,r)&&!handleWorldEvent(-1,type,r))handleCoopEvent(-1,type,r);break;   // props (MatchProps.cpp); script effects, the state store (MatchCoop.cpp)
  }
 }
 

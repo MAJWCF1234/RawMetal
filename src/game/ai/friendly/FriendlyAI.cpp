@@ -31,6 +31,10 @@ void Game::damageFriendly(size_t actor,float amount,Vec2 source,AiTargetRef atta
  bool voiced=damage>=track.health?std::any_of(m_sounds.begin(),m_sounds.end(),[&](const auto&e){return e.speech>=0&&e.speaker==actor+1;}):npcVoice(actor,NpcVoiceCue::Hurt);
  // The staff cry out in their own takes (npcVoice): never Claire's hurt or the worker's scream for them.
  if(!voiced&&!npcHasVoice(actor)&&!civilianActorVisual(track.visual))m_sounds.push_back({damage>=track.health?Sound::WorkerDying:Sound::Hurt,pose.position+chunkOffset(npc.level)-chunkOffset(m_level),.7f,1,true,17,pose.z+track.scale*.7f});
+ // Still up: it knocks him about, and he puts a hand to it (Balance.cpp).
+ if(damage<track.health){const Vec2 from=pose.position-source;const float far=length(from);Point3 at{source.x,source.y,pose.z+track.scale*.68f};
+  for(auto r=m_shotRays.rbegin();r!=m_shotRays.rend();++r)if(r->level==npc.level&&m_elapsed-r->time<.02f){const Vec2 d{r->direction.x,r->direction.y};const float l=lengthSq(d);if(l<1e-4f)break;const float t=dot(pose.position-Vec2{r->origin.x,r->origin.y},d)/l;const Point3 p=r->origin+r->direction*t;if(length(Vec2{p.x,p.y}-pose.position)<.5f)at={p.x-d.x*.12f,p.y-d.y*.12f,p.z};break;}
+  if(far>1e-3f)upset(actor,at,from*((.22f+std::min(.75f,amount*.013f))/far),std::clamp(.35f+amount*.012f,0.f,1.f));}
  if(damage>=track.health&&track.ai.squad){
   // The nearest squadmate who saw him go down (a voiced one, for the spoken line).
   auto witness=[&](bool voiced){size_t reporter=SIZE_MAX;float best=15.f*15.f;
@@ -385,6 +389,7 @@ __declspec(noinline) bool Game::testAiQueryBatch(){
 bool Game::commandFriendly(){
  int actor=nearbyFriendly();if(actor<0)return false;const auto&track=m_friendlyActors[size_t(actor)].track();bool escort=track.ai.mode==ActorAiMode::Escort;
  auto key=friendlyKey(size_t(actor),escort?"hold":"follow");setState(key,!state(key));
+ if(m_netCreaturesRemote)m_netHands.push_back({net::NetHand::Kind::Order,actor,m_level,false,0,state(key)?1:0});
  bool follow=escort?!state(key):state(key)!=0;m_pickupNotice=follow?"WORKER / FOLLOWING":"WORKER / HOLDING POSITION";m_pickupNoticeTime=2;return true;
 }
 bool Game::testFriendlyAI(){

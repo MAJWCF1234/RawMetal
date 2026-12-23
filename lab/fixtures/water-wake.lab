@@ -1,0 +1,6 @@
+# Coolant Return with somebody wading and something falling in (tubes: water-wake).
+map 5
+camera 8.5 7.2 -999 62 -30
+scenery-only
+size 960 540
+frames 150

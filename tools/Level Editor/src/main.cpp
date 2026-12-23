@@ -1140,7 +1140,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     // The builder's hidden test modes, run here so the engine picture is this process
     // (in-memory document and status) rather than RawMetalEditor.exe's separate engine.
     {const auto& values=commandArguments().values;
-     if(!values.empty())for(const wchar_t* mode:{L"--sound-tool-test",L"--sign-designer-test",L"--selftest",L"--background-test",L"--layout-test",L"--editing-test",L"--fun-test",L"--simulate-test",L"--remake-test"})
+     if(!values.empty())for(const wchar_t* mode:{L"--sound-tool-test",L"--sign-designer-test",L"--selftest",L"--background-test",L"--layout-test",L"--editing-test",L"--fun-test",L"--simulate-test",L"--remake-test",L"--growth-test"})
       if(values[0]==mode)return runNativeEditor(GetModuleHandleW(nullptr));}
     // The game menu's New campaign path, headless: the editor session as the menu opens it.
     if(auto arg=commandArguments().find(L"--menu-editor-test")){
@@ -1170,6 +1170,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
     if(commandArguments().find(L"--no-impostors"))retro::SoftwareRenderer::s_impostors=false;
     if(commandArguments().find(L"--smooth"))retro::SoftwareRenderer::setCrispTexels(false); // A/B: plain bilinear texels
     if(commandArguments().find(L"--notilt"))retro::SoftwareRenderer::setTiltShift(false); // A/B: no tilt-shift
+    // Whose eyes a capture has in the dark: --eyes=off (a camera's, the default), fresh (just in from the light) or adapted.
+    if(auto arg=commandArguments().find(L"--eyes=")){using View=retro::SoftwareRenderer::DarkView;const std::wstring_view who=arg+7;retro::SoftwareRenderer::setDarkView(who.starts_with(L"adapted")?View::Adapted:who.starts_with(L"fresh")?View::Fresh:View::Off);}
     if(commandArguments().find(L"--notaa"))retro::SoftwareRenderer::setTemporalAA(false); // A/B: MSAA only
     if(commandArguments().find(L"--nodetail"))retro::SoftwareRenderer::setDetailLayer(0); // A/B: no close-up grain
     if(commandArguments().find(L"--detail-field"))retro::SoftwareRenderer::setDetailLayer(2); // debug: raw detail field

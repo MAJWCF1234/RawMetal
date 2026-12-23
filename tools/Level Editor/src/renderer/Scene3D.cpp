@@ -25,7 +25,9 @@
 #include "GpuRenderer.h"
 #include "ElectricFx.h"
 #include "GoreFx.h"
+#include "EyeShine.h"
 #include "Humanoid.h"
+#include "Limber.h"
 #include "Particles.h"
 #include "WaterRipples.h"
 #include "../core/Tune.h"
@@ -39,6 +41,10 @@
 #include <stdexcept>
 #include <mutex>
 namespace retro {
+// Skin and clothes that have been on fire: black in patches first and then all over, by where they are on the sheet (so it
+// stays put on whoever is wearing it).
+static void charSkin(MeshTriangle& face,float burnt){const float charred=std::clamp(1.7f*std::sqrt(burnt),0.f,1.7f);
+ for(auto& v:face.v){const float n=.5f+.25f*std::sin(v.u*29.f+v.v*13.f)+.25f*std::sin(v.v*37.f-v.u*11.f);v.light*=1-.93f*std::clamp(charred-n*.7f,0.f,1.f);}}
 const SoftwareRenderer::Texture& SoftwareRenderer::lookFace(const Texture& base,const EntityTraits& look){
  if(!look.tinted&&look.emissive<=0)return base;
  auto bits=[](float v){return std::uint64_t(std::lround(std::clamp(v,0.f,8.f)*255));};
@@ -493,7 +499,7 @@ void SoftwareRenderer::triangle3D(MeshVertex a,MeshVertex b,MeshVertex c,const T
    }
   }
  }
- if(m_gpuFrame){m_gpu->submit(a,b,c,texture,light,tangentLights,tangentActive?normalLighting->weights:std::array<float,2>{},flatResponse,normalActive,m_emissionScale,m_dissolve,&m_triangleAir,texture.soft?&m_card:nullptr);m_triangleAir.fill(NoBounceAir);return;}
+ if(m_gpuFrame){m_gpu->submit(a,b,c,texture,light,tangentLights,tangentActive?normalLighting->weights:std::array<float,2>{},flatResponse,normalActive,m_emissionScale,m_dissolve,&m_triangleAir,texture.soft||m_card.vessel||m_card.radius>0||m_card.tint?&m_card:nullptr);m_triangleAir.fill(NoBounceAir);return;}
  m_triangleAir.fill(NoBounceAir);
  // The CPU's physically based material, a cheaper match of scene.frag's: per texel roughness, metalness
  // and cavity from the surface map; the split-sum table at the face's NoV; the diffuse takes what the
@@ -665,7 +671,7 @@ void SoftwareRenderer::corpseSolids(const Game& game,int level,Point3 centre,flo
   Carcass::Solid s;s.centre={c.pos.x,c.pos.y,c.z+h*.5f};if(!close(s.centre,std::max(size[0],size[1])))continue;
   if(std::fabs(c.pitch)+std::fabs(c.roll)<.1f){s.half={size[0]*.5f,size[1]*.5f,h*.5f};s.yaw=c.yaw;}else{const auto e=c.extent();s.half={e[0],e[1],e[2]};}
   // Its share of a man's 75 kg when it hits him.
-  s.velocity={c.velocity.x,c.velocity.y,c.vz};s.shove=c.mass()/(c.mass()+75.f);out.push_back(s);}
+  s.velocity={c.velocity.x,c.velocity.y,c.vz};s.shove=c.mass()/(c.mass()+75.f);s.prop=c.model>=0&&!vectra::legacyProps();out.push_back(s);}
  // The living move: their velocity is how far they went since last looked at.
  auto mover=[&](std::uint64_t key,Point3 at){auto&m=m_movers[key];if(m.time>=0&&now>m.time&&now-m.time<.5f)m.velocity=(at-m.at)*(1.f/(now-m.time));else if(now!=m.time)m.velocity={};if(now!=m.time){m.at=at;m.time=now;}return m.velocity;};
  auto body=[&](std::uint64_t key,Point3 feet,float half,float height,float shove){Carcass::Solid s;s.centre={feet.x,feet.y,feet.z+height*.5f};s.half={half,half,height*.5f};s.velocity=mover(key,s.centre);s.shove=shove;if(close(s.centre,half))out.push_back(s);};
@@ -676,6 +682,7 @@ void SoftwareRenderer::corpseSolids(const Game& game,int level,Point3 centre,flo
 void SoftwareRenderer::publishPose(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,const Carcass& carcass,float& published,bool& publishedAsleep,const std::array<float,4>& laid){
  if(!carcass.built()||(carcass.age()==published&&carcass.asleep()==publishedAsleep))return;published=carcass.age();publishedAsleep=carcass.asleep();
  const auto p=carcass.pose();CorpsePose c;c.level=level;c.slot=slot;c.signature=signature;c.creature=creature;c.age=p.age;c.asleep=p.asleep;c.shoved=p.shoved;c.cut=p.cut;c.sections=p.sections;c.laid=laid;
+ c.loaded=carcass.metProps();   // (his death alone won't lay him like this again: made afresh, he is laid from here)
  game.corpsePoses()[{creature,level,slot}]=std::move(c);}
 bool SoftwareRenderer::restoreSaved(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,Carcass& carcass){
  auto&book=game.corpsePoses();const auto it=book.find({creature,level,slot});if(it==book.end()||!it->second.loaded||it->second.signature!=signature)return false;
@@ -702,12 +709,14 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
  const float now=game.elapsed();
  // The clock ran back (a load, a new game): nothing kept is true any more.
  if(now+.001f<m_corpseClock)m_corpses.clear();m_corpseClock=now;
- bool headless=false,live=false;float from=1,age=1e4f;Point3 push{};
+ bool headless=false,live=false;float from=1,age=1e4f;Point3 push{};const balance::Fall* fall=nullptr;
  if(actor>=0){
   const auto death=game.npcDeath(size_t(actor));
   // A knocked-out man taken hold of is limp too, from the end of his lying clip.
   if(!death.dead){if(!game.npcLimp(size_t(actor))){const auto stale=m_corpses.find(slot);if(stale!=m_corpses.end()&&stale->second.moved)m_corpses.erase(stale);return nullptr;}}
   headless=game.npcHeadless(size_t(actor));from=death.dead?death.from:1.f;push=death.push;if(death.dead&&!death.done){age=death.age;live=true;}
+  // Lost his balance a moment ago: he falls from how he stood, not from flat on his back.
+  if(!death.dead)if(const auto* f=balance::fallOf(game,size_t(actor));f&&now-f->at<5.f){fall=f;from=0;age=now-f->at;live=true;push={f->push.x,f->push.y,0};}
  }else if(!(track.deadState&&game.state(track.deadState))){
   // Laid down by the map: the track ends with him lying dead. One that dies on its track has lain
   // as long as its clock has run since the clip reached its end; one that starts dead, for ever.
@@ -738,15 +747,19 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
   const CorpsePose* saved=nullptr;{const auto&book=game.corpsePoses();const auto it=book.find({false,level,slot});if(it!=book.end()&&it->second.loaded&&it->second.signature==identity)saved=&it->second;}
   const float laidX=saved?saved->laid[0]:pose.position.x,laidY=saved?saved->laid[1]:pose.position.y,laidZ=saved?saved->laid[2]:pose.z,laidYaw=saved?saved->laid[3]:pose.yaw;
   corpse.laid={laidX,laidY,laidZ,laidYaw};
-  mesh.poseCreature(4,from);
+  mesh.poseCreature(fall?0:4,from);
   const float scale=track.scale/std::max(.01f,mesh.maximum.y-mesh.minimum.y),c=std::cos(laidYaw),s=std::sin(laidYaw);
-  auto transform=[&](Point3 p){return Point3{laidX+(p.x*c+p.z*s)*scale,laidY+(-p.x*s+p.z*c)*scale,laidZ+p.y*scale};};
+  const Vec2 over=fall?fall->pose.lean:Vec2{};const float overDrop=.5f*(over.x*over.x+over.y*over.y);
+  auto transform=[&](Point3 p){const float up=p.y*scale;return Point3{laidX+(p.x*c+p.z*s)*scale+over.x*up,laidY+(-p.x*s+p.z*c)*scale+over.y*up,laidZ+up*(1-overDrop)};};
+  std::vector<MeshTriangle> reeling;const auto* standing=&mesh.triangles;
+  if(fall){const auto&supple=limber::skinOf(cleanup?-1-role:body,humanParts(mesh,cleanup?-1-role:body),mesh.bindTriangles());
+   if(supple.ok&&supple.corner.size()==mesh.triangles.size()*3){limber::apply(supple,limber::bendAt(supple,mesh.triangles,fall->pose,{laidX,laidY,laidZ},laidYaw,scale,over,false),mesh.triangles,reeling);standing=&reeling;}}
   // A head a bite took is not part of him.
   const float neckY=mesh.minimum.y+(mesh.maximum.y-mesh.minimum.y)*.855f;const auto&rest=mesh.bindTriangles();
   std::vector<MeshTriangle> posed;posed.reserve(mesh.triangles.size());corpse.faces.reserve(mesh.triangles.size());
   for(size_t i=0;i<mesh.triangles.size();++i){
    if(headless&&i<rest.size()&&(rest[i].v[0].p.y+rest[i].v[1].p.y+rest[i].v[2].p.y)/3.f>neckY)continue;
-   MeshTriangle face=mesh.triangles[i];for(auto&v:face.v)v.p=transform(v.p);posed.push_back(face);corpse.faces.push_back(int(i));}
+   MeshTriangle face=(*standing)[i];for(auto&v:face.v)v.p=transform(v.p);posed.push_back(face);corpse.faces.push_back(int(i));}
   if(posed.empty()){m_corpses.erase(slot);return nullptr;}
   // Clear of the floor under him before he is let go: a clip's last frame can have a hand or a heel
   // through it, and a body that starts in the floor is pushed out of it, not laid on it.
@@ -762,7 +775,7 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
   auto turn=[&](Point3 p){return Point3{(p.x*c+p.z*s)*scale,(-p.x*s+p.z*c)*scale,p.y*scale};};
   for(auto&face:rig.bind)for(auto&v:face.v)v.p=turn(v.p);rig.forward=turn(rig.forward);
   corpse.carcass.build(posed,w,push,track.scale/1.7f,unsigned(slot*2654435761ull)^unsigned(slot>>32)*40503u^0x2545f491u,.05f,told?&rig:nullptr);
-  corpse.live=live;corpse.base=now-(live?age:0.f);
+  corpse.live=live;corpse.base=now-(live?age:0.f);if(fall)corpse.moved=true;   // (a round that finishes him on the floor must not stand him up again)
   // A fall being watched takes the round that killed him (fired the moment he died) on the part it hit,
   // and every round after; one first seen after it ended takes only rounds from now on.
   corpse.rayClock=live?corpse.base-.25f:now;corpse.lastSeen=now;
@@ -806,6 +819,7 @@ SoftwareRenderer::Corpse* SoftwareRenderer::humanCorpse(const Game& game,const W
    corpse.owed=std::clamp(corpse.owed,carcass.age(),carcass.age()+.1f)+frame;advanceCorpse(carcass,w,corpse.owed,carcass.shoved());}}
  else advanceCorpse(carcass,w,target,true);
  publishPose(game,false,level,slot,identity,carcass,corpse.published,corpse.publishedAsleep,corpse.laid);
+ game.publishBody(level,slot,clocked||carcass.asleep()||carcass.shoved()||carcass.holding(),carcass.guest());
  // Bodies no longer drawn are let go after a while: the same one is made the same way again.
  if(m_corpses.size()>64)std::erase_if(m_corpses,[&](const auto&entry){return entry.second.seen<now-30.f;});
  return &corpse;
@@ -930,7 +944,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // keeps its unpowered contribution beside the cache and is scaled by its power
  // per frame. Vulkan uses per-pixel lamps for these maps; the CPU fallback
  // scales the cached contributions directly. Darkness removes only ambient.
- const float darkness=game.darkness();
+ const float darkness=ownDarkness(game);
  std::vector<float> lampPowers(w.lights().size(),1.f);std::vector<std::uint8_t> lampSwitchable(w.lights().size(),0);bool anySwitchable=false;
  for(size_t i=0;i<w.lights().size()&&i<2000;++i){const auto&light=w.lights()[i];if(!light.switchable()||(w.hasLift()&&i+1==w.lights().size()))continue;lampSwitchable[i]=1;anySwitchable=true;lampPowers[i]=game.lampPower(light);}
  auto lampPower=[&](size_t source){return lampPowers[source];};
@@ -1051,7 +1065,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  auto flashPitch=player.pitch/140.f,flashCp=std::cos(flashPitch),flashSp=std::sin(flashPitch);
  Point3 flashForward{std::cos(player.angle)*flashCp,std::sin(player.angle)*flashCp,flashSp};
  bool flashlightEnabled=game.flashlightOn();int flashlightRayBudget=4096;
- const float muzzleFlash=game.muzzleFlash(),muzzleFalloff=.045f-.033f*darkness;
+ const float muzzleFlash=game.muzzleFlash(),muzzleFalloff=.045f-.033f*game.darkness();
  Point3 muzzlePoint{eye.x+flashForward.x*.42f,eye.y+flashForward.y*.42f,eye.z+flashForward.z*.42f-.10f};
  // NPC gun flashes in darkness, sparks and arcs light the room too (world space to this chunk).
  const auto weaponFlashes=game.weaponFlashes();const auto chunkOrigin=game.chunkOffset(level);
@@ -1073,7 +1087,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // Sparks and arcs: a small source near the wall, so a steeper falloff and a gentler gain than a gun's,
  // all of them summed under a soft shoulder -- this rasteriser has no tone curve, and several strikes at
  // once must lift a wall, not burn it white (the Vulkan path holds them in its display curve).
- const float electricFalloff=.55f-.4f*darkness;constexpr float ElectricShoulder=.75f;
+ const float electricFalloff=.55f-.4f*game.darkness();constexpr float ElectricShoulder=.75f;
  auto muzzleContribution=[&](Point3 point,Point3 normal){
   float total=0.f,electric=0.f;
   for(int flash=0;flash<=int(weaponFlashes.size());++flash){float strength=flash==0?muzzleFlash:weaponFlashes[size_t(flash-1)].strength;if(strength<=0.f)continue;
@@ -1334,7 +1348,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // The CPU's wet floors (scene.frag reads the same mask per pixel): a floor-facing face takes the
   // mask's wet at its corners where it lies on the mask's floor, and outdoors the rain where it sees sky.
   if(!m_gpuFrame&&probeBake&&!t.transparent&&!t.additive){const Point3 n=cross3(b.p-a.p,c.p-a.p);const float nl=std::sqrt(goreDot(n,n));
-   if(nl>1e-9f&&std::fabs(n.z)/nl>.8f){float wet=0;for(const auto* v:{&a.p,&b.p,&c.p})wet+=probeBake->wet.floorWet(v->x,v->y,v->z)/3.f;
+   if(nl>1e-9f&&std::fabs(n.z)/nl>.8f){float wet=0;for(const auto* v:{&a.p,&b.p,&c.p})wet+=probeBake->ground.wet.floorWet(v->x,v->y,v->z)/3.f;
     if(const float rain=outdoorRain(w);rain>0&&probes){const Point3 centre=(a.p+b.p+c.p)*(1.f/3.f);wet=std::max(wet,rain*std::clamp((probes->sample(centre,{0,0,1})[3]-.55f)/.3f,0.f,1.f)*.7f);}
     m_triangleWet=wet;}}
   a.p=A;b.p=B;c.p=C;
@@ -1809,9 +1823,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const auto&water=w.coast()?m_coastWater:m_water;
   // One continuous quad per basin avoids cracks between individually rasterized
   // ripples. Moving normal-mapped UVs still gives the surface visible motion.
-  // Where something met the water (game.waterSplashes()) its rings run out over it (WaterRipples.cpp):
-  // there the surface is cut fine, lifted by the rings' height and tilted by their slope.
-  const auto rings=ripples::gather(game.waterSplashes(),level,game.elapsed());const float ringTilt=tune("water.ripple_tilt",2.5f),ringShade=tune("water.ripple_shade",22.f);
+  // The waves on it (game.waterField()) are the shader's to draw. Where there is no such shader (the software renderer,
+  // the headset) the surface is cut fine where they run, lifted by their height and tilted by their slope.
+  const ripples::Field rings{(m_gpuFrame&&!m_vrRendering)?nullptr:&game.waterField(),game.chunkOffset(level)};float bx,by,cx,cy;const bool quiet=!rings.bounds(bx,by,cx,cy);const float ringTilt=tune("water.ripple_tilt",2.5f),ringShade=tune("water.ripple_shade",22.f);
   for(const auto& basin:w.waterVolumes()){
    float bank=w.layers().front().elevation;
    if(waterFilm(basin,bank))continue;   // a puddle: the floor's wetness shows it (Wetness.cpp)
@@ -1827,7 +1841,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    const auto origin=w.definition().origin;
    auto U=[&](float x){return (w.hasTerrain()?(origin.x+x)*.45f:(x-left)*.45f+left)+now*.014f;};
    auto V=[&](float y){return (w.hasTerrain()?-(origin.y+y)*.45f:(far-y)*.45f+near)-now*.008f;};
-   if(m_farChunk||rings.empty()||basin.surface<dormantFloor){quad({left,near,z},{right,near,z},{right,far,z},{left,far,z},sheet,shade,{(right-left)*.45f,(far-near)*.45f},{U(left),V(far)});continue;}
+   if(m_farChunk||quiet||basin.surface<dormantFloor){quad({left,near,z},{right,near,z},{right,far,z},{left,far,z},sheet,shade,{(right-left)*.45f,(far-near)*.45f},{U(left),V(far)});continue;}
    const auto cells=ripples::cut(rings,left,near,right,far);
    for(const auto&c:cells.still)quad({c.x1,c.y1,z},{c.x2,c.y1,z},{c.x2,c.y2,z},{c.x1,c.y2,z},sheet,shade,{(c.x2-c.x1)*.45f,(c.y2-c.y1)*.45f},{U(c.x1),V(c.y2)});
    const int n=std::clamp(cells.fine,1,16);std::array<MeshVertex,17*17> grid;const Point3 up{0,0,1};
@@ -2705,7 +2719,25 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   quad(corner(-1,1,z0),corner(-1,-1,z0),corner(-1,-1,z1),corner(-1,1,z1),skin,.85f);quad(corner(1,-1,z0),corner(1,1,z0),corner(1,1,z1),corner(1,-1,z1),skin,.85f);
   quad(corner(-1,-1,z1),corner(1,-1,z1),corner(1,1,z1),corner(-1,1,z1),skin,1.f);objectLighting=false;
  };
+  // The brush's moss stamps are editable plant handles. On the GPU
+  // their extent is baked into the material, never drawn as a flat card.
+  // A manually placed library prop keeps its ordinary mesh.
   auto bakeFixture=[&](const Fixture& fixture){
+  if(m_gpuFrame && fixture.traits && (fixture.model==model::growth_moss_wall ||
+     (fixture.model==model::growth_moss_floor && std::abs(fixture.base)<.06f))){
+   const auto& art=*fixture.traits;
+   for(const auto& [name,value]:art.properties)
+    if(name=="growth" && value=="moss")return;
+   // Older brush strokes used a specific tint and an accompanying decay dab.
+   // Keep standalone library meshes, ledge props and artist overrides.
+   if(!fixture.solid && art.tinted && art.properties.empty() && art.texture<0 && art.emissive==0 &&
+      art.tint.x==.4f && art.tint.y==.42f && art.tint.z==.3f){
+    for(const auto& dab:w.wearMarks()){
+     if(dab.kind!=WearMark::Decay || dab.amount<=0 || dab.x1!=dab.x2 || dab.y1!=dab.y2)continue;
+     if(std::hypot(fixture.position.x-dab.x1,fixture.position.y-dab.y1)<dab.width*.5f)return;
+    }
+   }
+  }
   if(m_gpuFrame)m_gpu->nextModule();
   float base=w.floorHeight(fixture.position.x,fixture.position.y)+fixture.base;
   if(m_farChunk){farFixture(fixture,base);return;}
@@ -3523,9 +3555,28 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    t.transparent=true;SoftwareRenderer::applyMaterial(t,int(Material::Water),"bottled liquid");t.glossStrength=.9f;
    if(tr.glow>0){t.emission.resize(16);for(size_t i=0;i<16;++i){const auto e=t.pixels[i];t.emission[i]=0xff000000u|(unsigned(float((e>>16)&255)*tr.glow)<<16)|(unsigned(float((e>>8)&255)*tr.glow)<<8)|unsigned(float(e&255)*tr.glow);}}
    out[size_t(k)]=std::move(t);}return out;}();
- auto glassOf=[&](const Clutter& c,const Texture& t)->const Texture&{if(!c.liquid.holds())return t;static std::unordered_map<const Texture*,Texture> clear;auto it=clear.find(&t);
+ // With the room behind it to look through, scene.frag traces the liquid itself, and all it wants is somewhere to do it:
+ // the inside of the vessel, sixteen sided, a hair fat so the round fits. Both VR and the CPU draw the old one below.
+ const bool seenThrough=m_gpuFrame&&m_gpu->seesThrough();
+ static const Texture wetSheet=[]{Texture t{1,1,{0xff808080u}};t.transparent=true;t.liquid=true;t.clampEdges=true;return t;}();
+ auto glassOf=[&](const Clutter& c,const Texture& t)->const Texture&{if(!c.liquid.holds())return t;
+  // The tracer brings the shine along with the liquid, round where the mesh is flat, so all the mesh owes is its tint.
+  if(seenThrough){static std::unordered_map<const Texture*,Texture> bare;auto it=bare.find(&t);
+   if(it==bare.end()){Texture g;g.width=t.width;g.height=t.height;g.pixels=t.pixels;for(auto& p:g.pixels)p=(p&0xffffffu)|(34u<<24);g.transparent=true;it=bare.emplace(&t,std::move(g)).first;}return it->second;}
+  static std::unordered_map<const Texture*,Texture> clear;auto it=clear.find(&t);
   if(it==clear.end()){Texture g=t;for(auto& p:g.pixels)p=(p&0xffffffu)|(66u<<24);g.transparent=true;SoftwareRenderer::applyMaterial(g,int(Material::Glass),"bottle glass");it=clear.emplace(&t,std::move(g)).first;}return it->second;};
- auto liquidIn=[&](const Clutter& c,float mid){const auto& L=c.liquid;if(!L.holds()||L.level<=.001f)return;const auto in=liquid::innerOf(c.model,c.size());
+ auto liquidIn=[&](const Clutter& c,float mid){const auto& L=c.liquid;if(!L.holds()||(L.level<=.001f&&L.coat<=.01f))return;const auto in=liquid::innerOf(c.model,c.size());
+  if(seenThrough){
+   const auto size=c.size();auto turn=[&](Point3 p){const auto w=c.rotate(p.x,p.y,p.z);return Point3{w[0],w[1],w[2]};};
+   const Point3 centre{c.pos.x,c.pos.y,mid},middle=cameraPoint(centre,game);VesselLook look;look.centre=middle;
+   look.axis=cameraPoint(centre+turn({0,0,1}),game)-middle;look.normal=cameraPoint(centre+turn(L.normal),game)-middle;
+   look.height=size[2];look.radius=.5f*std::min(size[0],size[1]);look.plane=L.level>.001f?L.plane:-size[2]*2;look.shape=liquid::profileOf(c.model).shape;look.liquid=std::clamp(int(L.kind),0,2);
+   look.stir=L.stir;look.froth=L.froth;look.coat=L.coat;
+   constexpr int N=16;const float fat=1.03f/std::cos(kPi/N);auto at=[&](int ring,int k){const auto& r=in.ring[size_t(ring)];const float a=float(k%N)*2*kPi/N;return MeshVertex{centre+turn({r.r*fat*std::cos(a),r.r*fat*std::sin(a),r.z}),.5f,.5f,1};};
+   m_card={};m_card.vessel=&look;
+   for(int k=0;k<N;++k){for(int r=1;r<in.count;++r){const auto a=at(r-1,k),b=at(r-1,k+1),d=at(r,k+1),e=at(r,k);tri(a,b,d,wetSheet,1.f);tri(a,d,e,wetSheet,1.f);}
+    const MeshVertex foot{centre+turn({0,0,in.bottom}),.5f,.5f,1},lid{centre+turn({0,0,in.top}),.5f,.5f,1};tri(foot,at(0,k+1),at(0,k),wetSheet,1.f);tri(lid,at(in.count-1,k),at(in.count-1,k+1),wetSheet,1.f);}
+   m_card={};return;}
   const Texture& sheet=liquidSheets[size_t(std::clamp(int(L.kind),0,2))];const Point3 n=L.normal;const float pl=L.plane;constexpr int S=12;
   auto world=[&](Point3 p){const auto w=c.rotate(p.x,p.y,p.z);return Point3{c.pos.x+w[0],c.pos.y+w[1],mid+w[2]};};
   auto side=[&](Point3 p){return n.x*p.x+n.y*p.y+n.z*p.z-pl;};
@@ -3533,9 +3584,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   auto fill=[&](const std::vector<Point3>& poly,float light){out.clear();for(size_t k=0;k<poly.size();++k){const Point3 a=poly[k],b=poly[(k+1)%poly.size()];const float da=side(a),db=side(b);
     if(da<=0)out.push_back(a);if((da<=0)!=(db<=0)){const Point3 p=a+(b-a)*(da/(da-db));out.push_back(p);cut.push_back(p);}}
    for(size_t k=1;k+1<out.size();++k){const MeshVertex A{world(out[0]),.5f,.5f,1},B{world(out[k]),.2f,.8f,1},C{world(out[k+1]),.8f,.2f,1};tri(A,B,C,sheet,light);tri(A,C,B,sheet,light);}};
-  // The body, then the neck (each a convex prism, cut and capped on its own).
-  for(int part=0;part<2;++part){const float r=part?in.neck:in.r,z0=part?in.shoulder:in.bottom,z1=part?in.top*.97f:in.shoulder;if(z1-z0<.002f)continue;cut.clear();
-  for(int i=0;i<S;++i){const float a=float(i)*6.2831853f/S;lo[size_t(i)]={r*std::cos(a),r*std::sin(a),z0};hi[size_t(i)]={r*std::cos(a),r*std::sin(a),z1};}
+  // Ring to ring (each a convex prism, cut and capped on its own).
+  for(int part=1;part<in.count;++part){const float r=in.ring[size_t(part-1)].r,r1=in.ring[size_t(part)].r,z0=in.ring[size_t(part-1)].z,z1=in.ring[size_t(part)].z;if(z1-z0<.002f)continue;cut.clear();
+  for(int i=0;i<S;++i){const float a=float(i)*6.2831853f/S;lo[size_t(i)]={r*std::cos(a),r*std::sin(a),z0};hi[size_t(i)]={r1*std::cos(a),r1*std::sin(a),z1};}
   for(int i=0;i<S;++i){const int j=(i+1)%S;face={lo[size_t(i)],lo[size_t(j)],hi[size_t(j)],hi[size_t(i)]};fill(face,.85f);}
   face.assign(lo.rbegin(),lo.rend());fill(face,.7f);face.assign(hi.begin(),hi.end());fill(face,1.05f);
   if(cut.size()>=3){Point3 m{};for(const auto& p:cut)m=m+p;m=m*(1.f/float(cut.size()));Point3 t1=std::fabs(n.z)<.9f?Point3{-n.y,n.x,0}:Point3{1,0,0};const float tl=std::sqrt(t1.x*t1.x+t1.y*t1.y+t1.z*t1.z);t1=t1*(1/tl);
@@ -3557,6 +3608,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    }
   }
   objectLighting=true;objectLight=illumination({c.pos.x,c.pos.y,mid},{0,0,1});
+  // What fire has done to it (game/Heat.h): blackened, in patches first; and metal hot enough shows it.
+  const float charred=c.heat.burnt>0?std::clamp(1.7f*std::sqrt(c.heat.burnt),0.f,1.7f):0.f,soaked=1-.35f*c.heat.wet;const bool scorched=charred>0||soaked<1;
+  auto char01=[&](Point3 p){const float n=.5f+.25f*std::sin(p.x*19.f+p.z*7.f)+.25f*std::sin(p.y*23.f-p.x*5.f);return soaked*(1-.9f*std::clamp(charred-n*.7f,0.f,1.f));};
+  const int glow=c.material()==PropMaterial::Metal?std::clamp(int((c.heat.over-330)/110),0,3):0;
   if(c.kind==6&&c.shardOf==ShardOf::Glass){
    // A piece of a pane: a thin sheet of its outline, both faces.
    std::array<Vec2,5> outline{};const int n=glass::shardOutline(c.piece,outline);std::array<MeshVertex,5> top{},bottom{};
@@ -3566,10 +3621,13 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    objectLighting=false;objectNormalLighting=nullptr;movingGeometry=false;return;}
   if(c.model>=0){auto&mesh=m_facilityMeshes[c.model];auto center=(mesh.minimum+mesh.maximum)*.5f,range=mesh.maximum-mesh.minimum;const SoftPad* pad=softPadOf(c);const Point3 softL=pad?softLight({c.pos.x,c.pos.y,c.z+c.height()}):Point3{0,0,1};
    liquidIn(c,mid);   // what it holds, inside its glass (Liquids.h)
+   const bool clearGlass=seenThrough&&c.liquid.holds();
    // A mattress bent on its bones (Clutter::bend): its mesh cut fine everywhere and each vertex carried by its segment.
    const bool boned=c.bend[0]!=0||c.bend[1]!=0;
+   static const std::array<EntityTraits,3> redHot=[]{std::array<EntityTraits,3> k;for(int i=0;i<3;++i){k[size_t(i)].tinted=true;k[size_t(i)].tint=i==0?Point3{1,.55f,.45f}:i==1?Point3{1.3f,.5f,.25f}:Point3{1.7f,.7f,.3f};k[size_t(i)].emissive=.5f+.9f*float(i);}return k;}();
+   auto sheetOf=[&](int part)->const Texture&{const auto& t=lookedTexture(c.model,part,c.traits.get());return glow?lookFace(t,redHot[size_t(glow-1)]):t;};
    for(auto face:boned?softmesh::refinedAll(c.model,mesh):pad?softmesh::refined(c.model,mesh):mesh.triangles){float faceShade=pad?0.f:1.f;for(auto&v:face.v){auto p=v.p-center;if(pad){const float bent=softmesh::bend(c.model,*pad,mesh,v.p),k=softmesh::shade(c.model,*pad,mesh,v.p,bent,softL);p.y-=bent;v.light*=k;faceShade+=k/3;}
-    Point3 local{p.x*size[0]/std::max(.001f,range.x),p.z*size[1]/std::max(.001f,range.z),p.y*size[2]/std::max(.001f,range.y)};if(boned)local=vectra::chainSkin(c,local);auto r=c.rotate(local.x,local.y,local.z);v.p={c.pos.x+r[0],c.pos.y+r[1],mid+r[2]};}auto n=cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);float light=(.8f+.25f*std::fabs(n.z)/std::max(.001f,std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z)))*faceShade;tri(face.v[0],face.v[1],face.v[2],glassOf(c,lookedTexture(c.model,face.part,c.traits.get())),light);
+    Point3 local{p.x*size[0]/std::max(.001f,range.x),p.z*size[1]/std::max(.001f,range.z),p.y*size[2]/std::max(.001f,range.y)};if(boned)local=vectra::chainSkin(c,local);if(scorched)v.light*=char01(local);auto r=c.rotate(local.x,local.y,local.z);v.p={c.pos.x+r[0],c.pos.y+r[1],mid+r[2]};}auto n=cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);float light=(.8f+.25f*std::fabs(n.z)/std::max(.001f,std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z)))*faceShade;m_card.tint=clearGlass;tri(face.v[0],face.v[1],face.v[2],glassOf(c,sheetOf(face.part)),light);m_card.tint=false;
     if(gloveLine&&&c==gloveTarget)gloveFaces.push_back({face.v[0].p,face.v[1].p,face.v[2].p});}
    if(gloveLine&&&c==gloveTarget)gloveOutline();
   }else if(const auto look=woodShard?shardLook(c):ShardLook{};look.mesh){
@@ -3618,10 +3676,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   objectLighting=false;objectNormalLighting=nullptr;movingGeometry=false;
  };
  std::array<std::vector<const Clutter*>,36> resting;
- for(const auto&c:game.chunkClutter(level)){if(c.model>=0&&c.sleeping&&!c.broken&&m_gpuFrame&&&c!=gloveTarget&&!c.liquid.holds()){int cell=std::clamp(int(c.pos.y/4),0,5)*6+std::clamp(int(c.pos.x/4),0,5);resting[cell].push_back(&c);}else drawClutter(c);}
+ for(const auto&c:game.chunkClutter(level)){if(c.model>=0&&c.sleeping&&!c.broken&&m_gpuFrame&&&c!=gloveTarget&&!c.liquid.holds()&&!c.heat.alight&&c.heat.over<330&&c.heat.wet<=0){int cell=std::clamp(int(c.pos.y/4),0,5)*6+std::clamp(int(c.pos.x/4),0,5);resting[cell].push_back(&c);}else drawClutter(c);}
  int cellBakes=0;
  if(m_gpuFrame)for(int cell=0;cell<36;++cell){if(resting[cell].empty()){m_gpu->dropStaticCache(4*Game::MaxChunks+level*36+cell);continue;} // nothing rests there now: its old props gofloat bottom=1000,top=-1000;for(const auto*c:resting[cell]){bottom=std::min(bottom,c->z);top=std::max(top,c->z+c->height());}if(!sphereVisible({(cell%6)*4.f+2,(cell/6)*4.f+2,(bottom+top)*.5f},3.f+(top-bottom)*.5f))continue;
-  auto key=geometryKey;auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};for(const auto*c:resting[cell]){hash(c->model);for(float v:{c->pos.x,c->pos.y,c->z,c->yaw,c->pitch,c->roll,c->dims[0],c->dims[1],c->dims[2]})hash(std::uint64_t(std::llround(v*4096)));if(const auto*p=softPadOf(*c))hash(0x9e3779b97f4a7c15ull+p->version);}
+  auto key=geometryKey;auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};for(const auto*c:resting[cell]){hash(c->model);for(float v:{c->pos.x,c->pos.y,c->z,c->yaw,c->pitch,c->roll,c->dims[0],c->dims[1],c->dims[2]})hash(std::uint64_t(std::llround(v*4096)));if(c->heat.burnt>0)hash(std::uint64_t(1+c->heat.burnt*64));if(const auto*p=softPadOf(*c))hash(0x9e3779b97f4a7c15ull+p->version);}
   // Baking a cell lights every corner of its props the slow static way. A neighbour that has just loaded puts everything
   // in it to sleep at once and rebaked all 36 cells in one frame: 37 ms in the Cable Gallery, from the locker room. Off the
   // player's map two cells a frame bake; the rest are drawn live, as they were while they moved, until their turn comes.
@@ -3667,17 +3725,24 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const Point3 eye{player.pos.x,player.pos.y,player.z+player.eye};
   auto facing=[&](Point3 at,Point3 along,float half){Point3 to=eye-at;Point3 s{along.y*to.z-along.z*to.y,along.z*to.x-along.x*to.z,along.x*to.y-along.y*to.x};const float l=std::sqrt(s.x*s.x+s.y*s.y+s.z*s.z);
    return l>1e-6f?s*(half/l):Point3{half,0,0};};
+  // Liquid in the air bends the room like a lens (scene.frag, surface code 8): all it takes is how thick it is and the light it is in.
+  auto wetCard=[&](Point3 at,float radius,bool drop,int kind){objectLighting=true;objectNormalLighting=nullptr;objectLight=illumination(at,{0,0,1});m_card={};m_card.radius=radius;m_card.bead=drop;m_card.liquid=std::clamp(kind,0,2);};
   auto bead=[&](const Game::LiquidDrop& d,float size){const auto& t=beads[size_t(std::clamp(int(d.kind),0,2))];Point3 to=eye-d.p;const float l=std::sqrt(to.x*to.x+to.y*to.y+to.z*to.z);if(l<1e-4f)return;to=to*(1/l);
    Point3 u=std::fabs(to.z)<.95f?Point3{-to.y,to.x,0}:Point3{1,0,0};const float ul=std::sqrt(u.x*u.x+u.y*u.y+u.z*u.z);u=u*(size/ul);const Point3 w{to.y*u.z-to.z*u.y,to.z*u.x-to.x*u.z,to.x*u.y-to.y*u.x};
-   const MeshVertex A{d.p-u-w,0,0,1},B{d.p+u-w,1,0,1},C{d.p+u+w,1,1,1},D{d.p-u+w,0,1,1};tri(A,B,C,t,1.15f);tri(A,C,D,t,1.15f);};
+   const MeshVertex A{d.p-u-w,0,0,1},B{d.p+u-w,1,0,1},C{d.p+u+w,1,1,1},D{d.p-u+w,0,1,1};
+   if(seenThrough){wetCard(d.p,size,true,int(d.kind));tri(A,B,C,wetSheet,1.f);tri(A,C,D,wetSheet,1.f);m_card={};objectLighting=false;return;}
+   tri(A,B,C,t,1.15f);tri(A,C,D,t,1.15f);};
   std::map<int,std::vector<const Game::LiquidDrop*>> streams;for(const auto& d:game.liquidDrops()){if(d.level!=level)continue;if(d.stream>0)streams[d.stream].push_back(&d);else bead(d,.006f);}
   for(const auto& [id,run]:streams){(void)id;if(run.empty())continue;const auto& t=ribbons[size_t(std::clamp(int(run.back()->kind),0,2))];const float width=run.back()->kind==liquid::Kind::Oil?.013f:.011f;
    // From the newest (at the mouth) down: one ribbon while the drops stay close, droplets once they have pulled apart.
    float along=0;bool broken=false;
    for(size_t k=run.size()-1;k>0;--k){const auto& a=*run[k];const auto& b=*run[k-1];Point3 d=b.p-a.p;const float l=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);
     if(broken||l>.09f||l<1e-5f){broken=true;bead(b,std::max(.004f,width*.55f));continue;}
-    const float w0=width*std::max(.35f,1-along*.55f),w1=width*std::max(.35f,1-(along+l)*.55f);along+=l;d=d*(1/l);
+    // It thins as it speeds up, and further down it starts to bunch into the drops it is about to be.
+    auto thick=[&](float s){const float run=width*std::max(.35f,1-s*.55f);return seenThrough?run*.72f*(1+std::min(.45f,s*.9f)*std::sin(s*95.f-game.elapsed()*38.f)):run;};
+    const float w0=thick(along),w1=thick(along+l);along+=l;d=d*(1/l);
     const Point3 s0=facing(a.p,d,w0),s1=facing(b.p,d,w1);const MeshVertex A{a.p-s0,0,0,1},B{a.p+s0,1,0,1},C{b.p+s1,1,1,1},D{b.p-s1,0,1,1};
+    if(seenThrough){wetCard((a.p+b.p)*.5f,(w0+w1)*.5f,false,int(a.kind));tri(A,B,C,wetSheet,1.f);tri(A,C,D,wetSheet,1.f);m_card={};objectLighting=false;continue;}
     tri(A,B,C,t,1.2f);tri(A,C,D,t,1.2f);}
    if(run.size()==1)bead(*run[0],width*.6f);}}
  // Electrical leads: a thin tube through each cable's points every frame, lit
@@ -3823,15 +3888,33 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    {const auto span=hi-lo;if(!sphereVisible((lo+hi)*.5f,std::sqrt(span.x*span.x+span.y*span.y+span.z*span.z)*.5f+.3f))continue;}
    movingGeometry=true;objectLighting=false;objectNormalLighting=nullptr;
    auto quad=[&](MeshVertex a,MeshVertex b,MeshVertex c,MeshVertex d,const Texture& t){tri(a,b,c,t,1.f);tri(a,c,d,t,1.f);tri(a,c,b,t,1.f);tri(a,d,c,t,1.f);};   // both faces
+   // Where fire has been (Heat.cpp): browned, then black, then not there, with a live edge round the hole while it eats.
+   const std::vector<float>* burnt=game.clothBurnt(index);if(burnt&&(int(burnt->size())!=cols*rows||std::none_of(burnt->begin(),burnt->end(),[](float b){return b>0;})))burnt=nullptr;
+   static const EntityTraits glowing=[]{EntityTraits k;k.tinted=true;k.tint={1.1f,.32f,.08f};k.emissive=.55f;return k;}();
+   auto weave=[](float u,float v){return .5f+.22f*std::sin(u*31.f+v*17.f)+.17f*std::sin(v*43.f-u*23.f)+.11f*std::sin(u*97.f+v*71.f);};
+   constexpr float Through=.62f;   // how burnt it is where it comes apart
+   // One cell of cloth cut fine: a corner each of place, sheet and how burnt.
+   auto burntCell=[&](const std::array<MeshVertex,4>& c,const std::array<float,4>& b,const Texture& t){constexpr int cut=8;std::array<MeshVertex,(cut+1)*(cut+1)> v;std::array<float,(cut+1)*(cut+1)> k;
+    for(int j=0;j<=cut;++j)for(int i=0;i<=cut;++i){const float x=float(i)/cut,y=float(j)/cut,w0=(1-x)*(1-y),w1=x*(1-y),w2=x*y,w3=(1-x)*y;auto& o=v[size_t(j*(cut+1)+i)];
+     o.p=c[0].p*w0+c[1].p*w1+c[2].p*w2+c[3].p*w3;o.u=c[0].u*w0+c[1].u*w1+c[2].u*w2+c[3].u*w3;o.v=c[0].v*w0+c[1].v*w1+c[2].v*w2+c[3].v*w3;
+     const float raw=b[0]*w0+b[1]*w1+b[2]*w2+b[3]*w3;k[size_t(j*(cut+1)+i)]=raw<=0?0.f:raw+(weave(o.u*1.2f,o.v*.8f)-.5f)*.5f*std::min(1.f,raw*4);
+     o.light=1-.93f*std::clamp(k[size_t(j*(cut+1)+i)]*2.2f,0.f,1.f);}
+    for(int j=0;j<cut;++j)for(int i=0;i<cut;++i){const size_t q[4]={size_t(j*(cut+1)+i),size_t(j*(cut+1)+i+1),size_t((j+1)*(cut+1)+i+1),size_t((j+1)*(cut+1)+i)};
+     const float most=std::max({k[q[0]],k[q[1]],k[q[2]],k[q[3]]});if(most>Through)continue;
+     const bool live=most>Through-.045f&&std::max({b[0],b[1],b[2],b[3]})<1.f;
+     auto a=v[q[0]],bb=v[q[1]],cc=v[q[2]],d=v[q[3]];if(live)for(auto* e:{&a,&bb,&cc,&d})e->light=1;quad(a,bb,cc,d,live?lookFace(t,glowing):t);}};
+   auto cellBurnt=[&](int col,int row,int right,int down){return burnt&&((*burnt)[size_t(row*cols+col)]>0||(*burnt)[size_t(row*cols+col+right)]>0||(*burnt)[size_t((row+down)*cols+col)]>0||(*burnt)[size_t((row+down)*cols+col+right)]>0);};
    if(spec.kind==ClothKind::Curtain){const Texture* fabric=finishMaterial(39);const Texture& t=fabric?*fabric:m_idFabricTexture;
     const Point3 rail=spec.to-spec.at;const float width=std::sqrt(rail.x*rail.x+rail.y*rail.y+rail.z*rail.z),drop=spec.drop>0?spec.drop:1.6f;
     auto at=[&](int col,int row){const float u=float(col)/float(cols-1)*width/1.2f,v=float(row)/float(rows-1)*drop/.8f;return MeshVertex{pts[size_t(row*cols+col)],u,v,1};};
-    for(int row=0;row+1<rows;++row)for(int col=0;col+1<cols;++col)quad(at(col,row),at(col+1,row),at(col+1,row+1),at(col,row+1),t);}
+    for(int row=0;row+1<rows;++row)for(int col=0;col+1<cols;++col){if(!cellBurnt(col,row,1,1)){quad(at(col,row),at(col+1,row),at(col+1,row+1),at(col,row+1),t);continue;}
+     const auto B=[&](int c,int l){return (*burnt)[size_t(l*cols+c)];};burntCell({at(col,row),at(col+1,row),at(col+1,row+1),at(col,row+1)},{B(col,row),B(col+1,row),B(col+1,row+1),B(col,row+1)},t);}}
    else if(spec.kind==ClothKind::Strap){const Point3 a0=spec.to-spec.at;Point3 across=unitOf({a0.x,a0.y,0});if(across.x==0&&across.y==0)across={1,0,0};const float half=(spec.width>0?spec.width:.05f)*.5f;
     std::vector<Point3> side(pts.size());float along=0;
     for(size_t k=0;k<pts.size();++k){const Point3 tng=unitOf(pts[std::min(k+1,pts.size()-1)]-pts[k?k-1:0]);side[k]=unitOf(across-tng*(across.x*tng.x+across.y*tng.y+across.z*tng.z))*half;}
     for(size_t k=0;k+1<pts.size();++k){const auto d=pts[k+1]-pts[k];const float step=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z),v0=along/.3f,v1=(along+step)/.3f;along+=step;
-     quad({pts[k]-side[k],0,v0,1},{pts[k]+side[k],1,v0,1},{pts[k+1]+side[k+1],1,v1,1},{pts[k+1]-side[k+1],0,v1,1},m_leatherTexture);}}
+     const std::array<MeshVertex,4> c{MeshVertex{pts[k]-side[k],0,v0,1},{pts[k]+side[k],1,v0,1},{pts[k+1]+side[k+1],1,v1,1},{pts[k+1]-side[k+1],0,v1,1}};
+     if(burnt&&((*burnt)[k]>0||(*burnt)[k+1]>0))burntCell(c,{(*burnt)[k],(*burnt)[k],(*burnt)[k+1],(*burnt)[k+1]},m_leatherTexture);else quad(c[0],c[1],c[2],c[3],m_leatherTexture);}}
    else{const float radius=spec.radius>0?spec.radius:.012f;std::vector<Point3> across(pts.size()),up(pts.size());
     for(size_t k=0;k<pts.size();++k){const auto t=unitOf(pts[std::min(k+1,pts.size()-1)]-pts[k?k-1:0]);auto u=k?across[k-1]-t*(across[k-1].x*t.x+across[k-1].y*t.y+across[k-1].z*t.z):crossOf(t,std::fabs(t.z)>.9f?Point3{0,1,0}:Point3{0,0,1});
      u=unitOf(u);if(u.x==0&&u.y==0&&u.z==0)u=unitOf(crossOf(t,std::fabs(t.z)>.9f?Point3{0,1,0}:Point3{0,0,1}));across[k]=u;up[k]=crossOf(t,u);}
@@ -4427,6 +4510,16 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // finds them (Game::npcStumbleLean): everything on him (gun, hands, kit) leans with him.
   const Vec2 lean=human&&actor>=0&&!corpse?game.npcStumbleLean(size_t(actor)):Vec2{};const float leanDrop=.5f*(lean.x*lean.x+lean.y*lean.y);
   auto transform=[&](Point3 p){const float up=p.y*scale;return Point3{pose.position.x+(p.x*c+p.z*s)*scale+lean.x*up,pose.position.y+(-p.x*s+p.z*c)*scale+lean.y*up,pose.z+up*(1-leanDrop)};};
+  // Keeping his feet (game/Balance.h): feet where they stand, hands where they reach, folded at the waist. A man posed for
+  // some job of his own (a kit, a panel) is left to it; one drawn from the plain rig keeps his gun arms as they were.
+  const balance::Pose* unsteady=human&&actor>=0&&!corpse&&pose.clip!=4&&!treating&&!engineering&&!headless&&m_cleanupInspectionStage==0?game.npcBalance(size_t(actor)):nullptr;
+  if(unsteady&&weapon&&weapon->armed&&!(cleanup&&mesh.hasCreatureLayerPose()))unsteady=nullptr;
+  static thread_local std::vector<MeshTriangle> limbered;limber::Bend bent;const limber::Skin* supple=nullptr;
+  if(unsteady){const int body=cleanup?-1-cleanupRole:civilianBody;supple=&limber::skinOf(body,humanParts(mesh,body),mesh.bindTriangles());
+   if(supple->ok&&supple->corner.size()==mesh.triangles.size()*3){
+    bent=limber::bendAt(*supple,mesh.triangles,*unsteady,{pose.position.x,pose.position.y,pose.z},pose.yaw,scale,lean,weapon&&weapon->armed);
+    limber::apply(*supple,bent,mesh.triangles,limbered);}
+   else unsteady=nullptr;}
   if(directSupport){const auto&hand=mesh.creatureLayerPose().arms[1];auto wrist=transform(hand[2]);terminal=heldFieldTerminalFrame(wrist,transform(hand[2]+hand[3])-wrist,pose.yaw,track.scale);}
   auto medicalKit=medicalCaseFrame({pose.position.x,pose.position.y,pose.z},pose.yaw,track.scale/1.6f);
   if(directTreatment){
@@ -4474,7 +4567,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    std::array<Point3,2> shoulders=cleanup?std::array<Point3,2>{m_cleanupArms[cleanupRole][0][0],m_cleanupArms[cleanupRole][1][0]}:rig.shoulders;
    std::array<Point3,2> elbows=cleanup?std::array<Point3,2>{m_cleanupArms[cleanupRole][0][1],m_cleanupArms[cleanupRole][1][1]}:rig.elbows;
    std::array<Point3,2> hands=cleanup?std::array<Point3,2>{m_cleanupArms[cleanupRole][0][2],m_cleanupArms[cleanupRole][1][2]}:rig.hands;
-   if(posedArms)for(int side=0;side<2;++side){const auto&j=mesh.creatureLayerPose().arms[side];shoulders[side]=j[0];elbows[side]=j[1];hands[side]=j[2];}
+   if(posedArms)for(int side=0;side<2;++side){const auto&j=mesh.creatureLayerPose().arms[side];shoulders[side]=j[0];elbows[side]=j[1];hands[side]=j[2];if(unsteady){shoulders[side]=bent.chest(j[0]);elbows[side]=bent.chest(j[1]);hands[side]=bent.chest(j[2]);}}
    // One binding per body: 0 the Worker, 1-7 the cleanup bodies, 8-12 the staff.
    const size_t bindingSlot=cleanup?size_t(cleanupRole+1):civilianBody?size_t(kCleanupBodies+civilianBody):0;
    constexpr size_t bodies=1+kCleanupBodies+5;
@@ -4523,8 +4616,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     if(treating)arm.targetHand=side?medicalKit.point(.055f,.005f,.045f+.035f*std::sin(weapon->treatment*4*kPi)):medicalKit.point(-.235f,0,.035f);
     // A locker's handle: the support hand leaves the gun for the doors.
     if(side&&weapon->haul>0)arm.targetHand=arm.targetHand+(weapon->handle-arm.targetHand)*weapon->haul;
+    // Off balance or hit, it leaves the gun to look after him.
+    if(side&&unsteady&&weapon->reload<=0){const float let=unsteady->handHold[1]*(1-std::clamp(weapon->raise,0.f,1.f)*.6f);const Point3 out=unsteady->hand[1],to=out+(transform(bent.hole)-out)*unsteady->onHole[1];arm.targetHand=arm.targetHand+(to-arm.targetHand)*let;}
     auto upper=arm.elbow-arm.shoulder,lower=arm.hand-arm.elbow;float l1=std::sqrt(dot(upper,upper)),l2=std::sqrt(dot(lower,lower));
-    if(posedArms&&side&&!weapon->handgun&&weapon->reload<=0&&!engineering&&!treating&&weapon->haul<=0){
+    if(posedArms&&side&&!weapon->handgun&&weapon->reload<=0&&!engineering&&!treating&&weapon->haul<=0&&!(unsteady&&unsteady->handHold[1]>.05f)){
      // The receiver/linkage and pump form a continuous support surface from
      // 0-.363 m ahead of the grip. Extreme aim can move a short arm back
      // from the bulky pump onto the receiver without stretching its cuff.
@@ -4593,7 +4688,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   mixFloat(emitIdentity,dormantFloor);mixFloat(emitIdentity,m_emissionScale);
   mixBits(emitIdentity,std::uint32_t(track.visual));mixFloat(emitIdentity,track.scale);mixFloat(emitIdentity,pose.position.x);mixFloat(emitIdentity,pose.position.y);
   mixFloat(emitIdentity,pose.z);mixFloat(emitIdentity,pose.yaw);mixBits(emitIdentity,std::uint32_t(pose.clip));mixBits(emitIdentity,std::uint32_t(m_cleanupInspectionStage));
-  mixFloat(emitIdentity,pose.phase);if(wasp)mixFloat(emitIdentity,game.elapsed());mixBits(emitIdentity,headless?1u:0u);
+  const float burnt=actor>=0?game.fleshBurnt(heat::Flesh::Person,level,actor):(emitSlot>>56)==0xB0?game.fleshBurnt(heat::Flesh::Figure,int((emitSlot>>32)&0xffffffu),int(emitSlot&0xffffffffu)):0.f;
+  if(burnt>0)mixBits(emitIdentity,std::uint32_t(burnt*200.f)+1u);
+  mixFloat(emitIdentity,pose.phase);if(unsteady)mixFloat(emitIdentity,game.elapsed());if(wasp)mixFloat(emitIdentity,game.elapsed());mixBits(emitIdentity,headless?1u:0u);
   // A body moves until it comes to rest; at rest it is the same body every frame.
   if(corpse){mixBits(emitIdentity,std::uint32_t(corpse->signature));mixBits(emitIdentity,std::uint32_t(corpse->signature>>32));mixFloat(emitIdentity,corpse->carcass.asleep()?-1.f:corpse->carcass.age());}
   if(weapon){mixBits(emitIdentity,weapon->armed);mixBits(emitIdentity,weapon->handgun);mixBits(emitIdentity,weapon->crouched);mixBits(emitIdentity,weapon->maintenance);
@@ -4626,7 +4723,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   Point3 ring{},chest{};int ringCount=0,chestCount=0;
   const bool streamBody=gpuActor>=0&&m_actorStreamWriting;
   // A body's faces are already where it lies, in the posed mesh's order less any it lost.
-  const auto&faces=corpse?corpse->carcass.triangles():mesh.triangles;
+  const auto&faces=corpse?corpse->carcass.triangles():unsteady?limbered:mesh.triangles;
   GpuRenderer::ActorStream stream;if(streamBody)stream=m_gpu->beginActorStream(faces.size());
   uint32_t emitted=0,runStart=0;int runMaterial=-1;
   auto flushRun=[&]{if(runMaterial>=0)m_gpu->actorStreamRun(stream.start+runStart,emitted-runStart,gpuMaterials[runMaterial]);runStart=emitted;};
@@ -4673,6 +4770,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(headless){const Point3 centre=(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f);
     if(bindCentre>neckY-.045f*bindHeight){ring=ring+centre;++ringCount;}else if(bindCentre>neckY-.24f*bindHeight&&bindCentre<neckY-.14f*bindHeight){chest=chest+centre;++chestCount;}}
    if(shadowLamp)filmFace(face);
+   if(burnt>0)charSkin(face,burnt);
    int material=face.part>=0&&size_t(face.part)<actorMaterials.size()?actorMaterials[size_t(face.part)]:0;
    if(streamBody){
     if(std::max({face.v[0].p.z,face.v[1].p.z,face.v[2].p.z})>=dormantFloor){
@@ -4933,6 +5031,29 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   Enemy e;e.kind=CreatureKind(puppet.index);e.pos=puppet.pos;e.home=puppet.pos;e.z=puppet.z;e.heading=puppet.yaw;e.scale=puppet.scale;e.alive=true;
   const auto&pose=puppet.pose;e.moving=pose.clip==1;e.gait=pose.phase*2*kPi;e.strike=pose.clip==2?std::max(.001f,1-pose.phase):0;e.painFlash=pose.clip==3?std::max(.001f,1-pose.phase):0;
   withPuppets.push_back(e);}
+ // Eyes in the torch. An animal's throw the beam back where it came from, so they show long before the animal does.
+ // The glint sits on the posed face the eye is on, turned to the camera; the depth test hides the ones behind a wall.
+ auto shineEyes=[&](const Enemy& e,const Mesh& mesh,const std::vector<MeshTriangle>& faces,float scale){
+  const auto* set=eyes::of(e.kind,e.model());if(!set)return;
+  const int rgb=e.traits&&e.traits->eyeshine!=-1?e.traits->eyeshine:int(set->colour);if(rgb<0)return;
+  // scene.frag tints every additive thing like gunfire. Undo it here, or every beast in the building has amber eyes.
+  const float c[3]={float(rgb>>16&255)/255.f,float(rgb>>8&255)/255.f/.72f,float(rgb&255)/255.f/.35f},top=std::max({c[0],c[1],c[2],.01f});
+  Texture& glint=m_eyeShine[unsigned(rgb)];
+  if(glint.pixels.empty()){constexpr int N=16;glint.width=glint.height=N;glint.pixels.resize(N*N);glint.additive=true;glint.clampEdges=true;
+   for(int y=0;y<N;++y)for(int x=0;x<N;++x){const float dx=(x-7.5f)/7.5f,dy=(y-7.5f)/7.5f,core=std::clamp((1-std::sqrt(dx*dx+dy*dy))/.55f,0.f,1.f);
+    glint.pixels[size_t(y*N+x)]=(unsigned(core*255)<<24)|(unsigned(c[0]/top*255)<<16)|(unsigned(c[1]/top*255)<<8)|unsigned(c[2]/top*255);}}
+  const bool lit=objectLighting;const float was=objectLight;objectLighting=true;objectLight=1;objectNormalLighting=nullptr;
+  for(const auto& spot:eyes::anchors(*set,mesh)){if(spot.face<0||size_t(spot.face)>=faces.size())continue;const auto& f=faces[size_t(spot.face)];
+   const Point3 n=unit3(faceNormal(f)),on=f.v[0].p*(1-spot.b1-spot.b2)+f.v[1].p*spot.b1+f.v[2].p*spot.b2,to=eye-on;
+   const float d=std::sqrt(goreDot(to,to));if(d<.5f||d>eyes::Reach)continue;const Point3 dir=to*(1/d);
+   const float beam=std::clamp((-goreDot(dir,flashForward)-.80f)/.16f,0.f,1.f),facing=std::clamp((goreDot(n,dir)+.05f)/.45f,0.f,1.f);
+   if(beam<=0||facing<=0)continue;
+   // Up close it is only an eye again. Far off it is all there is.
+   const float close=std::clamp((d-.8f)/3.f,.25f,1.f),shine=retro::tune("eye_shine",1.9f)*top*beam*beam*(3-2*beam)*facing*close/(1+d*d/900.f)*std::clamp((eyes::Reach-d)/6.f,0.f,1.f);
+   const float radius=std::max(set->radius*spot.size*scale,d*.0017f*spot.size);const Point3 p=on+n*(.01f*scale)+dir*.03f;
+   const Point3 u=unit3(cross3(dir,Point3{0,0,1}))*radius,v=unit3(cross3(u,dir))*radius;
+   tri({p-u-v,0,1},{p+u-v,1,1},{p+u+v,1,0},glint,shine);tri({p-u-v,0,1},{p+u+v,1,0},{p-u+v,0,0},glint,shine);}
+  objectLighting=lit;objectLight=was;};
  const auto&creatures=withPuppets.empty()?game.chunkEnemies(level):withPuppets;
  const bool creatureStream=m_gpuFrame&&m_gpuActorPreparation&&m_creatureStream&&!m_staticGeometryBuild&&retro::tune("creature_stream",1.f)>.5f;
  for(size_t slotIndex=0;slotIndex<creatures.size();++slotIndex){const auto&e=creatures[slotIndex];
@@ -4995,6 +5116,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    slot->rayClock=newest;
    {std::vector<Carcass::Solid> solids;corpseSolids(game,level,carcass.centre(),carcass.radius(),-1,solids);carcass.solids(std::move(solids));}
    advanceCorpse(carcass,w,e.deathTime,e.deathTime<6.f);publishPose(game,true,level,key,slot->signature^(std::uint64_t(std::uint32_t(e.deathSerial))<<8),carcass,slot->published,slot->publishedAsleep);
+   game.publishBody(level,(1ull<<63)^key,e.deathTime<6.f||carcass.asleep()||carcass.shoved()||carcass.holding(),carcass.guest());
    if(!slot->pooled&&carcass.age()>=.9f){Point3 c=carcass.centre();slot->pool={c.x,c.y,w.supportBelow(c.x,c.y,c.z+.2f)};slot->pooled=true;}
    if(!sphereVisible(carcass.centre(),carcass.radius()+.25f))continue;
    receiver=carcass.centre();top=receiver.z+.3f;faces=&carcass.triangles();
@@ -5041,7 +5163,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   std::array<std::pair<const Texture*,GpuRenderer::ActorMaterial>,10> creatureMaterials{};size_t creatureMaterialCount=0;
   auto flushCreatureRun=[&]{if(runSheet)m_gpu->actorStreamRun(creatureFaces.start+creatureRun,creatureEmitted-creatureRun,runMaterial);creatureRun=creatureEmitted;};
   filmFaces.clear();if(keyLight)filmBegin(keyLight->emitter(),{receiver.x,receiver.y});
-  for(const auto&face:*faces){
+  const float hideBurnt=game.fleshBurnt(heat::Flesh::Creature,level,int(slotIndex));MeshTriangle singed;
+  for(const auto&whole:*faces){
+   if(hideBurnt>0){singed=whole;charSkin(singed,hideBurnt);}const auto&face=hideBurnt>0?singed:whole;
    Point3 n=faceNormal(face);float len=std::sqrt(goreDot(n,n));
    if(gpuCreature<0)selectFaceLight(enemyLights,n,centroid(face)-receiver);
    float light=.72f+.35f*std::fabs(n.z)/std::max(.001f,len)+(e.alive?e.painFlash*.22f:0.f);
@@ -5059,6 +5183,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   }
   if(gpuCreature>=0){flushCreatureRun();m_gpu->endActorStream(creatureFaces,creatureEmitted);}
   filmEnd();
+  if(e.alive&&!e.sleeping()&&flashlightEnabled&&m_gpuFrame)shineEyes(e,mesh,*faces,stance.scale);
   const size_t tone=size_t(visual.fluid);
   if(!e.alive&&!deferredCarcass){auto&carcass=slot->carcass;
    // What runs out of it: a pool that spreads under where it came to rest.
@@ -6165,7 +6290,7 @@ void SoftwareRenderer::drawViewModel(const Game& game){
   Point3 d=bone("f_index.03.R")-blade;m_shotgunContact={left/4,right/3,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z)/unit};}
  // In true darkness the hands lose the room fill and floor too: only lamps,
  // the torch lens and the shot (longer and brighter there) show them.
- const float darkness=game.darkness(),handFloor=1.f-darkness;
+ const float darkness=ownDarkness(game),handFloor=1.f-darkness;
  NormalLighting roomLights;float roomAmbient=std::max(.10f*lookAmbient(),game.world().definition().ambient*.55f*lookAmbient())*handFloor;
  const auto&player=m_view;Point3 receiver{player.pos.x,player.pos.y,player.z+player.eye};
  for(const auto&source:game.world().lights()){

@@ -18,6 +18,7 @@
 #include "EntityTraits.h"
 #include <map>
 
+namespace retro::net { class Match; }
 namespace retro {
 struct Door {
  float left=0,right=0,y=0,open=0;bool opening=false,transfer=false,entry=false;float z=0;
@@ -290,6 +291,9 @@ struct ClothSpec {
  float mass=0;                             // kg in all (0: a curtain 0.35 kg a square metre, a strap 0.25 kg, a cable 0.4 kg a metre)
  float stiffness=0;                        // how firmly its links hold (Hz; 0: 30)
  bool loose=false;
+ signed char burns=-1;                    // 1 or 0; -1: a curtain and a strap do, a cable does not
+ bool alight=false;                        // burning from the bottom when the map opens
+ bool flammable()const{return burns<0?kind!=ClothKind::Cable:burns>0;}
 };
 const char* clothWord(ClothKind kind);
 bool parseClothWord(std::string_view word,ClothKind& out);
@@ -366,7 +370,10 @@ struct ClutterSpawn {int kind;Vec2 position;float z=-999,yaw=0;int model=-1;floa
 // One authored liquid basin controls the bed, physics surface and drawn mesh.
 // murk: 0 the plant's clear coolant, up to 1 for standing water in the dark (a
 // pool in a cold store reads as still and black, not as a lit swimming bath).
-struct WaterVolume {float x1,y1,x2,y2,bed,surface;float murk=0;};
+// The rest is taste. clarity: metres you can see through it, 0 for whatever the murk says. colour: 0xRRGGBB it goes with
+// depth, -1 for coolant teal (or ditch, if murky). waves: how much it moves when nobody touches it. foam: scum at the edges.
+struct WaterVolume {float x1,y1,x2,y2,bed,surface;float murk=0;float clarity=0;int colour=-1;float waves=1,foam=1;
+ float sight()const{return clarity>0?clarity:9.f*std::pow(.039f,murk);}};   // 9 m clear, 35 cm at murk 1
 // A film of water lying on the floor (5 cm deep or less, its surface at or above `ground`, the map's ground floor): no
 // basin to give it an edge, so the renderers draw it as a puddle in the floor's wetness, never as a flat sheet.
 inline bool waterFilm(const WaterVolume& v,float ground){return v.surface>ground-.02f&&v.surface-v.bed<=.05f;}
@@ -377,7 +384,9 @@ struct WetPatch {float x1,y1,x2,y2,amount=1;bool puddle=false,round=false;};
 // What a floor remembers (WEAR record): a stroke `width` metres wide from one end to the other, or a round patch when
 // both ends are one point. Dust is pale and dull, Polish is where feet go every day, Oil is dark and slick. Floors
 // already gather dust along their walls and a polish at their doors; this is for what only the author knows.
-struct WearMark {enum Kind {Dust,Polish,Oil};int kind=Dust;float x1=0,y1=0,x2=0,y2=0,width=1,amount=1;};
+// A mark with heights is on a wall (or a ceiling, or a crate): a stroke through the air a hand's width off the face.
+struct WearMark {enum Kind {Dust,Polish,Oil,Decay,Crack,Dirt,Rust,Damp,Kinds};static constexpr int Limit=512;static constexpr float NoHeight=-1e4f;
+ int kind=Dust;float x1=0,y1=0,x2=0,y2=0,width=1,amount=1,z1=NoHeight,z2=NoHeight;bool raised()const{return z1>-1e3f;}};
 // Content specifies emitters; rendering does not decide their positions from chunk IDs.
 // What an emitter gives off (EMITTER record; renderer/Particles.cpp). Plume is the old record's puff:
 // steam indoors, smoke under the open sky. Sparks are thrown as showers by the electric system
@@ -597,7 +606,8 @@ enum Surface:int {SurfaceDefault=-1,SurfaceConcrete,SurfacePressure,SurfaceBrick
 // and exposure lift go to black, the flashlight dies (jamFlashlight) and the
 // muzzle flash is the only light. Active while (state==0 or its state equals
 // value) xor invert.
-struct DarkZone {float x1=0,y1=0,x2=24,y2=24,bottom=-1000,top=1000;StateId state=0;int value=1;bool invert=false;bool jamFlashlight=true;};
+struct DarkZone {float x1=0,y1=0,x2=24,y2=24,bottom=-1000,top=1000;StateId state=0;int value=1;bool invert=false;bool jamFlashlight=true;
+ float darkVision=-1; /* DARK dark_vision=: the map's own below zero */};
 // A heavy crate the player can shove: it slides along the axis it was pushed
 // until something stops it, and comes to rest on a floor cell's centre. z is
 // the floor it stands on; it is a solid box of side `size` you can climb onto.
@@ -873,6 +883,7 @@ public:
     // The share of the board's grade this map gets: its MAP grade=, else 1 indoors and 0 outdoors. The board is
     // an interior look; over open land it read as a cold overcast day nobody had asked for.
     float displayGrade()const;
+    float darkVision()const{return definition().darkVision>=0?definition().darkVision:outdoors()?0.f:1.f;} // a night sky has a look of its own
     float skyViewDistance()const; // metres, 0 the engine's own
     // Painted ground cover at a world position, or -1 for the default terrain look.
     int groundKind(float worldX,float worldY)const;
@@ -956,6 +967,7 @@ public:
     void ageBreakables(float dt);
     float breakableOpacity(int i)const{return breakables()[i].holds?std::clamp(21.f-m_breakableAge.at(i),0.f,1.f):1.f;}
     const std::vector<std::uint16_t>& brokenBreakables()const{return m_brokenBreakables;}
+    const std::vector<std::pair<int,int>>& destroyedTiles()const{return m_destroyedTiles;}
     // A glass pane's own breakage while it stands (GlassFracture.h): its hits, and the lattice
     // triangles they have taken (gone), which bullets, props and floors honour where they are.
     struct PaneGlass {std::vector<glass::Hit> hits;std::vector<std::uint8_t> gone;int missing=0;std::uint32_t revision=0;};
@@ -1152,6 +1164,7 @@ private:
     std::vector<Elevator> m_elevators;bool m_elevatorsEverywhere=false;
     void raiseElevators();bool elevatorEdge(float x,float y,float height)const;
     float m_cargoLiftHeight=0;
+    friend class net::Match; // Puts a guest's crates and panes where the host has them.
     friend class Game; // Save codec persists dynamic state, never geometry or pointers.
     std::vector<MapLayer> m_layers;
     std::vector<std::pair<int,int>> m_destroyedTiles;

@@ -7,11 +7,12 @@
 namespace retro {
 namespace liquid {
 bool vessel(int m){return m==model::glass_bottle||m==model::med_specimen_jar||m==model::med_pill_bottle;}
-// The inside: 0.85 of the radius from 4% over the base; a bottle's shoulder at 62% of its height and a neck of 0.35
-// of its radius to the mouth (its top).
-Inner innerOf(int m,std::array<float,3> d){Inner in;in.r=.85f*.5f*std::min(d[0],d[1]);in.bottom=-.46f*d[2];in.top=.5f*d[2];
- const bool necked=m==model::glass_bottle;in.shoulder=necked?-.5f*d[2]+.62f*d[2]:in.top;in.neck=necked?.35f*.5f*std::min(d[0],d[1]):in.r;return in;}
-float capacity(int m,std::array<float,3> d){if(!vessel(m))return 0;const Inner in=innerOf(m,d);return kPi*(in.r*in.r*(in.shoulder-in.bottom)+in.neck*in.neck*(in.top-in.shoulder));}
+const Profile& profileOf(int m){return profiles[m==model::med_specimen_jar?1:m==model::med_pill_bottle?2:0];}
+Inner innerOf(int m,std::array<float,3> d){const Profile& p=profileOf(m);const float R=.5f*std::min(d[0],d[1]);Inner in;in.count=p.count;
+ for(int i=0;i<p.count;++i)in.ring[size_t(i)]={(p.ring[i].z-.5f)*d[2],p.ring[i].r*R};
+ in.r=in.ring[0].r;in.bottom=in.ring[0].z;in.neck=in.ring[size_t(p.count-1)].r;in.top=in.ring[size_t(p.count-1)].z;return in;}
+float capacity(int m,std::array<float,3> d){if(!vessel(m))return 0;const Inner in=innerOf(m,d);float v=0;
+ for(int i=1;i<in.count;++i){const auto&a=in.ring[size_t(i-1)],&b=in.ring[size_t(i)];v+=kPi/3*(b.z-a.z)*(a.r*a.r+a.r*b.r+b.r*b.r);}return v;}
 Kind kindNamed(const char* n){for(int k=0;k<3;++k)if(std::strcmp(n,traits[k].name)==0)return Kind(k);return Kind::None;}
 }
 namespace {
@@ -29,10 +30,13 @@ Inner innerOf(const Clutter& c){return liquid::innerOf(c.model,c.size());}
 // The plane offset that leaves `level` of the inside under it, for a unit normal n (bottle frame): the sample points
 // over the inside's height, each at the radius there and weighted by that height's cross-section.
 float planeFor(const Inner& in,V3 n,float level){const auto& pts=unitCylinder();const float mid=(in.bottom+in.top)*.5f,h=in.top-in.bottom;
- auto at=[&](const V3& u,float& weight){const float z=mid+u.z*h,r=z>in.shoulder?in.neck:in.r;weight=r*r;return V3{u.x*r,u.y*r,z};};
- float lo=1e9f,hi=-1e9f,total=0;for(const auto& u:pts){float wt;const float s=vectra::dot(n,at(u,wt));lo=std::min(lo,s);hi=std::max(hi,s);total+=wt;}lo-=.001f;hi+=.001f;
+ auto at=[&](const V3& u,float& weight){const float z=mid+u.z*h,r=in.radius(z);weight=r*r;return V3{u.x*r,u.y*r,z};};
+ float lo=1e9f,hi=-1e9f,total=0;for(const auto& u:pts){float wt;const float s=vectra::dot(n,at(u,wt));lo=std::min(lo,s);hi=std::max(hi,s);total+=wt;}
+ // Each point stands for a lump of the inside, not a dot in it: a hard count fell a layer at a time, and a bottle emptied
+ // in steps. Half a layer tall, upright, is exact.
+ const float lump=h*.05f*std::fabs(n.z)+in.r*.18f*std::sqrt(std::max(0.f,1-n.z*n.z));lo-=lump;hi+=lump;
  if(level<=0)return lo;if(level>=1)return hi;
- for(int it=0;it<16;++it){const float m=(lo+hi)*.5f;float under=0;for(const auto& u:pts){float wt;if(vectra::dot(n,at(u,wt))<m)under+=wt;}if(under/total<level)lo=m;else hi=m;}
+ for(int it=0;it<16;++it){const float m=(lo+hi)*.5f;float under=0;for(const auto& u:pts){float wt;const float s=vectra::dot(n,at(u,wt));under+=wt*std::clamp((m-s)/(2*lump)+.5f,0.f,1.f);}if(under/total<level)lo=m;else hi=m;}
  return (lo+hi)*.5f;}
 }
 bool Game::fillLiquid(Clutter& c,liquid::Kind kind,float level){if(!liquid::vessel(c.model)||kind==liquid::Kind::None){c.liquid={};return false;}
@@ -42,7 +46,7 @@ void Game::seedLiquid(Clutter& c){if(!c.traits)return;std::string kind;float fil
  if(!kind.empty())fillLiquid(c,liquid::kindNamed(kind.c_str()),fill);}
 void Game::holeLiquid(Clutter& c,Point3 at){if(!c.liquid.holds()||c.liquid.holed)return;const Quat q=vectra::propOrientation(c);const V3 l=q.unrotate(v3(at)-vectra::propCentre(c));
  // On the inner wall where the round went in, at its height.
- const Inner in=innerOf(c);const float r=std::sqrt(l.x*l.x+l.y*l.y);const float wall=l.z>in.shoulder?in.neck:in.r;const float k=r>1e-4f?wall/r:0.f;c.liquid.hole={l.x*k,l.y*k,std::clamp(l.z,in.bottom+.01f,in.top-.01f)};c.liquid.holed=true;
+ const Inner in=innerOf(c);const float r=std::sqrt(l.x*l.x+l.y*l.y);const float wall=in.radius(l.z);const float k=r>1e-4f?wall/r:0.f;c.liquid.hole={l.x*k,l.y*k,std::clamp(l.z,in.bottom+.01f,in.top-.01f)};c.liquid.holed=true;
  c.sleeping=false;c.restTime=0;}
 void Game::emitLiquid(Point3 at,Point3 velocity,liquid::Kind kind,float volume,int drops,int stream){
  if(drops<=0||volume<=0)return;const float each=volume/float(drops),spread=stream?.012f:.18f;
@@ -71,14 +75,25 @@ void Game::updateLiquids(float dt){
    if(vectra::len(rate)*dt>1e-6f)n=vectra::norm(Quat::axisAngle(rate,vectra::len(rate)*dt).rotate(n),n);
    // Not further than 70 degrees off where it wants to be.
    if(vectra::dot(n,want)<.34f)n=vectra::norm(want*.7f+n*.3f,want);
-   L.rate=p3(rate);}
+   L.rate=p3(rate);
+   // How rough it is: thrown about by jerks and by its own slosh, and calm again in about a second.
+   const float knock=std::max(0.f,vectra::len(a)-4)*.022f+std::max(0.f,vectra::len(rate)-1.2f)*.10f,thick=L.kind==liquid::Kind::Oil?.35f:1.f;
+   L.stir=std::max(L.stir*std::exp(-dt*(L.kind==liquid::Kind::Oil?4.f:1.9f)),std::min(1.f,knock)*thick);if(L.stir<.004f)L.stir=0;
+   L.froth=std::clamp(L.froth+dt*(std::max(0.f,L.stir-.35f)*3.f-L.froth/tr.froths),0.f,1.f);if(L.froth<.004f)L.froth=0;
+   // It wets the glass as high as it is flung, and the film takes its time coming down.
+   L.coat=std::clamp(std::max(L.coat-dt/tr.clings,std::min(1.f,L.stir*1.3f+(1-vectra::dot(n,want))*2.f)),0.f,1.f);}
   else n=q.unrotate(V3{0,0,1});
   L.normal=p3(n);L.lastX=p3(x);L.lastV=p3(v);L.lastQ={q.w,q.x,q.y,q.z};L.primed=true;
-  L.plane=planeFor(in,n,L.level);
+  // A bottle nobody touches keeps the plane it has: this is the dear part, and most bottles are furniture.
+  const bool still=L.settled&&vectra::dot(n,v3(L.planeN))>.9999999f&&L.level==L.planeLevel;
+  if(!still){L.plane=planeFor(in,n,L.level);L.planeN=p3(n);L.planeLevel=L.level;L.settled=true;}
   // Out of the mouth and the hole: the head of liquid over each, along the surface's normal.
   L.pouring=0;if(L.level<=0)continue;const float cap=liquid::capacity(c.model,c.size());
   auto run=[&](V3 at,float radius,V3 outward,int stream){const float head=L.plane-vectra::dot(n,at);if(head<=.002f)return;
-   const float speed=std::sqrt(2*Gravity*std::min(head,.3f))*tr.run;const float flow=kPi*radius*radius*speed*.6f;   // m^3/s
+   const float speed=std::sqrt(2*Gravity*std::min(head,.3f))*tr.run;float flow=kPi*radius*radius*speed*.6f;   // m^3/s
+   // Upside down, what goes out of the neck has to let air in past it: it glugs.
+   if(stream==index*2+1&&in.neck<in.r*.6f&&q.rotate(V3{0,0,1}).z<-.25f){L.glug+=dt*2*kPi*(L.kind==liquid::Kind::Oil?1.7f:3.3f);if(L.glug>2*kPi)L.glug-=2*kPi;
+    flow*=1+.6f*std::sin(L.glug);L.stir=std::max(L.stir,(L.kind==liquid::Kind::Oil?.12f:.4f)*(.6f+.4f*std::sin(L.glug)));L.coat=1;}
    float out=std::min(flow*dt,L.level*cap);L.level-=out/std::max(cap,1e-6f);L.pouring+=flow*1000.f;
    const V3 wAt=x+q.rotate(at),wOut=q.rotate(outward);const V3 wv=v+wOut*(speed*.8f);
    // A few drops a frame along the stream (fewer for a thick oil): what they carry is what left.

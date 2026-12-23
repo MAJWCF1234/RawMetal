@@ -74,7 +74,8 @@ void Game::breakClutter(int level,size_t index,Point3 direction){
  spillLiquid(level,c,{before.velocity.x,before.velocity.y,before.vz},1);   // a bottle broken spills all it held
  m_breakEvents.push_back({c.pos,c.z,direction,m_elapsed,level,c.material(),c.footprint(),c.height()});m_breakEvents.back().model=c.model;if(m_breakEvents.size()>24)m_breakEvents.erase(m_breakEvents.begin());
  const auto&t=propMaterialTraits(c.material());auto shift=chunkOffset(level)-chunkOffset(m_level);SoundEvent sound{t.breakSound,c.pos+shift,1,t.breakPitch,true,17,c.z};sound.owner=owner;sound.aiRadius=c.material()==PropMaterial::Ceramic?7:8;m_sounds.push_back(sound);if(c.breakState)setState(c.breakState,1);
- if(c.material()==PropMaterial::Organic||c.material()==PropMaterial::Glass)m_bulletImpacts.push_back({c.pos,c.z+.005f,{},m_elapsed,level,true,c.material()==PropMaterial::Glass?1:int(CreatureKind::Mutant),1});if(m_bulletImpacts.size()>96)m_bulletImpacts.erase(m_bulletImpacts.begin());
+ // (Glass left one too: the wasp's, bright yellow, from when a bottle had nothing in it to spill.)
+ if(c.material()==PropMaterial::Organic)m_bulletImpacts.push_back({c.pos,c.z+.005f,{},m_elapsed,level,true,int(CreatureKind::Mutant),1});if(m_bulletImpacts.size()>96)m_bulletImpacts.erase(m_bulletImpacts.begin());
  // A solid prop (wood, plastic, metal, electronics, cardboard) comes apart in pieces of itself, cut
  // from its own mesh with its own sheet; glass and pottery shatter to chips, food and paper to nothing.
  // Queued, not added here: callers hold references into the list (landShards adds them).
@@ -122,7 +123,7 @@ void Game::seedClutter(){
    for(auto offset:c.footprintOffsets()){float x=offset.x,y=offset.y;float z=m_world.supportBelow(c.pos.x+x,c.pos.y+y,c.z+.05f,true);for(const auto&other:m_clutter){auto oe=other.extent();if(other.broken)continue;if(other.model>=0){if(other.footprintContains(c.pos+Vec2{x,y}))z=std::max(z,containers::supportAt(other,c.pos+Vec2{x,y},c.z+.005f));}else if(std::fabs(c.pos.x+x-other.pos.x)<=oe[0]&&std::fabs(c.pos.y+y-other.pos.y)<=oe[1]&&other.z+other.supportHeight()<=c.z+.03f)z=std::max(z,other.z+other.supportHeight());}support=std::max(support,z);}
    if(c.z-support>=-.025f&&c.z-support<=.03f){c.z=support;c.sleeping=true;}
   }
-  seedLiquid(c);c.netId=(std::uint32_t(m_level+1)<<16)|std::uint32_t(m_clutter.size()+1);m_clutter.push_back(c);
+  seedLiquid(c);seedHeat(c);c.netId=(std::uint32_t(m_level+1)<<16)|std::uint32_t(m_clutter.size()+1);m_clutter.push_back(c);
  }
  containers::settleAuthored(m_clutter);m_softPads.clear();refreshPinnedClutter();
 }
@@ -378,6 +379,7 @@ void Game::updateClutter(const InputState&input,float dt){
  // Leads follow their props where the props have just been put.
  for(int level=0;level<chunkCount();++level)if(chunkResident(level))updateLeads(level,dt);
  updateElectricity(dt);
+ updateHeat(dt);
 }
 int Game::leadProp(int level,const Lead& lead,int hint)const{
  const auto&w=chunkWorld(level);if(lead.prop<0||lead.prop>=int(w.clutterSpawns().size()))return -1;
@@ -622,7 +624,7 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
    if(c.model>=0&&c.material()==PropMaterial::Paper){float drag=std::exp(-3.f*step);c.velocity=c.velocity*drag;c.vz*=std::exp(-5.f*step);c.pitchSpeed*=drag;c.rollSpeed*=drag;}
    c.vz-=14.f*step;
    // In water it floats or sinks by its density, and a fall into it splashes (Buoyancy.cpp).
-   const float water=supportWorld.waterSurface(local.x,local.y);const auto wet=buoyancy::step(c,water,floor,m_elapsed,index,step);const float immersed=wet.immersed;
+   const float water=waterLevel(supportWorld,local.x,local.y);const auto wet=buoyancy::step(c,water,floor,m_elapsed,index,step,water>-999.f&&m_waterField.awake()?m_waterField.slope(local+chunkOffset(supportWorld.level())):Vec2{});const float immersed=wet.immersed;
    if(wet.entered&&c.impactCooldown<=0){raiseWaterSplash(supportWorld.level(),{local.x,local.y,water},{c.velocity.x,c.velocity.y,c.vz},buoyancy::splashPower(c.mass(),wet.speed),WaterSplashKind::Entry);c.impactCooldown=.2f;}
    if(c.model>=0){auto delta=Point3{c.velocity.x*step,c.velocity.y*step,c.vz*step};float distance=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);if(distance>.02f){auto q=c.pos+shift;const auto&readWorld=physicalWorld(q);int targetLevel=readWorld.level();auto&w=targetLevel==m_level?m_world:m_chunks[targetLevel].world;Point3 from{q.x,q.y,c.z+extent[2]},n;ShotTrace trace;auto travel=delta*(1+std::max({extent[0],extent[1],extent[2]})/distance);float t=w.shotFraction(from,from+travel,n,&trace);
     for(int j=0;j<2;++j)if(trace.passed[j]>=0&&trace.passedAt[j]<t){const auto pn=trace.passedNormal[j];const float keep=strike(targetLevel,trace.passed[j],std::fabs(c.velocity.x*pn.x+c.velocity.y*pn.y+c.vz*pn.z),from+travel*trace.passedAt[j],delta*(1/distance));if(keep>0){c.velocity=c.velocity*keep;c.vz*=keep;}else{t=trace.passedAt[j];n=pn;break;}}
@@ -1091,6 +1093,7 @@ Game Game::physicsInspection(int view,float seconds){
 
 namespace retro {
 void Game::blastProps(Point3 origin,bool tiles){
+ blastHeat(origin);
  struct PaneHit{int level,index;float damage;Point3 point,direction;};std::vector<PaneHit> panes;
  struct TileHit{int level,x,y;char kind;};std::vector<TileHit> targets;
  auto direction=[&](Point3 p,float&falloff){auto d=p-origin;float r=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);falloff=1-r/4;return r>.001f?d*(1/r):Point3{0,0,1};};

@@ -700,7 +700,7 @@ def main():
         for col in range(N):
             m = row * N + col
             spawn = (20, 12, DECK) if m == start else (12, 12, 0)
-            lines.append('MAP|%d|District %d-%d|%d|%d|%s|%s|%s|0|200|0.95|industrial_night|%d|%d|%d|1|0|-1|0|11|0|-0.05|1|%s|%s|%s|%s|0.8|%d' % (
+            lines.append('MAP|%d|District %d-%d|%d|%d|%s|%s|%s|0|200|0.95|industrial_night|%d|%d|%d|1|0|-1|0|11|0|-0.05|1|%s|%s|%s|%s|0.8|%d|dark_vision=0' % (
                 m, row, col, col * 24, row * 24, g(spawn[0]), g(spawn[1]), g(spawn[2]), row > 0, row < N - 1, col > 0,
                 g(HAZE[0]), g(HAZE[1]), g(HAZE[2]), g(HAZE[3]), VIEW))
             lines.append('LAYER|%d|0|Undercity|0|0' % m)

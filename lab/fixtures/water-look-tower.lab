@@ -1,0 +1,6 @@
+# Standing water: cooling tower basin (tubes: water-look).
+map 50
+camera 12 8.3 -999 90 -18
+scenery-only
+size 960 540
+frames 6

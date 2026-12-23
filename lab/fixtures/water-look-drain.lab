@@ -1,0 +1,6 @@
+# Standing water: drainage gallery (tubes: water-look).
+map 48
+camera 4.4 15.4 -25 8 -26
+scenery-only
+size 960 540
+frames 6

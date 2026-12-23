@@ -54,6 +54,9 @@
       require(std::abs(number(scaled[axis],0)-number(resized[axis],0)*.5f)<.001f,"Numeric factor did not resize every axis");
     require(scaled[3]==resized[3]&&scaled[4]==resized[4]&&scaled[5]==resized[5],"Numeric scale moved the model origin");
     require(label(fieldInputs[4])==wide(scaled[6])&&label(modelScaleBox)==L"1","Scale and dimensions did not synchronize");
+    {const auto kept=doc.lines[size_t(record)];verifyBars();
+     for(size_t i=0;i<doc.lines.size();++i)if(doc.lines[i]==kept){selectRecord(int(i));break;}}
+    passed.push_back("inspector bars: lists, switches and numbers read from labels; a drag resizes whole, live, one Undo");
     const auto scaledPath=session/L"scaled-prop.rmc";
     doc.save(scaledPath);
     NativeDocument reopenedScale;

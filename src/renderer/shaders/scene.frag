@@ -8,7 +8,7 @@ layout(set=1,binding=0) uniform StereoProjection {mat4 clip;vec4 enabled;vec4 fo
 // Per-pixel lamps: a world-space grid lists up to 16 lamps per cell. Lamp i is
 // lamps[2i] = position, range and lamps[2i+1] = intensity, shadow slot, tone.
 // scatter.w is 1 when the shadow stage carries the lamp shafts this frame.
-layout(std430,set=1,binding=2) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
+layout(std430,set=1,binding=2) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[68];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
 layout(set=1,binding=5) uniform sampler3D probeAtlas;
 layout(set=1,binding=6) uniform samplerCubeArray reflectionAtlas;
 // Soft particles: the room's planar depth (the scene target's alpha) once the room is drawn.
@@ -19,6 +19,11 @@ layout(set=1,binding=8) uniform sampler2D envBrdfMap;
 // Where each resident map is wet (renderer/Wetness.h): a layer per probe slot, r wet, g puddles,
 // b wall streaks, a the wet floor's height in tenths of a metre over the slot's volume origin.
 layout(set=1,binding=9) uniform sampler2DArray wetAtlas;
+// Weather noise, tileable (tools/library/make_weather_masks.py). 0: big cracks, hairline web, breakup, blotches.
+// 1: runs, rust, grain, small cracks. The cracks are dark on light; the rest spread evenly over 0-1.
+layout(set=1,binding=10) uniform sampler2D weatherMap[2];
+// The waves on the water near the eye (game/WaterField.h pack): height / 25 cm, lean / 2, froth.
+layout(set=1,binding=11) uniform sampler2D waveMap;
 // Three sun cascades (orthographic radial depth), compared in hardware.
 layout(set=1,binding=4) uniform sampler2DArrayShadow sunShadows;
 // Six radial-depth faces per lamp, compared in hardware with bilinear PCF.
@@ -97,6 +102,13 @@ float lampVisible(int slot,vec3 d,float range,float bias){
 float detailHash(ivec2 c){uvec2 q=uvec2(c+ivec2(65536));uint h=q.x*1664525u+q.y*1013904223u;h^=h>>16;h*=0x7feb352du;h^=h>>15;h*=0x846ca68bu;h^=h>>16;return float(h&0xffffffu)/16777216.0;}
 float detailNoise(vec2 p){ivec2 i=ivec2(floor(p));vec2 f=fract(p);f=f*f*(3.0-2.0*f);
  return mix(mix(detailHash(i),detailHash(i+ivec2(1,0)),f.x),mix(detailHash(i+ivec2(0,1)),detailHash(i+ivec2(1,1)),f.x),f.y);}
+// Continuous on horizontal and vertical surfaces. Interpolate between
+// decorrelated slices so a wall does not shear the floor's pattern.
+float growthNoise(vec3 p){
+ const vec2 stride=vec2(23.0,41.0);
+ vec2 uv=p.xy+floor(p.z)*stride;
+ return mix(detailNoise(uv),detailNoise(uv+stride),smoothstep(0.0,1.0,fract(p.z)));
+}
 // cellPixels: screen pixels per detail cell. Octaves finer than ~2 px fade out
 // so the grain never sparkles in motion.
 float detailField(vec2 p,float cellPixels){
@@ -176,15 +188,62 @@ vec4 probeIrradiance(vec3 p,vec3 n){
 }
 // The wetness mask at p (map-local metres through the probe volume's origin): wet, puddle, streak and
 // the wet floor's height; dry (and no floor) where no resident map's mask covers p.
-// wear: the same squares' dust, polish and oil, in the atlas's second half.
-vec4 wetMask(vec3 p,out vec3 wear){
- wear=vec3(0.0);
+// wear: the same squares' dust, polish, oil and overgrowth decay, in the second bank.
+// One layer each for water and wear, then four RGBA layers of vertical
+// growth samples per slot (Wetness.h). Only walls inside a painted area need them.
+vec4 wetMask(vec3 p,out vec4 wear,bool wall,out float leaves){
+ leaves=0.0;
+ wear=vec4(0.0);
  int count=int(lampGrid.probeInfo.x);
  for(int i=0;i<count;++i){vec4 a=lampGrid.probeVolumes[2*i],b=lampGrid.probeVolumes[2*i+1];vec2 local=p.xy-a.xy;
   if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0)continue;
-  wear=texture(wetAtlas,vec3(local/24.0,b.x+float(textureSize(wetAtlas,0).z/2))).rgb;
+  float slots=float(textureSize(wetAtlas,0).z/32);
+  wear=texture(wetAtlas,vec3(local/24.0,b.x+slots));
+  if(wall&&wear.a>0.0){
+   float z=(p.z-a.z)*15.0/max(0.01,b.y*a.w);
+   if(z>=0.0&&z<=15.0){
+    int k=int(floor(z)),j=min(k+1,15);
+    float first=slots*2.0+4.0*b.x;
+    vec4 lo=texture(wetAtlas,vec3(local/24.0,first+float(k/4)));
+    vec4 hi=(j/4==k/4)?lo:texture(wetAtlas,vec3(local/24.0,first+float(j/4)));
+    leaves=mix(lo[k%4],hi[j%4],fract(z));
+   }
+  }
   vec4 t=texture(wetAtlas,vec3(local/24.0,b.x));return vec4(t.rgb,a.z+t.a*25.5);}
  return vec4(0.0,0.0,0.0,-1e9);
+}
+// What somebody painted on here (Wetness.cpp bakeWeather): a cracks, dirt, rust, damp; b worn, oil. False: nothing.
+bool weatherMask(vec3 p,bool ground,out vec4 a,out vec2 b){
+ a=vec4(0.0);b=vec2(0.0);int count=int(lampGrid.probeInfo.x);
+ for(int i=0;i<count;++i){vec4 o=lampGrid.probeVolumes[2*i],v=lampGrid.probeVolumes[2*i+1];vec2 local=p.xy-o.xy;
+  if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0)continue;
+  int bits=int(v.z);if((bits&(ground?1:2))==0)return false;
+  float slots=float(textureSize(wetAtlas,0).z/32);local/=24.0;
+  if(ground)a=texture(wetAtlas,vec3(local,slots*7.0+v.x));
+  else{float z=clamp((p.z-o.z)*11.0/max(0.01,v.y*o.w),0.0,11.0),lo=floor(z),hi=min(lo+1.0,11.0),first=slots*8.0+24.0*v.x;
+   a=mix(texture(wetAtlas,vec3(local,first+lo)),texture(wetAtlas,vec3(local,first+hi)),z-lo);
+   if((bits&4)!=0)b=mix(texture(wetAtlas,vec3(local,first+12.0+lo)).rg,texture(wetAtlas,vec3(local,first+12.0+hi)).rg,z-lo);}
+  return dot(a,vec4(1.0))+b.x+b.y>0.004;}
+ return false;
+}
+// How much of a mark shows here: all of it gone at 0, nearly all there at 1, and the noise decides the rest.
+float weatherCover(float amount,float noise,float soft){return smoothstep(0.0,soft,amount*1.25-noise);}
+// What the plants have done to this floor (Wetness.cpp bakeRoots): x cracked and lifted, y down to soil.
+vec2 rootMask(vec3 p){
+ int count=int(lampGrid.probeInfo.x);
+ for(int i=0;i<count;++i){vec4 a=lampGrid.probeVolumes[2*i],b=lampGrid.probeVolumes[2*i+1];vec2 local=p.xy-a.xy;
+  if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0)continue;
+  return texture(wetAtlas,vec3(local/24.0,float(textureSize(wetAtlas,0).z/32)*6.0+b.x)).rg;}
+ return vec2(0.0);
+}
+// A slab in pieces: x how far this point is from the nearest crack (in pieces), y a number of the piece's own, zw which
+// way it has been levered up.
+vec4 slabPieces(vec2 p){
+ ivec2 home=ivec2(floor(p));float near=9.0,next=9.0;ivec2 mine=home;
+ for(int j=-1;j<=1;++j)for(int i=-1;i<=1;++i){ivec2 c=home+ivec2(i,j);
+  vec2 at=vec2(c)+0.12+0.76*vec2(detailHash(c),detailHash(c+ivec2(311,97)));float d=length(at-p);
+  if(d<near){next=near;near=d;mine=c;}else next=min(next,d);}
+ return vec4(next-near,detailHash(mine+ivec2(53,711)),detailHash(mine+ivec2(17,5))-0.5,detailHash(mine+ivec2(5,171))-0.5);
 }
 // Reflection probes: six 90-degree faces per room probe, captured by the scene pass (face order and
 // orientation as GpuRenderer captureReflections draws them), a mip chain for rough surfaces.
@@ -249,6 +308,45 @@ vec4 probeBlend(vec3 p,vec3 N,vec3 R,float lod,out float sky){
 }
 vec4 probeReflection(vec3 p,vec3 R,float roughness,out float sky){sky=0.0;int best=probeBest(p);return best<0?vec4(0.0):probeSample(best,p,R,probeLod(roughness),sky);}
 
+// Water (GpuRenderer setWater): which basin has its surface here, or -1. Shared walls and all, they are only boxes.
+// The shader is built three times (GpuRenderer, WaterPart): 0 for a room with no pool in sight, 1 for one with, 2 for the
+// water. One build for all of them cost a millisecond a frame for looking at a dry wall.
+layout(constant_id=0) const int WaterPart=0;
+#define WaterCount int(lampGrid.water[0].x)
+#define PoolCount (WaterPart==1?WaterCount:0)
+#define WaterRow(i,k) lampGrid.water[4+4*(i)+(k)]
+int waterAt(vec3 p,float slack){
+ for(int i=0;i<WaterCount;++i){vec4 box=WaterRow(i,0);
+  if(p.x>=box.x-0.05&&p.y>=box.y-0.05&&p.x<=box.z+0.05&&p.y<=box.w+0.05&&abs(WaterRow(i,1).x-p.z)<slack)return i;}
+ return -1;
+}
+// How the surface leans at p (dh/dx, dh/dy). Four scrolls of one normal map, no two going the same way at the same size, so
+// the eye never finds the repeat. It calms down with distance or the far end of a pool turns to static.
+vec4 waveAt(vec2 p){
+ if(lampGrid.water[0].y<0.5)return vec4(0.0);
+ vec2 at=(p-lampGrid.water[1].xy)/(lampGrid.water[1].z*lampGrid.water[1].w);if(any(lessThan(at,vec2(0.0)))||any(greaterThan(at,vec2(1.0))))return vec4(0.0);
+ return textureLod(waveMap,at,0.0)*vec4(0.25,2.0,2.0,1.0);}
+vec2 waterSlope(vec2 p,float waves,float away){
+ float t=lampGrid.eye.w;
+ vec2 a=texture(normalMap,p*0.31+vec2(t*0.019,-t*0.013)).xy;
+ vec2 b=texture(normalMap,p.yx*0.53+vec2(-t*0.023,t*0.017)).yx;
+ vec2 c=texture(normalMap,p*1.27+vec2(-t*0.031,-t*0.039)).xy;
+ vec2 d=texture(normalMap,vec2(p.x-p.y,p.x+p.y)*0.11+vec2(t*0.009,t*0.007)).xy;
+ return -(a*0.35+b*0.3+c*0.2*(1.0-smoothstep(4.0,14.0,away))+d*0.4)*0.42*waves;
+}
+// Light that came through a rippled surface lands in a net. Two sets of contour lines drifting over each other look more like
+// it than anything that tried to be right. The mean is about 1, so a pool gets no brighter for having it.
+float causticNet(vec2 p){
+ float t=lampGrid.eye.w*0.55;p*=2.4;
+ vec2 w=vec2(detailNoise(p*0.9+vec2(t*0.31,-t*0.23)),detailNoise(p*0.9+vec2(7.3-t*0.27,3.1+t*0.19)))-0.5;
+ float a=1.0-abs(2.0*detailNoise(p*1.5+w*1.7+t*vec2(0.17,0.11))-1.0),b=1.0-abs(2.0*detailNoise(p*2.1-w.yx*1.6+vec2(11.0,5.0)-t*vec2(0.13,0.21))-1.0);
+ a*=a*a*sqrt(a);b*=b*b*sqrt(b);return (a*a+b*b)*2.4;}
+// And the real waves (WaterField) do it properly: a crest is a lens, and `run` metres under it the light has closed up.
+float waveFocus(vec2 p,float run){
+ if(lampGrid.water[0].y<0.5)return 1.0;
+ float e=lampGrid.water[1].z;float bend=(waveAt(p+vec2(e,0.0)).y-waveAt(p-vec2(e,0.0)).y+waveAt(p+vec2(0.0,e)).z-waveAt(p-vec2(0.0,e)).z)/(2.0*e);
+ return clamp(1.0/max(1.0+0.6*min(run,1.2)*bend,0.25),0.4,3.0);}
+float causticLight(vec2 p,float run,float waves){return mix(1.0,0.3+0.7*causticNet(p),min(waves,1.4)*0.62*smoothstep(0.02,0.3,run))*waveFocus(p,run);}
 vec3 toLinear(vec3 c){return pow(max(c,vec3(0.0)),vec3(2.2));}
 vec3 toDisplay(vec3 c){return pow(max(c,vec3(0.0)),vec3(1.0/2.2));}
 
@@ -397,6 +495,139 @@ vec4 impostorColor(vec2 local,vec2 dx,vec2 dy,bool coarse){
 }
 float lodDither(vec2 pixel){return fract(52.9829189*fract(dot(floor(pixel),vec2(0.06711056,0.00583715))));}
 
+// Liquid in a vessel (game/Liquids.h). The rings are its inside, turned on a lathe, the same numbers as liquid::profiles:
+// height up it and radius, both as shares of its own. Change one, change the other.
+const int VesselRings[3]=int[3](5,4,4);
+const vec2 VesselRing[15]=vec2[15](vec2(0.03,0.90),vec2(0.52,0.90),vec2(0.60,0.53),vec2(0.92,0.31),vec2(0.985,0.31),
+ vec2(0.04,0.90),vec2(0.70,0.92),vec2(0.90,0.70),vec2(0.97,0.72),vec2(0.97,0.72),vec2(0.04,0.85),vec2(0.80,0.85),vec2(0.84,0.60),vec2(0.97,0.60),vec2(0.97,0.60));
+// Per metre, what each kind takes out of the light that goes through it, and the colour of what it scatters back; w is
+// how it bends light. Water in a bottle is a hint of blue, oil is amber where it is thin and nearly black where it is not.
+const vec4 LiquidTake[3]=vec4[3](vec4(3.4,1.3,0.9,1.33),vec4(7.0,24.0,78.0,1.47),vec4(17.0,2.2,23.0,1.36));
+const vec3 LiquidGive[3]=vec3[3](vec3(0.03,0.055,0.065),vec3(0.085,0.034,0.004),vec3(0.05,0.26,0.035));
+struct Vessel {int shape;float height,radius;vec3 n;float plane;};
+// The ray o+d*t through the vessel, or through what is under its surface: in, out, and how much of it was inside.
+bool vesselSpan(Vessel k,vec3 o,vec3 d,bool under,out float t0,out float t1,out float run){
+ t0=1e9;t1=-1e9;run=0.0;float lean=dot(k.n,d),over=k.plane-dot(k.n,o);
+ for(int i=1;i<VesselRings[k.shape];++i){
+  vec2 a=VesselRing[k.shape*5+i-1],b=VesselRing[k.shape*5+i];float z0=(a.x-0.5)*k.height,z1=(b.x-0.5)*k.height,r0=a.y*k.radius,s=(b.y*k.radius-r0)/(z1-z0);
+  float dz=abs(d.z)<1e-6?1e-6:d.z,ta=(z0-o.z)/dz,tb=(z1-o.z)/dz;vec2 t=vec2(max(min(ta,tb),0.0),max(ta,tb));
+  float w=r0+s*(o.z-z0),A=dot(d.xy,d.xy)-s*s*d.z*d.z,B=dot(o.xy,d.xy)-s*w*d.z,C=dot(o.xy,o.xy)-w*w;
+  if(abs(A)<1e-7)A=A<0.0?-1e-7:1e-7;
+  float disc=B*B-A*C;
+  if(disc<0.0){if(A>0.0)continue;}
+  else{float q=sqrt(disc),e=(-B-q)/A,f=(-B+q)/A;
+   if(A>0.0)t=vec2(max(t.x,e),min(t.y,f));
+   else{float first=min(e,f),last=max(e,f);if(t.x<first)t.y=min(t.y,first);else t.x=max(t.x,last);}}
+  if(under){if(abs(lean)<1e-6){if(over<0.0)continue;}else if(lean>0.0)t.y=min(t.y,over/lean);else t.x=max(t.x,over/lean);}
+  if(t.y<=t.x)continue;
+  t0=min(t0,t.x);t1=max(t1,t.y);run+=t.y-t.x;}
+ return run>1e-5;}
+float vesselRadius(int shape,float h){int i=1;for(;i<VesselRings[shape]-1;++i)if(h<=VesselRing[shape*5+i].x)break;
+ vec2 a=VesselRing[shape*5+i-1],b=VesselRing[shape*5+i];return mix(a.y,b.y,clamp((h-a.x)/(b.x-a.x),0.0,1.0));}
+// The wall leans by what it does over a stretch, not at a point: glass has no creases, the rings do.
+vec3 vesselWall(Vessel k,vec3 p){
+ float h=p.z/k.height+0.5,s=(vesselRadius(k.shape,h+0.05)-vesselRadius(k.shape,h-0.05))*k.radius/(0.1*k.height);
+ if(h<VesselRing[k.shape*5].x+0.004)return vec3(0.0,0.0,-1.0);
+ return normalize(vec3(p.xy/max(length(p.xy),1e-5),-s));}
+// The chop on it. Its slosh side to side is the plane's (Liquids.cpp); this is everything smaller, and the lip where it
+// climbs the glass.
+float vesselChop(Vessel k,vec3 p,float stir,float time){
+ float r=min(length(p.xy)/(k.radius*0.9),1.0),a=atan(p.y,p.x);
+ return k.radius*(stir*(0.17*r*r*cos(2.0*a+1.0)*sin(time*31.0)+0.10*r*r*r*cos(3.0*a)*sin(time*43.0+1.0)+0.05*cos(r*9.0-time*37.0))+0.05*smoothstep(0.70,1.0,r));}
+// Where a point in the room lands on the screen (0-1), and whether it does.
+vec2 onScreen(vec3 p,out bool ahead){
+ vec3 to=p-view.eyeYaw.xyz;float depth=(to.x*view.eyeYaw.w+to.y*view.basis.x)*view.basis.y+to.z*view.basis.z;ahead=depth>0.05;
+ return 0.5+vec2(dot(to.xy,vec2(-view.basis.x,view.eyeYaw.w)),-(dot(to.xy,vec2(-view.eyeYaw.w,-view.basis.x))*view.basis.z+to.z*view.basis.y)*view.basis.w)*(0.5*stereo.darkness.z/max(depth,0.05));}
+// The room from p along d. What is on the screen comes off the screen; what is not comes from the room's probe.
+vec3 roomAlong(vec3 p,vec3 d,float reach,float nearest){
+ float sky;vec3 far=probeReflection(p,d,0.25,sky).rgb;bool ahead;vec2 at=onScreen(p+d*reach,ahead);
+ if(!ahead)return far;
+ vec4 seen=textureLod(sceneDepth,clamp(at,0.002,0.998),0.0);vec2 edge=min(at,1.0-at);
+ return seen.a>0.0&&seen.a<nearest?far:mix(far,seen.rgb,smoothstep(0.0,0.06,min(edge.x,edge.y)));}
+// What the lamps do to something this small: a glint off the front of it, and the light that comes through and gathers.
+void liquidLamps(vec3 p,vec3 N,vec3 V,vec3 through,out vec3 glint,out vec3 gather){
+ glint=gather=vec3(0.0);ivec3 cell=ivec3(floor((p-lampGrid.origin.xyz)/lampGrid.origin.w));
+ if(lampGrid.size.w>0&&all(greaterThanEqual(cell,ivec3(0)))&&all(lessThan(cell,lampGrid.size.xyz))){
+  int base=((cell.z*lampGrid.size.y+cell.y)*lampGrid.size.x+cell.x)*16;
+  for(int k=0;k<6;++k){uint entry=lampGrid.cells[base+k];if(entry==0u)break;
+   int index=int(entry)-1;vec4 lamp=lampGrid.lamps[index*2],params=lampGrid.lamps[index*2+1];vec3 to=lamp.xyz-p;float d2=dot(to,to),r2=lamp.w*lamp.w;if(d2>=r2||d2<1e-4)continue;
+   float t=1.0-d2/r2,power=params.x*3.2*t*t/(1.0+d2*0.12);if(power<0.01)continue;vec3 L=to/sqrt(d2);
+   if(params.y>=0.0)power*=lampVisible(int(params.y),-to,lamp.w,0.02/lamp.w);
+   vec3 tone=lampTone(params)*power;glint+=tone*pow(max(dot(N,normalize(L+V)),0.0),900.0)*4.0;gather+=tone*pow(max(dot(through,L),0.0),6.0);}}
+ if(view.effects.x>0.5){glint+=lampColour(5600.0,0.0)*pow(max(dot(N,V),0.0),420.0)*5.0/(1.0+dot(p-view.eyeYaw.xyz,p-view.eyeYaw.xyz)*0.1);}}
+// The colour of the light where it stands, apart from how much of it there is.
+vec3 lightTone(vec3 p){vec4 fill=probeIrradiance(p,vec3(0.0,0.0,1.0));if(fill.w<0.0)return vec3(1.0);float l=dot(fill.rgb,vec3(0.2126,0.7152,0.0722));return l>1e-4?mix(vec3(1.0),fill.rgb/l,0.6):vec3(1.0);}
+vec4 vesselLiquid(){
+ vec3 axis=normalize(light1.xyz),eye=view.eyeYaw.xyz,toPixel=worldPos-eye;float away=length(toPixel);vec3 rd=toPixel/away;
+ vec3 side=normalize(abs(axis.z)<0.9?cross(axis,vec3(0.0,0.0,1.0)):cross(axis,vec3(1.0,0.0,0.0)));mat3 frame=mat3(side,cross(axis,side),axis);
+ int code=int(lighting.w+0.5),kind=code/4;Vessel k=Vessel(code-kind*4,lighting.x,lighting.z,normalize(vec3(uv,surface.y))*frame,light0.w);
+ float packed=floor(light1.w+0.5),coat=floor(packed/4096.0);packed-=coat*4096.0;float froth=floor(packed/64.0),stir=(packed-froth*64.0)/63.0;coat/=63.0;froth/=63.0;
+ float time=lampGrid.eye.w,flatDepth=max((toPixel.x*view.eyeYaw.w+toPixel.y*view.basis.x)*view.basis.y+toPixel.z*view.basis.z,0.02),stretch=away/flatDepth;
+ // From a hand's breadth in front of it, or the sums run out of digits across a room.
+ float skip=max(away-k.height*2.0,0.0);vec3 o=(eye+rd*skip-light0.xyz)*frame,d=rd*frame;
+ float e0,e1,all;if(!vesselSpan(k,o,d,false,e0,e1,all)||away-skip>(e0+e1)*0.5+k.radius*0.1)discard;
+ vec4 straight=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0);if(straight.a<=0.0)straight.a=30.0;
+ float reach=clamp((straight.a-flatDepth)*stretch,0.03,4.0);
+ vec4 take=LiquidTake[kind];vec3 tone=lightTone(light0.xyz)*lighting.y;
+ float level=k.plane,lean=dot(k.n,d);
+ // Where it meets the surface decides how high the surface is there. Twice round is plenty.
+ if(abs(lean)>0.02)for(int i=0;i<2;++i){vec3 q=o+d*((k.plane-dot(k.n,o))/lean);k.plane=level+vesselChop(k,q,stir*(kind==1?0.3:1.0),time);}
+ else k.plane=level+k.radius*0.05;
+ float t0,t1,run;vec3 front=o+d*e0,N=vesselWall(k,front);if(dot(N,d)>0.0)N=-N;
+ vec3 glassN=frame*N;float fresnel=0.04+0.96*pow(1.0-clamp(dot(glassN,-rd),0.0,1.0),5.0);
+ float sky;vec3 glint,gather;
+ if(!vesselSpan(k,o,d,true,t0,t1,run)){
+  // Nothing in it here but the glass and what it left there.
+  float up=dot(k.n,front)-level,band=k.radius*(0.6+3.0*coat),streak=detailNoise(vec2(atan(front.y,front.x)*4.0,up*6.0/k.radius*0.05+3.0));
+  float film=up<0.0?0.0:coat*exp(-up/(band*(0.12+0.5*streak)))*(0.45+0.55*streak);
+  liquidLamps(light0.xyz+frame*front,glassN,-rd,rd,glint,gather);
+  float bend=(streak-0.5)*film;bool ahead;vec2 at=onScreen(worldPos+normalize(rd+glassN*bend*0.35)*reach,ahead);vec4 bent=textureLod(sceneDepth,clamp(at,0.002,0.998),0.0);if(!ahead||bent.a<flatDepth)bent=straight;
+  return vec4(bent.rgb*exp(-take.rgb*film*(kind==1?0.014:0.006))+LiquidGive[kind]*tone*film*0.10+mix(glint*0.6,glint,film)+probeReflection(light0.xyz,reflect(rd,glassN),0.08,sky).rgb*fresnel*0.7,flatDepth);}
+ vec3 p0=o+d*t0;bool top=t0>e0+1e-4&&abs(dot(k.n,p0)-k.plane)<k.radius*0.02;
+ vec3 waved=k.n;{vec3 a=normalize(abs(k.n.x)<0.8?cross(k.n,vec3(1.0,0.0,0.0)):cross(k.n,vec3(0.0,1.0,0.0))),b=cross(k.n,a);float s=k.radius*0.06,at=vesselChop(k,p0,stir,time);
+  waved=normalize(k.n-a*(vesselChop(k,p0+a*s,stir,time)-at)/s-b*(vesselChop(k,p0+b*s,stir,time)-at)/s);}
+ vec3 N0=top?waved:N;if(dot(N0,d)>0.0)N0=-N0;
+ vec3 d1=refract(d,N0,1.0/take.w);float s0,s1,in1;
+ if(!vesselSpan(k,p0+d1*1e-5,d1,true,s0,s1,in1)){s1=run;in1=run;}
+ vec3 p1=p0+d1*s1;bool under=abs(dot(k.n,p1)-k.plane)<k.radius*0.02;vec3 N1=under?waved:vesselWall(k,p1);if(dot(N1,d1)<0.0)N1=-N1;
+ vec3 d2=refract(d1,-N1,take.w);bool mirror=dot(d2,d2)<0.25;if(mirror)d2=reflect(d1,N1);
+ vec3 at=light0.xyz+frame*p1,on=frame*d2;
+ vec3 keep=exp(-take.rgb*in1),bed=mirror?probeReflection(at,on,0.1,sky).rgb*0.8+straight.rgb*0.2:roomAlong(at,on,reach,flatDepth);
+ liquidLamps(light0.xyz+frame*p0,top?frame*N0:glassN,-rd,on,glint,gather);
+ vec3 result=bed*keep+LiquidGive[kind]*(tone+gather*0.5)*(1.0-exp(-take.rgb*in1*1.6-in1*1.5))+gather*keep*0.10;
+ if(kind==2)result+=vec3(0.035,0.30,0.02)*(0.25+0.75*(1.0-keep.r))*0.6;
+ // Bubbles, on their way up while it is lively.
+ float low=k.plane-dot(k.n,p0),around=atan(p0.y,p0.x)*k.radius;
+ float lively=max(stir*(kind==1?0.5:1.0),froth*0.5);
+ if(!top&&lively>0.05)for(int layer=0;layer<2;++layer){float cell=k.radius*(layer==0?0.17:0.10);vec2 g=vec2(around,low*1.5+time*(layer==0?0.10:0.06)*(kind==1?0.3:1.0))/cell+float(layer)*7.3;ivec2 id=ivec2(floor(g));vec2 f=fract(g)-0.5;
+  float h=detailHash(id);if(h>lively*0.45)continue;f-=(vec2(detailHash(id+31),detailHash(id+77))-0.5)*0.5;float size=0.12+0.22*detailHash(id+13),r=length(f)/size;
+  if(r<1.0)result=result*mix(1.0,mix(1.25,0.72,smoothstep(0.35,0.9,r)),smoothstep(1.0,0.8,r))+tone*0.35*smoothstep(0.4,0.0,length(f/size-vec2(-0.3,-0.35)));}
+ // Froth on top, and the bright line where it climbs the glass.
+ vec3 foam=mix(vec3(0.62,0.65,0.64),LiquidGive[kind]*3.0,kind==0?0.05:0.45)*tone;
+ float thick=froth*k.radius*0.55*(0.75+0.5*detailNoise(vec2(around/k.radius*2.5,time*0.3)));
+ float cover=top?froth*smoothstep(0.75-froth*0.6,0.95-froth*0.5,detailNoise(p0.xy/k.radius*5.0+time*0.15)):smoothstep(thick,thick*0.55,low)*step(0.0001,thick);
+ float bubbles=0.75+0.35*detailNoise(p0.xy/k.radius*18.0+vec2(low,-low)*40.0/k.radius*0.05);
+ result=mix(result,foam*bubbles,clamp(cover,0.0,1.0)*0.85);
+ if(!top)result+=tone*0.10*(1.0-smoothstep(0.0,k.radius*0.05,abs(low-k.radius*0.03)));
+ vec3 mirrorN=top?frame*N0:glassN;float shine=top?0.03+0.97*pow(1.0-clamp(dot(mirrorN,-rd),0.0,1.0),5.0):fresnel;
+ result=mix(result,probeReflection(light0.xyz,reflect(rd,mirrorN),0.08,sky).rgb,shine*0.9)+glint;
+ return vec4(max(result,vec3(0.0)),flatDepth);}
+// A run of liquid in the air, or one drop of it: a rod or a ball of it with the room behind, upside down and tinted.
+vec4 liquidRun(){
+ vec2 c=uv*2.0-1.0;bool drop=light0.z>0.5;float r2=drop?dot(c,c):c.x*c.x;if(r2>=1.0)discard;
+ vec3 dx=dFdx(worldPos),dy=dFdy(worldPos);vec2 ux=dFdx(uv),uy=dFdy(uv);float det=ux.x*uy.y-ux.y*uy.x;if(abs(det)<1e-14)discard;
+ vec3 T=normalize((dx*uy.y-dy*ux.y)*sign(det)),B=normalize((dy*ux.x-dx*uy.x)*sign(det)),V=normalize(view.eyeYaw.xyz-worldPos);B=normalize(B-T*dot(T,B));vec3 F=cross(T,B);if(dot(F,V)<0.0)F=-F;
+ float deep=sqrt(1.0-r2);vec3 N=normalize(T*c.x+(drop?B*c.y:vec3(0.0))+F*deep);int kind=int(light0.y+0.5);
+ vec3 toPixel=-V*length(view.eyeYaw.xyz-worldPos);float flatDepth=max((toPixel.x*view.eyeYaw.w+toPixel.y*view.basis.x)*view.basis.y+toPixel.z*view.basis.z,0.02);
+ vec4 straight=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0);if(straight.a<=0.0)straight.a=30.0;
+ // In by the front and out by the back, which leans the other way: the same turn twice.
+ vec3 once=refract(-V,N,1.0/LiquidTake[kind].w),back=normalize(N-F*2.0*dot(N,F)),on=refract(once,back,LiquidTake[kind].w);if(dot(on,on)<0.25)on=reflect(once,back);
+ vec3 tone=lightTone(worldPos)*lighting.y,keep=exp(-LiquidTake[kind].rgb*deep*light0.x*2.0*(kind==0?1.0:2.5)),glint,gather;
+ liquidLamps(worldPos,N,V,on,glint,gather);float sky,shine=0.04+0.96*pow(1.0-clamp(dot(N,V),0.0,1.0),5.0);
+ vec3 result=roomAlong(worldPos,on,clamp(straight.a-flatDepth,0.03,2.0),flatDepth)*keep+LiquidGive[kind]*(tone+gather*0.4)*(1.0-keep)+gather*keep*0.12;
+ if(kind==2)result+=vec3(0.06,0.34,0.03)*deep;
+ return vec4(mix(result,probeReflection(worldPos,reflect(-V,N),0.1,sky).rgb,shine*0.8)+glint*0.6,flatDepth);}
+
 void main(){
  worldPos=inWorldPos;
  // surface.y: emission scale; 100 and up a resonance crystal (its emission scale above 100);
@@ -512,7 +743,61 @@ void main(){
   outColor=view.effects.w>0.5?vec4(max(lit,vec3(0.0)),a):vec4(toDisplay(filmic(lit*0.95)),a);
   return;
  }
+ // Liquid in a bottle, and liquid on its way out of one. Nothing for post.frag to do: they bring their own shine.
+ if(WaterPart==2&&surface.z>=6.5){outColor=surface.z<7.5?vesselLiquid():liquidRun();outMaterial=vec4(1.0,0.0,0.5,1.0);return;}
  if(color.a<(surface.z>0.5?0.01:0.5))discard;
+ // Water with the room behind it to look at (the split's copy, GpuRenderer splitScene). What you see is the bed, bent by
+ // the surface and dimmed by however much water it came through, plus the light the water itself throws back. The mirror
+ // on top is post.frag's job: it gets the lean of the surface instead of a finish.
+ if(WaterPart==2&&surface.z>=3.0&&surface.z<4.0&&lampGrid.water[0].w>0.5&&view.effects.w>0.5){
+  int basin=waterAt(worldPos,0.2);
+  vec4 body=basin<0?vec4(worldPos.z,worldPos.z-0.5,1.0,1.0):WaterRow(basin,1),take=basin<0?vec4(0.5,0.2,0.15,9.0):WaterRow(basin,2),give=basin<0?vec4(0.03,0.09,0.1,0.0):WaterRow(basin,3);
+  vec3 toWater=worldPos-view.eyeYaw.xyz;float away=length(toWater),flatDepth=max((toWater.x*view.eyeYaw.w+toWater.y*view.basis.x)*view.basis.y+toWater.z*view.basis.z,0.02);
+  float stretch=away/flatDepth,t0=lampGrid.eye.w;bool below=toWater.z>0.0;
+  vec2 size=vec2(textureSize(sceneDepth,0)),here=gl_FragCoord.xy/size;
+  // The waves are honest and so are nearly invisible: a real ring is a millimetre high a second later. Lean on them.
+  vec4 wave=waveAt(worldPos.xy);vec2 lean=waterSlope(worldPos.xy,body.z,away)+wave.yz*2.4;
+  // Straight through first: how deep it is here says how far the bed may slide. A shift that lands on something in front
+  // of the water (a rail, a leg) is no use, so it is halved, then dropped.
+  float behind=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).a;behind=behind>0.0?behind:1000.0;
+  float through=max(behind-flatDepth,0.0)*stretch;
+  vec2 slide=vec2(dot(lean,vec2(-view.basis.x,view.eyeYaw.w)),-dot(lean,vec2(-view.eyeYaw.w,-view.basis.x)*view.basis.z)*view.basis.w)*(-0.25*min(through,1.6)*0.5*stereo.darkness.z/flatDepth);
+  vec4 bed=vec4(texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).rgb,behind);
+  for(int k=0;k<2;++k){vec4 bent=textureLod(sceneDepth,clamp(here+slide,0.5/size,1.0-0.5/size),0.0);if(bent.a>flatDepth+0.01){bed=bent;break;}slide*=0.4;}
+  through=max(bed.a-flatDepth,0.0)*stretch;
+  if(below){
+   // Looking up out of it. The whole room is squeezed into a round window overhead (Snell did this one); outside the
+   // window the surface is a mirror and post.frag has it. Water on the way here is post.frag's too.
+   vec3 dir=toWater/away,bentDir=refract(dir,normalize(vec3(lean,-1.0)),1.33);bed=vec4(0.0,0.0,0.0,1000.0);
+   if(dot(bentDir,bentDir)>0.5){vec3 to=toWater+bentDir*clamp(through,0.8,8.0);
+    float ahead=(to.x*view.eyeYaw.w+to.y*view.basis.x)*view.basis.y+to.z*view.basis.z;
+    vec2 seen=here;if(ahead>0.05)seen=0.5+vec2(dot(to.xy,vec2(-view.basis.x,view.eyeYaw.w)),-(dot(to.xy,vec2(-view.eyeYaw.w,-view.basis.x))*view.basis.z+to.z*view.basis.y)*view.basis.w)*(0.5*stereo.darkness.z/ahead);
+    vec4 open=textureLod(sceneDepth,clamp(seen,0.5/size,1.0-0.5/size),0.0);bed=open.a>flatDepth||open.a<=0.0?open:vec4(texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).rgb,1000.0);}
+  }
+  // Light in the water: what the lamps lay on the surface here, in the room's own colour.
+  float lit=lighting.x*lighting.y;vec3 tone=vec3(1.0);
+  if(lighting.x<1.5){vec4 fill=probeIrradiance(worldPos,vec3(0.0,0.0,1.0));
+   if(fill.w>=0.0){float luma=dot(fill.rgb,vec3(0.2126,0.7152,0.0722));if(luma>1e-4)tone=mix(vec3(1.0),fill.rgb/luma,0.6);}}
+  // The light had to come down before it could come back up.
+  vec3 keep=exp(-take.rgb*(through+0.5*min(through,max(body.x-body.y,0.0))));
+  vec3 result=below?bed.rgb:bed.rgb*keep+give.rgb*tone*lit*(1.0-exp(-take.rgb*through));
+  // Where there is no water there is no mirror: the last couple of centimetres fade out against whatever they touch.
+  float edge=below?1.0:smoothstep(0.0,0.035,through);
+  vec2 packedLean=clamp(sign(lean)*sqrt(min(abs(lean),1.0)),-1.0,1.0)*0.5+0.5;
+  // Froth where the water was hit (it rides on the waves, WaterField) and a line of scum where it stands against
+  // something: thick on foul water, a hint on clean. Both break up into patches or they read as chalk.
+  float scum=below?0.0:body.w*(1.0-smoothstep(0.015,0.05+0.09*give.w,through))*(0.3+0.7*give.w)*smoothstep(0.35,0.75,detailNoise(worldPos.xy*1.3+2.0));
+  float froth=min(wave.w*1.5*min(body.w,1.5),1.2),grain=0.0;
+  if(froth+scum>0.01){vec2 at=worldPos.xy+lean*0.12;grain=0.12+0.88*(detailNoise(at*13.0+t0*0.21)*0.6+detailNoise(at*31.0-t0*0.33)*0.4);
+   float foam=smoothstep(grain,grain+0.22,froth)*0.75+smoothstep(grain*0.8,grain*0.8+0.3,scum)*0.6;foam=min(foam,0.85)*step(flatDepth,30.0);
+   result=mix(result,mix(vec3(0.55,0.60,0.58),vec3(0.24,0.23,0.17),give.w)*tone*lit,foam);edge*=1.0-foam*0.9;}
+  // A little dither, or eight bits of lean draw steps across the reflections.
+  packedLean+=(lodDither(gl_FragCoord.xy)-0.5)/255.0;
+  // r 1-7: water, and how much of its mirror shows (no finish comes out this low: roughness starts at 8). g, b: the lean.
+  outMaterial=vec4(floor(1.0+edge*6.0+0.5)/255.0,packedLean,1.0);
+  outColor=vec4(max(result,vec3(0.0)),flatDepth);
+  return;
+ }
  // A corpse dissolving: the fraction rides above the normal-map flag in lighting.w.
  float dissolveFade=clamp((fract(lighting.w+0.25)-0.25)/0.45,0.0,1.0);
  if(dissolveFade>0.003&&lodDither(gl_FragCoord.xy)<dissolveFade)discard;
@@ -543,22 +828,71 @@ void main(){
  // the mask was made for (not a deck, a table or a crate over it), with puddles only in the low spots
  // inside a wet patch; outdoors the open sky takes the rain (sunColor.w) in patches. A wall is wet only
  // in streaks under a source. Wet porous surfaces darken; the film's mirror is post.frag's.
- float wetDebug=0.0;
+ float wetDebug=0.0;vec2 heave=vec2(0.0);vec3 dent=vec3(0.0);
  if(surface.z<0.5&&surface.w>0.5&&surface.w<1.5){
   vec3 Nw=normalize(cross(dx,dy));if(dot(Nw,view.eyeYaw.xyz-worldPos)<0.0)Nw=-Nw;
-  vec3 wear;vec4 wm=wetMask(worldPos,wear);float rain=lampGrid.sunColor.w;
+  vec4 wear;float leaves;vec4 wm=wetMask(worldPos,wear,abs(Nw.z)<0.35,leaves);float rain=lampGrid.sunColor.w;
+  float bio=0.0;
+  // The face's own flat, for the noise: along it and up it. The same coarse texels as everything else until they are too small to see.
+  bool flatFace=abs(Nw.z)>0.7;vec3 faceU=flatFace?vec3(1.0,0.0,0.0):normalize(vec3(-Nw.y,Nw.x,0.0)),faceV=flatFace?vec3(0.0,1.0,0.0):vec3(0.0,0.0,1.0);
+  vec2 face=vec2(dot(worldPos,faceU),dot(worldPos,faceV)),faceX=vec2(dot(dx,faceU),dot(dx,faceV)),faceY=vec2(dot(dy,faceU),dot(dy,faceV));
+  float footprint=max(length(dx),length(dy));vec2 whole=face;face=mix((floor(face*64.0)+0.5)/64.0,face,smoothstep(0.2,0.7,footprint*64.0));
+  vec4 painted=vec4(0.0);vec2 rubbed=vec2(0.0);bool leafy=lodDistance>0.0||impostorQuad;
+  if(!leafy){float over=worldPos.z-wm.a;
+   if(Nw.z>0.8&&abs(over)<0.16)weatherMask(worldPos,true,painted,rubbed);
+   else{weatherMask(worldPos+Nw*0.14,false,painted,rubbed);
+    // The floor's dirt and damp do not stop dead at the skirting.
+    if(abs(Nw.z)<0.35){vec4 low;vec2 none;vec4 w0;float l0;
+     if(weatherMask(worldPos+Nw*0.3,true,low,none)){float up=worldPos.z-wetMask(worldPos+Nw*0.3,w0,false,l0).a;
+      float climb=1.0-smoothstep(0.0,0.12+0.55*detailNoise(vec2(face.x*2.1,3.7)),max(0.0,up));painted=max(painted,vec4(0.0,low.g,0.0,low.a)*climb*step(-0.12,up));}}}}
   if(Nw.z>0.8){
    // What the floor remembers (Wetness.cpp bakeWear), broken up so that no edge of it is the mask's.
    float here=1.0-smoothstep(0.35,0.6,abs(worldPos.z-wm.a));
-   if(here>0.0&&dot(wear,vec3(1.0))>0.01){
+   if(here>0.0&&dot(wear.rgb,vec3(1.0))>0.01){
     float coarse=detailNoise(worldPos.xy*1.3+vec2(2.7,9.4)),fine=detailNoise(worldPos.xy*7.0+vec2(4.4,0.8)),grit=detailNoise(worldPos.xy*31.0);
-    vec3 cover=smoothstep(vec3(0.0),vec3(0.45),wear*1.45-vec3(coarse*0.55+fine*0.3,(1.0-coarse)*0.55+fine*0.2,coarse*0.6+fine*0.15))*here;
+    vec3 cover=smoothstep(vec3(0.0),vec3(0.45),wear.rgb*1.45-vec3(coarse*0.55+fine*0.3,(1.0-coarse)*0.55+fine*0.2,coarse*0.6+fine*0.15))*here;
     float dust=cover.r*(0.75+0.25*grit)*(1.0-cover.b);
     // Dust is paler than what it lies on, or it is not dust, it is a stain.
     float under=dot(color.rgb,vec3(0.2126,0.7152,0.0722));color.rgb=mix(color.rgb,vec3(1.06,1.0,0.9)*(under*0.88+0.022),dust*0.6);
     color.rgb*=mix(1.0,0.86,cover.g);color.rgb*=mix(vec3(1.0),vec3(0.26,0.24,0.22),cover.b*(0.8+0.2*fine));
     materialRoughness=mix(mix(mix(materialRoughness,max(materialRoughness*0.62,min(materialRoughness,0.3)),cover.g*(1.0-metalness)),0.97,dust),0.2,cover.b*0.85);
     smudge*=1.0-0.7*dust;}
+   bio=wear.a*here;
+   // Nothing grows through a clean slab. Round a plant it cracks, the pieces lift, and at the stem it is soil.
+   // The floor itself, to a hand's height: a fern's lowest leaves are also flat and also near the floor, and they went brown.
+   float level=lodDistance>0.0||impostorQuad?0.0:1.0-smoothstep(0.08,0.16,abs(worldPos.z-wm.a));
+   vec2 roots=wear.a>0.0&&level>0.0?rootMask(worldPos)*level:vec2(0.0);
+   if(roots.x>0.02){
+    float foot=max(length(dx),length(dy));
+    // On the same coarse grid as everybody else's texels, until they are too small to see.
+    vec2 gp=mix((floor(worldPos.xy*44.0)+0.5)/44.0,worldPos.xy,smoothstep(0.2,0.7,foot*44.0));
+    vec4 ma=textureGrad(weatherMap[0],face*0.31,faceX*0.31,faceY*0.31),mb=textureGrad(weatherMap[1],face*0.53+vec2(0.37,0.11),faceX*0.53,faceY*0.53);
+    float lump=detailNoise(gp*3.1+vec2(6.2,1.8)),crumb=0.5*ma.b+0.5*mb.g,grain=mb.b;
+    vec2 bent=gp+0.10*vec2(lump-0.5,detailNoise(gp*3.1+vec2(1.4,9.6))-0.5)+0.055*vec2(ma.b-0.5,mb.g-0.5)+0.02*vec2(grain-0.5,ma.a-0.5);
+    vec4 big=slabPieces(bent*2.3),small=slabPieces(bent*6.1+vec2(3.7,8.2));
+    float far=smoothstep(0.03,0.14,foot),aa=foot*2.5;
+    float reach=roots.x+0.35*(lump-0.5);
+    float wide=0.17*smoothstep(0.10,0.95,reach),narrow=0.20*smoothstep(0.42,1.0,reach);
+    float crack=wide>0.004?1.0-smoothstep(wide*0.55,wide+0.02+aa,big.x):0.0;
+    float chip=narrow>0.004?1.0-smoothstep(narrow*0.55,narrow+0.03+aa*2.6,small.x):0.0;
+    // Pieces go missing whole, the small ones first.
+    float gone=smoothstep(0.50,0.58,roots.y*1.25+0.42*(small.y-0.5)+0.30*(big.y-0.5)+0.12*(crumb-0.5));
+    // And the hairlines that run off out of the patch, from the noise.
+    float hair=smoothstep(0.40,0.75,1.0-mb.a)*smoothstep(0.12,0.55,reach)*(1.0-far)*0.8;
+    float hole=mix(max(max(crack,max(chip,hair)),gone),clamp(0.25*reach+roots.y,0.0,1.0),far);
+    // What is left of the slab: trodden-in dirt, every piece its own shade, a pale chipped lip along the crack.
+    float dirt=smoothstep(0.0,0.6,reach+0.15*(crumb-0.5));
+    float lip=(1.0-far)*smoothstep(wide,wide+0.03,big.x)*(1.0-smoothstep(wide+0.04,wide+0.12,big.x))*smoothstep(0.15,0.5,reach);
+    vec3 slab=color.rgb*mix(vec3(1.0),vec3(0.52,0.42,0.31),dirt*0.9)*mix(1.0,0.72+0.5*big.y,smoothstep(0.1,0.6,reach))*(1.0+0.30*lip*grain);
+    // Soil: dark, damp, with crumbs of the slab in it. In a crack it is deep and nobody has seen the bottom.
+    float open=max(gone,far);
+    vec3 soil=mix(vec3(0.030,0.021,0.013),vec3(0.088,0.064,0.040),0.55*crumb+0.45*grain)*mix(0.42,1.0,open)*(0.75+0.5*lump);
+    soil=mix(soil,color.rgb*vec3(0.62,0.55,0.45),smoothstep(0.72,0.92,ma.a*0.6+grain*0.4)*open*(1.0-far)*0.55);
+    color.rgb=mix(slab,soil,hole);
+    heave=(big.zw*0.55*smoothstep(0.2,0.8,reach)+small.zw*0.5*smoothstep(0.5,1.0,reach))*(1.0-hole)*(1.0-far)+vec2(crumb-0.5,grain-0.5)*0.5*hole*(1.0-far);
+    materialRoughness=mix(materialRoughness,0.96,max(hole,dirt*0.7));smudge*=1.0-0.85*max(hole,dirt*0.6);
+    bio*=1.0-0.75*hole; // Moss likes the slab. The soil has tenants already.
+   }
    float wet=wm.r*(1.0-smoothstep(0.35,0.6,abs(worldPos.z-wm.a))),pool=wm.g;
    if(rain>0.0){vec4 sky=probeIrradiance(worldPos,vec3(0.0,0.0,1.0));float open=sky.w>=0.0?sky.a:1.0;
     float patches=smoothstep(0.35,0.6,puddleField(worldPos.xy*0.6+vec2(3.1,1.7)));
@@ -566,11 +900,101 @@ void main(){
    float puddle=smoothstep(0.7,0.78,puddleField(worldPos.xy)*0.7+pool*0.5)*smoothstep(0.35,0.7,wet);
    wetness=max(wet*0.4,puddle);wetDebug=wet;
   }
-  // The bottom of a wall is the colour of the mop water.
-  if(abs(Nw.z)<0.3){vec3 footWear;vec4 foot=wetMask(worldPos+Nw*0.35,footWear);float up=worldPos.z-foot.a;
-   if(up>-0.1&&up<1.2){float ragged=detailNoise(vec2(dot(worldPos.xy,vec2(-Nw.y,Nw.x))*2.3,worldPos.z*1.1))*0.6+detailNoise(vec2(dot(worldPos.xy,vec2(-Nw.y,Nw.x))*9.0,worldPos.z*5.0))*0.4;
+  // The bottom of a wall is the colour of the mop water; overgrowth climbs and drapes across walls and door headers.
+  if(abs(Nw.z)<0.35){vec4 footWear;float unused;vec4 foot=wetMask(worldPos+Nw*0.32,footWear,false,unused);float up=worldPos.z-foot.a;
+   float wallU=dot(worldPos.xy,vec2(-Nw.y,Nw.x));
+   if(up>-0.1&&up<1.2){float ragged=detailNoise(vec2(wallU*2.3,worldPos.z*1.1))*0.6+detailNoise(vec2(wallU*9.0,worldPos.z*5.0))*0.4;
     float grime=smoothstep(0.0,0.5,footWear.r*1.2)*(1.0-smoothstep(0.1,0.35+0.75*ragged,up));
-    color.rgb*=mix(vec3(1.0),vec3(0.56,0.52,0.47),grime*0.8);materialRoughness=mix(materialRoughness,0.95,grime*0.7);smudge*=1.0-0.5*grime;}}
+    color.rgb*=mix(vec3(1.0),vec3(0.56,0.52,0.47),grime*0.8);materialRoughness=mix(materialRoughness,0.95,grime*0.7);smudge*=1.0-0.5*grime;}
+   // The same sample meets the floor on both sides of the corner. A short
+   // broken tide mark rises from it. Higher stains require an actual plant.
+   if(wear.a>0.0&&up>-0.12){
+    float rise=detailNoise(worldPos.xy*2.6+vec2(1.1,4.3));
+    float root=wear.a*(1.0-smoothstep(0.0,0.18+wear.a*(0.25+0.6*rise),max(0.0,up)));
+    bio=max(root,leaves);
+   }}
+  // Weather, painted by hand. Under the moss: the moss came later.
+  if(dot(painted,vec4(1.0))+rubbed.x+rubbed.y>0.004){
+   vec4 ma=textureGrad(weatherMap[0],face*0.31,faceX*0.31,faceY*0.31),mb=textureGrad(weatherMap[1],face*0.53+vec2(0.37,0.11),faceX*0.53,faceY*0.53);
+   // The room-sized version of the same noise, on its side, so that nobody finds the tile.
+   vec4 broad=textureGrad(weatherMap[0],face.yx*0.071+vec2(0.23,0.61),faceX.yx*0.071,faceY.yx*0.071);
+   // What runs, runs down: the same noise pulled long. A floor has no down.
+   float run=flatFace?ma.b:0.62*textureGrad(weatherMap[1],face*vec2(1.25,0.16),faceX*vec2(1.25,0.16),faceY*vec2(1.25,0.16)).g+0.38*mb.r;
+   float farther=smoothstep(0.02,0.10,footprint),grain=mb.b;
+   // Nobody stains a wall in circles.
+   float shape=0.55+0.80*(0.65*detailNoise(face*1.9+vec2(3.3,7.9))+0.35*detailNoise(face*5.3+vec2(8.1,2.6)));
+   painted=clamp(painted*shape,0.0,1.0);rubbed=clamp(rubbed*shape,0.0,1.0);
+   if(painted.r>0.004&&metalness<0.5){
+    // Cracks. A few long ones first, then the small ones between them, then the face comes off.
+    // On a finer grid than the rest and read a texel wide, or a hairline is a row of dots.
+    vec2 split=mix((floor(whole*128.0)+0.5)/128.0,whole,smoothstep(0.2,0.7,footprint*128.0)),splitX=faceX*0.62,splitY=faceY*0.62;
+    float least=0.62/128.0;splitX*=max(1.0,least/max(length(splitX),1e-6));splitY*=max(1.0,least/max(length(splitY),1e-6));
+    float hair=textureGrad(weatherMap[1],split*0.53+vec2(0.37,0.11),splitX*0.85,splitY*0.85).a;
+    vec4 ca=textureGrad(weatherMap[0],split*0.62,splitX,splitY);
+    float c=clamp(painted.r*(0.80+0.5*broad.b),0.0,1.0),shy=smoothstep(0.0,0.12,c);
+    float line=smoothstep(mix(0.45,0.05,c),mix(0.72,0.24,c),1.0-ca.r)*shy,fine=smoothstep(0.20,0.55,1.0-hair)*smoothstep(0.18,0.60,c),web=smoothstep(0.42,0.80,1.0-ca.g)*smoothstep(0.35,0.85,c);
+    float lost=1.03-0.40*smoothstep(0.35,1.0,c),pit=ca.a*0.72+ca.b*0.28,gone=smoothstep(lost,lost+0.03,pit),lip=smoothstep(lost-0.06,lost,pit)*(1.0-gone);
+    color.rgb*=mix(1.0,0.86,smoothstep(0.1,0.9,c)*(1.0-ma.b));
+    color.rgb=mix(color.rgb*(1.0+0.28*lip),color.rgb*mix(vec3(0.44,0.41,0.37),vec3(0.80,0.76,0.70),grain),gone);
+    color.rgb*=mix(1.0,0.14,max(line,0.62*fine))*mix(1.0,0.62,web*(1.0-gone));
+    // Which way the broken edge faces: the noise a texel along and a texel up.
+    vec2 e=vec2(0.012,0.0);vec4 au=textureGrad(weatherMap[0],(split+e.xy)*0.62,splitX,splitY),av=textureGrad(weatherMap[0],(split+e.yx)*0.62,splitX,splitY);
+    float here=ca.r*smoothstep(0.1,0.5,c)-1.4*gone;
+    vec2 slope=vec2(au.r*smoothstep(0.1,0.5,c)-1.4*smoothstep(lost,lost+0.03,au.a*0.72+au.b*0.28)-here,av.r*smoothstep(0.1,0.5,c)-1.4*smoothstep(lost,lost+0.03,av.a*0.72+av.b*0.28)-here);
+    dent-=(faceU*slope.x+faceV*slope.y)*0.9*(1.0-farther);
+    materialRoughness=mix(materialRoughness,0.96,max(gone,line));smudge*=1.0-0.8*max(gone,line);}
+   if(painted.b>0.004){
+    // Rust. On metal it is the metal; on anything else it is what came down off the metal.
+    float r=painted.b,noise=mix(mix(mb.g,run,flatFace?0.2:0.62),ma.b,0.3),stain=weatherCover(r,noise,0.55),core=smoothstep(0.18,0.85,r*1.25-noise);
+    // Brown long before it is orange. The orange is only the newest of it.
+    vec3 rust=mix(vec3(0.036,0.016,0.010),vec3(0.112,0.044,0.018),clamp(0.5*ma.b+0.5*grain,0.0,1.0));rust=mix(rust,vec3(0.205,0.078,0.024),smoothstep(0.70,0.95,mb.g*0.6+ma.a*0.4)*0.75);
+    vec3 stained=mix(color.rgb*mix(vec3(1.0),vec3(0.74,0.50,0.32),stain*0.90),rust,core*0.70);
+    color.rgb=mix(stained,mix(color.rgb*mix(vec3(1.0),vec3(0.72,0.50,0.36),stain),rust*1.15,smoothstep(0.05,0.45,r*1.25-noise)),metalness);
+    metalness*=1.0-stain;materialRoughness=mix(materialRoughness,0.93,stain*0.85);smudge*=1.0-0.75*stain;}
+   if(painted.g>0.004){
+    // Dirt: thick where it is thick, and always a little of what is under it.
+    float noise=flatFace?ma.b*0.45+broad.a*0.25+mb.g*0.30:run*0.45+ma.b*0.30+broad.a*0.25,film=weatherCover(painted.g,noise,0.60),cake=smoothstep(0.30,0.85,painted.g*1.25-noise);
+    color.rgb*=mix(vec3(1.0),vec3(0.50,0.44,0.36),film*0.85);
+    color.rgb=mix(color.rgb,mix(vec3(0.030,0.022,0.014),vec3(0.105,0.080,0.054),grain*0.7+ma.b*0.3),cake*0.72);
+    metalness*=1.0-0.8*film;materialRoughness=mix(materialRoughness,0.96,film*0.85);smudge*=1.0-0.7*film;}
+   if(painted.a>0.004){
+    // Damp: one dark shape with a tide line round it, and salts where it dried further out last summer.
+    float f=painted.a*1.25-(broad.b*0.30+ma.b*0.30+run*0.40),in_=smoothstep(-0.02,0.16,f),deep=smoothstep(0.02,0.55,f+0.25*(mb.g-0.5)),tide=smoothstep(-0.10,0.0,f)*(1.0-smoothstep(0.0,0.14,f)),salt=smoothstep(-0.22,-0.12,f)*(1.0-smoothstep(-0.11,-0.04,f))*smoothstep(0.02,0.2,painted.a);
+    color.rgb*=mix(vec3(1.0),vec3(0.76,0.73,0.68),in_)*mix(vec3(1.0),vec3(0.48,0.47,0.45),deep*(0.70+0.30*ma.b));color.rgb*=mix(vec3(1.0),vec3(0.74,0.63,0.48),tide*0.75);color.rgb+=vec3(0.040,0.039,0.036)*salt*smoothstep(0.45,0.85,grain);
+    materialRoughness*=mix(1.0,0.50,0.35*in_+0.65*deep);}
+   if(rubbed.x>0.004){
+    // Worn: shoulders and trolleys, so sideways. Down to something paler and smoother.
+    float scuff=textureGrad(weatherMap[1],face.yx*vec2(1.1,0.13),faceX.yx*vec2(1.1,0.13),faceY.yx*vec2(1.1,0.13)).g,worn=weatherCover(rubbed.x,scuff*0.65+ma.b*0.35,0.5);
+    float under=dot(color.rgb,vec3(0.2126,0.7152,0.0722));color.rgb=mix(color.rgb,vec3(1.05,1.0,0.92)*(under*1.30+0.030),worn*0.72);materialRoughness=mix(materialRoughness,min(materialRoughness,0.42),worn*0.7);}
+   if(rubbed.y>0.004){
+    float seep=rubbed.y*1.25-(run*0.72+ma.b*0.28),oil=smoothstep(0.0,0.16,seep),thick=smoothstep(0.0,0.42,seep+0.2*(mb.g-0.5));color.rgb*=mix(vec3(1.0),mix(vec3(0.52,0.45,0.37),vec3(0.085,0.075,0.065),thick),oil);materialRoughness=mix(materialRoughness,0.17,oil*0.85);metalness*=1.0-0.6*oil;}
+  }
+  if(bio>0.001){
+   // One continuous world-space pattern over the corner. The finish's own texture, joints and highlights stay
+   // readable at full strength: everything here multiplies, nothing replaces.
+   float clump=growthNoise(worldPos*1.65+vec3(5.3,2.9,0.0));
+   float leaf=growthNoise(worldPos*5.8+vec3(1.7,8.4,0.0));
+   vec3 tuft=worldPos*26.0+vec3(9.2,4.1,0.0);
+   vec4 pile=textureGrad(weatherMap[1],face*0.83,faceX*0.83,faceY*0.83);float ragged=textureGrad(weatherMap[0],face*0.47,faceX*0.47,faceY*0.47).b;
+   float grit=0.5*growthNoise(tuft)+0.5*pile.b,fuzz=pile.b;
+   float body=0.45*clump+0.35*leaf+0.20*grit+0.16*(ragged-0.5)+0.08*(fuzz-0.5);
+   // Damp goes on ahead of the moss, and on a wall it runs.
+   float runs=abs(Nw.z)<0.35?growthNoise(vec3(worldPos.xy*4.6,worldPos.z*0.55)+vec3(3.1,7.7,0.0)):0.5;
+   float damp=bio*smoothstep(0.62-0.46*bio,1.02-0.40*bio,body+0.34*(runs-0.5)+0.12);
+   // A thin film first, a cushion where it has had the time.
+   float film=bio*smoothstep(0.66-0.30*bio,0.86-0.26*bio,body);
+   float cushion=bio*smoothstep(0.78-0.27*bio,0.98-0.27*bio,body);
+   // Cushions catch the light from above: the same grain a little higher up, taken away.
+   vec3 lift=abs(Nw.z)<0.35?vec3(0.0,0.0,0.34):vec3(0.24,0.24,0.0);
+   float relief=clamp(1.0+cushion*1.5*(grit-0.5*growthNoise(tuft+lift)-0.5*textureGrad(weatherMap[1],(face+vec2(0.008,0.012))*0.83,faceX*0.83,faceY*0.83).b)+cushion*0.55*(fuzz-0.5),0.55,1.5);
+   vec3 thin=mix(vec3(0.74,0.76,0.50),vec3(0.62,0.72,0.47),leaf);
+   vec3 thick=mix(vec3(0.42,0.45,0.23),vec3(0.31,0.41,0.20),smoothstep(0.35,0.65,clump+0.3*(fuzz-0.5)));
+   color.rgb*=mix(vec3(1.0),vec3(0.60,0.60,0.52),damp*0.85);
+   color.rgb*=mix(vec3(1.0),thin,film);
+   color.rgb*=mix(vec3(1.0),thick,cushion)*mix(1.0,relief,min(1.0,cushion*1.4));
+   materialRoughness=mix(materialRoughness,0.94,max(damp*0.45,film*0.75));
+   smudge*=1.0-max(damp*0.35,film*0.68);
+  }
   if(abs(Nw.z)<0.3&&wm.b>0.0){
    // Streaks: thin vertical runs, densest low on the wall, under the source.
    float along=dot(worldPos.xy,normalize(vec2(-Nw.y,Nw.x)));
@@ -578,6 +1002,9 @@ void main(){
    wetness=wm.b*run*(1.0-smoothstep(0.2,3.0,worldPos.z-max(wm.a,worldPos.z-3.0)))*0.6;wetDebug=wetness;
   }
   color.rgb*=mix(1.0,0.6,wetness*0.85*(1.0-metalness));
+  // The bed of a pool is as wet as it gets and for that very reason does not shine: there is no air on it.
+  if(WaterPart==1&&wetness>0.0)for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);
+   if(worldPos.z<top.x-0.01&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){wetness*=smoothstep(0.05,0.0,top.x-worldPos.z);break;}}
  }
  // Water on a surface is a film over it (post.frag mirrors the room in it by its own Fresnel): the
  // material under it keeps its roughness for the room's light; the lamps' highlights sharpen on the film.
@@ -596,6 +1023,7 @@ void main(){
  float waterFresnel=0.0;
  vec3 sunLight=vec3(0.0); // coloured direct sun on static geometry
  float directLight=-1.0,ambientLight=0.0; // for the post pass (AO on indirect only)
+ float poolNet=1.0; // the net of light on the bed of a pool and up the wall beside it
  vec3 lampOut=vec3(0.0),lampSpecularOut=vec3(0.0); // coloured lamp light on static geometry
  vec3 bounceOut=vec3(0.0); // lamp light returned by the room (indirect, under AO)
  vec3 sunDebug=vec3(0.0);
@@ -660,6 +1088,7 @@ void main(){
    vec3 B=bitangent-Ng*dot(Ng,bitangent);B=normalize(B-T*dot(T,B));
    N=normalize(T*n.x+B*n.y+Ng*max(n.z,0.05));
   }
+  N=normalize(N+vec3(heave,0.0)+dent);
   specAlpha2=filteredAlpha2(materialRoughness,normalLength,N);
   vec3 lampLight=vec3(0.0),lampSpecularRGB=vec3(0.0),bounceLight=vec3(0.0),sunSpecular=vec3(0.0);capturedLamps=vec3(0.0);
   // The map's light probes carry the room's return when they cover this point (each lamp's flat
@@ -669,6 +1098,19 @@ void main(){
   // to every face in it, whichever way the face turns. The room is reached
   // through the open air in front of the face, lifted toward its ceiling on the
   // CPU (bounceAir); the lamp must see that point, so walls and decks stop it.
+  // A pool near by (setWater): under it the lamps come through the surface, and a wall over it gets some of them back.
+  int pool=-1;vec4 poolBox=vec4(0.0),poolTop=vec4(0.0);float sunk=0.0;
+  if(WaterPart==1)for(int i=0;i<PoolCount&&pool<0;++i){poolBox=WaterRow(i,0);poolTop=WaterRow(i,1);
+   if(all(greaterThan(worldPos.xy,poolBox.xy-0.8))&&all(lessThan(worldPos.xy,poolBox.zw+0.8))&&worldPos.z>poolTop.y-0.4&&worldPos.z<poolTop.x+1.6)pool=i;}
+  if(WaterPart==1&&pool>=0){sunk=poolTop.x-worldPos.z;if(sunk>0.0&&(any(lessThan(worldPos.xy,poolBox.xy-0.05))||any(greaterThan(worldPos.xy,poolBox.zw+0.05))))pool=-1;}
+  // One net for all the light there is. Doing it lamp by lamp is right, costs sixteen times as much, and sixteen nets over
+  // each other are a grey smear. Taken on the slant, so it runs down a wall as well as over the floor.
+  float wallNet=0.0;
+  if(WaterPart==1&&pool>=0){if(sunk>0.0)poolNet=causticLight(worldPos.xy+vec2(0.45,0.6)*sunk,sunk,poolTop.z);
+    // On an upright face the net is drawn out into long bright streaks, and at full strength it was wallpaper.
+    if(sunk>0.0&&Ng.z<0.5)poolNet=mix(1.0,poolNet,0.55);
+   if(sunk<=0.0&&Ng.z<0.5){vec2 off=worldPos.xy-Ng.xy*sunk-vec2(0.3,0.2)*sunk;wallNet=causticNet(off)*waveFocus(off,1.0);
+    poolNet=1.0+0.2*min(poolTop.z,1.4)*(1.0-smoothstep(0.0,1.6,-sunk))*(wallNet-0.85);}}
   vec3 bouncePoint=worldPos+Ng*0.3;if(bounceAir>-1.0e8)bouncePoint.z=bounceAir;
   ivec3 cell=ivec3(floor((worldPos-lampGrid.origin.xyz)/lampGrid.origin.w));
   if(lampGrid.size.w>0&&all(greaterThanEqual(cell,ivec3(0)))&&all(lessThan(cell,lampGrid.size.xyz))){
@@ -752,6 +1194,8 @@ void main(){
     float visible=sunShadow(cascade,worldPos+Ng*texelWorld*(1.5+slope)+L*texelWorld,texelWorld*(1.0+0.5*slope));
     float terminator=smoothstep(0.0,0.1,geometric);
     sunLight=lampGrid.sunColor.rgb*lampGrid.sun.w*visible*(0.04+0.96*max(dot(N,L),0.0))*terminator;
+    if(WaterPart==1)for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);float under=top.x-worldPos.z;
+     if(under>0.0&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){sunLight*=causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z);break;}}
     sunDebug=vec3(visible,max(dot(N,L),0.0),float(cascade)/3.0+0.2);
     sunSpecular+=lampGrid.sunColor.rgb*lampGrid.sun.w*visible*specularGGX(N,V,L,specAlpha2,F0)*terminator;
    }
@@ -836,7 +1280,7 @@ void main(){
  // Outdoors the fill takes the sky's colour (World::skyAmbientTone: moonlit blue, ember red, violet).
  vec3 ambientTone=lampGrid.flags.x!=0&&directLight>=0.0&&lampGrid.sun.w<=0.0?vec3(0.78,0.88,1.12):lampGrid.skyAmbient.w>0.0?lampGrid.skyAmbient.rgb:vec3(1.0);
  vec3 albedo=color.rgb*diffuseShare;
- vec3 result=albedo*lighting.x*(vertexLight*ambientTone+lampOut+bounceOut)*0.96/(1+surface.x*0.018);
+ vec3 result=albedo*lighting.x*(vertexLight*ambientTone+lampOut+bounceOut)*poolNet*0.96/(1+surface.x*0.018);
  result+=albedo*lighting.x*sunLight*0.96;
 
  if(surface.z<0.5&&surface.w<1.5&&directLight<0.0){
@@ -861,14 +1305,17 @@ void main(){
  // the sky sheen nor the room's mirror. Since v1.4.2 it took both, and at the grazing angles a floor
  // is seen at the mirror's Fresnel made the film up to 85% an opaque reflection: the shadows went.
  bool film=surface.z>1.5&&!liquid&&max(color.r,max(color.g,color.b))<0.02;
- if(surface.z>1.5&&!film){
+ // The glass of a bottle somebody else is drawing the shine for (vesselLiquid): a mesh has flat sides, and a flat side
+ // mirrors a whole ceiling lamp or none of it.
+ bool tintOnly=light1.w<-1.5;
+ if(surface.z>1.5&&!film&&!tintOnly){
   vec3 skySheen=toLinear(vec3(0.55,0.72,0.92));
   result+=skySheen*waterFresnel*0.22;
  }
  // Glass mirrors the room: its reflection probe, by Fresnel, makes a pane read even where nothing
  // lies behind it to see.
  float reflectAlpha=0.0;
- if(surface.z>1.5&&!liquid&&!film){vec3 Ng=normalize(cross(dx,dy)),V=normalize(view.eyeYaw.xyz-worldPos);if(dot(Ng,V)<0.0)Ng=-Ng;
+ if(surface.z>1.5&&!liquid&&!film&&!tintOnly){vec3 Ng=normalize(cross(dx,dy)),V=normalize(view.eyeYaw.xyz-worldPos);if(dot(Ng,V)<0.0)Ng=-Ng;
   float sky;vec4 mirror=probeReflection(worldPos,reflect(-V,Ng),0.06,sky);
   if(mirror.a>0.0){float F=0.04+0.96*pow(1.0-max(dot(Ng,V),0.0),5.0);reflectAlpha=clamp(F*1.1+0.08,0.0,0.85)*mirror.a;result=mix(result,mirror.rgb,reflectAlpha);}
  }

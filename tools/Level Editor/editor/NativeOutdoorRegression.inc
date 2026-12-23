@@ -372,7 +372,7 @@
     // ---- 4. Nature tool: plants, spacing, slope, avoiding walls and water, erase; one Undo.
     tool = NatureTool;
     layout();
-    require(GetWindowLongW(natureSetList, GWL_STYLE) & WS_VISIBLE, "The Nature tool shows no plant list");
+    require(GetWindowLongW(galleries[0].grid.hwnd, GWL_STYLE) & WS_VISIBLE, "The Nature tool shows no plants to pick");
     if (pictures)
       group = 4, repaintTools(), windowShot(L"outdoor-nature-tool-window.bmp");
     // A block and a pool in the brush's way.

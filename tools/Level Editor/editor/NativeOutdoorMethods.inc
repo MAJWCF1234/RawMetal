@@ -179,7 +179,7 @@
   static constexpr float terrainSizes[] = {1.f, 2.f, 3.f, 5.f, 8.f, 12.f};
   static constexpr float terrainStrengths[] = {.1f, .25f, .5f, 1.f};
   int terrainMode() const { return std::clamp(listIndex(terrainModeList), 0, int(TerrainMove)); }
-  float brushRadius() const { if (tool == GrowthTool) return growthRadius(); return terrainSizes[std::clamp(listIndex(terrainSizeList, 2), 0, int(std::size(terrainSizes)) - 1)]; }
+  float brushRadius() const { if (tool == GrowthTool) return growthRadius(); if (tool == WeatherTool) return weatherRadius(); return terrainSizes[std::clamp(listIndex(terrainSizeList, 2), 0, int(std::size(terrainSizes)) - 1)]; }
   float brushStrength() const { return terrainStrengths[std::clamp(listIndex(terrainStrengthList, 1), 0, int(std::size(terrainStrengths)) - 1)]; }
   // The stroke in hand: the sculpt grids it touches (24 x 24 metres each, aligned to this map),
   // where it began, the last dab, and for ground paint the cells it has covered.
@@ -299,7 +299,7 @@
       // instead (drag up the plan to raise, down to lower).
       stroke.grids = stroke.original;
       const float ax = ox + stroke.startX, ay = oy + stroke.startY, mx = wx - ax, my = wy - ay;
-      const bool lift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+      const bool lift = (handKeyNow(VK_SHIFT) & 0x8000) != 0;
       const float reach = r + std::hypot(mx, my) + 1;
       const int x0 = int(std::floor(std::min(ax, wx) - reach)), x1 = int(std::ceil(std::max(ax, wx) + reach));
       const int y0 = int(std::floor(std::min(ay, wy) - reach)), y1 = int(std::ceil(std::max(ay, wy) + reach));
@@ -472,8 +472,20 @@
       message(note + L" Ctrl+Z takes the stroke back.");
     } else if (tool == 'C')
       message(caveStrokeNote());
-    else if (tool == 'G')
-      message(stroke.erased ? L"Cleared " + std::to_wstring(stroke.erased) + L" growth." : L"Grew " + std::to_wstring(stroke.planted) + L" pieces. Ctrl+Z takes the stroke back.");
+    else if (tool == 'G') {
+      if (growthMarkLimit)
+        message(L"This map has all the wear marks it can take. Erase some to paint more decay.");
+      else if (stroke.erased)
+        message(L"Cleared " + std::to_wstring(stroke.erased) + L" growth pieces and marks.");
+      else if (!stroke.planted && growthMarks)
+        message(L"Weathered the existing finish. Ctrl+Z restores it.");
+      else if (stroke.planted)
+        message(L"Grew " + std::to_wstring(stroke.planted) + L" pieces. Ctrl+Z takes the stroke back.");
+      else
+        message(L"No change here.");
+    }
+    else if (tool == 'W')
+      message(weatherStrokeNote());
     else if (tool == 'N')
       message(stroke.erased ? L"Cleared " + std::to_wstring(stroke.erased) + L" plants." : L"Planted " + std::to_wstring(stroke.planted) + L".");
     stroke.grids.clear(), stroke.original.clear(), stroke.painted.clear(), stroke.plants.clear();
@@ -573,7 +585,7 @@
     if (!first && std::hypot(x - stroke.lastX, y - stroke.lastY) < std::max(.6f, r * .5f))
       return;
     stroke.lastX = x, stroke.lastY = y;
-    bool erase = listIndex(natureModeList) == 1 || (!backgroundTest && (GetKeyState(VK_MENU) & 0x8000));
+    bool erase = listIndex(natureModeList) == 1 || (!backgroundTest && (handKey(VK_MENU) & 0x8000));
     if (erase) {
       std::vector<size_t> victims;
       for (auto i : doc.records("FIXTURE", map)) {
@@ -749,10 +761,14 @@
     }
     remember();
     float murk = 0;
+    std::vector<std::pair<std::string, std::string>> looks;
     if (record >= 0 && size_t(record) < doc.lines.size()) {
       auto picked = NativeDocument::fields(doc.lines[size_t(record)]);
       if (picked[0] == "WATER" && picked.size() > 8)
         murk = number(picked[8], 0);
+      // Its named fields too (clarity, colour, waves, foam): refilling a green pond should not clean it.
+      if (picked[0] == "WATER")
+        looks = NativeDocument::named(doc.lines[size_t(record)]);
     }
     int first = -1, made = 0;
     for (auto &q : mergeCells(cells)) {
@@ -764,6 +780,8 @@
                                  shortNumber(std::round((low - .8f) * 100) / 100), shortNumber(std::round(surface * 100) / 100)};
       if (murk > 0)
         f.push_back(shortNumber(murk));
+      for (const auto &look : looks)
+        f.push_back(look.first + "=" + look.second);
       addAuthored(f);
       if (first < 0)
         first = int(doc.records("WATER", map).back());
@@ -972,7 +990,7 @@
   }
   void drawBrushRing(HDC dc, int ox, int oy, float cell, float x, float y) const {
     char shape = toolInfo[std::clamp(tool, 0, ToolCount - 1)].shape;
-    if (shape != 'T' && shape != 'N')
+    if (shape != 'T' && shape != 'N' && shape != 'G' && shape != 'W')
       return;
     float r = brushRadius();
     COLORREF colour = shape == 'N' ? (listIndex(natureModeList) == 1 ? RGB(0xFF, 0x60, 0x40) : RGB(0x60, 0xE0, 0x60))

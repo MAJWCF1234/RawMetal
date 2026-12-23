@@ -1,0 +1,6 @@
+# Standing water: coolant loop, over a metre deep (tubes: water-look).
+map 33
+camera 5.2 15.2 -999 90 -32
+scenery-only
+size 960 540
+frames 6

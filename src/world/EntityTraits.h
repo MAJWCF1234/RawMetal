@@ -69,6 +69,8 @@ struct EntityTraits {
  // Physics (props: CLUTTER, and the chairs FIXTURE turns loose).
  float mass=-1,health=-1,density=-1,friction=-1,restitution=-1,volume=-1;
  signed char breakable=-1,floats=-1,frozen=-1,soft=-1,anchored=-1,solid=-1;
+ // Heat (game/Heat.h): whether it burns and whether it carries current whatever it is made of, and burning when the map opens.
+ signed char burns=-1,conducts=-1,alight=-1;
  int material=-1; // PropMaterial
  // Look: a colour the texture is multiplied by, a size factor, another model's
  // sheet, and a glow (0-4) in the texture's own colour (times the tint).
@@ -78,6 +80,8 @@ struct EntityTraits {
  int faction=-1,order=-1,aiMode=-1,weapon=-1,role=-1;float hp=0;std::string display;
  std::vector<CreaturePart> parts;std::string part; // CREATURE parts=; CLUTTER part=
  int model=-1; // CREATURE body= on a Transformed: whose body it wears (TransformedBody); -1 the work suit
+ // CREATURE eyeshine=RRGGBB or off: what its eyes throw back at a torch (renderer/EyeShine.h). -1 its kind's own, -2 nothing.
+ int eyeshine=-1;
  // CREATURE talk=node: the player can talk to it (the map's DIALOGUE). orders=state: that state's value commands it,
  // 1 follow, 2 stay where it is, 3 fight what comes near.
  StateId talk=0,orders=0;
@@ -89,8 +93,8 @@ struct EntityTraits {
  // A named prop's `frozen` property: scripts write it (SCRIPT_ACTION STATE @name.frozen 0) to let it go.
  StateId frozenState=0;
  bool looks()const{return tinted||emissive>0||texture>=0;}
- bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0;}
- bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||talk||orders||wrecked;}
+ bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0||burns>=0||conducts>=0||alight>=0;}
+ bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||talk||orders||wrecked;}
  bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty();}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;

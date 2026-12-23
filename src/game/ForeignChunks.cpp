@@ -42,6 +42,7 @@ Game::ChunkFrame::~ChunkFrame(){
  auto& a=g.m_chunks[size_t(home)];auto& f=g.m_chunks[size_t(level)];
  // What sounded on that map is heard here only across a seam beside this one.
  std::vector<SoundEvent> there;there.swap(g.m_sounds);g.m_sounds.swap(sounds);
+ if(g.m_netPropsHost&&!g.stitchedTo(home,level))for(const auto& s:there)g.m_netHeard.push_back({level,s});
  if(g.stitchedTo(home,level))for(auto s:there){if(s.spatial||std::isfinite(s.z))s.position=s.position-delta;g.m_sounds.push_back(s);}
  for(auto& r:g.m_remoteBodies)r.body.pos=r.body.pos-delta;
  g.m_playerNoise=noise;g.m_heldClutter=held;g.m_carryClutter=carry;
@@ -69,6 +70,8 @@ void Game::updateForeignChunks(float dt){
   updateGuardCombat(dt);
   for(size_t actor=0;actor<m_friendlyActors.size();++actor)if(m_friendlyActors[actor].level==level&&m_friendlyActors[actor].track().ai.mode==ActorAiMode::Guard)finishGuardTask(actor);
   updateEnemies(dt);
+  // Crates somebody has set sliding here. (The shove being wound up is the host's own, on his own map.)
+  {const float shove=m_crateShove;updatePushCrates(InputState{},dt);m_crateShove=shove;}
  }
 }
 

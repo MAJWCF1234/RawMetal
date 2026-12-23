@@ -2302,3 +2302,6 @@
 3610 RCDATA "assets/library/audio/ui_spit_5.sfx"
 3611 RCDATA "assets/library/audio/ui_spit_6.sfx"
 3612 RCDATA "assets/library/audio/ui_spit_7.sfx"
+3613 RCDATA "assets/effects/weather_a.png"
+3614 RCDATA "assets/effects/weather_b.png"
+3615 RCDATA "assets/effects/fire.png"

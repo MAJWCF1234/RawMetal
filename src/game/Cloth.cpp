@@ -73,6 +73,8 @@ void Game::applyClothPoses(int level){
    if(!std::isfinite(p[0])||!std::isfinite(p[1])||!std::isfinite(p[2]))continue;
    body.x={p[0],p[1],p[2]};body.v={p[3],p[4],p[5]};body.sleeping=false;body.sleepTime=0;
    if(size_t(b)<r.safe.size())r.safe[size_t(b)]={p[0],p[1],p[2]};}}}
+// Hung afresh at the next step from what a load (or a restart) says of it: only fire takes pieces off one for good.
+void Game::clothAgain(){if(std::none_of(m_cloths.begin(),m_cloths.end(),[](const auto& r){return !r->gone.empty();}))return;m_cloths.clear();m_clothMap=nullptr;m_clothLevel=-1;}
 void Game::stepCloth(float dt){
  const AuthoredMapData* data=m_world.mapData();
  if(data!=m_clothMap||m_level!=m_clothLevel){
@@ -103,6 +105,7 @@ void Game::stepCloth(float dt){
    auto person=[&](Vec2 at,float z,float radius,float height,V3 velocity,int id){if(!inReach({at.x,at.y,0},radius,z+height,z))return;Body b;b.shape=&personShape(radius,height);b.x={at.x,at.y,z+height*.5f};b.kinematic=true;b.setMass(1);b.v=velocity;b.group=0;b.id=id;b.user=-1;b.updateInertia();b.material={.12f,.08f,0,.002f};   // (cloth slides over clothes and skin: it parts round her, it is not carried along)
     s.bodies.push_back(b);if(lenSq(velocity)>1e-4f)stirring=true;};
    person(m_player.pos,m_player.z,.28f,m_player.hullHeight(),{moved.x,moved.y,moved.z},200000);
+   for(const auto& p:m_remotePlayers)if(p.alive)person({p.position.x,p.position.y},p.position.z,.28f,p.prone?.6f:p.crouched?1.1f:1.8f,{p.velocity.x,p.velocity.y,0},200001+int(p.slot));
    for(int i=0;i<int(m_enemies.size());++i){const auto& e=m_enemies[size_t(i)];if(e.alive)person(e.pos,e.z,.35f,1.7f,{},300000+i);}
    // Asleep with nothing moving near and no wind: nothing to step.
    if(!stirring&&r.asleep()){s.bodies.resize(size_t(r.beads));continue;}

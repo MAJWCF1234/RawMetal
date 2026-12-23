@@ -17,6 +17,8 @@
 #include "Buoyancy.h"
 #include "Containers.h"
 #include "physics/PropBodies.h"
+#include "physics/BodyGuest.h"
+#include "Balance.h"
 #include "../core/Tune.h"
 #include "../world/PrimitiveKinds.h"
 #include <chrono>
@@ -72,6 +74,10 @@ int keepFour(std::vector<Hit>& h,vectra::V3 n){
    const float a=area(h[size_t(pick[0])].p,h[size_t(pick[1])].p,p)+area(h[size_t(pick[1])].p,h[size_t(pick[2])].p,p)+area(h[size_t(pick[2])].p,h[size_t(pick[0])].p,p)-tri;if(a>best){best=a;pick[3]=i;}}}
  std::vector<Hit> out;for(int i:pick)if(i>=0)out.push_back(h[size_t(i)]);h.swap(out);return int(h.size());}
 }
+void Game::publishBody(int level,std::uint64_t key,bool ready,std::weak_ptr<vectra::BodyGuest> body)const{
+ auto&list=m_lentBodies.list;std::erase_if(list,[](const LentBody& b){return b.body.expired();});
+ const auto it=std::lower_bound(list.begin(),list.end(),key,[](const LentBody& b,std::uint64_t k){return b.key<k;});
+ if(it!=list.end()&&it->key==key){it->level=level;it->ready=ready;it->body=std::move(body);}else list.insert(it,{key,level,ready,std::move(body)});}
 void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int held){
  using namespace vectra;
  auto& rp=m_rigidProps[level];
@@ -92,12 +98,25 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
  if(!any&&level==m_level&&!m_noclip&&!m_inspectionCamera&&std::fabs(jointedPropTop(m_player.pos,m_player.z+.1f,.2f)-m_player.z)<.08f)any=true;
  // A VR hand reaching into or near a prop steps the list (its body pushes what it meets: VrHands.cpp).
  if(!any&&level==m_level&&vrHandsNear(list))any=true;
+ // The dead with props in reach are stepped with them (BodyGuest.h): real weight both ways. One lying still beside things
+ // lying still is nobody's business: he is taken in when something near him moves.
+ struct GuestRef {std::shared_ptr<BodyGuest> body;Point3 at{};float radius=0;};std::vector<GuestRef> guests;
+ for(const auto&lent:m_lentBodies.list){if(lent.level!=level)continue;auto body=lent.body.lock();if(!body)continue;
+  bool near=false,stirring=false;Point3 at{};float radius=0;const bool resting=body->resting();
+  if(lent.ready&&body->willing()){body->where(at,radius);
+   for(int i=0;i<int(list.size())&&!(near&&(stirring||!resting));++i){if(!inPlay(i))continue;const auto&c=list[size_t(i)];const auto e=c.extent();const bool awake=!c.sleeping||i==held;
+    // (A fast one is seen coming: a tenth of a second of its way ahead.)
+    const float reach=radius+.4f+(awake?std::sqrt(lengthSq(c.velocity)+c.vz*c.vz)*.1f:0.f);
+    if(std::fabs(c.pos.x-at.x)>e[0]+reach||std::fabs(c.pos.y-at.y)>e[1]+reach||c.z>at.z+reach||c.z+c.height()<at.z-reach)continue;near=true;stirring|=awake;}}
+  const bool take=near&&(stirring||!resting)&&guests.size()<24;body->adopt(take);if(!take)continue;any|=!resting;guests.push_back({std::move(body),at,radius});}
  rp.accumulator+=dt;if(!any){rp.accumulator=std::min(rp.accumulator,RigidStep);return;}
  int steps=0;while(rp.accumulator>=RigidStep-1e-6f&&steps<RigidMaxSteps){rp.accumulator-=RigidStep;++steps;}
  if(steps==RigidMaxSteps)rp.accumulator=std::min(rp.accumulator,RigidStep);
  if(!steps)return;
  const auto started=std::chrono::steady_clock::now();
  Space space;space.settings.substeps=int(tune("props.substeps",4.f));space.settings.contactHertz=tune("props.contact_hertz",space.settings.contactHertz);space.settings.linearSlop=tune("props.slop",space.settings.linearSlop);space.settings.sleepTime=tune("props.sleep_time",space.settings.sleepTime);space.settings.contactDampingRatio=tune("props.contact_damping",space.settings.contactDampingRatio);space.settings.pushout=tune("props.pushout",space.settings.pushout);space.settings.worldDampingRatio=tune("props.world_damping",space.settings.worldDampingRatio);space.settings.sleepLinear=tune("props.sleep_linear",space.settings.sleepLinear);space.settings.sleepAngular=tune("props.sleep_angular",space.settings.sleepAngular);space.settings.relaxIterations=int(tune("props.relax",1.f));space.settings.middleThreshold=tune("props.middle",1.f);space.settings.coldIterations=int(tune("props.cold",8.f));space.settings.shockNormal=tune("props.shock",space.settings.shockNormal);space.settings.ccdProbes=int(tune("props.ccd_probes",float(space.settings.ccdProbes)));space.settings.ccdBudget=int(tune("props.ccd_budget",float(space.settings.ccdBudget)));
+ if(!guests.empty())space.settings.jointIterations=std::max(space.settings.jointIterations,6);   // a neck wants more than a hinge does
+ if(!guests.empty())space.settings.shockJointed=tune("carcass.shock",60.f);   // a forearm under a 150 kg slab holds it up as the man would, not as 2 kg of forearm
  space.cache.swap(rp.cache);
  std::vector<V3> samples;std::vector<char> curved;std::vector<int> partOf;std::vector<Hit> hits;std::array<V3,8> feature{};
  struct WetCell {V3 r;float area;};std::vector<WetCell> wetCells;   // a body's cells under water this step (its arm to each, wet face area)
@@ -133,7 +152,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
  const float worldSlop=space.settings.linearSlop-.0005f;
  // ---- The world round a body ----
  space.worldContacts=[&](Space& sp,int bi,float margin,std::vector<Manifold>& out){
-  const Body& b=sp.bodies[size_t(bi)];if(b.user<0)return;samples.clear();curved.clear();partOf.clear();hits.clear();
+  const Body& b=sp.bodies[size_t(bi)];if(isGuest(b.user)){guests[size_t(guestOf(b.user))].body->groundContacts(chunkWorld(level),sp,bi,margin,out);return;}if(b.user<0)return;samples.clear();curved.clear();partOf.clear();hits.clear();
   Vec2 cq{b.x.x,b.x.y};cq=cq+shift;const World& cw=physicalWorld(cq);
   // The exact lowest points along the floor's normal (and a ramp's, under the body), and every part's
   // surface points. A curved part's sampled points meet only walls and ceilings: on a floor they would
@@ -292,7 +311,9 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    for(const auto&h:group){auto&c=m.points[size_t(m.count++)];c=ContactPoint{};c.p=h.p;c.separation=h.sep-worldSlop;c.localA=b.q.unrotate(h.p-b.x);c.localB=h.p;}
    out.push_back(m);}
  };
- space.filter=[&](const Space& sp,int a,int b){const Body& A=sp.bodies[size_t(a)];const Body& B=sp.bodies[size_t(b)];if(A.user<0&&B.user<0)return false;
+ space.filter=[&](const Space& sp,int a,int b){const Body& A=sp.bodies[size_t(a)];const Body& B=sp.bodies[size_t(b)];if(A.user<0&&B.user<0)return isGuest(A.user)&&isGuest(B.user)&&guestOf(A.user)==guestOf(B.user)&&guests[size_t(guestOf(A.user))].body->meets(A,B);
+  // A dead man against a prop: every part of him, but not the living round him or the hand on him (they are his alone).
+  if(isGuest(A.user)||isGuest(B.user))return guestPart(isGuest(A.user)?A.user:B.user)<GuestSolid;
   // A VR hand meets props it can move (under 12 kg, loose); it stops at the rest (VrHands.cpp).
   if(A.user==VrHandBody||A.user==VrHandBody-1)return B.user>=0&&vrHandMeets(B);if(B.user==VrHandBody||B.user==VrHandBody-1)return A.user>=0&&vrHandMeets(A);
   // (The prop in the hand meets men by the carry's own sweep, pushBodiesFromCarried: it neither hurts nor knocks them.)
@@ -300,7 +321,9 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   if(A.user==PlayerBody||B.user==PlayerBody){const Body& prop=A.user==PlayerBody?B:A;const Body& player=A.user==PlayerBody?A:B;(void)player;
    // Light props only: one of 8 kg and up stops him (Movement) and is shoved by the old rule's slow push.
    return prop.kinematic||prop.invMass<1/8.f?false:len(prop.v)<2.5f;}return true;};
- space.sweep=[&](Space&,int,V3 from,V3 to,V3& normal)->float{Vec2 q{from.x,from.y};q=q+shift;const World& w=physicalWorld(q);const Vec2 k=q-(Vec2{from.x,from.y}+shift);
+ if(!guests.empty())space.pairContacts=[&](Space& sp,int a,int b,float margin,std::vector<Manifold>& out){const int ua=sp.bodies[size_t(a)].user,ub=sp.bodies[size_t(b)].user;
+  return isGuest(ua)&&isGuest(ub)&&guests[size_t(guestOf(ua))].body->skinContacts(sp,a,b,margin,out);};
+ space.sweep=[&](Space& sp,int bi,V3 from,V3 to,V3& normal)->float{if(isGuest(sp.bodies[size_t(bi)].user))return 1.f;Vec2 q{from.x,from.y};q=q+shift;const World& w=physicalWorld(q);const Vec2 k=q-(Vec2{from.x,from.y}+shift);
   const V3 a{q.x,q.y,from.z},bb{to.x+shift.x+k.x,to.y+shift.y+k.y,to.z};
   // A ramp's step proxies are not met: a riser or a step's top over the true slope is passed, and the slope's own plane
   // met instead (a thrown bottle swept onto a ramp's foot bounced back off its first riser).
@@ -446,6 +469,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   struct Reach {float x0,y0,x1,y1;};std::vector<Reach> reaches;
   for(int i=0;i<int(list.size());++i){if(!inPlay(i))continue;const auto&c=list[size_t(i)];if(c.sleeping&&i!=held)continue;const auto e=c.extent();const float r=1.5f+len(V3{c.velocity.x,c.velocity.y,c.vz})*RigidStep;
    reaches.push_back({c.pos.x-e[0]-r,c.pos.y-e[1]-r,c.pos.x+e[0]+r,c.pos.y+e[1]+r});}
+  for(auto&g:guests){g.body->where(g.at,g.radius);const float r=g.radius+.6f;reaches.push_back({g.at.x-r,g.at.y-r,g.at.x+r,g.at.y+r});}
   if(level==m_level)reaches.push_back({m_player.pos.x-1.5f,m_player.pos.y-1.5f,m_player.pos.x+1.5f,m_player.pos.y+1.5f});
   // A free VR hand reaches what it is about to touch, wherever the body stands (a sleeping prop it swats is built).
   if(level==m_level)for(int hand=0;hand<2;++hand)if(vrHandFree(hand)){const Point3 p=m_vrHandPosition[size_t(hand)];reaches.push_back({p.x-1.f,p.y-1.f,p.x+1.f,p.y+1.f});}
@@ -486,6 +510,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   chainBody.resize(space.bodies.size(),0);for(const auto&ch:chains)for(int k=0;k<3;++k)chainBody[size_t(ch.body[size_t(k)])]=1;
   for(auto&h:hinges)space.constraints.push_back(&h);
   propJoints.clear();propJointOf.clear();addPropJoints(level,list,bodyOf,space,propJoints,propJointOf);
+  for(size_t g=0;g<guests.size();++g)guests[g].body->join(chunkWorld(level),space,int(g));
   m_rigidStats.buildMs+=since(mark);mark=Clock::now();
   wasAsleep.assign(space.bodies.size(),0);before.assign(space.bodies.size(),{});
   for(size_t bi=0;bi<space.bodies.size();++bi){wasAsleep[bi]=space.bodies[bi].sleeping;before[bi]=space.bodies[bi].v;}
@@ -493,7 +518,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   for(size_t bi=0;bi<space.bodies.size();++bi){auto&b=space.bodies[bi];if(!b.movable()||b.user<0)continue;const int index=b.user;auto&c=list[size_t(index)];
    c.impactCooldown=std::max(0.f,c.impactCooldown-RigidStep);c.bodyImpactCooldown=std::max(0.f,c.bodyImpactCooldown-RigidStep);c.paneRearm=std::max(0.f,c.paneRearm-RigidStep);c.tipTime=std::max(0.f,c.tipTime-RigidStep);
    Vec2 q=c.pos+shift;const World& w=physicalWorld(q);
-   const float surface=w.waterSurface(q.x,q.y);
+   const float surface=waterLevel(w,q.x,q.y);   // the waves too, or it floats on a sheet of glass
    if(surface>-999.f){V3 lo,hi;b.boundsLo={1e30f,1e30f,1e30f};for(int p=0;p<b.shape->count;++p){partBounds(b,p,lo,hi);b.boundsLo.z=std::min(b.boundsLo.z,lo.z);}
     const float bottom=b.boundsLo.z;
     // Through the surface this step, falling: the splash (its base above the water now, under it after).
@@ -557,7 +582,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
     if(t<1&&trace.blocking>=0){const float closing=std::fabs(dot(arriving,n));const float keep=strike(index,paneLevel,trace.blocking,.5f*m*closing*closing,from+travel*t,delta*(1/distance));if(keep>0)b.v=b.v*keep;}}
   }
   // ---- The step ----
-  m_rigidStats.preMs+=since(mark);space.step(RigidStep);mark=Clock::now();if(level==m_level&&m_vrInputActive){settleVrHands(space,held);m_vrHandStepped=true;}if(!propJoints.empty())afterPropJoints(level,list,space,propJoints,propJointOf);m_rigidStats.worldMs+=space.worldMs;if(level==m_level){m_rigidStats.ccdMs+=space.ccdMs;m_rigidStats.ccdSweeps+=space.ccdSweeps;}m_rigidStats.pairMs+=space.pairMs;m_rigidStats.solveMs+=space.solveMs;
+  m_rigidStats.preMs+=since(mark);space.step(RigidStep);mark=Clock::now();for(auto&g:guests)g.body->leave(chunkWorld(level),space);if(level==m_level&&m_vrInputActive){settleVrHands(space,held);m_vrHandStepped=true;}if(!propJoints.empty())afterPropJoints(level,list,space,propJoints,propJointOf);m_rigidStats.worldMs+=space.worldMs;if(level==m_level){m_rigidStats.ccdMs+=space.ccdMs;m_rigidStats.ccdSweeps+=space.ccdSweeps;}m_rigidStats.pairMs+=space.pairMs;m_rigidStats.solveMs+=space.solveMs;
   // ---- Back to the props ----
   for(const auto&rec:chains){bool still=true;for(int k:rec.body)still&=wasAsleep[size_t(k)]&&space.bodies[size_t(k)].sleeping;if(!still)writeChain(rec);}
   for(size_t bi=0;bi<space.bodies.size();++bi){const auto&b=space.bodies[bi];if(b.kinematic||b.user<0||chainBody[bi])continue;auto&c=list[size_t(b.user)];
@@ -576,7 +601,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
     c.scrapeLevel+=(s-c.scrapeLevel)*ease;c.rollLevel+=(r-c.rollLevel)*ease;if(c.scrapeLevel<.005f)c.scrapeLevel=0;if(c.rollLevel<.005f)c.rollLevel=0;}}
   // A prop leaning on him or pushed slowly into him moves him as far as it moved his body in the solver.
   for(auto&r:actors){if(r.body<0||size_t(r.body)>=space.bodies.size())continue;const V3 d=space.bodies[size_t(r.body)].x-r.start;r.pushed+=Vec2{d.x,d.y}-r.velocity*RigidStep;r.body=-1;}
-  for(const auto&ev:space.events){if(ev.b<0)continue;const int ua=space.bodies[size_t(ev.a)].user,ub=space.bodies[size_t(ev.b)].user;const bool aActor=ua<=ActorBody,bActor=ub<=ActorBody;
+  for(const auto&ev:space.events){if(ev.b<0)continue;const int ua=space.bodies[size_t(ev.a)].user,ub=space.bodies[size_t(ev.b)].user;if(isGuest(ua)||isGuest(ub))continue;const bool aActor=ua<=ActorBody,bActor=ub<=ActorBody;
    if(aActor==bActor||(aActor?ub:ua)<0)continue;const int propBody=aActor?ev.b:ev.a,prop=aActor?ub:ua;auto&r=actors[size_t(ActorBody-(aActor?ua:ub))];const V3 into=aActor?neg(ev.normal):ev.normal;   // from the prop into him
    // Knocked by what came at him (the prop's own way toward him before the blow), not by his walking into a prop.
    // The speed his body takes from the blow: the prop's momentum at its closing speed shared over both masses
@@ -584,7 +609,10 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    const float coming=dot(before[size_t(propBody)],into);if(coming>.5f){const Vec2 dir{into.x,into.y};const float l=length(dir);const float m=list[size_t(prop)].mass();
     const float dv=1.2f*m*ev.approach/(m+r.mass);if(l>.3f&&dv>length(r.shove))r.shove=dir*(1/l)*dv;}
    if(ev.approach>r.hurtSpeed&&coming>.5f){r.hurtSpeed=ev.approach;r.hurtProp=prop;}}
-  for(const auto&ev:space.events){m_rigidStats.events.push_back(ev);if(space.bodies[size_t(ev.a)].user<0||(ev.b>=0&&space.bodies[size_t(ev.b)].user<0))continue;
+  for(const auto&ev:space.events){m_rigidStats.events.push_back(ev);
+   // Against a dead man: a thud, about half of what the floor would have said, and half the reason to break.
+   if(ev.b>=0){const int ua=space.bodies[size_t(ev.a)].user,ub=space.bodies[size_t(ev.b)].user;if(isGuest(ua)!=isGuest(ub)){const int prop=std::max(ua,ub);if(prop>=0&&!space.bodies[size_t(ua>=0?ev.a:ev.b)].kinematic)impact(prop,ev.approach*.55f);continue;}}
+if(space.bodies[size_t(ev.a)].user<0||(ev.b>=0&&space.bodies[size_t(ev.b)].user<0))continue;
    const int a=space.bodies[size_t(ev.a)].user,bUser=ev.b>=0?space.bodies[size_t(ev.b)].user:-1;
    auto&ca=list[size_t(a)];
    // Whoever came in faster (before the blow) gives both its sound's owner (a guard's kick stays his).
@@ -643,12 +671,14 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   if(dv<.15f){k.velocity=dir*(dv*.22f/.1f);k.time=.1f;}   // a nudge: his own footing takes it within a step
   else{const float reach=std::min(1.5f,1.6f*dv);k.velocity=dir*std::sqrt(2*4.f*reach);k.time=1;
    // A shove staggers him: reeling while he slides (to a stop at 4 m/s^2), then finding his feet.
-   k.slide=length(k.velocity)/4.f;k.push=dir;k.stumble=k.slide+.45f;k.flinch=r.enemy?1.f:0.f;}
+   k.slide=length(k.velocity)/4.f;k.push=dir;k.stumble=k.slide+.45f;k.flinch=r.enemy?1.f:0.f;
+   // And what he does about it is Balance.cpp's: a guard's own steps carry him back, not a slide.
+   if(!r.enemy){upset(r.index,{},dir*std::min(1.7f,1.5f*dv),0);if(dv<1.3f&&m_friendlyActors[r.index].track().ai.mode==ActorAiMode::Guard&&npcBalance(r.index)){k.velocity={};k.time=0;}}}
   bool merged=false;for(auto&o:m_bodyKnocks)if(o.enemy==k.enemy&&o.level==k.level&&o.index==k.index){if(lengthSq(k.velocity)>lengthSq(o.velocity))o.velocity=k.velocity;o.time=std::max(o.time,k.time);
    if(k.stumble>o.stumble-o.age){o.stumble=k.stumble;o.slide=k.slide;o.age=0;o.push=k.push;o.flinch=std::max(o.flinch,k.flinch);}   // a harder blow mid-stumble staggers him afresh
    merged=true;}   /* a prop still rolling into him keeps him going, no further */if(!merged)m_bodyKnocks.push_back(k);
   if(r.enemy){auto&enemy=(r.level==m_level?m_enemies:m_chunks[r.level].enemies)[r.index];if(dv>=.5f){enemy.windup=0;enemy.strike=0;enemy.attackCooldown=std::max(enemy.attackCooldown,.35f+dv*(dv>=1.3f?1.5f:.6f));enemy.painFlash=std::max(enemy.painFlash,std::min(1.f,dv*.6f));}}
-  else if(dv>=1.3f&&!npcHeld(r.index)){auto&npc=m_friendlyActors[r.index];setState(friendlyKey(r.index,"restraint"),1);npc.pose.clip=4;npc.pose.phase=1;saveRestrainedPose(r.index);}   // knocked down: out cold where he falls
+  else if(dv>=1.3f&&!npcHeld(r.index))balance::floor(*this,r.index,dir*std::min(3.f,dv));   // knocked down: out cold where he falls
 }
  rp.cache.swap(space.cache);
  int awake=0;for(const auto&b:space.bodies)awake+=b.movable()&&b.user>=0;
@@ -673,6 +703,7 @@ void Game::updateBodyKnocks(float dt){
 // 17 degrees), held while he slides, then straightened as he finds his feet, with a little sway back past
 // upright at the last.
 Vec2 Game::npcStumbleLean(size_t actor)const{
+ if(const auto* p=npcBalance(actor))return p->lean;   // his own weight says
  for(const auto& k:m_bodyKnocks){if(k.enemy||k.index!=actor||k.stumble<=0||k.age>=k.stumble)continue;
   const auto& npc=m_friendlyActors[actor];if(npc.level!=k.level||npc.pose.clip!=3)return {};
   auto smooth=[](float a,float b,float x){x=std::clamp((x-a)/std::max(b-a,1e-4f),0.f,1.f);return x*x*(3-2*x);};

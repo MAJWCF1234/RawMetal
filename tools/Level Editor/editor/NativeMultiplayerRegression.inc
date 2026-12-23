@@ -145,7 +145,7 @@
       MSG key{plan, WM_KEYDOWN, 'R', 0};
       shortcut(key);
     }
-    require(spawnTurn == 1 && ghostLines.size() == 1 && NativeDocument::fields(ghostLines[0])[5] == "45", "R did not turn the ghost an eighth");
+    require(spawnTurn == 1 && ghostLines.size() == 1 && NativeDocument::fields(ghostLines[0])[5] == "45", "R did not turn the ghost an eighth (turn " + std::to_string(spawnTurn) + ", " + std::to_string(ghostLines.size()) + " lines" + (ghostLines.empty() ? "" : ", " + ghostLines[0]) + (handKey(VK_SHIFT) & 0x8000 ? ", Shift is down" : "") + (handKey(VK_CONTROL) & 0x8000 ? ", Ctrl is down" : "") + ")");
     // In 3D: a ray from above the hall straight down at (10, 10) puts the ghost there.
     hoverInside = false;
     ghostHover("HOVER 10 10 5 0 0 -1");
