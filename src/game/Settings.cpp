@@ -155,6 +155,7 @@ void Game::loadSettings(const std::wstring& path){
      const auto space=line.find(' ');if(space==std::string::npos)continue;
      const std::string tag=line.substr(0,space),value=line.substr(space+1);
      if(tag=="postfx")settings.postEffects=value!="0";
+     else if(tag=="dark"){float seen=1,noise=1;std::istringstream in(value);if(in>>seen>>noise&&std::isfinite(seen)&&std::isfinite(noise)){settings.darkVision=std::clamp(seen,0.f,1.f);settings.darkNoise=std::clamp(noise,0.f,1.f);}}
      else if(tag=="minimap"){int size=1,turns=1;std::istringstream in(value);if(in>>size>>turns){settings.minimap=std::clamp(size,0,2);settings.minimapTurns=turns!=0;}}
      else if(tag=="name")settings.playerName=value.substr(0,24);
      else if(tag=="pad"){int v[12]={3,0,0,0,0,0,0,0,0,1,1,2};std::istringstream in(value);for(int& x:v)if(!(in>>x))break;   // an older file stops at 9: the rest keep their defaults
@@ -174,6 +175,7 @@ void Game::saveSettings(const std::wstring& path)const{
   <<' '<<m_renderScale<<' '<<int(m_showFps)<<' '<<s.viewDistance<<' '<<s.frameCap<<'\n';
  auto oneLine=[](std::string v){for(auto& c:v)if(c=='\r'||c=='\n')c=' ';return v;};
  file<<"postfx "<<int(s.postEffects)<<'\n';
+ file<<"dark "<<s.darkVision<<' '<<s.darkNoise<<'\n';
  file<<"minimap "<<s.minimap<<' '<<int(s.minimapTurns)<<'\n';
  file<<"pad "<<s.pad.look<<' '<<s.pad.dead<<' '<<s.pad.steady<<' '<<s.pad.filter<<' '<<int(s.pad.toggleAim)<<' '<<int(s.pad.toggleSprint)<<' '<<int(s.pad.toggleCrouch)<<' '<<int(s.pad.bumpers)<<' '<<int(s.pad.swapSticks)<<' '<<s.pad.curve<<' '<<s.pad.assist<<' '<<s.pad.rumble<<'\n';
  if(s.vrHeightCm||s.vrArmLength)file<<"vrbody "<<s.vrHeightCm<<' '<<s.vrArmLength<<'\n';

@@ -1,0 +1,6 @@
+# The Weathering brush's six looks in the plain room, its ceiling at 3.6 m: dirt, cracks, damp, rust, worn and oil,
+# left to right along a wall of tiles at y 10 and on the floor in front of it. Tubes: weathering.
+world room
+camera 12.0 2.6 -999 90 0
+size 1280 720
+frames 60

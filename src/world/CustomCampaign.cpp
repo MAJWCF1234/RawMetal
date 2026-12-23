@@ -283,7 +283,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    auto skySwitch=[&](const char* key,int& value){const auto* field=findNamedField(namedFields,key);if(!field)return;
     if(field->value!="0"&&field->value!="1")throw std::runtime_error(std::string(key)+"="+field->value+" is not 1 or 0");value=field->value=="1";};
    skyNumber("sun_turn",map->definition.sunTurn,-360,360);skyNumber("sun_height",map->definition.sunHeight,1,90);skyNumber("sun_strength",map->definition.sunStrength,0,6);
-   skySwitch("clouds",map->definition.clouds);skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);skyNumber("grade",map->definition.grade,0,1);
+   skySwitch("clouds",map->definition.clouds);skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);skyNumber("grade",map->definition.grade,0,1);skyNumber("dark_vision",map->definition.darkVision,0,1);
    if(const auto* field=findNamedField(namedFields,"sun_colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
     unsigned value=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),value,16);
     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())throw std::runtime_error("sun_colour="+field->value+" is not a colour; use RRGGBB, like FFD9A0");
@@ -714,6 +714,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(f.size()>=10&&!f[9].empty())zone.value=integer(f,9,"dark state value");
    if(f.size()>=11&&!f[10].empty())zone.invert=boolean(f,10,"dark invert");
    if(f.size()>=12&&!f[11].empty())zone.jamFlashlight=boolean(f,11,"dark flashlight jam");
+   if(const auto* field=findNamedField(namedFields,"dark_vision")){zone.darkVision=number({field->value},0,"dark_vision");
+    if(!(zone.darkVision>=0&&zone.darkVision<=1))throw std::runtime_error("dark_vision="+field->value+" is not a number from 0 to 1");}
    if(zone.x1>=zone.x2||zone.y1>=zone.y2||zone.bottom>=zone.top)throw std::runtime_error("invalid DARK bounds");
    if(map->darkZones.size()>=64)throw std::runtime_error("too many DARK records in one map");map->darkZones.push_back(zone);
   }else if(tag=="ZONE"){
@@ -1020,7 +1022,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     else if(k=="radius")c.radius=num(v,"radius",.003f,.1f);
     else if(k=="mass")c.mass=num(v,"mass",.01f,50);
     else if(k=="stiffness")c.stiffness=num(v,"stiffness",1,120);
-    else if(k=="loose"){if(v=="1"||v=="yes"||v=="true")c.loose=true;else if(v=="0"||v=="no"||v=="false")c.loose=false;else throw std::runtime_error("cloth loose is 1 or 0: "+v);}}
+    else if(k=="loose"){if(v=="1"||v=="yes"||v=="true")c.loose=true;else if(v=="0"||v=="no"||v=="false")c.loose=false;else throw std::runtime_error("cloth loose is 1 or 0: "+v);}
+    else if(k=="burns"||k=="alight"){if(v!="0"&&v!="1")throw std::runtime_error("cloth "+k+" is 1 or 0: "+v);if(k=="burns")c.burns=v=="1";else c.alight=v=="1";}}
    if(c.kind==ClothKind::Curtain){const float dx=c.to.x-c.at.x,dy=c.to.y-c.at.y;if(dx*dx+dy*dy<.04f)throw std::runtime_error("a curtain's rail is at least 0.2 m long");}
    if(c.loose&&c.kind!=ClothKind::Cable)throw std::runtime_error("cloth loose= is for a cable");
    map->cloths.push_back(c);
@@ -1122,10 +1125,19 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||c<0||c>20)throw std::runtime_error("cable="+t+" is not a cable material 0 to 20");v.material=c;}
    v.end={v.anchor.x,v.anchor.y+.05f,v.anchor.z-v.length};map->leads.push_back(v);
   }else if(tag=="WATER"){
-   // WATER|map|x1|y1|x2|y2|bed|surface[|murk]: murk 0 clear to 1 black, standing water.
+   // WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=|colour=|waves=|foam=]: murk 0 clear to 1 black, standing water.
    if(f.size()<8||f.size()>9)throw std::runtime_error("malformed WATER record");auto map=mapAt(maps,f);map->waterVolumes.push_back({
     number(f,2,"water x1"),number(f,3,"water y1"),number(f,4,"water x2"),number(f,5,"water y2"),number(f,6,"water bed"),number(f,7,"water surface")});
    if(given(8)){const float murk=number(f,8,"water murk");if(!(murk>=0&&murk<=1))throw std::runtime_error("water murk is 0 to 1");map->waterVolumes.back().murk=murk;}
+   // clarity= metres of sight, colour=#RRGGBB, waves= and foam= (1 as it comes, 0 none).
+   auto& water=map->waterVolumes.back();
+   auto knob=[&](const char* key,float& value,float lo,float hi){const auto* field=findNamedField(namedFields,key);if(!field)return;
+    float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
+    if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=lo&&v<=hi))throw std::runtime_error("WATER "+std::string(key)+"="+t+" is out of range");value=v;};
+   knob("clarity",water.clarity,.1f,60);knob("waves",water.waves,0,3);knob("foam",water.foam,0,2);
+   if(const auto* field=findNamedField(namedFields,"colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
+    int c=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),c,16);
+    if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())throw std::runtime_error("colour="+field->value+" is not a colour; use RRGGBB, like 3FA7B0");water.colour=c;}
   }else if(tag=="WET"){
    // WET|map|x|y|radius|amount[|puddle]: a round wet patch; WET|map|x1|y1|x2|y2|amount|puddle: a box.
    // amount 0-1 how wet; puddle 1 lets puddles gather in it.
@@ -1137,11 +1149,15 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(!(p.amount>=0&&p.amount<=1))throw std::runtime_error("WET amount is 0 to 1");
    if(map->wetPatches.size()>=64)throw std::runtime_error("too many WET records in one map");map->wetPatches.push_back(p);
   }else if(tag=="WEAR"){
-   // WEAR|map|kind|x1|y1|x2|y2|width[|amount]: what the floor remembers. kind 0 dust, 1 polish, 2 oil.
-   if(f.size()<8||f.size()>9)throw std::runtime_error("malformed WEAR record");auto map=mapAt(maps,f);WearMark w;
+   // WEAR|map|kind|x1|y1|x2|y2|width[|amount[|z1[|z2]]]: what the building remembers. kind 0 dust, 1 polish, 2 oil, 3 decay,
+   // 4 cracks, 5 dirt, 6 rust, 7 damp. With heights it is on the walls there; dust and decay have no business up a wall.
+   if(f.size()<8||f.size()>11)throw std::runtime_error("malformed WEAR record");auto map=mapAt(maps,f);WearMark w;
    w.kind=integer(f,2,"wear kind");w.x1=number(f,3,"wear x1");w.y1=number(f,4,"wear y1");w.x2=number(f,5,"wear x2");w.y2=number(f,6,"wear y2");w.width=number(f,7,"wear width");if(given(8))w.amount=number(f,8,"wear amount");
-   if(w.kind<0||w.kind>2||!(w.width>=.25f&&w.width<=24)||!(w.amount>=0&&w.amount<=1))throw std::runtime_error("invalid WEAR; kind 0-2 (dust, polish, oil), width .25-24, amount 0-1");
-   if(map->wearMarks.size()>=128)throw std::runtime_error("too many WEAR records in one map");map->wearMarks.push_back(w);
+   if(given(9)){w.z1=w.z2=number(f,9,"wear z1");if(given(10))w.z2=number(f,10,"wear z2");}
+   if(w.kind<0||w.kind>=WearMark::Kinds||!(w.width>=.25f&&w.width<=24)||!(w.amount>=0&&w.amount<=1))throw std::runtime_error("invalid WEAR; kind 0-7 (dust, polish, oil, decay, cracks, dirt, rust, damp), width .25-24, amount 0-1");
+   if(w.raised()&&(w.kind==WearMark::Dust||w.kind==WearMark::Decay))throw std::runtime_error("invalid WEAR; dust and decay lie on the floor: no z1, z2");
+   if(w.raised()&&!(std::fabs(w.z1)<=1000&&std::fabs(w.z2)<=1000))throw std::runtime_error("invalid WEAR; z1 and z2 are heights in metres");
+   if(map->wearMarks.size()>=size_t(WearMark::Limit))throw std::runtime_error("too many WEAR records in one map");map->wearMarks.push_back(w);
   }else if(tag=="COMPACTOR"){
    if(f.size()<9)throw std::runtime_error("malformed COMPACTOR record");auto map=mapAt(maps,f);map->compactors.push_back({
     number(f,2,"compactor x1"),number(f,3,"compactor y1"),number(f,4,"compactor x2"),number(f,5,"compactor y2"),number(f,6,"compactor bed"),number(f,7,"compactor raised"),number(f,8,"compactor period"),0});

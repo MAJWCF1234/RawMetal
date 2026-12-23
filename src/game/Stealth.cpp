@@ -73,7 +73,8 @@ StateId Game::restraintKey(size_t actor)const{
 }
 bool Game::npcIncapacitated(size_t actor)const{return actor<m_friendlyActors.size()&&state(restraintKey(actor))!=0;}
 bool Game::npcHeld(size_t actor)const{return actor<m_friendlyActors.size()&&state(restraintKey(actor))==2;}
-int Game::heldNpc()const{for(size_t i=0;i<m_friendlyActors.size();++i)if(npcHeld(i))return int(i);return -1;}
+// In THIS player's arms. In a match somebody else may have one too.
+int Game::heldNpc()const{for(size_t i=0;i<m_friendlyActors.size();++i)if(npcHeld(i)&&state(friendlyKey(i,"restraint_by"))==m_netSlot)return int(i);return -1;}
 bool Game::canTakedown(size_t actor)const{
  if(actor>=m_friendlyActors.size()||dead()||holdingClutter()||hiddenLocker()>=0)return false;
  const auto&npc=m_friendlyActors[actor];const auto&t=npc.track();
@@ -98,13 +99,19 @@ void Game::saveRestrainedPose(size_t actor){
  put("yaw",int(std::round(std::remainder(npc.pose.yaw,2*kPi)*10000)));put("phase",int(std::round(npc.pose.phase*10000)));
  auto projected=npc.pose;projected.position+=chunkOffset(npc.level)-chunkOffset(npc.homeLevel);if(!npc.summon)friendlyWorld(npc.homeLevel).setActorPose(npc.homeActor,projected);
 }
+// Somebody's arms go round him: what that does to him, whoever's they are.
+void Game::seizeNpc(size_t actor,bool held,int player){
+ auto&npc=m_friendlyActors[actor];clearGuardSchedule(actor);
+ setState(friendlyKey(actor,"restraint_by"),held?player:0);setState(friendlyKey(actor,"restraint"),held?2:1);setState(friendlyKey(actor,"restraint_ms"),0);setState(friendlyKey(actor,"restraint_fraction"),0);
+ for(const char*field:{"weapon_aim","weapon_recovery","weapon_bash","weapon_bash_pose","grenade_windup","support_ms","drone_windup","drone_busy","engineer_pad_stage","engineer_pad_ms","guard_seen","guard_slot"})setState(friendlyKey(actor,field),0);
+ npc.pose.lookAtActor=-1;npc.pose.clip=0;npc.pose.phase=0;saveRestrainedPose(actor);updateGuardFlags();
+}
 void Game::restrainNpc(size_t actor,bool held){
  if(!canTakedown(actor)||heldNpc()>=0||m_takedownActor>=0)return;
- auto&npc=m_friendlyActors[actor];clearGuardSchedule(actor);
- setState(friendlyKey(actor,"restraint"),held?2:1);setState(friendlyKey(actor,"restraint_ms"),0);setState(friendlyKey(actor,"restraint_fraction"),0);
- for(const char*field:{"weapon_aim","weapon_recovery","weapon_bash","weapon_bash_pose","grenade_windup","support_ms","drone_windup","drone_busy","engineer_pad_stage","engineer_pad_ms","guard_seen","guard_slot"})setState(friendlyKey(actor,field),0);
+ seizeNpc(actor,held,m_netSlot);auto&npc=m_friendlyActors[actor];
+ if(m_netCreaturesRemote)m_netHands.push_back({held?net::NetHand::Kind::Hold:net::NetHand::Kind::Choke,int(actor)});
  if(held)setState(friendlyKey(actor,"restraint_weapon"),m_weaponEquipped?int(m_equippedWeapon):0);
- equipWeapon(WeaponId::Fists);npc.pose.lookAtActor=-1;
+ equipWeapon(WeaponId::Fists);
  if(held){
   npc.pose.clip=0;npc.pose.phase=0;saveRestrainedPose(actor);
   m_punchAge=10;m_shotCooldown=.5f;m_suppressFire=true;sound(Sound::PunchHit,.30f,.8f);
@@ -141,16 +148,22 @@ void Game::updateTakedown(float dt){
   m_takedownActor=-1;m_takedownAge=0;
  }else saveRestrainedPose(size_t(m_takedownActor));
 }
-void Game::releaseNpc(bool unconscious){
- int index=heldNpc();if(index<0)return;size_t actor=size_t(index);auto&npc=m_friendlyActors[actor];
- int weapon=state(friendlyKey(actor,"restraint_weapon"));setState(friendlyKey(actor,"restraint_weapon"),0);
- setState(friendlyKey(actor,"restraint"),unconscious?1:0);setState(friendlyKey(actor,"restraint_ms"),0);setState(friendlyKey(actor,"restraint_fraction"),0);
+// Out of somebody's arms: down, or loose and knowing exactly who it was and where they are standing.
+void Game::letGoNpc(size_t actor,bool unconscious,int player,Vec2 global,float feet){
+ auto&npc=m_friendlyActors[actor];
+ setState(friendlyKey(actor,"restraint_by"),0);setState(friendlyKey(actor,"restraint"),unconscious?1:0);setState(friendlyKey(actor,"restraint_ms"),0);setState(friendlyKey(actor,"restraint_fraction"),0);
  npc.pose.clip=unconscious?4:0;npc.pose.phase=0;saveRestrainedPose(actor);
  if(!unconscious&&!state(npc.track().deadState)){
-  rememberGuardTarget(actor,{ShotKind::Player,m_level,0});auto global=m_player.pos+chunkOffset(m_level);
-  setState(friendlyKey(actor,"guard_x"),int(std::round(global.x*1000)));setState(friendlyKey(actor,"guard_y"),int(std::round(global.y*1000)));setState(friendlyKey(actor,"guard_z"),int(std::round(m_player.z*1000)));
+  rememberGuardTarget(actor,{ShotKind::Player,npc.level,player});
+  setState(friendlyKey(actor,"guard_x"),int(std::round(global.x*1000)));setState(friendlyKey(actor,"guard_y"),int(std::round(global.y*1000)));setState(friendlyKey(actor,"guard_z"),int(std::round(feet*1000)));
   setState(friendlyKey(actor,"guard_memory"),npc.track().ai.searchMs);setState(friendlyKey(actor,"guard_confirmed"),1);setState(friendlyKey(actor,"guard_recognition"),npc.track().ai.recognitionMs);setState(friendlyKey(actor,"guard_mode"),int(GuardState::Investigate));
  }
+}
+void Game::releaseNpc(bool unconscious){
+ int index=heldNpc();if(index<0)return;size_t actor=size_t(index);
+ int weapon=state(friendlyKey(actor,"restraint_weapon"));setState(friendlyKey(actor,"restraint_weapon"),0);
+ letGoNpc(actor,unconscious,m_netSlot,m_player.pos+chunkOffset(m_level),m_player.z);
+ if(m_netCreaturesRemote)m_netHands.push_back({unconscious?net::NetHand::Kind::KnockOut:net::NetHand::Kind::LetGo,int(actor)});
  // The gun the player had out before taking hold of him comes back.
  if(playerFirearm(WeaponId(std::clamp(weapon,0,3)))&&ownsWeapon(WeaponId(weapon)))equipWeapon(WeaponId(weapon));
  m_pickupNotice=unconscious?"GUARD UNCONSCIOUS":"GUARD RELEASED / THEY KNOW YOU ARE HERE";m_pickupNoticeTime=2;m_suppressFire=true;
@@ -180,7 +193,7 @@ void Game::updateStealth(const InputState&input,float dt){
   auto&npc=m_friendlyActors[size_t(index)];
   if(dead()||npc.level!=m_level||state(npc.track().deadState)||input.jump||!m_player.grounded){releaseNpc(true);return;}
   if(subdue){releaseNpc(true);m_punchAge=10;sound(Sound::PunchHit,.3f,.8f);return;}
-  if(input.fire&&!m_previousFire&&!m_suppressFire){size_t actor=size_t(index);releaseNpc(true);damageFriendly(actor,float(npc.track().health),m_player.pos,{ShotKind::Player,m_level,0});m_punchAge=10;return;}
+  if(input.fire&&!m_previousFire&&!m_suppressFire){size_t actor=size_t(index);releaseNpc(true);if(m_netCreaturesRemote)m_netHands.push_back({net::NetHand::Kind::Kill,int(actor)});else damageFriendly(actor,float(npc.track().health),m_player.pos,{ShotKind::Player,m_level,0});m_punchAge=10;return;}
   Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)},target=m_player.pos+forward*.62f;
   float feet=groundHeight(target);auto old=npc.pose.position;
   bool clear=target.x>=.25f&&target.y>=.25f&&target.x<23.75f&&target.y<23.75f&&std::fabs(feet-m_player.z)<.28f&&friendlyWalkSegment(m_level,old,npc.pose.z,target,npc.track().scale)&&

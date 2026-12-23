@@ -6,6 +6,7 @@
 #include <chrono>
 #include "Mesh.h"
 #include "../world/World.h"
+#include "../game/physics/BodyGuest.h"
 namespace retro {
 // What a creature leaves behind: its own mesh, in the pose it died in, made into a body that falls,
 // folds at its joints and comes apart at them. Each section of it is a rigid body (the mass and spread
@@ -26,7 +27,7 @@ public:
  // `centre` its middle; `velocity` where it is going, and `shove` how much of its push the body takes
  // (1 a heavy crate; less for a can or a man wading through). The body lies on its top, is kept out of
  // its sides, rides along with it, and is woken when it moves into the body.
- struct Solid {Point3 centre{},half{};float yaw=0;Point3 velocity{};float shove=1;};
+ struct Solid {Point3 centre{},half{};float yaw=0;Point3 velocity{};float shove=1;bool prop=false;};   // prop: one the props' solver steps (BodyGuest.h)
  void solids(std::vector<Solid> list){m_solids=std::move(list);}
  // Blood for the renderer to throw: a hit, or the stump a severed section leaves.
  struct Event {Point3 point{},direction{};float power=1;bool stump=false;};
@@ -59,10 +60,14 @@ public:
  bool asleep()const{return m_asleep;}
  // Woken by something moving into it since it first came to rest (its clock then runs with the frame).
  bool shoved()const{return m_shoved;}
+ // Something loose and he have pushed each other: how he lies is their doing too, and can't be worked out again from his death.
+ bool metProps()const{return m_met;}
  // Going to sleep: easing out what settling found (a few frames).
  bool easing()const{return !m_ease.empty();}
  // What stepping bodies costs, every body together since the start: steps taken and milliseconds.
  static long long stepsTaken();static double stepMilliseconds();
+ // Those milliseconds by where they went: getting ready, the world, part against part, the solve, the rest of the step, taking stock.
+ static const double* stepParts();
  float motion()const{return m_motion;}
  int pieces()const{return m_pieces;}
  int sections()const{return int(m_sections.size());}
@@ -97,8 +102,11 @@ public:
  using Follow=std::vector<std::array<float,10>>;
  Follow following()const;
  bool follow(const Follow& sections,bool asleep);
- // Corpses on Vectra (RM_RAGDOLL=vectra, or the knob carcass.vectra 1) or on the position-based step (the default; RM_RAGDOLL=legacy).
+ // Corpses on Vectra (the default) or on the old position-based step (RM_RAGDOLL=legacy, or the knob carcass.vectra 0).
  static bool vectraBodies();
+ // Him as a guest in the props' solver (BodyGuest.h): the same handle for as long as he lasts, dead the moment he goes.
+ std::weak_ptr<vectra::BodyGuest> guest();
+ bool adopted()const{return m_adopted;}
 private:
  // A hull point (`hull`) is not part of its section's mass: it only keeps the section's outermost skin
  // (a hand, a heel, the crown) off floors, roofs and props between the cloud's points.
@@ -124,6 +132,15 @@ private:
  // The same step on Vectra (Carcass.cpp, stepVectra): sections as bodies, joints as Vectra joints with the rig's limits.
  // kickVectra: the points were pushed (a round, a blast, a cut), so the bodies take their velocities from them.
  struct VectraState;std::shared_ptr<VectraState> m_vectra;void stepVectra(const World& world);void kickVectra();
+ // stepVectra in its parts, so the props' solver can run the middle of it: ready (kicks, joints, friction; false: he
+ // spent the tick being eased out of the floor), the bodies near him, what his sections meet, and what comes of a tick.
+ bool vectraReady(const World& world);void vectraNear(vectra::Space& space,int index,bool props);void vectraDone(const World& world);
+ bool sectionsMeet(const vectra::Body& a,const vectra::Body& b)const;
+ bool skinContacts(vectra::Space& space,int a,int b,float margin,std::vector<vectra::Manifold>& out);
+ void groundContacts(const World& world,vectra::Space& space,int body,float margin,std::vector<vectra::Manifold>& out);
+ // The handle the game holds him by. It points back at this body, so it must not survive a copy or a move of it.
+ struct Guest;struct GuestLink {std::shared_ptr<Guest> held;GuestLink()=default;GuestLink(const GuestLink&){}GuestLink(GuestLink&&)noexcept{}
+  GuestLink& operator=(const GuestLink&){held.reset();return *this;}GuestLink& operator=(GuestLink&&)noexcept{held.reset();return *this;}} m_guest;bool m_met=false,m_adopted=false;float m_adoptedAt=-1;
  void bodies();
  void settle(const World& world);
  float depthIn(const Particle& p,int section)const;

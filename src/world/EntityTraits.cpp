@@ -108,7 +108,7 @@ bool parseActorAiWord(std::string_view word,ActorAiMode& out){
 }
 
 const std::vector<std::string_view>& knownNamedKeys(){
- static const std::vector<std::string_view> keys{"name","mass","health","breakable","density","floats","friction","restitution","frozen","volume","soft","anchored","solid","material",
+ static const std::vector<std::string_view> keys{"name","mass","health","breakable","density","floats","friction","restitution","frozen","volume","soft","anchored","solid","material","burns","conducts","alight",
   "tint","scale","texture","emissive","impact","faction","ai","hp","weapon","role","display",
   // Read by the records they belong to: BREAKABLE glass (CustomCampaign.cpp) and GLAZING (Openings.cpp).
   "glaze","cracked","cols","spacing","rows","sill","head","frame","depth","look","door","door_head","pane","panes","infill","cut","wall",
@@ -130,6 +130,10 @@ const std::vector<std::string_view>& knownNamedKeys(){
   "graph","step",
   // A MAP's own sun, what its sky brings and how much grade it takes, and what a TERMINAL says using it does (CustomCampaign.cpp).
   "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","grade","prompt","desk",
+  // How far the player's eyes take over in the dark, on a MAP or in one DARK box; and what a CREATURE's throw back at a torch.
+  "dark_vision","eyeshine",
+  // WATER: how it looks (CustomCampaign.cpp).
+  "clarity","colour","waves","foam",
   // LIFT (Elevator.cpp).
   "stops","sides","start","speed","floors","needs","locked","wait","tall","shaft","gates","lamp",
   // What lies past the edge (Horizon.h): a HORIZON's own, and horizon= on the MAP that wants it.
@@ -152,6 +156,9 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="breakable")t.breakable=flag(f);
   else if(k=="density")t.density=number(f,10,20000);
   else if(k=="floats")t.floats=flag(f);
+  else if(k=="burns")t.burns=flag(f);
+  else if(k=="conducts")t.conducts=flag(f);
+  else if(k=="alight")t.alight=flag(f);
   else if(k=="friction")t.friction=tag=="JOINT"?number(f,0,5000):number(f,0,4);   // a joint's is N m (N on a slider), the JOINT parser's own 0 to 5000; a prop's surface is 0 to 4
   else if(k=="restitution")t.restitution=number(f,0,1);
   else if(k=="frozen")t.frozen=flag(f);
@@ -177,6 +184,10 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="role"){GuardSquadRole r{};if(!parseRoleWord(decodeValue(f.value),r))bad(f,"use default, assault, engineer, sharpshooter, heavy, medic or rusher");t.role=int(r);}
   else if(k=="body"){constexpr const char* names[]={"distilled","hollowed","receiver"};const auto v=lower(decodeValue(f.value));
    if(creature){for(int i=0;i<TransformedBodies;++i)if(v==names[i])t.model=i;if(t.model<0)bad(f,"use distilled, hollowed or receiver");}}
+  else if(k=="eyeshine"){if(!creature)bad(f,"only a CREATURE's eyes shine");const auto v=lower(decodeValue(f.value));if(v.empty())bad(f,"use RRGGBB, or off");
+   if(v=="off"||v=="0")t.eyeshine=-2;
+   else{const std::string hex=v.substr(v[0]=='#');unsigned rgb=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),rgb,16);
+    if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())bad(f,"use RRGGBB, or off");t.eyeshine=int(rgb);}}
   else if(k=="talk"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"a talk is a dialogue node name");t.talk=stateId(v);}
   else if(k=="wrecked"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"wrecked names a state");t.wrecked=stateId(v);}
   else if(k=="orders"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"orders names a state");t.orders=stateId(v);}

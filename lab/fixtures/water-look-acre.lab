@@ -1,0 +1,7 @@
+# Standing water: a flooded field in the Silent Acre (tubes: water-look).
+world custom "src/assets/campaigns/ashfall-silent-acre.rmc"
+map 58
+camera 10 12 -999 0 -14
+scenery-only
+size 960 540
+frames 6

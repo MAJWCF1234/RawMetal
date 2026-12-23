@@ -1,0 +1,7 @@
+# Standing water: the Ashfall coast, the shallows and the open sea (tubes: water-look).
+world ashfall
+map 13
+camera 14 12 -999 60 -14
+scenery-only
+size 960 540
+frames 6

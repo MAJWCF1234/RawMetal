@@ -510,7 +510,7 @@
       wchar_t name[64]{};
       GetClassNameW(h, name, 64);
       const std::wstring k = name;
-      if (k == L"Button" || k == L"Edit" || k == L"ComboBox" || k == L"msctls_trackbar32" || k == L"RawMetalPictures") {
+      if (k == L"Button" || k == L"Edit" || k == L"ComboBox" || k == L"msctls_trackbar32" || k == L"RawMetalPictures" || k == L"RawMetalBar") {
         RECT r{};
         GetWindowRect(h, &r);
         if (r.right - r.left > 4 && r.bottom - r.top > 4) c.out.push_back(h);
@@ -602,6 +602,12 @@
     } else if (k == L"Button") {
       const LONG style = GetWindowLongW(c, GWL_STYLE) & BS_TYPEMASK;
       if (style == BS_CHECKBOX || style == BS_AUTOCHECKBOX || style == BS_3STATE || style == BS_AUTO3STATE) padPanelPress(c);
+    } else if (k == L"RawMetalBar")
+      nudgeBar(c, step, padPrecise);
+    else if (k == L"RawMetalPictures" && c != partsGrid.hwnd && c != paintGrid.hwnd && c != weatherGrid.hwnd) {
+      for (auto &g : galleries) // plants, people, creatures: the next picture along
+        if (g.grid.hwnd == c && !g.grid.items.empty())
+          g.grid.onPick(std::clamp(g.grid.selected + step, 0, int(g.grid.items.size()) - 1), false);
     } else if (k == L"RawMetalPictures")
       controllerAction(retro::EditorControllerCommand::CatalogItem, step);
   }
@@ -611,6 +617,7 @@
     const std::wstring k = name;
     padLog.push_back("press");
     if (k == L"Button") SendMessageW(c, BM_CLICK, 0, 0);
+    else if (k == L"RawMetalBar") pressBar(c);
     else if (k == L"Edit" || k == L"ComboBox") { if (!backgroundTest) SetFocus(c); if (k == L"ComboBox") SendMessageW(c, CB_SHOWDROPDOWN, !SendMessageW(c, CB_GETDROPPEDSTATE, 0, 0), 0); }
     else if (k == L"RawMetalPictures") { padLeavePanels(); message(L"Aim the cursor and press A to place it."); }
   }

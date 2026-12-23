@@ -29,9 +29,14 @@ static const Theme themes[] = {
     {L"Cream", "cream", RGB(0xF2, 0xEA, 0xDB), RGB(0xE7, 0xDA, 0xC2), RGB(0xFB, 0xF7, 0xEF), RGB(0xFF, 0xFD, 0xF8), RGB(0xE2, 0xD4, 0xBC),
      RGB(0x3B, 0x31, 0x29), RGB(0x7A, 0x6B, 0x5C), RGB(0xB4, 0xA6, 0x93), RGB(0xEA, 0xDD, 0xC6), RGB(0x9F, 0xC2, 0x92),
      RGB(0x5F, 0x8F, 0x57), RGB(0x1F, 0x33, 0x1B), RGB(0xDE, 0x74, 0x4C), false, false},
+    // The one you get if you never pick: a dark room with a lamp on. Same contrast as Monochrome, less dentist.
+    {L"Lantern", "lantern", RGB(27, 23, 32), RGB(38, 32, 45), RGB(42, 36, 50), RGB(26, 22, 31), RGB(70, 60, 80),
+     RGB(247, 238, 224), RGB(186, 172, 178), RGB(116, 103, 118), RGB(56, 48, 66), RGB(92, 74, 86), RGB(244, 190, 98),
+     RGB(255, 248, 234), RGB(236, 122, 66), true, true},
 };
 constexpr int ThemeCount = int(std::size(themes));
 inline int current = 0;
+inline bool picked = false; // somebody clicked a swatch, and theme.txt says so
 
 inline COLORREF shade(COLORREF c, int by) {
   auto f = [by](int v) { return std::clamp(v + by, 0, 255); };
@@ -49,6 +54,7 @@ inline void apply(int index) {
   Peach = shade(t.button, t.dark ? 8 : -4), PeachEdge = t.edge, PeachLip = shade(t.button, -14), Glow = t.accent,
   Bezel = t.dark ? RGB(12, 12, 14) : RGB(0x3A, 0x32, 0x2B);
   ui::flatLook = t.flat;
+  ui::lightLook = !t.dark;
 }
 inline int fromWord(const std::string &word) {
   for (int i = 0; i < ThemeCount; ++i)
@@ -139,6 +145,8 @@ static const Icon icons[] = {
     {L"Cave", L"M3 20 L5 10 L12 4 L19 10 L21 20 M8 20 L9 15 L12 12 L15 15 L16 20"},
     {L"Hang cloth", L"M3 4 L21 4 M5 4 L5 18 L8 20 L11 18 L14 20 L17 18 L19 20 L19 4 M10 4 L10 17 M15 4 L15 17"},
     {L"Spawn", L"M6 21 L6 3 L19 6 L14 10 L19 14 L6 12"},
+    {L"Lift", L"R5 3 14 18 M12 3 L12 21 M7.5 11 L8.5 9 L9.5 11 M14.5 11 L15.5 13 L16.5 11"},
+    {L"Weathering", L"M12 3 L17 10 L17 14 L14 17 L10 17 L7 14 L7 10 Z M5 21 L8 20 M11 21 L13 20 M16 21 L19 20"},
     // The top bar.
     {L"Undo", L"M8 6 L4 10 L8 14 M4 10 L15 10 L19 13 L19 17 L16 19 L11 19"},
     {L"Redo", L"M16 6 L20 10 L16 14 M20 10 L9 10 L5 13 L5 17 L8 19 L13 19"},
@@ -166,11 +174,7 @@ inline bool drawIcon(HDC dc, const std::wstring &name, RECT box, COLORREF color)
     }
   if (!found)
     return false;
-  static ULONG_PTR token = 0;
-  if (!token) {
-    Gdiplus::GdiplusStartupInput start;
-    Gdiplus::GdiplusStartup(&token, &start, nullptr); // lives as long as the program; nobody mourns it
-  }
+  ui::wakePlus();
   Gdiplus::Graphics g(dc);
   g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
   const float size = float(std::min(box.right - box.left, box.bottom - box.top)), scale = size / 24.f;
@@ -180,13 +184,16 @@ inline bool drawIcon(HDC dc, const std::wstring &name, RECT box, COLORREF color)
   pen.SetLineJoin(Gdiplus::LineJoinRound);
   pen.SetStartCap(Gdiplus::LineCapRound), pen.SetEndCap(Gdiplus::LineCapRound);
   std::wistringstream in(found->path);
-  Gdiplus::GraphicsPath path;
+  Gdiplus::GraphicsPath path, solid; // solid: the shapes with an inside, washed with a little of the same colour
+  std::vector<Gdiplus::PointF> run;
   Gdiplus::PointF at{};
   std::wstring token0;
   while (in >> token0) {
     const wchar_t command = token0[0];
     if (command == L'Z') {
       path.CloseFigure();
+      if (run.size() > 2)
+        solid.AddPolygon(run.data(), int(run.size()));
       continue;
     }
     float v[5]{};
@@ -197,20 +204,25 @@ inline bool drawIcon(HDC dc, const std::wstring &name, RECT box, COLORREF color)
     if (command == L'M') {
       path.StartFigure();
       at = {v[0], v[1]};
+      run.assign(1, at);
     } else if (command == L'L') {
       path.AddLine(at, Gdiplus::PointF{v[0], v[1]});
       at = {v[0], v[1]};
+      run.push_back(at);
     } else {
       path.StartFigure();
       if (command == L'C')
-        path.AddEllipse(v[0] - v[2], v[1] - v[2], v[2] * 2, v[2] * 2);
+        path.AddEllipse(v[0] - v[2], v[1] - v[2], v[2] * 2, v[2] * 2), solid.AddEllipse(v[0] - v[2], v[1] - v[2], v[2] * 2, v[2] * 2);
       else if (command == L'R')
-        path.AddRectangle(Gdiplus::RectF{v[0], v[1], v[2], v[3]});
+        path.AddRectangle(Gdiplus::RectF{v[0], v[1], v[2], v[3]}), solid.AddRectangle(Gdiplus::RectF{v[0], v[1], v[2], v[3]});
       else
         path.AddArc(v[0] - v[2], v[1] - v[2], v[2] * 2, v[2] * 2, v[3], v[4]);
       path.StartFigure();
     }
   }
+  solid.SetFillMode(Gdiplus::FillModeWinding);
+  Gdiplus::SolidBrush wash(Gdiplus::Color(56, GetRValue(color), GetGValue(color), GetBValue(color)));
+  g.FillPath(&wash, &solid);
   g.DrawPath(&pen, &path);
   return true;
 }
@@ -456,15 +468,16 @@ inline LRESULT CALLBACK kitSlider(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, 
       RECT placed = r;
       MapWindowPoints(h, GetParent(h), reinterpret_cast<POINT *>(&placed), 2);
       FillRect(dc, &r, brushFor(GetParent(h) == editor && placed.top < 94 ? ui::Header : ui::Paper));
+      const COLORREF tone = placed.top < 94 ? ui::SageEdge : ui::pageInk(ui::pageNow);
       const int mid = (r.bottom + r.top) / 2, half = std::min(9L, (r.bottom - r.top) / 2);
       RECT track{r.left + 2, mid - half, r.right - 2, mid + half};
       ui::roundBox(dc, track, ui::Field, GetFocus() == h ? ui::Glow : ui::FieldEdge, 10);
       const int at = std::clamp(int((thumb.left + thumb.right) / 2), int(track.left) + 6, int(track.right) - 6);
       RECT filled{track.left + 1, track.top + 1, at, track.bottom - 1};
       if (filled.right > filled.left + 3)
-        ui::roundBox(dc, filled, ui::Sage, ui::Sage, 8);
+        ui::roundBox(dc, filled, ui::mix(ui::Field, tone, .5f), ui::mix(ui::Field, tone, .5f), 8);
       RECT knob{at - 3, track.top - 1, at + 3, track.bottom + 1};
-      ui::roundBox(dc, knob, ui::SageEdge, ui::SageEdge, 5);
+      ui::roundBox(dc, knob, tone, tone, 5);
     }
     EndPaint(h, &ps);
     return 0;

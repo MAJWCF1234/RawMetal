@@ -10,19 +10,24 @@ namespace retro {
 // What a shot struck, for the dust, chips, splinters or blood it throws (World::impactMaterial).
 enum class ImpactMaterial:int {Concrete,Metal,Wood,Dirt,Rock,Tile,Plaster,Glass,Flesh,Fabric,Count};
 enum class PropMaterial:int {Paper,Cardboard,Plastic,Wood,Metal,Glass,Ceramic,Electronic,Cloth,Organic,Count};
-struct PropMaterialTraits {const char* name;float restitution,friction,breakSpeed;int shards;bool floats;Sound impact;float impactPitch,impactGain;Sound breakSound;float breakPitch,blockMass;};
+struct PropMaterialTraits {const char* name;float restitution,friction,breakSpeed;int shards;bool floats;Sound impact;float impactPitch,impactGain;Sound breakSound;float breakPitch,blockMass;
+ // Heat, fire and current (game/Heat.h). soaks: J per kg per degree. skin: the share of it that warms before the rest
+ // knows (a plank's face catches long before its middle is warm; a steel drum is one temperature). passes: W per m2 per
+ // degree across a touch. ignites: degrees C, 0 never. burns: seconds a kilo of it lasts. flame: how big it burns, by its
+ // size. current: carries it.
+ float soaks,skin,passes,ignites,burns,flame;bool current;};
 inline const PropMaterialTraits& propMaterialTraits(PropMaterial m){
  static constexpr PropMaterialTraits table[]={
- {"PAPER",.02f,10,0,0,true,Sound::JunkSoft,1.15f,.5f,Sound::JunkSoft,1,0},
- {"CARDBOARD",.04f,8,0,0,true,Sound::JunkSoft,.9f,.65f,Sound::JunkSoft,1,0},
- {"PLASTIC",.15f,6,0,0,true,Sound::WoodImpact,1.25f,.7f,Sound::JunkSoft,1,4},
- {"WOOD",.1f,7,0,6,true,Sound::WoodImpact,.8f,.8f,Sound::WoodBreak,1,4},
- {"METAL",.2f,5,0,0,false,Sound::JunkMetal,1,1,Sound::JunkMetal,1,4},
- {"GLASS",.2f,6,4.5f,10,true,Sound::JunkGlass,1,1,Sound::BottleBreak,1,0},
- {"CERAMIC",.15f,6,5.5f,8,false,Sound::JunkGlass,.8f,1,Sound::BottleBreak,.8f,4},
- {"ELECTRONIC",.12f,5,0,0,false,Sound::JunkMetal,.85f,1,Sound::JunkMetal,1,4},
- {"CLOTH",0,12,0,0,true,Sound::JunkSoft,.7f,.4f,Sound::JunkSoft,1,0},
- {"ORGANIC",.05f,10,6,0,false,Sound::JunkSoft,.6f,.7f,Sound::PunchHit,.7f,0}};
+ {"PAPER",.02f,10,0,0,true,Sound::JunkSoft,1.15f,.5f,Sound::JunkSoft,1,0,1400,.25f,10,233,14,1.f,false},
+ {"CARDBOARD",.04f,8,0,0,true,Sound::JunkSoft,.9f,.65f,Sound::JunkSoft,1,0,1400,.25f,8,258,26,1.1f,false},
+ {"PLASTIC",.15f,6,0,0,true,Sound::WoodImpact,1.25f,.7f,Sound::JunkSoft,1,4,1700,.2f,25,390,55,.9f,false},
+ {"WOOD",.1f,7,0,6,true,Sound::WoodImpact,.8f,.8f,Sound::WoodBreak,1,4,1700,.10f,20,300,70,1.f,false},
+ {"METAL",.2f,5,0,0,false,Sound::JunkMetal,1,1,Sound::JunkMetal,1,4,480,1,400,0,0,0,true},
+ {"GLASS",.2f,6,4.5f,10,true,Sound::JunkGlass,1,1,Sound::BottleBreak,1,0,840,.5f,60,0,0,0,false},
+ {"CERAMIC",.15f,6,5.5f,8,false,Sound::JunkGlass,.8f,1,Sound::BottleBreak,.8f,4,900,.4f,60,0,0,0,false},
+ {"ELECTRONIC",.12f,5,0,0,false,Sound::JunkMetal,.85f,1,Sound::JunkMetal,1,4,900,.3f,80,430,40,.6f,true},
+ {"CLOTH",0,12,0,0,true,Sound::JunkSoft,.7f,.4f,Sound::JunkSoft,1,0,1300,.2f,8,255,24,1.2f,false},
+ {"ORGANIC",.05f,10,6,0,false,Sound::JunkSoft,.6f,.7f,Sound::PunchHit,.7f,0,3400,.15f,40,480,90,.4f,false}};
  return table[int(m)];
 }
 enum class WorldId { Campaign, Ashfall, Custom };
@@ -166,6 +171,9 @@ struct ChunkDefinition {
     // How much of the board's display grade (composite.frag displayGrade: teal shadows, more colour) lies over
     // this map, 0 none to 1 full (MAP grade=). Below zero: full indoors, none outdoors (World::displayGrade).
     float grade=-1;
+    // How far the player's own eyes take over from the camera in the dark (MAP dark_vision=, renderer/DarkVision.h):
+    // 0 not at all, 1 fully. Below zero: fully indoors, not at all outdoors (World::darkVision). A DARK box may say otherwise for itself.
+    float darkVision=-1;
 };
 inline constexpr int CampaignChunkCount=204;
 inline constexpr int AshfallChunkCount=15;

@@ -7,6 +7,8 @@
 //         until the surface is down to the hole, and stops; the level and the hole survive a save and load.
 //  break: a bottle of green chemical shot twice: the second round breaks it; it spills everything it held.
 //  mass:  a full bottle weighs its glass and its contents, sinks where an empty one floats (by its density).
+//  look:  the three kinds in a row, close to: standing, shaken, settling, tipped. The camera sees the room bent through
+//         them, so the pixels where a bottle stands are neither flat nor the wall behind it.
 //  occlude: puddles, a stream and drops laid behind a crate and behind the table block, and one puddle in the open:
 //         rendered with and without the hidden ones, the frames match (they are hidden where the crate and block
 //         cover them), and the open puddle shows. Run on the GPU and with --software.
@@ -71,17 +73,19 @@ void maps(Scene& s,Watch& w,int f){Game& g=s.g();auto& puddles=LabAccess::puddle
   LabAccess::loadLevel(g,6);w.v["dry"]=puddles.empty()&&drops.empty();}}
 const bool registered=add({
  .name="liquids",.summary="liquid in bottles: water, oil and a green chemical slosh on a damped spring, pour past their level into falling drops and growing puddles, leak from a round's hole down to it, spill when broken, weigh what they hold and save their level",
- .fixtures={"liquids-slosh","liquids-pour","liquids-leak","liquids-break","liquids-mass","liquids-occlude","liquids-maps"},
+ .fixtures={"liquids-slosh","liquids-pour","liquids-leak","liquids-break","liquids-mass","liquids-occlude","liquids-maps","liquids-look"},
  .author=[](Scene& s,AuthoredMapData& m){const std::string scene=s.fixture->value("scene");
   kit::wall(m,8.1f,7.6f,8.9f,9.4f,0,.9f,40);   // a table-high block for bottles to stand on
   if(scene=="slosh")kit::prop(m,model::glass_bottle,8.2f,8.f,.9f,0);
   if(scene=="pour"){kit::prop(m,model::glass_bottle,8.5f,8.1f,1.25f,0);kit::prop(m,model::glass_bottle,8.5f,8.9f,1.25f,0);}
   if(scene=="leak"||scene=="break")kit::prop(m,model::glass_bottle,8.5f,8.5f,.9f,0);
   if(scene=="mass"){kit::prop(m,model::glass_bottle,6.f,6.f,0,0);kit::prop(m,model::glass_bottle,6.5f,6.f,0,0);}
-  if(scene=="occlude")kit::prop(m,model::wooden_crate,7.f,7.f,0,0);},
+  if(scene=="occlude")kit::prop(m,model::wooden_crate,7.f,7.f,0,0);
+  if(scene=="look"){for(int k=0;k<4;++k)kit::prop(m,k==3?model::med_specimen_jar:model::glass_bottle,8.5f,8.08f+.26f*float(k),.9f,0);kit::prop(m,model::wooden_crate,10.2f,8.1f,0,.3f);kit::prop(m,model::wooden_crate,10.3f,9.3f,0,.1f);}},
  .setup=[](Scene& s){watches().erase(&s);auto& w=watches()[&s];Game& g=s.g();LabAccess::setGod(g,true);const std::string scene=s.fixture->value("scene");auto& list=LabAccess::clutter(g);
-  for(int i=0;i<int(list.size());++i)if(list[size_t(i)].model==model::glass_bottle)w.bottles.push_back(i);
+  for(int i=0;i<int(list.size());++i)if(list[size_t(i)].model==model::glass_bottle||list[size_t(i)].model==model::med_specimen_jar)w.bottles.push_back(i);
   auto at=[&](int k)->Clutter&{return list[size_t(w.bottles[size_t(k)])];};
+  if(scene=="look")for(int k=0;k<4;++k){g.fillLiquid(at(k),k==3?liquid::Kind::Chemical:liquid::Kind(k),k==3?.7f:.62f);at(k).pinned=true;}
   if(scene=="slosh"){g.fillLiquid(at(0),liquid::Kind::Water,.55f);at(0).pinned=true;}   // moved as a hand would move it (below)
   if(scene=="pour"){g.fillLiquid(at(0),liquid::Kind::Water,.7f);g.fillLiquid(at(1),liquid::Kind::Oil,.7f);
    // Held tipped over the floor, mouths out over the table's edge (pinned: the hand that holds them).
@@ -95,6 +99,11 @@ const bool registered=add({
   if(scene=="maps")maps(s,w,f);
   if(w.bottles.empty())return;
   auto& c=list[size_t(w.bottles[0])];
+  if(scene=="look"){for(int k=0;k<int(w.bottles.size());++k){auto& b=list[size_t(w.bottles[size_t(k)])];
+    if(f>=20&&f<44)b.pos.y=8.08f+.26f*float(k)+.05f*std::sin(float(f-20)*.785f);
+    if(f>=90&&f<120)b.roll=float(f-89)/30.f*1.15f;b.sleeping=false;
+    if(f==43){w.v["stir"]=std::max(w.v["stir"],double(b.liquid.stir));w.v["froth"]=std::max(w.v["froth"],double(b.liquid.froth));}if(f==s.frames-1)w.v["stirEnd"]=std::max(w.v["stirEnd"],double(b.liquid.stir));}
+   for(int at:{15,42,50,80,126})if(f==at)s.shoot("look-"+std::to_string(at));}
   if(scene=="slosh"){if(f>=20&&f<44)c.pos.x+=1.2f/60.f;if(f>20&&f<80)w.v["maxTilt"]=std::max(w.v["maxTilt"],double(tiltOff(c)));if(f>20)w.v["pourMax"]=std::max(w.v["pourMax"],double(c.liquid.pouring));
    if(f==47)s.shoot("sloshing");}
   if(scene=="pour"){const auto& o=list[size_t(w.bottles[1])];
@@ -117,6 +126,7 @@ const bool registered=add({
     r.check("the puddle in the open shows ("+v+" view, 200 px and more)",w.v[v+"Open"]>=200,f2(w.v[v+"Open"],0)+" px");}
    return;}
   if(w.bottles.empty()){r.check("the scene has its bottles",false);return;}auto& c=list[size_t(w.bottles[0])];
+  if(scene=="look"){r.check("shaken, it is choppy and froths",w.v["stir"]>.3&&w.v["froth"]>.03,"stir "+f2(w.v["stir"])+", froth "+f2(w.v["froth"]));r.check("left alone, it calms down",w.v["stirEnd"]<.1,f2(w.v["stirEnd"]));}
   if(scene=="slosh"){r.metric("max_tilt",w.v["maxTilt"],"deg");
    r.check("stopped dead, the surface tips against the stop (over 8 degrees)",w.v["maxTilt"]>8,f2(w.v["maxTilt"],1)+" deg");
    r.check("and settles back level (under 2 degrees)",tiltOff(c)<2,f2(tiltOff(c),2)+" deg");

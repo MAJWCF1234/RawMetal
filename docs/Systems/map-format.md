@@ -20,11 +20,12 @@ A custom map or campaign override (`.rmc`) is a list of pipe-delimited records b
 ## Overrides
 | Group | Keys | On | Read by |
 |---|---|---|---|
-| Physics | `mass health breakable density floats friction restitution frozen anchored volume soft material` | CLUTTER, plus chairs a FIXTURE turns loose | `Clutter::mass/material/friction/restitution`, `damageClutter`, `breakClutter`, `refreshPinnedClutter` and the solver's pinned skip (Clutter.cpp), `buoyancy::density/floats`, `containers::isContainer/inner`, `soft::isSoft(const Clutter&)` |
+| Physics | `mass health breakable density floats friction restitution frozen anchored volume soft material burns conducts alight` | CLUTTER, plus chairs a FIXTURE turns loose | `Clutter::mass/material/friction/restitution`, `damageClutter`, `breakClutter`, `refreshPinnedClutter` and the solver's pinned skip (Clutter.cpp), `buoyancy::density/floats`, `containers::isContainer/inner`, `soft::isSoft(const Clutter&)` |
 | Look | `tint scale texture emissive` | CLUTTER, FIXTURE (`scale` also CREATURE, ACTOR) | `SoftwareRenderer::lookFace`/`lookedTexture` (Scene3D.cpp) for fixtures and props; `playedMap` for sizes |
 | Audio | `impact` | CLUTTER | `Clutter::impactSound` |
 | Bodies | `faction ai hp weapon role display` | CREATURE, ACTOR | `spawnCreature` and the summon order loop (`Enemy::ordered`); `playedMap` for actor tracks |
 | Transformed | `body=distilled\|hollowed\|receiver` | CREATURE kind 7 | What it used to be (`TransformedBodies.cpp`). `hollowed` lies flat until somebody is within 2.4 m (1.4 m crouched), a loud noise lands near it, a Receiver calls or it is shot; with a wake state it waits for that instead. `receiver` replays recorded cries for help while the player is 4-18 m off, and on sight sends every awake creature of its side within 16 m. `distilled` is only a look. Left out: the work suit |
+| Eyes in the torch | `eyeshine=RRGGBB` or `eyeshine=off` | CREATURE | The colour its eyes throw back at the player's torch, seen from further than the torch lights it. Its kind's own if left out (huntsman, wasp, warden, chimera); the other kinds have no eyes to shine. |
 | Fixtures | `solid anchored` | FIXTURE | `playedMap` |
 
 - Authored data stays as written. `playedMap` (EntityTraits.cpp) makes the copy the world plays (sizes, anchoring, a man's side, mind, health and weapon); `World::loadAuthoredMap` loads it. So a size factor is never applied twice, and the exporter and the Builder write back what the author wrote.
@@ -146,21 +147,29 @@ The campaign's maps (0-109, 180-203) got theirs from `tools/campaign/floor_histo
 drips, the neglected corners and the dropped paper of a map and writes them between two `# FLOORS` comments. Run it again and it
 replaces only those. It leaves alone any map with WEAR records of its own outside the comments.
 
-`WEAR|map|kind|x1|y1|x2|y2|width[|amount]`
+`WEAR|map|kind|x1|y1|x2|y2|width[|amount[|z1[|z2]]]`
 
 A stroke `width` metres wide from one point to the other. Both ends the same make a round patch.
 
 | Field | Range | Meaning |
 |---|---|---|
-| `kind` | 0-2 | 0 dust: pale and dull. 1 polish: where feet go every day. 2 oil: dark and slick. |
+| `kind` | 0-7 | 0 dust: pale and dull. 1 polish: where feet go every day. 2 oil: dark and slick. 3 decay: damp and moss (see Growth). 4 cracks, 5 dirt, 6 rust, 7 damp (see Weathering below). |
 | `width` | 0.25-24 | Metres across. The edge is broken up, so it never shows as a line. |
-| `amount` | 0-1 | 1 if left out. |
+| `amount` | 0-1 | 1 if left out. 0 wipes: what is under it of the same kind goes. |
+| `z1`, `z2` | metres | Heights of the two ends. With them the mark is not on the floor but on whatever is there at that height: a wall, a ceiling, the side of a block. Not for kinds 0 and 3. |
 
-- Up to 128 in a map.
+- Up to 512 in a map.
 - Indoors, every floor already gathers dust within about 0.9 m of whatever stands on it, and a polish at its doors. The foot of a wall is grimy where the floor below it is dusty. Outdoors nothing is added.
 - The marks are baked with the map's light probes (`Wetness.cpp` `bakeWear`) at a quarter of a metre, and drawn by `scene.frag`: colour and roughness both. Only the floor itself takes them, not a desk over it.
 - The software renderer does not draw them.
 - In the Builder: the Water tool's **Dust**, **Polish** and **Oil** choices. Drag a stroke, or click for a patch.
+- Weathering (kinds 4-7, and any mark with heights) is baked by `bakeWeather`: one floor layer, and 12 heights over the light probes' span for the rest. Where two marks of a kind overlap, the later one wins.
+  - Put a mark's points about 0.15 m off the face, on the side it should show on. A wall keeps it from the other side.
+  - Dirt is thicker near walls and things standing on the floor; cracks are worse there and by doorways. Dirt and damp on a floor climb the foot of the wall.
+  - On a wall, damp, rust and oil run down. Damp within 0.6 m of the floor reaches it. Rust also runs from the underside of any fixture the mark covers.
+  - Cracks do not show on metal. Rust on metal eats it; on anything else it is a stain.
+  - The ragged edges, cracks and grain come from two mask textures (resources 3613 and 3614), packed from a CC0 noise pack by `tools/library/make_weather_masks.py`. Growth uses them too.
+  - In the Builder: the **Weathering** brush. Tests: the lab tube `weathering`; the Builder's `--weather-test`.
 - Tests: the lab tube `floor-wear`; `--each-test=map-format` for the record. ENGINEERING / HOIST HOUSE (185) shows all three.
 
 ## Set dressing
@@ -255,10 +264,24 @@ The Pointer (creature 10) has no eyes: it goes to light that moves. `lure=1` mak
 - The Builder's Breach tool writes it from a drag along a wall (# tiles or a wall `STRUCT`) and refuses one on open floor.
 
 ## Growth
-The Builder's Growth brush paints ordinary `FIXTURE` records (solid 0), so nothing in the format is new:
+The Builder's Growth brush paints two kinds of record: ordinary `FIXTURE` records (solid 0) for the plants, and `WEAR` kind 3 (decay) for the damp and moss in the finish itself.
+
+Decay (`bakeWear` in src/renderer/Wetness.cpp, the `bio` block of scene.frag):
+- It tints the floor or wall finish that is already there. No finish is replaced and no mesh is laid over it.
+- `amount` is how far gone it is. The brush writes .32 (Sparse), .62 (Normal) and .92 (Dense).
+- The last mark wins where marks overlap, so a sparse stroke over a dense one thins it.
+- A wall stops it: `#` tiles, and solid `STRUCT` boxes filling 1.3 m or more of the column.
+- On a wall it shows only at the heights where the wall's own plants are. A `FIXTURE` of `growth_moss_wall` with `growth=moss` marks such a height. The GPU renderer draws it as moss in the wall's material and not as a card.
+
+Broken ground (`bakeRoots` in src/renderer/Wetness.cpp, the `roots` block of scene.frag):
+- Where low plants (grasses, ferns, bracken, wildflowers) stand on the floor in decay, the slab cracks, its pieces lift, and round the stems it is down to soil.
+- No record holds it. It is worked out from the plants, so moving or erasing one moves or heals the ground. Plants with no decay under them leave the floor alone.
+- The game bakes it with the map. In the Builder the ground is baked apart from the light (`bakeGround`), so it follows the brush without waiting for the relight.
+
+The plants:
 - ivy (`ivy_wall_a`, `ivy_wall_b`, `growth_vine_sheet`) and wall moss (`growth_moss_wall`) flat on a wall's face, a centimetre off it, `yaw` turning their face out;
 - drapes of ivy (`growth_ivy_curtain`: seven strands of uneven length side by side; `growth_ivy_single`: one strand) hanging 0.5-3 m down a wall from the ceiling's edge or over a ledge's lip, flat on the face, their base their length below the lip (never from mid-air);
-- grass (the Nature brush's tufts) and `growth_moss_floor` on a floor or a ledge's top.
+- grass (the Nature brush's tufts), `bracken` and `growth_moss_floor` on a floor or a ledge's top.
 - Creepers are hanging plants (`SoftwareRenderer::hangingPlant`, `PlantBones::add(..., hanging)`): rooted at their top, they drift in an indoor draft and part round whoever walks through them. The lab tube `growth` (src/lab/tubes/Growth.cpp) checks it.
 - The brush's density, size and seed are its own settings, not map data; a typed seed repeats a stroke exactly.
 
@@ -294,7 +317,9 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 - Named fields (all optional): `drop` (how far a curtain hangs, 0.1-8 m; 1.6), `length` (a strap's, 1 m; a cable's, 1.15
   times the span between its ends; 0.1-20 m), `width` (a strap's, 0.01-0.5 m; 0.05), `radius` (a cable's thickness,
   0.003-0.1 m; 0.012), `mass` (kg in all; a curtain 0.35 kg a square metre, a strap 0.25 kg, a cable 0.4 kg a metre),
-  `stiffness` (how firmly its links hold, 1-120 Hz; 30), `loose=1` (a cable's far end lies free toward x2,y2,z2).
+  `stiffness` (how firmly its links hold, 1-120 Hz; 30), `loose=1` (a cable's far end lies free toward x2,y2,z2),
+  `burns=0|1` (whether fire takes it; a curtain and a strap burn, a cable does not), `alight=1` (burning from its lower end
+  when the map opens).
 - The Builder's Hang cloth tool (Decor) writes it: a curtain dragged along where its top hangs (from the ceiling to just over
   the floor, or a shorter drop picked), a strap clicked where it hangs from, a cable dragged from end to end, a loose cable
   from where it leaves the wall to where its end lies.
@@ -319,6 +344,9 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 `Showcase Atrium` (map 149; south of Predator, tools/campaign/make_starter_map.py `atrium`) and `Showcase Shapes` (map 60, built last on the forest's map in its cell, as the Hillside is, so no other map's number moves: every shape, the ten new ones at full size, a building of overlapping prims) are found by name in lab fixtures (`map-name`). A pane's cracks are drawn from its map's number and its own (GlassFracture.h `paneSeed`), so renumbering a map with glass changes how it breaks.
 `Showcase Atrium` (south of Predator; south of Predator, tools/campaign/make_starter_map.py `atrium`) shows all three: a storefront of mixed panes with a doorway bay, a ragged breach with the light court's light through it, and the Growth brush's pieces. The Starter Map starts with `FORMAT|2` for them. The lab tube `atrium` checks it as shipped.
 
+## Water (WATER)
+`WATER|map|x1|y1|x2|y2|bed|surface[|murk]` takes four named fields: `clarity=` (metres you see through it, .1-60), `colour=#RRGGBB`, `waves=` (0-3) and `foam=` (0-2). Without them it is as it was. See [[Systems/water|Water]].
+
 ## Underground (CAVE)
 `CAVE|op|x1|y1|z1|x2|y2|z2|radius[|rough[|strength]]` is campaign-wide, in world metres like `TERRAIN_SCULPT` (src/world/CaveField.h).
 - The terrain is a density field that Surface Nets skins (World::buildTerrain) and the collision walks (`terrainSurfaceBelow`/`Above`, `fits`). A cave is a change to that field, so the walls, roof, floor, collision and the mouth where a tunnel breaks the hillside all come from the same samples.
@@ -337,6 +365,7 @@ A sky's row in `src/world/SkyboxCatalog.h` supplies its sun, haze, clouds, outdo
 - `sun_turn=` (degrees, 0 east, 90 south), `sun_height=` (1 to 90), `sun_strength=` (0 to 6), `sun_colour=#RRGGBB`.
 - `clouds=1`: sunbeams and ground mist, and moving clouds where the sky has no picture. `wildlife=1`: wind, birds, crickets and frogs, and fires and anomalies that are heard. `music=` (0 to 1): how loud the score sits.
 - `grade=` (0 to 1): how much of the board's cold indoor grade (teal shadows, stronger colour; [visual-direction](../Design/visual-direction.md)) lies over the map. Left out, it is full indoors and none outdoors. Walking between maps that differ, it fades over about a second; a load or a jump snaps it.
+- `dark_vision=` (0 to 1): how far the player's own eyes take over in the dark ([dark-vision](dark-vision.md)): grey, dim, soft and shimmering, clearer the longer they stay, spoiled by any light. 0 is plain black, as a camera sees it. Left out: 1 indoors and in a `DARK` box, 0 outdoors, where the night sky has a look of its own. A `DARK` box may give its own, which wins inside it.
 - Haze, wetness and view distance are the MAP's positional fields, as before.
 - The Builder lists these as empty rows on every map (the sky ones outdoors only). An empty row writes nothing.
 - Nothing in the engine asks for a sky by name any more. `World::driftingClouds`, `wildlife`, `musicLevel`, `sun` and `skyViewDistance` answer from the map, then the sky's row. A new sky that should behave like the Exclusion Zone's is a new row (`tools/library/register_skyboxes.py` writes the file).

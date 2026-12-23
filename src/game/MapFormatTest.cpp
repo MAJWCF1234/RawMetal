@@ -278,6 +278,13 @@ bool Game::testMapFormat(){
     auto back=loadCustomCampaignText(exportRmc("Y",{{graded->maps[0],-1}}).text,"g-again.rmc");
     check(plain.world().displayGrade()==0&&inner.world().displayGrade()==1&&std::fabs(own2.world().displayGrade()-.4f)<1e-5f&&back&&std::fabs(back->maps[0]->definition.grade-.4f)<1e-5f&&refused(yard("|grade=2"),"grade=2").empty(),
      "the board's grade is full indoors, none outdoors, and a map's own grade= is kept, written back and kept in range");}
+   // dark_vision= on a MAP and in one DARK box, eyeshine= on a CREATURE.
+   {auto dim=loadCustomCampaignText(room("FORMAT|2\n","DARK|0|2|2|12|12|dark_vision=0.25\nDARK|0|12|12|20|20\nCREATURE|0|0|14|6|0|1|0|eyeshine=00FF80\nCREATURE|0|0|16|6|0|1|0|eyeshine=off\n"),"dim.rmc");
+    auto half=loadCustomCampaignText(yard("|dark_vision=0.5"),"half.rmc");auto dimAgain=loadCustomCampaignText(exportRmc("D",{{dim->maps[0],-1}}).text,"dim-again.rmc"),halfAgain=loadCustomCampaignText(exportRmc("H",{{half->maps[0],-1}}).text,"half-again.rmc");
+    const auto& z=dimAgain->maps[0]->darkZones;const auto& c=dimAgain->maps[0]->creatureSpawns;Game stands(half);
+    check(plain.world().darkVision()==(plain.world().outdoors()?0.f:1.f)&&stands.darkVision()==.5f&&halfAgain->maps[0]->definition.darkVision==.5f&&z.size()==2&&z[0].darkVision==.25f&&z[1].darkVision<0&&compareAuthoredMaps(*dim->maps[0],*dimAgain->maps[0],false).empty(),"dark_vision= is kept by a map and by a DARK box, full indoors and none under a sky where nobody says");
+    check(c.size()==2&&c[0].traits&&c[0].traits->eyeshine==0x00FF80&&c[1].traits&&c[1].traits->eyeshine==-2,"eyeshine= is a colour or off, and comes back as written");
+    check(refused(yard("|dark_vision=2"),"dark_vision=2").empty()&&refused(room("FORMAT|2\n","DARK|0|2|2|12|12|dark_vision=-1\n"),"dark_vision=-1").empty()&&refused(room("FORMAT|2\n","CREATURE|0|0|14|6|0|1|0|eyeshine=bright\n"),"eyeshine=bright").empty(),"and nonsense in either is refused by name");}
    check(refused(yard("|sun_colour=teal"),"sun_colour=teal").empty()&&refused(yard("|music=4"),"music=4").empty()&&refused(yard("|clouds=yes"),"clouds=yes").empty(),"a sky field that makes no sense is refused by name");}
   {auto c=loadCustomCampaignText(room("FORMAT|2\n","TERMINAL|0|12|12|0|1|A|B|C|pump_on|0||0|prompt=START THE PUMP\n"
      "SCRIPT_EVENT|0|rout|0|0|24|24|-100|100||1|0\nSCRIPT_REQUIRE|0|rout|@squad_killed:night_shift|>=|2\nSCRIPT_REQUIRE|0|rout|@squad_away:night_shift|=|0\nSCRIPT_ACTION|0|rout|RETREAT|night_shift|12|42|0\n"),"rout.rmc");

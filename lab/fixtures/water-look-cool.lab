@@ -1,0 +1,6 @@
+# Standing water: coolant return, from the corner (tubes: water-look).
+map 5
+camera 3 7.8 -999 45 -20
+scenery-only
+size 960 540
+frames 6

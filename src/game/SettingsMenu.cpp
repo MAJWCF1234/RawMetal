@@ -26,7 +26,7 @@ namespace {
 enum Row:int{RMaster=1,RMusic,REffects,RVoiceVolume,RRenderScale,RDepth,RLens,RFrameTime,RSensitivity,RInvert,RPull,RCharacter,
  RTextChat,RChatFilter,RVoiceMode,RTalkKey,ROpenMic,RMic,RSpeakers,RMicVolume,RProximity,RMuted,RMicTest,
  RVrTurn,RVrVignette,RVrSeated,RVrHeight,RVrBodyHeight,RVrArms,RVrLefty,RVrScale,RVrRate,RViewDistance,
- RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RFrameCap,RMinimap,RMinimapTurns,RMutedName=200};
+ RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RFrameCap,RMinimap,RMinimapTurns,RDark,RDarkNoise,RMutedName=200};
 constexpr int TabCount=int(SettingsTab::Count);   // the page column's rows; BACK is row TabCount
 struct TalkKey{int code;const char* name;};
 constexpr TalkKey TalkKeys[]={{0x56,"V"},{0x42,"B"},{0x58,"X"},{0x48,"H"},{0x14,"CAPS LOCK"},{0xA4,"LEFT ALT"},{0x05,"MOUSE 4"},{0x06,"MOUSE 5"}};
@@ -39,7 +39,7 @@ bool slider(int id,float& low,float& high,float& step){
   case RSensitivity:low=.2f;high=3;step=.1f;return true;
   case RDepth:case RLens:low=0;high=2;step=.1f;return true;
   case RVrTurn:low=.25f;high=2;step=.125f;return true;
-  case RVrVignette:low=0;high=1;step=.1f;return true;
+  case RVrVignette:case RDark:case RDarkNoise:low=0;high=1;step=.1f;return true;
   default:return false;
  }
 }
@@ -64,7 +64,7 @@ std::vector<int> Game::settingsRows()const{
  if(m_settingsMuted){std::vector<int> r{RMutedBack};const auto names=mutedListNames(*this);for(size_t i=0;i<names.size()&&i<12;++i)r.push_back(RMutedName+int(i));return r;}
  switch(m_settingsTab){
   case SettingsTab::Audio:return {RMaster,RMusic,REffects,RVoiceVolume,RReset};
-  case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RFrameTime,RViewDistance,RPostEffects,RFrameCap,RLowVideo,RReset};
+  case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RDark,RDarkNoise,RFrameTime,RViewDistance,RPostEffects,RFrameCap,RLowVideo,RReset};
   case SettingsTab::Controls:return {RSensitivity,RInvert,RReset};
   case SettingsTab::Controller:return {RPadLook,RPadCurve,RPadDead,RPadSteady,RPadFilter,RPadAssist,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadRumble,RReset};
   case SettingsTab::Gameplay:return {RMinimap,RMinimapTurns,RPull,RCharacter,RReset};
@@ -92,7 +92,7 @@ std::vector<MenuItem> Game::settingsItems()const{
   m.armed=m_menuArmed==int(i);
   float low=0,high=1,step=.1f;
   auto value=[&]()->float{switch(id){case RMaster:return s.master;case RMusic:return s.music;case REffects:return s.effects;case RVoiceVolume:return s.voiceVolume;case RMicVolume:return s.micVolume;
-   case ROpenMic:return s.openMicThreshold;case RSensitivity:return s.sensitivity;case RDepth:return s.depthOfField;case RLens:return s.lensEffects;case RVrTurn:return s.vrTurnSpeed;case RVrVignette:return s.vrVignette;default:return 0;}};
+   case ROpenMic:return s.openMicThreshold;case RSensitivity:return s.sensitivity;case RDepth:return s.depthOfField;case RLens:return s.lensEffects;case RVrTurn:return s.vrTurnSpeed;case RVrVignette:return s.vrVignette;case RDark:return s.darkVision;case RDarkNoise:return s.darkNoise;default:return 0;}};
   if(slider(id,low,high,step)){m.kind=MenuItem::Slider;const float v=value();m.fraction=std::clamp((v-low)/(high-low),0.f,1.f);}
   auto onOff=[](bool b){return std::string(b?"ON":"OFF");};
   switch(id){
@@ -103,6 +103,8 @@ std::vector<MenuItem> Game::settingsItems()const{
    case RRenderScale:m.kind=MenuItem::Choice;m.label="RENDER SCALE";m.value=percent(m_renderScale);m.help="The 3D view's resolution. Lower is faster; the HUD stays sharp.";break;
    case RDepth:m.label="DEPTH OF FIELD";m.value=percent(s.depthOfField);m.help="How much the lens blurs what you are not looking at. 100% is the intended look.";break;
    case RLens:m.label="LENS EFFECTS";m.value=percent(s.lensEffects);m.help="Grain, glow and the edge of the lens. 100% is the intended look.";break;
+   case RDark:m.label="DARK VISION";m.value=percent(s.darkVision);m.help="In the dark you see as an eye does: grey, dim and soft, and more of it the longer you stay. 0% is plain black.";break;
+   case RDarkNoise:m.label="SHIMMER IN THE DARK";m.value=percent(s.darkNoise);m.help="The faint crawling grain an eye makes with nothing to look at. Turn it down if moving patterns bother you.";break;
    case RViewDistance:{static constexpr const char* names[]={"NEAR","NORMAL","FAR","VERY FAR"};m.kind=MenuItem::Choice;m.label="VIEW DISTANCE";m.value=names[std::clamp(s.viewDistance,0,3)];m.help="How far outdoor maps are drawn. Farther looks grander and costs frames; NORMAL is the intended look.";break;}
    case RFrameCap:{static constexpr const char* names[]={"MATCH SCREEN","30","60","120","UNLIMITED"};m.kind=MenuItem::Choice;m.label="FRAME CAP";m.value=names[std::clamp(s.frameCap,0,4)];m.help="Stop drawing frames your screen never shows. Unlimited runs the graphics card flat out.";}break;
    case RPostEffects:m.label="GPU POST EFFECTS";m.value=onOff(s.postEffects);m.help="Toggle the GPU effects pass for bloom, haze and ambient occlusion.";break;
@@ -187,7 +189,7 @@ void Game::settingsReset(SettingsTab tab){
  const Settings d;auto& s=m_settings;
  switch(tab){
   case SettingsTab::Audio:s.master=d.master;s.music=d.music;s.effects=d.effects;s.voiceVolume=d.voiceVolume;m_audioMuted=false;m_musicEnabled=true;break;
-  case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.viewDistance=d.viewDistance;s.postEffects=d.postEffects;s.frameCap=d.frameCap;m_renderScale=1;m_showFps=false;break;
+  case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.darkVision=d.darkVision;s.darkNoise=d.darkNoise;s.viewDistance=d.viewDistance;s.postEffects=d.postEffects;s.frameCap=d.frameCap;m_renderScale=1;m_showFps=false;break;
   case SettingsTab::Controls:s.sensitivity=d.sensitivity;s.invertMouse=d.invertMouse;break;
   case SettingsTab::Controller:s.pad=d.pad;break;
   case SettingsTab::Gameplay:s.minimap=d.minimap;s.minimapTurns=d.minimapTurns;s.pullHighlight=d.pullHighlight;s.character=d.character;break;
@@ -203,7 +205,7 @@ void Game::settingsDrag(int id,float fraction){
  const float v=low+(high-low)*std::clamp(fraction,0.f,1.f);auto& s=m_settings;
  switch(id){case RMaster:s.master=v;m_audioMuted=false;break;case RMusic:s.music=v;m_musicEnabled=true;break;case REffects:s.effects=v;break;case RVoiceVolume:s.voiceVolume=v;break;
   case RMicVolume:s.micVolume=v;break;case ROpenMic:s.openMicThreshold=v;break;case RSensitivity:s.sensitivity=v;break;case RDepth:s.depthOfField=v;break;case RLens:s.lensEffects=v;break;
-  case RVrTurn:s.vrTurnSpeed=v;break;case RVrVignette:s.vrVignette=v;break;default:break;}
+  case RVrTurn:s.vrTurnSpeed=v;break;case RVrVignette:s.vrVignette=v;break;case RDark:s.darkVision=v;break;case RDarkNoise:s.darkNoise=v;break;default:break;}
 }
 
 // One row's change: direction -1/+1 from left and right (or a click), activate from Enter or a click.
@@ -216,7 +218,7 @@ void Game::settingsChange(int id,int direction,bool activate){
   float* v=nullptr;
   switch(id){case RMaster:v=&s.master;m_audioMuted=false;break;case RMusic:v=&s.music;m_musicEnabled=true;break;case REffects:v=&s.effects;break;case RVoiceVolume:v=&s.voiceVolume;break;
    case RMicVolume:v=&s.micVolume;break;case ROpenMic:v=&s.openMicThreshold;break;case RSensitivity:v=&s.sensitivity;break;case RDepth:v=&s.depthOfField;break;case RLens:v=&s.lensEffects;break;
-   case RVrTurn:v=&s.vrTurnSpeed;break;case RVrVignette:v=&s.vrVignette;break;default:break;}
+   case RVrTurn:v=&s.vrTurnSpeed;break;case RVrVignette:v=&s.vrVignette;break;case RDark:v=&s.darkVision;break;case RDarkNoise:v=&s.darkNoise;break;default:break;}
   if(v)*v=std::clamp(std::round((*v+direction*inc)/inc)*inc,low,high);
   return;
  }
@@ -485,7 +487,13 @@ bool Game::testSettingsMenu(std::ostream& report){
   game.saveSettings(path.wstring());game.settingsReset(SettingsTab::Video);game.loadSettings(path.wstring());std::filesystem::remove(path);
   check(game.renderScale()==.35f&&!game.settings().postEffects,"35 percent scale and disabled GPU post effects survive reload");
   game.settingsReset(SettingsTab::Video);
-  check(game.renderScale()==1&&game.settings().postEffects,"reset restores full resolution and post effects");}
+  check(game.renderScale()==1&&game.settings().postEffects,"reset restores full resolution and post effects");
+  // The dark: both sliders start full, step, last, and go back.
+  check(game.settings().darkVision==1&&game.settings().darkNoise==1,"dark vision is on until somebody says otherwise");
+  game.settingsChange(RDark,-1,false);game.settingsDrag(RDarkNoise,.2f);game.saveSettings(path.wstring());game.settingsReset(SettingsTab::Video);
+  const bool back=game.settings().darkVision==1&&game.settings().darkNoise==1;game.loadSettings(path.wstring());std::filesystem::remove(path);
+  check(back&&std::fabs(game.settings().darkVision-.9f)<.001f&&std::fabs(game.settings().darkNoise-.2f)<.001f,"dark vision and its shimmer survive a save, a load and a reset");
+  game.settingsReset(SettingsTab::Video);}
  // CONTROLS: the controller options each change their setting, survive a save and load, and reset with the page.
  {game.openSettings(SettingsTab::Controller);key(game,&InputState::menuRight);auto rows=game.settingsRows();auto at=[&](int id){return int(std::find(rows.begin(),rows.end(),id)-rows.begin());};
   const auto step=[&](int id){game.m_menuSelection=at(id);key(game,&InputState::menuRight);};

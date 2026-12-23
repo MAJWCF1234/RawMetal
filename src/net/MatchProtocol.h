@@ -58,6 +58,22 @@ enum Message:std::uint8_t{
  PropSpawn=43,   // host -> all: u8 level, u16 id, u8 kind, i16 model, u16 size x y z (mm), i16 x y z (1/256 m), u32 orientation
  PaneBreak=44,   // host -> all: u8 level, u16 breakable (a pane or a wall the host's world lost)
  // MapData (reliable)
+ // The rest of the world (MatchWorld.cpp), to the guests on or beside that map; at: i16 x y (1/512 m) and z (1/256 m)
+ Fires=45,       // host -> guests: u32 host ms, u8 level, u8 count, {at, u8 kind, u16 seed, u8 skirt half tall (1/64 m), u8 strength,
+                 //   u8 age, u8 left (ds)}: every flame on that map; none: it is out
+ Burnt=46,       // host -> guests: u8 level, u16 count {u8 map named on, u16 prop, u8 heat (8 C), u8 burnt, u8 alight|live|wet},
+                 //   u16 count {u8 kind, u16 index, u8 burnt, u8 alight}, u8 count {u16 cloth, u16 beads, {u8 burnt}}
+ Heard=47,       // host -> one guest: u32 host ms, u8 count, {u8 level, u8 flags (1 z, 2 speech), u16 sound, i16 x y z (1/256 m), u8 gain
+                 //   pitch radius, [u16 clip, u16 speaker, u8 priority]}
+ Blast=48,       // host -> guests: u8 level, u8 barrel, u8 tile x y, at
+ MapState=49,    // host -> guests: u8 level, u16 count {u16 broken pane}, u16 count {u8 x y destroyed tile}, u8 count {i16 x y crate (1/1024 m)}
+ Arc=52,         // host -> guests: u8 level, u8 sparks, u8 length (1/50 s), u8 strength, at from, at to
+ Upset=53,       // host -> guests: u16 actor, u8 fell, at, i16 push x y (1/1024), u8 hurt (a man knocked off his balance)
+ Grenades=54,    // host -> one guest: u8 count {u8 level, u8 fuse (1/50 s), u8 danger, at}
+ Drones=55,      // host -> one guest: u8 count {u8 slot, u16 owner+1, u8 level, u8 walking, at, u16 yaw, u8 health flash repair phase}
+ Hand=56,        // guest -> host: u8 kind (NetHand), u8 creature, u8 level, u16 actor, u32 line, u16 reply
+ HandPose=57,    // guest -> host: u16 actor, u8 level, u8 dragged, at, u16 yaw (the man in its hands)
+ CrateShove=58,  // guest -> host: u8 level, u8 crate, i8 way x y
  BodyPose=60,    // either way, and the host passes a guest's on: u8 level, u8 flags (1 creature, 2 at rest), u32 slot
                  //   high, u32 slot low, i16 centre x y z, u8 count, {i16 turn w x y z, i16 middle x y z, i16 velocity x y z}
                  //   (a body being dragged: Game::BodyPoseNet; unreliable while it moves, reliable as it comes to rest)

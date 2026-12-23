@@ -21,7 +21,8 @@ struct Result {
 };
 // One substep's water forces (gravity is already applied): lift, drag, swell, righting and drift.
 // `surface` is the water over its base (World::waterSurface, -1000 dry), `bed` what it would rest on.
-Result step(Clutter& c,float surface,float bed,float now,int seed,float dt);
+// `lean` is how the surface slopes there (Game::waterField): a float slides down the side of a wave.
+Result step(Clutter& c,float surface,float bed,float now,int seed,float dt,Vec2 lean={});
 // How hard a thing of `mass` meeting the water at `speed` splashes (WaterSplash::power, .25-3).
 inline float splashPower(float mass,float speed){const float energy=.5f*mass*speed*speed;return std::clamp(std::sqrt(std::max(0.f,energy))/3.5f,.25f,3.f);}
 }

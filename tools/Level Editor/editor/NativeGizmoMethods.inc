@@ -122,6 +122,7 @@
     if(!session.empty())writeControl();
   }
   std::vector<retro::EditorGuide> hoverGuides() const {
+    if(tool==WeatherTool&&!playing)return weatherRing();
     std::vector<retro::EditorGuide> out;if(tool!=0||playing||objectDrag)return out;
     std::vector<std::pair<float,float>> corners;float bottom=layerElevation(),top=ceilingHeight();
     if(viewHoverRecord>=0&&viewHoverRecord!=record&&size_t(viewHoverRecord)<doc.lines.size()){

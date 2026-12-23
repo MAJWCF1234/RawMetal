@@ -25,7 +25,7 @@ const Body& bodyAt(const Space& s,int i){return i>=0?s.bodies[size_t(i)]:ground(
 float effective(float mA,const M3& iA,V3 rA,float mB,const M3& iB,V3 rB,V3 u){const V3 ca=cross(rA,u),cb=cross(rB,u);const float k=mA+mB+dot(ca,iA*ca)+dot(cb,iB*cb);return k>0?1/k:0;}
 float angular(const M3& iA,const M3& iB,V3 n){const float k=dot(n,(iA+iB)*n);return k>0?1/k:0;}
 // The pose of the joint's two frames now: anchors (world) and the arms to them, and the frames' turns.
-struct Pose {V3 rA{},rB{},pA{},pB{};Quat qA{},qB{};V3 zA{},zB{};};
+using Pose=JointPose;
 Pose poseOf(const Joint& j,const Body& A,const Body& B,bool world){Pose p;p.rA=A.q.rotate(j.anchorA);p.pA=A.x+p.rA;
  if(world){p.rB={};p.pB=j.anchorB;p.qB=j.frameB;}else{p.rB=B.q.rotate(j.anchorB);p.pB=B.x+p.rB;p.qB=B.q*j.frameB;}
  p.qA=A.q*j.frameA;p.zA=p.qA.rotate({0,0,1});p.zB=p.qB.rotate({0,0,1});return p;}
@@ -37,12 +37,16 @@ V3 splitOf(Quat r){if(r.w<0)r={-r.w,-r.x,-r.y,-r.z};const float l=std::sqrt(r.w*
  const V3 sw=rotationOf(r*t.conj());return {sw.x,sw.y,2*std::atan2(t.z,t.w)};}
 // The split now, and the world axis along which each of its parts changes at a unit rate of B's turn against A's
 // (a central difference over a small turn of B's frame in A's: the rows' exact rates at any bend).
-struct Split {V3 f{};V3 axis[3]{};};
+using Split=JointSplit;
 Split splitRows(const Pose& p){Split out;const Quat r=p.qA.conj()*p.qB;out.f=splitOf(r);constexpr float d=2e-3f;V3 col[3];
  for(int k=0;k<3;++k){const V3 e{k==0?d*.5f:0.f,k==1?d*.5f:0.f,k==2?d*.5f:0.f};const V3 g=splitOf(Quat{1,e.x,e.y,e.z}.normalized()*r),h=splitOf(Quat{1,-e.x,-e.y,-e.z}.normalized()*r);
   V3 df=(g-h)*(.5f/d);if(std::fabs(g.z-h.z)>kPi)df.z=std::remainder(g.z-h.z,2*kPi)*(.5f/d);col[k]=df;}
  for(int i=0;i<3;++i)out.axis[i]=p.qA.rotate(V3{comp(col[0],i),comp(col[1],i),comp(col[2],i)});
  return out;}
+// The joint's pose, and a ball's split, from last time if neither body has moved since (Joint::Prep).
+const Pose& posed(Joint& j,const Body& A,const Body& B){auto& k=j.prep;auto same=[](V3 a,V3 b){return a.x==b.x&&a.y==b.y&&a.z==b.z;};auto as=[](const Quat& a,const Quat& b){return a.w==b.w&&a.x==b.x&&a.y==b.y&&a.z==b.z;};
+ if(!k.posed||!same(k.xA,A.x)||!same(k.xB,B.x)||!as(k.qA,A.q)||!as(k.qB,B.q)){k.pose=poseOf(j,A,B,j.b<0);k.xA=A.x;k.xB=B.x;k.qA=A.q;k.qB=B.q;k.posed=true;k.split=k.held=false;}return k.pose;}
+const Split& splitOnce(Joint& j){auto& k=j.prep;if(!k.split){k.rows=splitRows(k.pose);for(int i=0;i<3;++i)k.rowMass[i]=angular(k.iA,k.iB,k.rows.axis[i]);k.split=true;}return k.rows;}
 Quat turned(const Quat& q,V3 by){const float a=len(by);return a>1e-9f?(Quat::axisAngle(by*(1/a),a)*q).normalized():q;}
 // A one-sided row: value C must stay >= 0, Cdot its rate along the row (the impulse pushes it up).
 float oneSided(float C,float Cdot,float mass,float& accumulated,const Soft& lock,float inv,bool useBias){
@@ -69,7 +73,7 @@ float Joint::twist(const Space& s)const{return twistOf(poseOf(*this,bodyAt(s,a),
 V3 Joint::swingTwist(const Space& s)const{const Pose p=poseOf(*this,bodyAt(s,a),bodyAt(s,b),b<0);return splitOf(p.qA.conj()*p.qB);}
 float Joint::swing(const Space& s)const{const Pose p=poseOf(*this,bodyAt(s,a),bodyAt(s,b),b<0);return std::atan2(len(cross(p.zA,p.zB)),dot(p.zA,p.zB));}
 
-void Joint::prepare(Space& s,float h){prep.h=h;Body& A=bodyAt(s,a);Body& B=bodyAt(s,b);
+void Joint::prepare(Space& s,float h){prep.h=h;prep.posed=false;Body& A=bodyAt(s,a);Body& B=bodyAt(s,b);
  const bool ma=A.movable(),mb=b>=0&&B.movable();prep.mA=ma?A.invMass:0;prep.mB=mb?B.invMass:0;prep.iA=ma?A.invInertia:M3::zero();prep.iB=mb?B.invInertia:M3::zero();
  prep.turnMass=(prep.iA+prep.iB).inverse();   // (the anchors' effective mass is worked out as they turn: solve's point)
  // Warm starting across rebuilt spaces.
@@ -83,14 +87,14 @@ void Joint::prepare(Space& s,float h){prep.h=h;Body& A=bodyAt(s,a);Body& B=bodyA
   length+=rate*dt;if(limited)length=std::clamp(length,lower,upper);length=std::max(length,.01f);}
 }
 void Joint::warmStart(Space& s){if(broken)return;Body& A=bodyAt(s,a);Body& B=bodyAt(s,b);const bool ma=A.movable(),mb=b>=0&&B.movable();if(!ma&&!mb)return;
- const Pose p=poseOf(*this,A,B,b<0);
+ const Pose& p=posed(*this,A,B);
  V3 P=linearImpulse,L=angularImpulse;V3 rA=p.rA;   // the linear impulse at A's arm (the slider's at B's anchor)
  switch(kind){
   // Locked-axis impulses are world vectors: strip any leftover free-axis part from a prior frame before applying
   // (a door's hinge axis turns with a falling cabinet; left on, that part spins the free pin).
   case JointKind::Hinge:angularImpulse=angularImpulse-p.zA*dot(angularImpulse,p.zA);L=angularImpulse+p.zA*(lowerImpulse-upperImpulse+motorImpulse+springImpulse+frictionImpulse+detentImpulse);break;
   case JointKind::Slider:{rA=p.pB-A.x;linearImpulse=linearImpulse-p.zA*dot(linearImpulse,p.zA);P=linearImpulse+p.zA*(lowerImpulse-upperImpulse+motorImpulse+springImpulse+frictionImpulse+detentImpulse);break;}
-  case JointKind::Ball:if(swingLimited){const Split sp=splitRows(p);L=L+sp.axis[0]*(swingImpulse[0]-swingImpulse[1])+sp.axis[1]*(swingImpulse[2]-swingImpulse[3]);
+  case JointKind::Ball:if(swingLimited){const Split& sp=splitOnce(*this);L=L+sp.axis[0]*(swingImpulse[0]-swingImpulse[1])+sp.axis[1]*(swingImpulse[2]-swingImpulse[3]);
     if(twistLimited)L=L+sp.axis[2]*(twistLowerImpulse-twistUpperImpulse);break;}else{const V3 c=cross(p.zA,p.zB);const float l=len(c);if(l>1e-6f)L=L-c*(coneImpulse/l);const V3 n=norm(p.zA+p.zB,p.zA);L=L+n*(twistLowerImpulse-twistUpperImpulse);break;}
   case JointKind::Distance:case JointKind::Rope:case JointKind::Spring:{const V3 u=norm(p.pB-p.pA);P=P+u*(axialImpulse+springImpulse+lowerImpulse-upperImpulse);break;}
   case JointKind::Pulley:{const V3 uA=norm(p.pA-groundA),uB=norm(p.pB-groundB);const float t=upperImpulse,m=motorImpulse;const float r=std::max(ratio,1e-4f);
@@ -102,7 +106,7 @@ void Joint::warmStart(Space& s){if(broken)return;Body& A=bodyAt(s,a);Body& B=bod
 void Joint::solve(Space& s,float h,bool useBias){if(broken)return;Body& A=bodyAt(s,a);Body& B=bodyAt(s,b);const bool ma=A.movable(),mb=b>=0&&B.movable();if(!ma&&!mb)return;
  const float inv=1/h,mA=prep.mA,mB=prep.mB;const M3& iA=prep.iA;const M3& iB=prep.iB;
  const Soft lock=makeSoft(std::min(lockHertz>0?lockHertz:s.settings.jointHertz,.25f*inv),lockDamping>0?lockDamping:s.settings.jointDamping,h);
- Pose p=poseOf(*this,A,B,b<0);
+ const Pose& p=posed(*this,A,B);   // (velocities are all that change in here)
  auto applyAt=[&](V3 P,V3 rA,V3 rB){if(ma){A.v=A.v-P*mA;A.w=A.w-iA*cross(rA,P);}if(mb){B.v=B.v+P*mB;B.w=B.w+iB*cross(rB,P);}};
  auto applyTurn=[&](V3 L){if(ma)A.w=A.w-iA*L;if(mb)B.w=B.w+iB*L;};
  auto relW=[&]{return B.w-A.w;};
@@ -111,8 +115,8 @@ void Joint::solve(Space& s,float h,bool useBias){if(broken)return;Body& A=bodyAt
  // at them: the step's first arms on a limb turning fast (a ragdoll's forearm flung against a wall turns half a radian in
  // a step) made the row overshoot more each pass, and the body blew apart to infinity.
  auto point=[&]{const V3 C=p.pB-p.pA;const V3 dv=relV(p.rA,p.rB);V3 bias{};float ms=1,is=0;if(useBias){bias=C*lock.biasRate;ms=lock.massScale;is=lock.impulseScale;}
-  const M3 sa=skewOf(p.rA),sb=skewOf(p.rB);const float m=mA+mB;const M3 K=(M3::diagonal({m,m,m})+sa*iA*sa.transposed()+sb*iB*sb.transposed()).inverse();
-  const V3 P=(K*(dv+bias))*-ms-linearImpulse*is;linearImpulse=linearImpulse+P;applyAt(P,p.rA,p.rB);};
+  if(!prep.held){const M3 sa=skewOf(p.rA),sb=skewOf(p.rB);const float m=mA+mB;prep.pointMass=(M3::diagonal({m,m,m})+sa*iA*sa.transposed()+sb*iB*sb.transposed()).inverse();prep.held=true;}const M3& K=prep.pointMass;
+  V3 P=(K*(dv+bias))*-ms-linearImpulse*is;if(lockForce>0){const V3 want=linearImpulse+P;const float l=len(want),most=lockForce*h;if(l>most)P=want*(most/l)-linearImpulse;}linearImpulse=linearImpulse+P;applyAt(P,p.rA,p.rB);};
  // The whole turn held (weld, slider).
  auto turn=[&]{const V3 e=rotationOf(p.qB*p.qA.conj());V3 bias{};float ms=1,is=0;if(useBias){bias=e*lock.biasRate;ms=lock.massScale;is=lock.impulseScale;}
   const V3 L=(prep.turnMass*(relW()+bias))*-ms-angularImpulse*is;angularImpulse=angularImpulse+L;applyTurn(L);};
@@ -134,7 +138,7 @@ void Joint::solve(Space& s,float h,bool useBias){if(broken)return;Body& A=bodyAt
   if(limited){{const float d=oneSided(value-lower,rate,mass,lowerImpulse,lock,inv,useBias);push(d);rate=again();}
    {const float d=oneSided(upper-value,-rate,mass,upperImpulse,lock,inv,useBias);push(-d);}}};
  const int iterations=std::max(1,s.settings.jointIterations);
- for(int it=0;it<iterations;++it){if(it)p=poseOf(*this,A,B,b<0);
+ for(int it=0;it<iterations;++it){
   switch(kind){
    case JointKind::Hinge:{const V3 n=p.zA;const float mass=angular(iA,iB,n);
     axis(twistOf(p),dot(relW(),n),mass,[&](float d){applyTurn(n*d);},[&]{return dot(relW(),n);});
@@ -150,14 +154,14 @@ void Joint::solve(Space& s,float h,bool useBias){if(broken)return;Body& A=bodyAt
    case JointKind::Ball:{
     // Friction on the turn: the relative spin taken out, the impulse held to the friction's torque.
     if(frictionTorque>0){const V3 old=angularImpulse;V3 next=old-prep.turnMass*relW();const float cap=frictionTorque*h,l=len(next);if(l>cap)next=next*(cap/l);angularImpulse=next;applyTurn(next-old);}
-    if(swingLimited){const Split sp=splitRows(p);
+    if(swingLimited){const Split& sp=splitOnce(*this);
      // Each part of the split between its limits: rows along the part's own rate.
-     auto limit=[&](V3 axis,float value,float lo,float hi,float& li,float& ui){const float mass=angular(iA,iB,axis);if(mass<=0)return;
-      {const float d=oneSided(value-lo,dot(relW(),axis),mass,li,lock,inv,useBias);applyTurn(axis*d);}
-      {const float d=oneSided(hi-value,-dot(relW(),axis),mass,ui,lock,inv,useBias);applyTurn(axis*-d);}};
-     limit(sp.axis[0],sp.f.x,swingLower.x,swingUpper.x,swingImpulse[0],swingImpulse[1]);
-     limit(sp.axis[1],sp.f.y,swingLower.y,swingUpper.y,swingImpulse[2],swingImpulse[3]);
-     if(twistLimited)limit(sp.axis[2],sp.f.z,twistLower,twistUpper,twistLowerImpulse,twistUpperImpulse);
+     auto limit=[&](int row,float value,float lo,float hi,float& li,float& ui){const float mass=prep.rowMass[row];if(mass<=0)return;const V3 axis=sp.axis[row];
+      if(const float d=oneSided(value-lo,dot(relW(),axis),mass,li,lock,inv,useBias);d!=0)applyTurn(axis*d);
+      if(const float d=oneSided(hi-value,-dot(relW(),axis),mass,ui,lock,inv,useBias);d!=0)applyTurn(axis*-d);};
+     limit(0,sp.f.x,swingLower.x,swingUpper.x,swingImpulse[0],swingImpulse[1]);
+     limit(1,sp.f.y,swingLower.y,swingUpper.y,swingImpulse[2],swingImpulse[3]);
+     if(twistLimited)limit(2,sp.f.z,twistLower,twistUpper,twistLowerImpulse,twistUpperImpulse);
      point();break;}
     if(twistLimited){const V3 n=norm(p.zA+p.zB,p.zA);const float mass=angular(iA,iB,n),tw=twistOf(p);
      {const float d=oneSided(tw-twistLower,dot(relW(),n),mass,twistLowerImpulse,lock,inv,useBias);applyTurn(n*d);}
@@ -228,7 +232,7 @@ namespace {
 // pull is the joint's rows' and the caller's (a prop dragged off its chain gives, joints.tear).
 void projectHeld(Joint& j,Space& s,Body& A,Body& B,bool ma,bool mb){
  const float mA=ma?A.invMass:0,mB=mb?B.invMass:0;M3 iA=ma?A.invInertia:M3::zero(),iB=mb?B.invInertia:M3::zero();
- const float maxL=s.settings.projectMaxLinear,maxA=s.settings.projectMaxAngular,slack=s.settings.projectSlack;
+ const float maxL=s.settings.projectMaxLinear,maxA=s.settings.projectMaxAngular,slack=j.projectSlack>=0?j.projectSlack:s.settings.projectSlack;
  auto capped=[](V3 v,float most){const float l=len(v);return l>most&&l>0?v*(most/l):v;};
  auto refresh=[&]{if(ma){A.updateInertia();iA=A.invInertia;}if(mb){B.updateInertia();iB=B.invInertia;}};
  // A turn L between them: A by -iA L, B by iB L (their frames' relative turn changes by (iA + iB) L).
@@ -267,7 +271,7 @@ void Joint::project(Space& s){if(!positionCorrection||broken)return;Body& A=body
  if(kind!=JointKind::Ball){if(kind==JointKind::Spring||kind==JointKind::Pulley)return;projectHeld(*this,s,A,B,ma,mb);return;}
  const float mA=ma?A.invMass:0,mB=mb?B.invMass:0;M3 iA=ma?A.invInertia:M3::zero(),iB=mb?B.invInertia:M3::zero();
  auto refresh=[&]{if(ma){A.updateInertia();iA=A.invInertia;}if(mb){B.updateInertia();iB=B.invInertia;}};
- if(swingLimited){const float Slack=s.settings.projectSlack;
+ if(swingLimited){const float Slack=projectSlack>=0?projectSlack:s.settings.projectSlack;
   // Each body turned about the joint's pivot, not its own middle, so the anchors stay together as the limit is put back
   // (turned about their middles, the anchors' own correction would turn them half back). Its share by its inertia about
   // the pivot.

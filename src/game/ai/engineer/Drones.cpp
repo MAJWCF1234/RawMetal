@@ -15,6 +15,7 @@ float norm3(Point3 p){return std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);}
 bool sameTarget(const ShotHit&hit,const AiTarget&target){return target.valid()&&hit.kind==target.kind&&hit.index==target.index&&(hit.kind==ShotKind::Npc||hit.level==target.level);}
 }
 std::vector<EngineerDronePose> Game::engineerDrones()const{
+ if(m_netCreaturesRemote)return m_netDrones;   // a guest's are the host's
  std::vector<EngineerDronePose> drones;
  for(int slot=0;slot<EngineerDroneSlots;++slot)if(state(droneKey(slot,"active"))){auto get=[&](const char*f){return state(droneKey(slot,f));};int level=get("level")-1;if(level<0||level>=chunkCount())continue;auto origin=chunkOffset(level);
   drones.push_back({slot,get("owner")-1,level,{get("x")*.001f-origin.x+get("x_fraction")*.000001f,get("y")*.001f-origin.y+get("y_fraction")*.000001f,get("z")*.001f},get("yaw")*.0001f,float(get("hp")),get("flash")/60.f,get("repair")/200.f,get("phase")*.0001f,get("walking")!=0});

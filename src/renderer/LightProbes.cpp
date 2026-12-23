@@ -204,7 +204,7 @@ ProbeBake bakeLightProbes(const World& w,const ProbeBakeInput& input){
   bool duplicate=false;for(const auto&other:bake.reflections)if(p.x>other.lo.x&&p.x<other.hi.x&&p.y>other.lo.y&&p.y<other.hi.y&&std::fabs(p.z-other.position.z)<1.f&&std::hypot(p.x-other.position.x,p.y-other.position.y)<4.5f)duplicate=true;
   if(!duplicate)bake.reflections.push_back(probe);
  }
- bake.wet=bakeWetness(w,v.origin.z);bake.wear=bakeWear(w);
+ bake.ground=bakeGround(w,v.origin.z,v.nz*v.cellZ);
  v.milliseconds=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
  return bake;
 }
@@ -268,17 +268,29 @@ const ProbeBake* SoftwareRenderer::chunkProbes(const Game& game,int level,const 
  ProbeBakeInput input;input.lampPower.assign(w.lights().size(),1.f);
  std::uint64_t key=1469598103934665603ull;auto mix=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};
  mix(lightKey);mix(game.staticRevision(level));mix(std::uint64_t(game.worldId()));mix(std::uint64_t(level));
- mix(w.definitionIdentity().serial);mix(w.fixtures().size());mix(g_probeSalt);   // the map by its serial: a later map at a freed one's address is not it
+ mix(w.definitionIdentity().serial);mix(w.fixtures().size());mix(w.wearMarks().size());mix(g_probeSalt);   // the map by its serial: a later map at a freed one's address is not it
  // Switchable lamps (a breaker, a timer, a failing tube) stay out of the bake: their power changes
  // in play, so each keeps its own flat room bounce at this frame's power (scene.frag, Scene3D).
  for(size_t i=0;i<w.lights().size();++i)if(w.lights()[i].switchable())input.lampPower[i]=0.f;
  auto collect=[&]{
   try{entry.bake=entry.pending.get();if(entry.bake){++g_probeBakes;g_probeBakeMs=entry.bake->volume.milliseconds;}}catch(const std::exception& e){std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Light probe bake failed on map "<<level<<": "<<e.what()<<'\n';}
+  // The floor may have moved on while the light was baking: keep the newer one.
+  if(entry.bake&&entry.ground&&entry.groundKey!=entry.pendingKey){auto kept=std::make_shared<ProbeBake>(*entry.bake);kept->ground=*entry.ground;entry.bake=kept;}
   entry.pending={};entry.key=entry.pendingKey;++m_probeBakesTaken;
   // The CPU rasteriser's vertex light carries the fill: its cache for this map goes.
   m_chunkLighting[size_t(level)].clear();
  };
  if(entry.pending.valid()&&entry.pending.wait_for(std::chrono::seconds(0))==std::future_status::ready)collect();
+ // The floor does not wait for the light. Brush some grass on in the Builder and the slab under it should break now, not
+ // when the last ray has landed.
+ if(entry.groundPending.valid()&&entry.groundPending.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+  try{entry.ground=entry.groundPending.get();entry.groundKey=entry.groundPendingKey;
+   if(entry.bake&&entry.key!=entry.groundKey){auto next=std::make_shared<ProbeBake>(*entry.bake);next->ground=*entry.ground;entry.bake=next;}
+  }catch(const std::exception& e){entry.groundKey=entry.groundPendingKey;std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Ground bake failed on map "<<level<<": "<<e.what()<<'\n';}
+  entry.groundPending={};}
+ if(entry.bake&&entry.key!=key&&entry.groundKey!=key&&!entry.groundPending.valid()&&!m_environmentInspection){
+  auto copy=std::make_shared<const World>(w);const float z=entry.bake->volume.origin.z,span=entry.bake->volume.nz*entry.bake->volume.cellZ;entry.groundPendingKey=key;
+  entry.groundPending=std::async(std::launch::async,[copy,z,span]{return std::make_shared<const GroundMasks>(bakeGround(*copy,z,span));}).share();}
  if(entry.key!=key&&!entry.pending.valid()){
   // The bake reads a copy of the map, so play (doors, crates, a chunk streamed out) never races it.
   auto copy=std::make_shared<const World>(w);input.emitters=crystalEmitters(w);

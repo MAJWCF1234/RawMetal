@@ -55,7 +55,7 @@
     if(floorTransformSelection){resizeFloorLayout(x,y);return;}
     auto f=objectFields;int schema=schemaFor(f);
     const float resizeSnap=nativeSizedModel(f)?0.f:snap;
-    const bool free=!backgroundTest&&(GetKeyState(VK_MENU)&0x8000);   // Alt: stretch width and depth alone
+    const bool free=!backgroundTest&&(handKey(VK_MENU)&0x8000);   // Alt: stretch width and depth alone
     if(schema<0||!resizeNative(f,schemas[size_t(schema)].fields,resizeHandle,x,y,resizeSnap,free))return;
     doc.replace(size_t(record),f);objectMoved=f!=objectFields;updateInspector();
   }

@@ -40,6 +40,8 @@ HDR targets and outside VR, where stereo projection differs.
 - **Grade:** saturation 1.08, a faint cool lift in shadows and a warm tint in
   highlights.
 
+In the dark, [dark vision](dark-vision.md) takes the picture over in the composite, after the TAA and before the display curve.
+
 ## Controls
 
 - Console `r_post on|off|ao` (`ao` shows the occlusion buffer).

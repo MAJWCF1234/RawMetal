@@ -69,5 +69,6 @@ inline bool footstepSound(Sound s){return (s>=Sound::Metal1&&s<=Sound::Concrete4
 // mixed at the listener. NaN retains legacy events without authored elevation.
 // aiRadius: how far the AI hears it (0: by its kind and gain; below 0: never,
 // a sound for the player's ears alone).
-struct SoundEvent { Sound sound; Vec2 position{}; float gain=1, pitch=1; bool spatial=false; float radius=17; float z=std::numeric_limits<float>::quiet_NaN(); int speech=-1; size_t speaker=0; int speechPriority=0; float aiRadius=0;int owner=-1; };
+struct SoundEvent { Sound sound; Vec2 position{}; float gain=1, pitch=1; bool spatial=false; float radius=17; float z=std::numeric_limits<float>::quiet_NaN(); int speech=-1; size_t speaker=0; int speechPriority=0; float aiRadius=0;int owner=-1;
+ bool told=false; };   // told: every machine in a match has this one already (or it came from the host): not passed on
 }

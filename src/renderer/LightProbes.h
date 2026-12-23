@@ -56,7 +56,7 @@ struct ProbeBakeInput {
  int threads=0;
 };
 // wet: where the map is wet (Wetness.h), baked with the probes over the same 24 x 24 m.
-struct ProbeBake {IrradianceVolume volume;std::vector<ReflectionProbe> reflections;WetnessMask wet;std::vector<std::uint32_t> wear;};
+struct ProbeBake {IrradianceVolume volume;std::vector<ReflectionProbe> reflections;GroundMasks ground;};
 
 // Scale from a probe's stored value to the fill light scene.frag adds (in the lamps' units), and the
 // soft shoulder both renderers put on it so a room of many lamps fills and never floods.

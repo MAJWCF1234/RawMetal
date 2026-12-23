@@ -148,6 +148,7 @@ struct LabAccess {
  // Keep the actual mixed voice of one sound, for measuring an impact separately from its gunshot.
  static void onlySound(AudioEngine& a,Sound sound){std::erase_if(a.m_voices,[&](const auto& v){return v.sound!=sound;});}
  // Water (WaterFx.cpp): a splash raised as the game raises one; what the AI hears this frame.
+ static WaterField& waterField(Game& g){return g.m_waterField;}
  static void waterSplash(Game& g,Point3 at,float power,WaterSplashKind kind,float delay=0){g.raiseWaterSplash(g.m_level,at,{0,0,-1},power,kind,delay);}
  static std::vector<AiStimulus> stimuli(const Game& g){return g.aiStimuli();}
  static Vec2& velocity(Game& g){return g.m_velocity;}
@@ -174,6 +175,12 @@ struct LabAccess {
  static std::vector<SoundEvent>& sounds(Game& g){return g.m_sounds;}
  static void breakClutter(Game& g,size_t index,Point3 direction){g.breakClutter(g.m_level,index,direction);g.landShards();}
  static void blastProps(Game& g,Point3 at,bool tiles){g.blastProps(at,tiles);}
+ static void upset(Game& g,size_t actor,Point3 at,Vec2 push,float hurt){g.upset(actor,at,push,hurt);}
+ static void hurtNpc(Game& g,size_t actor,float amount,Vec2 from){g.damageFriendly(actor,amount,from);}
+ static void steady(Game& g){g.m_balance={};}
+ static void balanceStep(Game& g,float dt){g.updateBalance(dt);}
+ static void bareHands(Game& g){g.m_weaponEquipped=false;g.m_holster=1;}
+ static void heatStep(Game& g,float dt){g.updateHeat(dt);}
  // The player's hand on the prop in front of him (or off the one he holds), as the use key does.
  static bool grab(Game& g){return g.interactClutter();}
  static int held(const Game& g){return g.m_heldClutter;}

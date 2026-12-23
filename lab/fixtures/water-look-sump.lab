@@ -1,0 +1,6 @@
+# Standing water: sump works (tubes: water-look).
+map 49
+camera 8 5.2 -999 90 -28
+scenery-only
+size 960 540
+frames 6

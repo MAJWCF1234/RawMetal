@@ -24,7 +24,7 @@ The window is four panels: **Tools** (with a **Map** page), **Plan (2D)**, **3D 
 - The three title buttons **float**, **tuck** (into an edge tab; click it to return) and **close**.
 - **Drag a picture's title** onto the other picture to trade places; **drag the gap** to share the middle.
 - **Layout** (toolbar) or **View** (menu) reopens panels and resets everything.
-- **Looks**, top right: Monochrome (default), Enemymouse, Spectrum, Cinder, Cream (the old one).
+- **Looks**, top right: Monochrome, Enemymouse, Spectrum, Cinder, Cream (the old one), Lantern (default).
 
 The person's choice is kept in `layout.txt` and `theme.txt` beside the program. Floating is not remembered.
 
@@ -32,6 +32,18 @@ Code: `editor/NativeSkin.inc` (themes, line icons) and `editor/NativeDockMethods
 Colour credits: Monochrome follows the Monochrome KDE scheme; Enemymouse, Spectrum and Cinder follow
 [dear-imgui-styles](https://github.com/GraphicsProgramming/dear-imgui-styles) (MIT). Docking behaviour is
 modelled on Qt Advanced Docking System; none of its code is used.
+
+### The Inspector (2026-12-22, `editor/NativeCozy.inc`)
+- **Colours:** each page of tools has one (Build, Decor, People, Logic, World), and its tiles, cards and bars follow it.
+- **The card** at the top names what is in hand or picked, with its picture. Turn, Copy, Delete and the prefab buttons
+  show only when something is picked.
+- **Bars:** drag a number, or click it to type. Shift is finer. A whole drag is one Undo. **Bigger, smaller** sizes a model whole.
+- **Words and switches** come from the label: write it as `Leaf (0 standard, 1 steel)` and the row offers the words;
+  `(1 yes)` makes a switch. A range such as `(0 clear - 1 black)` stays a bar.
+- **Pictures** pick plants (Nature), people (Person) and creatures (Creature).
+- `key=value` rows and record names are under **Advanced**.
+- The old boxes are still there under the bars and hold the values; `apply()` and the tests read those.
+- To look for drawing faults in a `--shots` script: `onscreen`, `flick X Y N`, `peek FILE`. `shot` repaints first and hides them.
 
 ## The friendly layout (2026-11)
 
@@ -204,23 +216,57 @@ While the button is held the 3D view shows it hanging (the usual ghost). In play
 sways, parts round whoever walks through it, drapes over things and swings when shot;
 the lab tubes `cloth` and `cloth-room` play it.
 
+Curtains and straps burn: up faster than across, in holes, and what the fire cuts loose
+falls. Cables don't. The inspector's `burns` (0 never, 1 always) says otherwise for one
+cloth, and `alight` = 1 has it burning when the map starts.
+
+### Weathering
+
+**Weathering** (Decor page) paints what time and people have done: **Dirt**, **Cracks**, **Damp**, **Rust**, **Worn** and
+**Oil**, each a picture on the right, with two sliders, **Brush size** and **How bad**. Brush straight onto floors, walls,
+blocks and ceilings in the 3D view, where a ring shows what the brush covers; on the plan it paints the floor, or the face
+of the wall you press on at chest height. **Clean**, or Alt with any of the others, wipes it off, part of a stain
+included. One Ctrl+Z takes a stroke back.
+
+The marks are `WEAR` records (docs/Systems/map-format.md), and the engine fits them to the room: dirt gathers in corners,
+cracks at edges and doorways, damp rises from the floor and runs down walls, rust bleeds from what is bolted up. A map
+holds 512 wear marks across all kinds. `--weather-test` (`NativeWeatherTool.inc`, `NativeWeatherRegression.inc`); the
+`weather` line of a `--shots` script paints a stroke.
+
 ### Growth
 
 **Growth** (Decor page) is a brush that paints a building going back to green:
-- **Grow**: Ivy on walls, Moss on walls, Hanging creepers, Grass through the floor,
+- **Grow**: Ivy on walls, Moss on walls, Hanging creepers, Grass and bracken,
   Moss on the floor, or Overgrown (all of it).
 - **Brush**: Grow or Erase (Alt erases too).
 - **Brush size** 0.5 - 5 m, **Density** sparse to dense, **Size** small to large.
 - **Seed**: empty is random; a number repeats a stroke exactly.
 
-It finds the surfaces under the brush itself: runs of `#` tiles and the sides of
-tall blocks for ivy and moss (flat on the face, turned out, never wider than the
-face), the ceiling and the lips of ledges (blocks standing clear of floor and
-ceiling) for creepers, and the floor and ledge tops for grass. Walls, water and
-blocks stay clear. Every piece is an ordinary `FIXTURE` (solid 0) of a purchased
-model, so the inspector, copy and prefabs handle it. Creepers are hanging plants:
+Aim the plan cursor at the span of a doorway, close to the side you want.
+The wall brushes favour the nearest header and fit growth between its edges
+and above the opening. Move to either side to paint the wall itself.
+
+**Moss on the floor** weathers the existing finish with a feathered mark.
+**Density** sets the amount of decay as well as plant spacing. The last stroke
+wins: paint Sparse over Dense to thin it out. The wood, tiles and trim remain editable.
+Growth stays on the brush's side of a wall, keeps off the holes a Breach or a
+Window wall cuts, and grass thins out toward the brush's rim.
+Low growth comes in patches with bare ground between them: tall in the middle, short at
+the edge, thicker along walls, worn away at doors, with bracken in stands of its own.
+The floor breaks up under it: cracks, lifted pieces and soil round every plant, as you brush.
+Erase or move the plants and the slab is whole again.
+The gaps belong to the place, so brushing again keeps them. The two smallest brushes
+fill in where you aim them.
+A straight stroke is one mark, so long strokes are cheap.
+A stroke takes one Undo. The GPU preview and Play render the marks after
+the light probes update. A map can hold 512 wear marks across all kinds.
+
+Plant models on walls, ledges and the ground are ordinary non-solid
+`FIXTURE` records. Floor decay uses `WEAR` kind 3. Existing placed moss
+models are preserved until erased. Creepers are hanging plants:
 in play they drift, part as you walk through and flinch when shot. A stroke is one
-Ctrl+Z. `--growth-test` (and `--editing-test`) drives it, with pictures in
+Ctrl+Z. A `--shots` script paints with it too (`grow`, then `saveas`; see
+`editor/NativeShots.inc`). `--growth-test` (and `--editing-test`) drives it, with pictures in
 `.build/interaction/growth-ivy.bmp` and `growth-tool.bmp`; the lab tubes `growth`
 and `atrium` play it. `--atrium-pictures` opens the Starter Map (old)'s atrium and pictures the
 Window wall tool mid-drag, the picked storefront's fields, the Breach tool and the Growth brush, the

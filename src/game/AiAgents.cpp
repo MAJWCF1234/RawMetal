@@ -349,7 +349,7 @@ void Game::pointSkinbot(Vec2 at){
 void Game::soundSkinbot(int level,SoundEvent event){
  if(m_match)m_match->sendSkinbotSound(level,event);
  if(!inPlayerFrame(level))return;
- event.position+=chunkOffset(level)-chunkOffset(m_level);
+ event.position+=chunkOffset(level)-chunkOffset(m_level);event.told=true;
  m_sounds.push_back(event);
 }
 

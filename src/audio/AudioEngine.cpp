@@ -14,7 +14,7 @@
 #include <chrono>
 namespace retro {
 namespace {
-enum class AmbientKind : std::uint64_t { Wings=1, Machine=2, Water=3, Fire=4, Anomaly=5, Authored=6, Scrape=7, Roll=8, Skinbot=9 };
+enum class AmbientKind : std::uint64_t { Wings=1, Machine=2, Water=3, Fire=4, Anomaly=5, Authored=6, Scrape=7, Roll=8, Skinbot=9, Burning=10 };
 // Loops that crossfade their tail into their head (no click on wrap).
 // Area score: the loop for each MusicCue after Default (Freight keeps its
 // original track and resource; the rest follow the zone sounds in order, and
@@ -456,6 +456,10 @@ void AudioEngine::update(const Game& game,bool focused){
    for(const auto& hazard:world.hazards()){Vec2 centre=Vec2{(hazard.x1+hazard.x2)*.5f,(hazard.y1+hazard.y2)*.5f}+shift;
     if(hazard.kind==Hazard::Kind::Fire)loop(ambientEmitter(AmbientKind::Fire,level,fires++),Sound::FireCrackle,centre,.55f,hazard.bottom+.4f);
     else if(hazard.kind==Hazard::Kind::Anomaly)loop(ambientEmitter(AmbientKind::Anomaly,level,anomalies++),Sound::AnomalyHum,centre,.4f,hazard.bottom+1.f);}}
+  // And what has been set alight since (game/Heat.cpp), louder the bigger it burns; the three that matter most here.
+  {std::array<const heat::Fire*,3> loud{};auto weight=[&](const heat::Fire& f){return f.strength*(.3f+f.half)/(1+lengthSq(Vec2{f.at.x,f.at.y}+shift-game.player().pos)*.05f);};
+   for(const auto& f:game.fires()){if(f.level!=level||f.kind!=heat::Kind::Flame)continue;const heat::Fire* in=&f;for(auto& at:loud)if(in&&(!at||weight(*in)>weight(*at)))std::swap(at,in);}
+   for(const auto* f:loud)if(f){const auto id=ambientEmitter(AmbientKind::Burning,level,f->seed);loop(id,Sound::FireCrackle,Vec2{f->at.x,f->at.y}+shift,std::clamp((.15f+f->half)*f->strength,.08f,.6f),f->at.z+.2f,11.f);rubs.push_back(id);}}
   // Props sliding and rolling (RigidClutter.cpp: Clutter::scrapeLevel and rollLevel, from their contacts' slide and roll
   // speeds): the bank's dragged-metal sound, looped while it moves, pitched and weighted by what the prop is made of, and
   // lower and softer for a roll's rumble than for a scrape. Gone the moment the prop is still.
@@ -473,7 +477,7 @@ void AudioEngine::update(const Game& game,bool focused){
  std::erase_if(m_voices,[&](const auto&v){return v.loop&&v.sound==Sound::Wings&&v.emitter>0&&std::find(wings.begin(),wings.end(),v.emitter)==wings.end();});
  // A prop's scrape or roll that was not offered this update has stopped.
  std::sort(rubs.begin(),rubs.end());
- std::erase_if(m_voices,[&](const auto&v){const auto kind=std::uint64_t(v.emitter)>>48;return v.emitter>0&&(kind==std::uint64_t(AmbientKind::Scrape)||kind==std::uint64_t(AmbientKind::Roll))&&!std::binary_search(rubs.begin(),rubs.end(),v.emitter);});
+ std::erase_if(m_voices,[&](const auto&v){const auto kind=std::uint64_t(v.emitter)>>48;return v.emitter>0&&(kind==std::uint64_t(AmbientKind::Scrape)||kind==std::uint64_t(AmbientKind::Roll)||kind==std::uint64_t(AmbientKind::Burning))&&!std::binary_search(rubs.begin(),rubs.end(),v.emitter);});
  // Zone beds follow the ground under the player: wind always, louder on the
  // high cordon; birds in woods and meadows; crickets in the open; all silent
  // outside the zone.

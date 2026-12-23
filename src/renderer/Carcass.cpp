@@ -36,7 +36,7 @@ void knobs(){ToneStart=tune("carcass.tone",0);ToneTime=tune("carcass.toneTime",.
  Passes=std::max(1,int(tune("carcass.passes",4)));SubSteps=std::max(1,int(tune("carcass.substeps",7)));VelocityRounds=std::max(1,int(tune("carcass.vrounds",3)));
  StaticGrip=tune("carcass.static",.9f);KineticGrip=tune("carcass.kinetic",.8f);Hold=tune("carcass.hold",.0015f);GroundDamp=tune("carcass.groundDamp",8);ProbeStep=tune("carcass.probe",.01f);
  RestSpeed=tune("carcass.rest",.08f);CollideStep=tune("carcass.collideStep",.05f);MaxLift=tune("carcass.maxLift",.02f);FadeDamp=tune("carcass.fade",4);FadeFrom=tune("carcass.fadeFrom",2.5f);WallLook=tune("carcass.wallLook",.03f);QuietFor=tune("carcass.quietFor",.3f);SettleFeed=tune("carcass.settleFeed",.008f);}
-long long Steps=0;double StepMs=0;
+long long Steps=0;double StepMs=0,StepParts[6]{};
 }
 // A body's state on Vectra (stepVectra): its sections' bodies, kept while it lasts, and its joints.
 struct Carcass::VectraState {
@@ -47,7 +47,10 @@ struct Carcass::VectraState {
  int easing=0; // ticks spent easing a settled body out of the floor with the solver stopped (0: not at it)
  // Each section's outermost skin (rest coordinates): the vertices farthest out over many ways, which meet the floor and
  // the walls along with its points, so no corner of its mesh goes into them between the points.
- struct SkinPoint {Point3 rest{},probe{1e9f,1e9f,1e9f},safe{};float floor=-100;};std::vector<std::vector<SkinPoint>> skin;};
+ struct SkinPoint {Point3 rest{},probe{1e9f,1e9f,1e9f},safe{};float floor=-100;};std::vector<std::vector<SkinPoint>> skin;
+ // The tick at hand: the hand's joint, whether something is moving into him, and as a guest in the props' space where
+ // his bodies went in it and whether this is the second half of the tick.
+ vectra::Joint holdJoint;Point3 handAt{},handWay{};bool holdAdded=false,handKept=false,movers=false,half=false;int first=0;};
 namespace {
 // RM_CARCASS clears features for comparison: bit 1 no joint limits, 2 no death tone, 4 no self-collision,
 // 8 the old straight seam blend, 16 no solids (props, movers), 32 no hull points, 64 no sweep of fast points and walls hold only points once clear of them by their reach (as before)
@@ -97,6 +100,7 @@ Turn decompose(const float r[4],Point3 axis,Point3 bendAxis,Point3 sideAxis){
 }
 long long Carcass::stepsTaken(){return Steps;}
 double Carcass::stepMilliseconds(){return StepMs;}
+const double* Carcass::stepParts(){return StepParts;}
 int Carcass::joints(bool seamsOnly)const{int n=0;for(auto&j:m_joints)if(!seamsOnly||j.seam)++n;return n;}
 Point3 Carcass::carry(const Section& s,Point3 rest)const{Point3 d=rest-s.restCentre;return s.centre+s.axes[0]*d.x+s.axes[1]*d.y+s.axes[2]*d.z;}
 bool Carcass::neighbours(int a,int b)const{for(auto&j:m_joints)if(!j.cut&&((j.a==a&&j.b==b)||(j.a==b&&j.b==a)))return true;return false;}
@@ -580,6 +584,11 @@ void Carcass::advance(const World& world,float toAge){
 
 int Carcass::advanceLimited(const World& world,float toAge,int maxSteps,std::chrono::steady_clock::time_point deadline){
  if(!built())return 0;
+ // The props' solver has him (BodyGuest.h) and keeps his time. If it has fallen behind (a hitch), what was missed is let go:
+ // paid back all at once it would be a fast-forward.
+ // (Taken by the frame: a map the player has left steps nothing, and he must not hang in the air waiting for it.)
+ if(m_adopted&&toAge<1e3f){if(m_adoptedAt<0)m_adoptedAt=toAge;if(toAge-m_adoptedAt>.25f||toAge<m_adoptedAt){m_adopted=false;m_adoptedAt=-1;if(m_vectra)m_vectra->half=false;}}
+ if(m_adopted){const float behind=toAge-m_age;if(toAge<1e3f&&(m_asleep?behind>0:behind>2*Tick)){m_age+=behind;m_woke+=m_asleep?0:behind;}return 0;}
  if(m_asleep){
   // Asleep it wakes only when something moves into it: a thrown crate, a creature walking through it.
   bool woken=false;
@@ -848,7 +857,7 @@ void Carcass::hold(int section,Point3 local,Point3 target){
  m_holdTarget=target;
  if(m_asleep){m_asleep=false;m_woke=m_age;m_dirty=true;if(m_vectra)m_vectra->wake=true;}
  m_shoved=true;m_quiet=0;m_ease.clear();m_glide=false;m_lastFeed=false;}
-void Carcass::letGo(){if(m_hold<0)return;m_hold=-1;m_woke=m_age;m_quiet=0;if(m_vectra)m_vectra->wake=true;}
+void Carcass::letGo(){if(m_hold<0)return;m_hold=-1;if(m_vectra)m_vectra->handKept=false;m_woke=m_age;m_quiet=0;if(m_vectra)m_vectra->wake=true;}
 Carcass::Follow Carcass::following()const{
  Follow out;out.reserve(m_sections.size());for(const auto&s:m_sections)out.push_back({s.q[0],s.q[1],s.q[2],s.q[3],s.com.x,s.com.y,s.com.z,s.vel.x,s.vel.y,s.vel.z});return out;}
 bool Carcass::follow(const Follow& sections,bool asleep){
@@ -868,7 +877,14 @@ namespace {
 // Whether every section's body is asleep by the solver's own rule.
 bool asleep0(const vectra::Space& space,int sections){bool all=sections>0;for(int k=0;k<sections;++k)all&=space.bodies[size_t(k)].sleeping;return all;}
 }
-void Carcass::stepVectra(const World& world){
+namespace {
+constexpr int GuestId=1<<19;   // guests' lasting body ids: over every prop's, chain's, man's and hand's
+vectra::Material fleshMaterial(){return {tune("carcass.vstatic",1.f),tune("carcass.vkinetic",.85f),0,tune("carcass.vroll",.03f)};}
+float sunk(){return tune("carcass.vsunk",.04f);}
+// Which of his sections a body is, in his own space or as a guest: -1 a thing near him, -2 the hand on him.
+int ownPart(int user){if(!vectra::isGuest(user))return user;const int p=vectra::guestPart(user);return p==vectra::GuestHand?-2:p>=vectra::GuestSolid?-1:p;}
+}
+bool Carcass::vectraReady(const World& world){
  using namespace vectra;
  const auto started=std::chrono::steady_clock::now();
  if(!m_bodies)bodies();knobs();
@@ -877,7 +893,7 @@ void Carcass::stepVectra(const World& world){
  auto at=[&](const Section&s,Point3 rest){const Point3 d=rest-s.comRest;return s.com+s.axes[0]*d.x+s.axes[1]*d.y+s.axes[2]*d.z;};
  // A man weighs 75 kg (a body of another size by its volume), shared by the sections' points.
  float points=0;for(const auto&s:m_sections)if(live(s))points+=s.mass;const float kg=75.f*std::pow(std::max(.3f,m_size/1.9f),3.f)/std::max(1.f,points);
- const Material flesh{tune("carcass.vstatic",1.f),tune("carcass.vkinetic",.85f),0,tune("carcass.vroll",.03f)};
+ const Material flesh=fleshMaterial();
  // The velocities each section has, from its points (when a round or a blast pushed them, and at the start).
  auto fromPoints=[&](Section& s){axesOf(s.q,s.axes);s.com=carry(s,s.comRest);Point3 v{};for(int i:s.members){const auto&p=m_particles[size_t(i)];if(p.region>=0)v=v+(p.x-p.previous);}v=v*(1/(s.mass*Tick));
   Point3 L{};for(int i:s.members){const auto&p=m_particles[size_t(i)];if(p.region<0)continue;L=L+cross3(p.x-s.com,(p.x-p.previous)*(1/Tick)-v);}
@@ -898,6 +914,7 @@ void Carcass::stepVectra(const World& world){
    Body body;body.shape=&sh;body.x=s.com;body.q=Quat{s.q[0],s.q[1],s.q[2],s.q[3]}.normalized();body.v=s.vel;body.w=s.spin;body.material=flesh;body.invMass=1/(s.mass*kg);
    M3 inv;for(int u=0;u<3;++u)for(int v=0;v<3;++v)inv.m[u][v]=s.invInertia[u*3+v]/kg;body.invInertiaLocal=inv;body.inertiaLocal=inv.inverse();body.updateInertia();
    body.linearDamping=tune("carcass.vdamp",.1f);body.angularDamping=tune("carcass.vspin",1.f);body.id=k;body.user=k;
+   body.sleepLinear=space.settings.sleepLinear;body.sleepAngular=space.settings.sleepAngular;body.sleepAfter=space.settings.sleepTime;
    vs.bodyOf[size_t(k)]=int(space.bodies.size());space.bodies.push_back(body);}
   vs.sections=int(space.bodies.size());vs.kicked=false;
   // The skin each section meets the world by: its vertices farthest along 96 ways spread over the sphere.
@@ -922,7 +939,7 @@ void Carcass::stepVectra(const World& world){
     space.bodies[size_t(vs.bodyOf[size_t(k)])].x=s.com;}
    measure();m_age+=Tick;m_dirty=true;m_motion=.001f;
    if(!under||++vs.easing>40){for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=true;b.v={};b.w={};b.sleepTime=0;}vs.easing=0;m_asleep=true;}
-   ++Steps;StepMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();return;}}
+   ++Steps;StepMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();return false;}}
  // ---- Pushed since the last step: from the points.
  if(vs.kicked){vs.kicked=false;for(int k=0;k<R;++k){auto&s=m_sections[size_t(k)];if(!live(s)||vs.bodyOf[size_t(k)]<0)continue;fromPoints(s);auto&b=space.bodies[size_t(vs.bodyOf[size_t(k)])];b.v=s.vel;b.w=s.spin;}}
  if(vs.wake){vs.wake=false;for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=false;b.sleepTime=0;}}
@@ -934,7 +951,7 @@ void Carcass::stepVectra(const World& world){
     vs.paired[size_t(jt.a)*size_t(R)+size_t(jt.b)]=vs.paired[size_t(jt.b)*size_t(R)+size_t(jt.a)]=1;
     // Which side is the child (its limits are about its own axes).
     int child=-1;for(int c:{jt.a,jt.b})if(m_sections[size_t(c)].joint==j&&m_sections[size_t(c)].parent==(c==jt.a?jt.b:jt.a))child=c;
-    vectra::Joint J;J.kind=JointKind::Ball;J.key=std::uint64_t(j+1);J.positionCorrection=true;J.lockHertz=lockHertz;J.lockDamping=1;
+    vectra::Joint J;J.kind=JointKind::Ball;J.key=std::uint64_t(j+1);J.positionCorrection=true;J.projectSlack=space.settings.projectSlack;J.lockHertz=lockHertz;J.lockDamping=1;
     if(child>=0&&m_sections[size_t(child)].limited&&!(switchedOff()&1)){const auto&s=m_sections[size_t(child)];const auto&p=m_sections[size_t(s.parent)];
      J.a=vs.bodyOf[size_t(s.parent)];J.b=vs.bodyOf[size_t(child)];
      // The limits' frame in bind space (x the bend axis, y the side, z the twist), carried by each body's bind turn: the
@@ -951,17 +968,6 @@ void Carcass::stepVectra(const World& world){
     else{J.a=vs.bodyOf[size_t(jt.a)];J.b=vs.bodyOf[size_t(jt.b)];J.anchorA=jt.rest-m_sections[size_t(jt.a)].comRest;J.anchorB=jt.rest-m_sections[size_t(jt.b)].comRest;}
     vs.joints.push_back(J);}
    space.constraints.clear();for(auto&J:vs.joints)space.constraints.push_back(&J);vs.friction.clear();}}
- // ---- The props near it: kinematic boxes, going at their share of their own speed (rebuilt each step).
- space.bodies.resize(size_t(sections));vs.solidShapes.clear();bool movers=false;
- if(!(switchedOff()&16))for(const auto&o:m_solids){const float reach=m_radius+span(o.half)+.3f;const Point3 d=o.centre-m_centre;if(dot3(d,d)>reach*reach||o.half.x<=0)continue;
-  vs.solidShapes.emplace_back();Shape& sh=vs.solidShapes.back();sh.add(PartKind::Box,{},o.half);sh.finish();Body body;body.shape=&sh;body.x=o.centre;body.q=Quat::axisAngle({0,0,1},o.yaw);
-  body.kinematic=true;body.invMass=0;body.v=o.velocity*o.shove;
-  // One going through it (a thrown crate) is a spring, not a wall: it shoves the body by its share, never presses one part into another.
-  if(dot3(o.velocity,o.velocity)>.15f*.15f){body.softHertz=tune("carcass.vshoveHertz",12.f);movers=true;}
-  body.material={.8f,.7f,0,.01f};body.id=1000+int(space.bodies.size());body.user=-1;space.bodies.push_back(body);}
- // While a prop goes through it the limits are held by the solver alone: put back by position they would press one part
- // into another against the prop.
- space.settings.projectIterations=movers?0:std::max(0,int(tune("carcass.vproject",2)));
  // Friction at the joints never holds him up against his own weight: crouched on bent knees with his hips well over
  // what is under them (leant on a bed's end, a rail), it is let go, so he slumps down as dead weight does. Lying,
  // sitting slumped, or draped over an edge on straight legs, it holds, and a limb lands and stays.
@@ -974,28 +980,45 @@ void Carcass::stepVectra(const World& world){
    crouched=m_motion<tune("carcass.vcrouchStill",.01f)&&kn>0&&hips<1e8f&&hips>tune("carcass.vcrouchHips",.3f)&&knees/float(kn)>tune("carcass.vcrouchKnees",40.f)*.01745f;}
   const float share=crouched?0.f:1.f;
   for(size_t i=0;i<vs.joints.size();++i)vs.joints[i].frictionTorque=vs.friction[i]*share;}
-  // ---- A hand on him: a point with no body of its own at the hand, and a soft ball joint from it to the place held.
- vectra::Joint holdJoint;bool holdAdded=false;
- if(m_hold>=0&&m_hold<R&&vs.bodyOf[size_t(m_hold)]>=0){
-  vs.solidShapes.emplace_back();Shape& sh=vs.solidShapes.back();sh.add(PartKind::Box,{},{.005f,.005f,.005f});sh.finish();
-  Body anchor;anchor.shape=&sh;anchor.kinematic=true;anchor.invMass=0;
-  // The hand moves smoothly from where it was last tick (no faster than 6 m/s, so a snapped view cannot fling him).
-  {Point3 way=m_holdTarget-m_holdFrom;const float far=span(way),most=6.f*Tick;if(far>most)way=way*(most/far);anchor.x=m_holdFrom;anchor.v=way*(1/Tick);m_holdFrom=m_holdFrom+way;}
-  anchor.user=-2;anchor.id=999;
-  holdJoint.kind=JointKind::Ball;holdJoint.key=1000000;holdJoint.a=int(space.bodies.size());holdJoint.b=vs.bodyOf[size_t(m_hold)];
-  holdJoint.anchorA={0,0,0};holdJoint.anchorB=m_holdLocal-m_sections[size_t(m_hold)].comRest;
-  holdJoint.lockHertz=tune("carcass.holdHertz",7.f);holdJoint.lockDamping=1;
-  space.bodies.push_back(anchor);space.constraints.push_back(&holdJoint);holdAdded=true;
-  for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=false;b.sleepTime=0;}}
- // ---- What meets what. Joined sections do not meet; the others meet by their skins (pairContacts).
- const auto& paired=vs.paired;
- space.filter=[&](const Space& sp,int a,int b){const int ua=sp.bodies[size_t(a)].user,ub=sp.bodies[size_t(b)].user;if(ua==-2||ub==-2)return false;if(ua<0||ub<0)return true;if(switchedOff()&4)return false;return !paired[size_t(ua)*size_t(R)+size_t(ub)];};
- // The skin points of one against the other's capsule (Carcass::depthIn's measure), both ways: a manifold of one point
- // per skin point within reach, its normal out of the capsule.
- space.pairContacts=[&](Space& sp,int ia,int ib,float margin,std::vector<Manifold>& out){const Body& A=sp.bodies[size_t(ia)];const Body& B=sp.bodies[size_t(ib)];if(A.user<0||B.user<0)return false;
-  auto oneWay=[&](int ip,int ic){const Body& P=sp.bodies[size_t(ip)];const Body& C=sp.bodies[size_t(ic)];const auto&own=m_sections[size_t(P.user)];const auto&o=m_sections[size_t(C.user)];if(o.ru<=0)return;
+ if(m_pieces>1)for(int k=0;k<sections;++k)space.bodies[size_t(k)].pushout=tune("carcass.vpushout",4.f);   // a blast drives pieces deep: 1 m/s never catches them
+ return true;}
+// The bodies that are only near him: the living, and (in his own space) the props, as kinematic boxes; and the hand on him,
+// a point with no body of its own and a soft ball joint from it to the place held. Rebuilt each step. In the props' space
+// (index >= 0) the props are there in person.
+void Carcass::vectraNear(vectra::Space& space,int index,bool props){
+ using namespace vectra;auto& vs=*m_vectra;const int R=int(m_sections.size());vs.solidShapes.clear();vs.movers=false;vs.holdAdded=false;int number=0;
+ if(!(switchedOff()&16))for(const auto&o:m_solids){if(o.prop&&!props)continue;const float reach=m_radius+span(o.half)+.3f;const Point3 d=o.centre-m_centre;if(dot3(d,d)>reach*reach||o.half.x<=0||number>=GuestHand-GuestSolid)continue;
+  vs.solidShapes.emplace_back();Shape& sh=vs.solidShapes.back();sh.add(PartKind::Box,{},o.half);sh.finish();Body body;body.shape=&sh;body.x=o.centre+o.velocity*(vs.half?Tick*.5f:0.f);body.q=Quat::axisAngle({0,0,1},o.yaw);
+  body.kinematic=true;body.invMass=0;body.v=o.velocity*o.shove;
+  // One going through it (a thrown crate) is a spring, not a wall: it shoves the body by its share, never presses one part into another.
+  if(dot3(o.velocity,o.velocity)>.15f*.15f){body.softHertz=tune("carcass.vshoveHertz",12.f);vs.movers=true;}
+  body.material={.8f,.7f,0,.01f};body.id=index<0?1000+int(space.bodies.size()):GuestId+index*GuestStride+GuestSolid+number;body.user=index<0?-1:guestUser(index,GuestSolid+number);++number;space.bodies.push_back(body);}
+ if(m_hold<0||m_hold>=R||vs.bodyOf[size_t(m_hold)]<0)return;
+ vs.solidShapes.emplace_back();Shape& sh=vs.solidShapes.back();sh.add(PartKind::Box,{},{.005f,.005f,.005f});sh.finish();
+ Body anchor;anchor.shape=&sh;anchor.kinematic=true;anchor.invMass=0;
+ // The hand moves smoothly from where it was last tick (no faster than 6 m/s, so a snapped view cannot fling him).
+ if(!vs.half){Point3 way=m_holdTarget-m_holdFrom;const float far=span(way),most=6.f*Tick;if(far>most)way=way*(most/far);vs.handAt=m_holdFrom;vs.handWay=way*(1/Tick);m_holdFrom=m_holdFrom+way;}
+ anchor.x=vs.handAt+vs.handWay*(vs.half?Tick*.5f:0.f);anchor.v=vs.handWay;
+
+ anchor.user=index<0?-2:guestUser(index,GuestHand);anchor.id=index<0?999:GuestId+index*GuestStride+GuestHand;
+ // (Its impulses are the last step's: the joint itself is kept while the hand is.)
+ auto& J=vs.holdJoint;if(!vs.handKept){J=vectra::Joint{};vs.handKept=true;}
+ J.kind=JointKind::Ball;J.a=int(space.bodies.size());J.b=vs.first+vs.bodyOf[size_t(m_hold)];
+ J.anchorA={0,0,0};J.anchorB=m_holdLocal-m_sections[size_t(m_hold)].comRest;
+ J.lockHertz=tune("carcass.holdHertz",7.f);J.lockDamping=1;
+ J.lockForce=tune("carcass.holdForce",900.f);   // two hands pull so hard and no harder, so what lies on him counts
+ space.bodies.push_back(anchor);space.constraints.push_back(&J);vs.holdAdded=true;
+ for(int k=0;k<vs.sections;++k){auto&b=space.bodies[size_t(vs.first+k)];b.sleeping=false;b.sleepTime=0;}}
+// ---- What meets what. Joined sections do not meet; the others meet by their skins (skinContacts).
+bool Carcass::sectionsMeet(const vectra::Body& a,const vectra::Body& b)const{
+ const int ua=ownPart(a.user),ub=ownPart(b.user),R=int(m_sections.size());if(ua==-2||ub==-2)return false;if(ua<0||ub<0)return ua>=0||ub>=0;if(switchedOff()&4)return false;return !m_vectra->paired[size_t(ua)*size_t(R)+size_t(ub)];}
+// The skin points of one against the other's capsule (Carcass::depthIn's measure), both ways: a manifold of one point
+// per skin point within reach, its normal out of the capsule.
+bool Carcass::skinContacts(vectra::Space& sp,int ia,int ib,float margin,std::vector<vectra::Manifold>& out){using namespace vectra;const Material flesh=fleshMaterial();
+ const Body& A=sp.bodies[size_t(ia)];const Body& B=sp.bodies[size_t(ib)];if(ownPart(A.user)<0||ownPart(B.user)<0)return false;
+  auto oneWay=[&](int ip,int ic){const Body& P=sp.bodies[size_t(ip)];const Body& C=sp.bodies[size_t(ic)];const int cu=ownPart(C.user);const auto&own=m_sections[size_t(ownPart(P.user))];const auto&o=m_sections[size_t(cu)];if(o.ru<=0)return;
    const Point3 axis=o.capB-o.capA;const float len=span(axis);const Point3 U=len>1e-6f?axis*(1/len):Point3{0,0,1};const float rw=std::min(o.ru,o.rv);const float reach=o.capReach+margin;
-   for(int i:own.members){const auto&pt=m_particles[size_t(i)];if(pt.region<0||pt.hull||(C.user<32&&(pt.ignore>>C.user&1u)))continue;
+   for(int i:own.members){const auto&pt=m_particles[size_t(i)];if(pt.region<0||pt.hull||(cu<32&&(pt.ignore>>cu&1u)))continue;
     const V3 w=P.toWorld(pt.rest);const V3 rel=w-C.x;if(dot(rel,rel)>reach*reach)continue;const Point3 l=C.q.unrotate(rel)+C.shape->com;
     const float t=std::clamp(dot3(l-o.capA,U),0.f,len);const Point3 off=l-(o.capA+U*t);const float u=dot3(off,o.capU)/o.ru,v=dot3(off,o.capV)/o.rv,ww=dot3(off,U)/rw;
     const float rho=std::sqrt(u*u+v*v+ww*ww);if(rho<1e-4f)continue;
@@ -1003,19 +1026,20 @@ void Carcass::stepVectra(const World& world){
     const Point3 g=(o.capU*(u/o.ru)+o.capV*(v/o.rv)+U*(ww/rw))*(1/rho);const float gl=span(g);if(gl<1e-6f)continue;const float sep=(rho-1)/gl;if(sep>margin)continue;
     Manifold m;m.a=ic;m.b=ip;m.partA=0;m.partB=i+1;m.normal=C.q.rotate(g*(1/gl));m.material=Material::mix(flesh,flesh);
     auto&c=m.points[0];c=ContactPoint{};c.p=w;c.separation=sep;c.localA=C.q.unrotate(w-C.x);c.localB=P.q.unrotate(w-P.x);c.feature=std::uint32_t(i);m.count=1;out.push_back(m);}};
-  oneWay(ia,ib);oneWay(ib,ia);return true;};
- // ---- The world: each section's skin points against what is under them, and against walls.
- // A point under what supports it by more than Sunk is often a side entry into a riser (a step, a bed's end): that
- // meets as a wall, never lifted onto the top (which would throw the body on down a stair). A blast that punches
- // straight through the floor is not a riser — dropping the floor contact then left no wall normal either (lateral
- // move ~0), and pieces slept ~10 cm under. Keep the floor contact unless the last free spot sat on a lower surface.
- const float Sunk=tune("carcass.vsunk",.04f);
+  oneWay(ia,ib);oneWay(ib,ia);return true;}
+// ---- The world: each section's skin points against what is under them, and against walls.
+// A point under what supports it by more than Sunk is often a side entry into a riser (a step, a bed's end): that
+// meets as a wall, never lifted onto the top (which would throw the body on down a stair). A blast that punches
+// straight through the floor is not a riser — dropping the floor contact then left no wall normal either (lateral
+// move ~0), and pieces slept ~10 cm under. Keep the floor contact unless the last free spot sat on a lower surface.
+void Carcass::groundContacts(const World& world,vectra::Space& sp,int bi,float margin,std::vector<vectra::Manifold>& out){
+ using namespace vectra;const float Sunk=sunk();
  auto floorHit=[&](float sep,float margin,Point3 safe,float floorZ){
   if(sep>=margin)return false;
   if(sep>-Sunk)return true;
   return world.supportBelow(safe.x,safe.y,safe.z+.08f)>=floorZ-.02f;
  };
- space.worldContacts=[&](Space& sp,int bi,float margin,std::vector<Manifold>& out){const Body& body=sp.bodies[size_t(bi)];if(body.user<0)return;auto&s=m_sections[size_t(body.user)];
+ const Body& body=sp.bodies[size_t(bi)];const int mine=ownPart(body.user);if(mine<0)return;auto&s=m_sections[size_t(mine)];auto& vs=*m_vectra;const Material flesh=fleshMaterial();
   struct Hit {Point3 p;float sep;int particle;};static thread_local std::vector<Hit> floor,wall;static thread_local std::vector<Point3> wallN;floor.clear();wall.clear();wallN.clear();
   for(int i:s.members){auto&pt=m_particles[size_t(i)];if(pt.region<0)continue;const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
    float dx=p.x-pt.probe.x,dy=p.y-pt.probe.y;if(dx*dx+dy*dy>ProbeStep*ProbeStep||std::fabs(p.z-pt.probe.z)>.1f){pt.floor=world.supportBelow(p.x,p.y,p.z+.08f);pt.probe=p;}
@@ -1023,11 +1047,11 @@ void Carcass::stepVectra(const World& world){
    if(!world.fits(p.x,p.y,p.z+.03f,.001f,false)&&(sep>.02f||sep<=-Sunk)&&!pt.hull){Point3 n=p-pt.safe;n.z=0;const float l=span(n);if(l>1e-4f&&l<.3f){wall.push_back({p,-l,i});wallN.push_back(n*(1/l));}}
    else if(world.fits(p.x,p.y,p.z+.03f,.001f,false))pt.safe=p;}
   // Hull points ride their section but are not its members: they are listed by region.
-  for(size_t i=size_t(m_body);i<m_particles.size();++i){auto&pt=m_particles[i];if(!pt.hull||pt.region!=body.user)continue;const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
+  for(size_t i=size_t(m_body);i<m_particles.size();++i){auto&pt=m_particles[i];if(!pt.hull||pt.region!=mine)continue;const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
    float dx=p.x-pt.probe.x,dy=p.y-pt.probe.y;if(dx*dx+dy*dy>ProbeStep*ProbeStep||std::fabs(p.z-pt.probe.z)>.1f){pt.floor=world.supportBelow(p.x,p.y,p.z+.08f);pt.probe=p;}
    const float sep=p.z-pt.floor-Skin;if(floorHit(sep,margin,pt.safe,pt.floor))floor.push_back({p,sep,int(i)});}
   // Its outermost skin: against the floor and the walls as its points are.
-  {auto&skin=vs.skin[size_t(body.user)];for(size_t i=0;i<skin.size();++i){auto&pt=skin[i];const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
+  {auto&skin=vs.skin[size_t(mine)];for(size_t i=0;i<skin.size();++i){auto&pt=skin[i];const V3 w=body.toWorld(pt.rest);const Point3 p{w.x,w.y,w.z};
     float dx=p.x-pt.probe.x,dy=p.y-pt.probe.y;if(dx*dx+dy*dy>ProbeStep*ProbeStep||std::fabs(p.z-pt.probe.z)>.1f){pt.floor=world.supportBelow(p.x,p.y,p.z+.08f);pt.probe=p;}
     const float sep=p.z-pt.floor-Skin;if(floorHit(sep,margin,pt.safe,pt.floor))floor.push_back({p,sep,100000+int(i)});
     const bool clear=world.fits(p.x,p.y,p.z+.03f,.001f,false);
@@ -1042,13 +1066,30 @@ void Carcass::stepVectra(const World& world){
   // Each point in a wall meets that wall on its own (the risers of two steps, a bed's end and its side are not one face),
   // its cluster its own number (skin points from 100000, particles under it: skin point i was 1002 + i, the cluster of
   // particle 1000 + i too, and one of the two lost its warm start).
-  for(size_t h=0;h<wall.size();++h){std::vector<Hit> one{wall[h]};emit(one,{wallN[h].x,wallN[h].y,0},2+wall[h].particle);}};
- // Deep burial needs more than the default 1 m/s push-out (~1–2 cm/frame) or soft contacts never catch a blast.
- if(m_pieces>1)space.settings.pushout=tune("carcass.vpushout",4.f);
- space.step(Tick);
+  for(size_t h=0;h<wall.size();++h){std::vector<Hit> one{wall[h]};emit(one,{wallN[h].x,wallN[h].y,0},2+wall[h].particle);}}
+void Carcass::stepVectra(const World& world){
+ using namespace vectra;const auto started=std::chrono::steady_clock::now();
+ if(!vectraReady(world))return;auto& vs=*m_vectra;Space& space=vs.space;
+ space.bodies.resize(size_t(vs.sections));vs.first=0;vs.half=false;vectraNear(space,-1,true);
+ // While a prop goes through it the limits are held by the solver alone: put back by position they would press one part
+ // into another against the prop.
+ space.settings.projectIterations=vs.movers?0:std::max(0,int(tune("carcass.vproject",2)));
+ space.filter=[this](const Space& sp,int a,int b){return sectionsMeet(sp.bodies[size_t(a)],sp.bodies[size_t(b)]);};
+ space.pairContacts=[this](Space& sp,int a,int b,float margin,std::vector<Manifold>& out){return skinContacts(sp,a,b,margin,out);};
+ space.worldContacts=[this,&world](Space& sp,int i,float margin,std::vector<Manifold>& out){groundContacts(world,sp,i,margin,out);};
+ const double prologue=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+ space.step(Tick);const auto stepped=std::chrono::steady_clock::now();
  space.pairContacts=nullptr;space.worldContacts=nullptr;space.filter=nullptr;
- if(holdAdded){space.constraints.pop_back();space.bodies.pop_back();}
- // ---- Back to the sections and their points.
+ if(vs.holdAdded)space.constraints.pop_back();space.bodies.resize(size_t(vs.sections));
+ vectraDone(world);
+ {auto& p=StepParts;p[0]+=prologue;p[1]+=space.worldMs;p[2]+=space.pairMs;p[3]+=space.solveMs;p[4]+=std::chrono::duration<double,std::milli>(stepped-started).count()-prologue-space.worldMs-space.pairMs-space.solveMs;p[5]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-stepped).count();}
+ ++Steps;StepMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+}
+// A tick stepped, here or in the props' space: back to the sections and their points, and whether he has come to rest.
+void Carcass::vectraDone(const World& world){
+ using namespace vectra;auto& vs=*m_vectra;Space& space=vs.space;const int R=int(m_sections.size()),sections=vs.sections;const bool movers=vs.movers;const float Sunk=sunk();
+ auto live=[&](const Section&s){return s.mass>0&&!s.members.empty();};
+ auto at=[&](const Section&s,Point3 rest){const Point3 d=rest-s.comRest;return s.com+s.axes[0]*d.x+s.axes[1]*d.y+s.axes[2]*d.z;};
  float motion=0;
  for(int k=0;k<R;++k){auto&s=m_sections[size_t(k)];if(!live(s)||vs.bodyOf[size_t(k)]<0)continue;const Body& b=space.bodies[size_t(vs.bodyOf[size_t(k)])];
   s.com=b.x;s.q[0]=b.q.w;s.q[1]=b.q.x;s.q[2]=b.q.y;s.q[3]=b.q.z;qnorm(s.q);axesOf(s.q,s.axes);s.vel=b.v;s.spin=b.w;
@@ -1201,6 +1242,42 @@ void Carcass::stepVectra(const World& world){
  else if(m_hold>=0||(!givenUp&&(deepest<-(Sunk+.005f)||(!timedOut&&(deepest<-.005f||aloft))))){asleep=false;for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=false;b.sleepTime=0;}m_asleep=false;}
  else if(asleep||(apart&&motion<.0024f*big&&m_age-m_woke>1.f)||timedOut){
   for(int k=0;k<sections;++k){auto&b=space.bodies[size_t(k)];b.sleeping=true;b.v={};b.w={};b.sleepTime=0;}m_asleep=true;}
- ++Steps;StepMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
 }
+// ---- Him in the props' solver (BodyGuest.h). Two of its steps to one of his ticks: he is made ready before the first and
+// takes stock after the second, so he costs there what he does at home.
+struct Carcass::Guest:vectra::BodyGuest {
+ Carcass* body;explicit Guest(Carcass* b):body(b){}
+ bool resting()const override{return body->m_asleep;}
+ bool willing()const override{return body->built()&&vectraBodies()&&body->m_ease.empty();}
+ void where(Point3& centre,float& radius)const override{centre=body->m_centre;radius=body->m_radius;}
+ void adopt(bool taken)override{body->m_adoptedAt=-1;if(taken==body->m_adopted)return;body->m_adopted=taken;if(body->m_vectra){auto& vs=*body->m_vectra;vs.half=false;vs.first=0;}}
+ void join(const World& world,vectra::Space& space,int index)override;
+ void leave(const World& world,vectra::Space& space)override;
+ bool meets(const vectra::Body& a,const vectra::Body& b)const override{return body->sectionsMeet(a,b);}
+ bool skinContacts(vectra::Space& s,int a,int b,float margin,std::vector<vectra::Manifold>& out)override{return body->skinContacts(s,a,b,margin,out);}
+ void groundContacts(const World& w,vectra::Space& s,int b,float margin,std::vector<vectra::Manifold>& out)override{body->groundContacts(w,s,b,margin,out);}
+};
+std::weak_ptr<vectra::BodyGuest> Carcass::guest(){if(!m_guest.held)m_guest.held=std::make_shared<Guest>(this);return m_guest.held;}
+void Carcass::Guest::join(const World& world,vectra::Space& space,int index){
+ using namespace vectra;auto& c=*body;
+ // (Another machine's hold on him, or a load, threw his solver bodies away: made again, and asleep if he was.)
+ if(!c.m_vectra||!c.m_vectra->built){c.vectraReady(world);c.m_vectra->half=false;if(c.m_asleep)for(auto&b:c.m_vectra->space.bodies){b.sleeping=true;b.v={};b.w={};}}
+ else if(!c.m_vectra->half&&!c.m_asleep)c.vectraReady(world);
+ auto& vs=*c.m_vectra;vs.first=int(space.bodies.size());
+ for(int k=0;k<vs.sections;++k){Body b=vs.space.bodies[size_t(k)];const int part=b.user;b.user=guestUser(index,part);b.id=GuestId+index*GuestStride+part;b.boundsKept=false;if(vs.easing)b.sleeping=true;space.bodies.push_back(b);}
+ for(auto&J:vs.joints){J.key=0;J.a+=vs.first;J.b+=vs.first;space.constraints.push_back(&J);}
+ c.vectraNear(space,index,false);
+ for(auto&J:vs.joints)J.positionCorrection=!vs.movers;}
+void Carcass::Guest::leave(const World& world,vectra::Space& space){
+ using namespace vectra;auto& c=*body;auto& vs=*c.m_vectra;bool awake=false;
+ for(int k=0;k<vs.sections;++k){auto& to=vs.space.bodies[size_t(k)];const auto& b=space.bodies[size_t(vs.first+k)];to.x=b.x;to.q=b.q;to.v=b.v;to.w=b.w;to.sleeping=b.sleeping;to.sleepTime=b.sleepTime;awake|=!b.sleeping;}
+ for(size_t j=0;j<vs.joints.size();++j){auto&J=vs.joints[j];J.key=std::uint64_t(j+1);J.a-=vs.first;J.b-=vs.first;J.positionCorrection=true;}
+ // A prop on the move against him keeps him from being switched off under it.
+ for(const auto&m:space.manifolds){if(m.b<0)continue;const auto&A=space.bodies[size_t(m.a)];const auto&B=space.bodies[size_t(m.b)];const bool mineA=m.a>=vs.first&&m.a<vs.first+vs.sections,mineB=m.b>=vs.first&&m.b<vs.first+vs.sections;if(mineA==mineB)continue;
+  const Body& other=mineA?B:A;if(other.user>=0&&!isGuest(other.user)&&other.invMass>0)c.m_met=true;if(other.user>=0&&!other.sleeping&&lenSq(other.v)>.15f*.15f)vs.movers=true;}
+ vs.first=0;
+ if(vs.easing){if(awake){vs.easing=0;c.m_asleep=false;c.m_woke=c.m_age;}else return;}
+ if(c.m_asleep){if(!awake){vs.half=false;return;}   // nothing has touched him
+  c.m_asleep=false;c.m_shoved=true;c.m_quiet=0;c.m_woke=c.m_age;c.m_dirty=true;for(int k=0;k<vs.sections;++k){auto&b=vs.space.bodies[size_t(k)];b.sleeping=false;b.sleepTime=0;}}
+ vs.half=!vs.half;if(!vs.half)c.vectraDone(world);}
 }

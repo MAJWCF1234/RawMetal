@@ -130,7 +130,7 @@
     auto placing = [&](int t) { const char s = toolInfo[t].shape; return s == 'p' || s == 'r' || s == 'l' || s == 'd' || s == 'g'; };
     auto knownShape = [&](int t) {
       const char s = toolInfo[t].shape;
-      return placing(t) || std::strchr("sRtwcvaPFKHTNG", s) != nullptr;
+      return placing(t) || std::strchr("sRtwcvaPFKHTNGW", s) != nullptr;
     };
     for (int t = 0; t < ToolCount; ++t)
       require(knownShape(t), std::string("the tool ") + utf8(toolInfo[t].name) + " has a shape the audit does not know ('" + toolInfo[t].shape + "'): teach verifyAudit what it makes");

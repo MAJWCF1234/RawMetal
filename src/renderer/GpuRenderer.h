@@ -1,5 +1,6 @@
 #pragma once
 #include "SoftwareRenderer.h"
+#include "DarkVision.h"
 #include <memory>
 #include <utility>
 #include <span>
@@ -65,8 +66,14 @@ public:
  void setLampPowers(const std::vector<float>& powers);
  // True darkness 0..1 (ambient fill and its floor, exposure ceiling, grade lift),
  // the muzzle flash falloff and the transient lights besides it (Game::weaponFlashes: NPC guns in
- // darkness, sparks and arcs; world xyz, strength, linear tone, reach).
- void setDarkness(float darkness,float muzzleFalloff,const std::array<electric::Flash,4>& flashes);
+ // darkness, sparks and arcs; world xyz, strength, linear tone, reach). residue: the share of the ambient it may not
+ // take (DarkVision.h darkResidue), 0 for none.
+ void setDarkness(float darkness,float muzzleFalloff,const std::array<electric::Flash,4>& flashes,float residue=0);
+ // The player's eyes (DarkVision.h): how much of the dark picture applies (0 none, and it costs nothing; below 0 the
+ // capture stage meters its own frame), how adapted they are, how much they shimmer, and the clock the shimmer runs on.
+ void setDarkVision(float amount,float adapted,float shimmer,float seconds);
+ // The light of the last frame that finished. Not valid without the post pass (a headset, or effects off).
+ DarkMeter darkMeter()const;
  // How much of the display grade lies over the view, 0 to 1 (World::displayGrade, eased by the caller).
  // Scales teal, contrast and saturation toward no grade at all, in the composite and in captures.
  void setGrade(float strength);
@@ -103,6 +110,13 @@ public:
  // scene.vert bends them by the plant state set each frame (wind, then per slot), read after the lamp grid.
  void setPlantTag(int slot);
  void setPlants(const float* data,size_t floats);
+ // The basins of water near the eye, nearest first: box x1 y1 x2 y2 (world), surface, bed, waves, foam, then what a
+ // metre of it takes from red, green and blue and how far you see, then the light it throws back and its murk.
+ // over: the surface's height above the eye (below 0: dry); in: which basin the eye is in.
+ static constexpr int MaxBasins=16;
+ // The patch of waves (game/WaterField.h), n x n texels of `cell` metres from (x, y); null: the water lies flat.
+ void setWaves(const std::int16_t* rgba,std::uint64_t serial,int n,float cell,float x,float y);
+ void setWater(const std::vector<std::array<float,16>>& basins,float over,int in);
  // Light probes (LightProbes.h) of a map drawn this frame, at its world offset. Its irradiance
  // grid is uploaded when its key is new; its reflection probes are each captured once (six faces
  // through the scene pipeline, once the lamps' shadows are drawn), a few a frame in the window
@@ -166,6 +180,8 @@ public:
  void clearActorEmitCache();
  void setActorEmitCaching(bool enabled);
  std::array<std::uint64_t,3> actorStatistics()const;
+ // Whether this frame can hand its shaders the room behind a liquid (never in VR).
+ bool seesThrough()const;
  void submit(MeshVertex a,MeshVertex b,MeshVertex c,const SoftwareRenderer::Texture& texture,float light,const std::array<Point3,2>& directions,const std::array<float,2>& weights,float flatResponse,bool normals,float emissionScale=1.f,float dissolve=0.f,const std::array<float,3>* bounceAir=nullptr,const SoftwareRenderer::CardLook* card=nullptr);
  void finish(std::vector<std::uint32_t>& pixels);
  bool hasSurface()const;

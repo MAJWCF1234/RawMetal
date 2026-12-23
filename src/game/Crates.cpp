@@ -24,7 +24,7 @@ bool Game::crateFree(const World& w,size_t index,Vec2 at)const{
   if(!w.fits(p.x,p.y,crate.z+.02f,crate.size-.04f,false)||w.crateBlocks(p.x,p.y,crate.z+.02f,crate.size-.04f,int(index))||w.doorBlocks(p.x,p.y,crate.z+.02f,crate.size-.04f))return false;
  }
  auto overlaps=[&](Vec2 p,float feet,float top,float radius){return std::fabs(p.x-at.x)<crate.size*.5f+radius&&std::fabs(p.y-at.y)<crate.size*.5f+radius&&feet<crate.z+crate.size&&top>crate.z;};
- if(overlaps(m_player.pos,m_player.z,m_player.z+m_player.hullHeight(),.2f))return false;
+ if(&w==&m_world)for(const auto& p:players())if(p.body&&overlaps(p.body->pos,p.body->z,p.body->z+p.body->hullHeight(),.2f))return false;
  if(&w==&m_world){for(const auto& e:m_enemies)if(e.alive&&overlaps(e.pos,e.bodyBottom(),e.bodyTop(),.2f))return false;
   for(const auto& npc:m_friendlyActors)if(npc.level==m_level&&overlaps(npc.pose.position,npc.pose.z,npc.pose.z+1.7f,.2f))return false;}
  return true;
@@ -36,10 +36,22 @@ void Game::restoreCrates(World& w,int level)const{
   crate.slide={};crate.position=x||y?Vec2{x*.001f,y*.001f}:crate.home;
  }
 }
+// A shoulder to a crate on this map. False: it did not move, or it was moving already.
+bool Game::shoveCrate(size_t pushing,Vec2 axis){
+ auto& crates=m_world.m_pushCrates;if(pushing>=crates.size()||lengthSq(crates[pushing].slide)>0)return false;auto& crate=crates[pushing];
+ // Where it will come to rest: the last whole cell it can reach along this
+ // axis (checked every 10 cm, so a post or a table leg stops it).
+ Vec2 target=crate.position;
+ for(int cell=0;cell<24;++cell){bool clear=true;for(int k=1;k<=10&&clear;++k)clear=crateFree(m_world,pushing,target+axis*(k*.1f));if(!clear)break;target+=axis;}
+ if(lengthSq(target-crate.position)>.25f){crate.slide=axis;crate.target=target;m_sounds.push_back({Sound::LiftCreak,crate.position,.7f,1.35f,true,16,crate.z+.3f});return true;}
+ m_sounds.push_back({Sound::JunkMetal,crate.position,.35f,.55f,true,10,crate.z+.5f});return false;
+}
 void Game::updatePushCrates(const InputState& input,float dt){
  auto& crates=m_world.m_pushCrates;if(crates.empty()){m_crateShove=0;return;}
+ // A guest leans on them like anyone; where they go, and what rests on what, is the host's (net/MatchWorld.cpp).
+ const bool guest=m_netPropsRemote;
  // A reset lever (terminal) puts every crate on this map back.
- if(m_world.crateReset()&&state(m_world.crateReset())){
+ if(!guest&&m_world.crateReset()&&state(m_world.crateReset())){
   for(size_t i=0;i<crates.size();++i){crates[i].position=crates[i].home;crates[i].slide={};setState(crateKey(m_level,i,'x'),0);setState(crateKey(m_level,i,'y'),0);}
   setState(m_world.crateReset(),0);sound(Sound::LiftCreak,.55f,.8f);
  }
@@ -77,14 +89,9 @@ void Game::updatePushCrates(const InputState& input,float dt){
  }
  if(pushing<0){m_crateShove=0;}
  else if((m_crateShove+=dt)>=ShoveSeconds){
-  auto& crate=crates[size_t(pushing)];m_crateShove=0;
-  // Where it will come to rest: the last whole cell it can reach along this
-  // axis (checked every 10 cm, so a post or a table leg stops it).
-  Vec2 target=crate.position;
-  for(int cell=0;cell<24;++cell){bool clear=true;for(int k=1;k<=10&&clear;++k)clear=crateFree(m_world,size_t(pushing),target+axis*(k*.1f));if(!clear)break;target+=axis;}
-  if(lengthSq(target-crate.position)>.25f){crate.slide=axis;crate.target=target;m_sounds.push_back({Sound::LiftCreak,crate.position,.7f,1.35f,true,16,crate.z+.3f});}
-  else m_sounds.push_back({Sound::JunkMetal,crate.position,.35f,.55f,true,10,crate.z+.5f});
+  m_crateShove=0;if(guest)m_netShoves.push_back({m_level,pushing,axis});else shoveCrate(size_t(pushing),axis);
  }
+ if(guest)return;
  // Plates read the crates at rest.
  for(const auto& plate:m_world.cratePlates()){bool held=false;
   for(const auto& crate:crates)held|=lengthSq(crate.slide)==0&&lengthSq(crate.position-plate.position)<.3f*.3f&&std::fabs(crate.z-m_world.floorHeight(plate.position.x,plate.position.y))<.1f;

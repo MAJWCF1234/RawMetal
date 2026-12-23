@@ -2,9 +2,10 @@
 // raised where the round is resolved (Hitscan.cpp); a prop's fall in by its buoyancy (Clutter.cpp,
 // Buoyancy.cpp); the player's fall, steps and wake, and creatures' and people's steps, falls and
 // bodies here, once a frame (Game::update). Each is a WaterSplash: Particles throws its spray and
-// crown, WaterRipples spreads its rings over the surface.
+// crown, and updateWaves sends its waves off over the surface (WaterField.h).
 #include "Game.h"
 #include "Buoyancy.h"
+#include "../core/Tune.h"
 #include <cmath>
 namespace retro {
 namespace {
@@ -40,16 +41,21 @@ void Game::updateWater(float dt,bool bodies){
  m_waterSoundsSeen=m_sounds.size();
  if(!bodies){
   // The player: a jump or a fall into the water, and the wake waded through it.
-  Vec2 local=m_player.pos;const World& w=worldAt(local);const float surface=w.waterSurface(local.x,local.y),feet=m_player.z,drop=m_waterFeet-feet;
-  if(surface>-999.f&&!m_noclip){
-   if(m_waterFeet>=surface&&feet<surface&&drop>.005f&&drop<.6f){const float speed=std::max(-m_player.verticalVelocity,drop/std::max(dt,1e-3f));
-    if(speed>1.2f)raiseWaterSplash(w.level(),{local.x,local.y,surface},{m_velocity.x,m_velocity.y,-speed},buoyancy::splashPower(70.f,speed),WaterSplashKind::Entry);}
-   const float depth=surface-feet,speed=std::sqrt(lengthSq(m_velocity));
-   if(depth>.12f&&depth<1.6f&&speed>.45f){m_wakeWay+=speed*dt;
-    if(m_wakeWay>.32f){m_wakeWay=0;const Vec2 ahead=m_velocity*(.24f/speed);raiseWaterSplash(w.level(),{local.x+ahead.x,local.y+ahead.y,surface},{m_velocity.x/speed,m_velocity.y/speed,0},std::clamp(speed/3.6f,.25f,1.4f),WaterSplashKind::Wake);}}
-   else m_wakeWay=0;
-  }
-  m_waterFeet=feet;return;
+  const auto wades=[&](Vec2 local,float feet,Vec2 velocity,float falling,float& lastFeet,float& way){
+   const World& w=worldAt(local);const float surface=w.waterSurface(local.x,local.y),drop=lastFeet-feet;
+   if(surface>-999.f){
+    if(lastFeet>=surface&&feet<surface&&drop>.005f&&drop<.6f){const float speed=std::max(falling,drop/std::max(dt,1e-3f));
+     if(speed>1.2f)raiseWaterSplash(w.level(),{local.x,local.y,surface},{velocity.x,velocity.y,-speed},buoyancy::splashPower(70.f,speed),WaterSplashKind::Entry);}
+    const float depth=surface-feet,speed=std::sqrt(lengthSq(velocity));
+    if(depth>.12f&&depth<1.6f&&speed>.45f){way+=speed*dt;
+     if(way>.32f){way=0;const Vec2 ahead=velocity*(.24f/speed);raiseWaterSplash(w.level(),{local.x+ahead.x,local.y+ahead.y,surface},{velocity.x/speed,velocity.y/speed,0},std::clamp(speed/3.6f,.25f,1.4f),WaterSplashKind::Wake);}}
+    else way=0;
+   }
+   lastFeet=feet;};
+  if(m_noclip)m_waterFeet=m_player.z;else wades(m_player.pos,m_player.z,m_velocity,-m_player.verticalVelocity,m_waterFeet,m_wakeWay);
+  // A match's others get just as wet.
+  for(const auto& p:m_remotePlayers)if(p.alive&&p.slot<m_remoteWater.size()){auto& f=m_remoteWater[p.slot];wades({p.position.x,p.position.y},p.position.z,p.velocity,0,f.feet,f.way);}
+  return;
  }
  // Creatures here: one falling in, and a body going down where it died in the water (its collapse
  // lands a moment later). Each death counts on the creature (deathSerial); a new count is a new body.
@@ -65,5 +71,41 @@ void Game::updateWater(float dt,bool bodies){
   if(down&&!m_waterNpcDown[a]&&chunkResident(npc.level)){const World& w=chunkWorld(npc.level);const float surface=w.waterSurface(npc.pose.position.x,npc.pose.position.y);
    if(surface>npc.pose.z+.04f)raiseWaterSplash(npc.level,{npc.pose.position.x,npc.pose.position.y,surface},{0,0,-1},2.f,WaterSplashKind::Body,.4f);}
   m_waterNpcDown[a]=down;}
+}
+float Game::waterLevel(const World& w,float x,float y)const{
+ const float surface=w.waterSurface(x,y);if(surface<-999.f||!m_waterField.awake())return surface;
+ const float h=m_waterField.height(Vec2{x,y}+chunkOffset(w.level()));constexpr float Dead=.004f;
+ return surface+(h>Dead?h-Dead:h<-Dead?h+Dead:0.f)*tune("water.ride",1.f);}
+// Everything that disturbs the water, once a frame, then the water itself (WaterField.cpp). Nothing here makes a sound or
+// wakes a guard: that is all done by the splash that started it.
+void Game::updateWaves(float dt){
+ if(dt<=0)return;const Vec2 origin=chunkOffset(m_level),me=m_player.pos+origin;
+ auto ready=[&](Vec2 p){auto far=[&](float reach){return lengthSq(p-me)>reach*reach;};
+  if(!m_waterField.awake()){if(far(24))return false;m_waterField.centre(far(5)?p:me);}
+  else if(!m_waterField.covers(p,1.f)){if(far(6.5f))return false;m_waterField.centre(me);}
+  return true;};
+ for(auto&s:m_waterSplashes)if(!s.rung&&s.time<=m_elapsed){s.rung=true;if(s.kind==WaterSplashKind::Wake||s.level<0||s.level>=chunkCount())continue;   // a wader shoulders his own way through, below
+  const Vec2 p=Vec2{s.point.x,s.point.y}+chunkOffset(s.level);if(!ready(p))continue;const float big=std::pow(std::min(s.power,3.f),.7f);
+  switch(s.kind){
+   case WaterSplashKind::Shot:m_waterField.strike(p,.11f,.075f*big,.55f);break;
+   case WaterSplashKind::Step:m_waterField.strike(p,.14f,.026f*std::min(1.f,s.power/.4f),.12f);break;
+   case WaterSplashKind::Body:m_waterField.strike(p,.42f,.06f*big,.8f);break;
+   default:m_waterField.strike(p,.16f+.06f*std::min(s.power,3.f),.07f*big,.75f);}}
+ // Whoever is wading. Height and width of the body do not matter much; that it is moving does.
+ auto wade=[&](const World& w,Vec2 at,float feet,float tall,float radius,Vec2 velocity){const float surface=w.waterSurface(at.x,at.y);
+  if(surface<-999.f||surface-feet<.06f||surface-feet>tall||lengthSq(velocity)<.02f||lengthSq(velocity)>150.f)return;const Vec2 p=at+chunkOffset(w.level());if(ready(p))m_waterField.shoulder(p,radius,velocity,dt);};
+ {Vec2 at=m_player.pos;const World& w=worldAt(at);if(!m_noclip)wade(w,at,m_player.z,1.9f,.27f,m_velocity);}
+ for(const auto& p:m_remotePlayers)if(p.alive){Vec2 at{p.position.x,p.position.y};const World& w=worldAt(at);wade(w,at,p.position.z,1.9f,.27f,p.velocity);}
+ const size_t bodies=m_enemies.size()+m_friendlyActors.size();const bool known=m_waveBodies.size()==bodies&&m_waveLevel==m_level;m_waveBodies.resize(bodies);m_waveLevel=m_level;size_t k=0;
+ for(const auto&e:m_enemies){const Vec2 was=m_waveBodies[k];m_waveBodies[k++]=e.pos;if(known&&e.alive&&!m_world.waterVolumes().empty())wade(m_world,e.pos,e.z,2.2f*e.scale,.3f*e.scale,(e.pos-was)*(1/dt));}
+ for(const auto&n:m_friendlyActors){const Vec2 at=n.pose.position,was=m_waveBodies[k];m_waveBodies[k++]=at;if(known&&n.pose.clip!=4&&n.level>=0&&n.level<chunkCount()&&chunkResident(n.level)&&!chunkWorld(n.level).waterVolumes().empty())wade(chunkWorld(n.level),at,n.pose.z,1.9f,.27f,(at-was)*(1/dt));}
+ // Props in the water: the ones on this map, because that is where you are looking.
+ if(!m_world.waterVolumes().empty())for(const auto&c:m_clutter){if(c.broken||c.sleeping||(lengthSq(c.velocity)<.02f&&std::fabs(c.vz)<.08f))continue;
+  const float surface=m_world.waterSurface(c.pos.x,c.pos.y);if(surface<-999.f||c.z>=surface||c.z+c.height()<=surface)continue;const auto e=c.extent();const float radius=std::clamp(std::max(e[0],e[1]),.08f,.6f);const Vec2 p=c.pos+origin;if(!ready(p))continue;
+  m_waterField.shoulder(p,radius,c.velocity,dt*.7f);if(std::fabs(c.vz)>.08f)m_waterField.strike(p,radius,std::clamp(-c.vz,-1.5f,1.5f)*dt*.22f);}
+ if(!m_waterField.awake()){m_waterFieldTime=0;return;}
+ const auto open=[&](float x,float y){Vec2 at=Vec2{x,y}-origin;const World& w=worldAt(at);if(w.waterVolumes().empty())return false;const float surface=w.waterSurface(at.x,at.y);
+  return surface>-999.f&&w.floorHeight(at.x,at.y)<surface-.012f&&w.fits(at.x,at.y,surface-.05f,.08f,false);};
+ m_waterFieldTime=std::min(m_waterFieldTime+dt,.1f);for(;m_waterFieldTime>=WaterField::Step*.999f;m_waterFieldTime-=WaterField::Step)m_waterField.step(WaterField::Step,open);
 }
 }

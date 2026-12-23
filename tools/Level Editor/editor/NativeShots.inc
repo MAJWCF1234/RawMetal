@@ -16,8 +16,10 @@
   //   pad BUTTONS LX LY RX RY LT RT FRAMES   feed the controller that state for FRAMES frames (NativePad.inc; BUTTONS
   //                        as XInput's hex bits, sticks -32767..32767), then one released frame
   //   padat X Y            put the controller's cursor on the plan at X Y
+  //   grow KIND DENSITY SIZE SCALE SEED AX AY [BX BY]   one Growth brush stroke on the plan, map metres
+  //   saveas PATH          save the map there
   std::vector<std::string> shotScript;
-  int shotWidth = 1600, shotHeight = 940;
+  int shotWidth = 1600, shotHeight = 940, shotX = -6000;
   size_t shotLine = 0;
   ULONGLONG shotWaitUntil = 0;
   std::ofstream shotLog;
@@ -156,9 +158,14 @@
         in >> what >> x >> y;
         SendMessageW(window, what == "down" ? WM_LBUTTONDOWN : what == "up" ? WM_LBUTTONUP : WM_MOUSEMOVE,
                      what == "up" ? 0 : MK_LBUTTON, MAKELPARAM(x, y));
+      } else if (verb == "bar" || verb == "barhold") { // bar N DX: drag the nth inspector bar that far, and let go (or not)
+        int nth = 0, dx = 0;
+        in >> nth >> dx;
+        if (!dragBar(nth, dx, verb == "bar"))
+          shotLog << "  no such bar\n";
       } else if (verb == "smudge") { // draw junk nobody asked for, to prove glitch can see it
         HDC dc = GetDCEx(window, nullptr, DCX_CACHE) /* right over the buttons */;
-        RECT junk{850, 40, 950, 80}; // bare toolbar, no button in the way
+        RECT junk{100, 300, 160, 330}; // over the tool tiles
         FillRect(dc, &junk, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
         ReleaseDC(window, dc);
       } else if (verb == "popups") { // every other window the Builder has open, each to its own picture
@@ -228,6 +235,31 @@
         if (HWND other = FindWindowW(wide(cls).c_str(), nullptr))
           SendMessageW(other, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), 0);
         shotWaitUntil = GetTickCount64() + 700;
+      } else if (verb == "onscreen") { // behind everything, but on the desk: off it, Windows never reuses old pixels and nothing can smear
+        shotX = 40;
+        SetWindowPos(window, HWND_BOTTOM, shotX, 0, shotWidth, shotHeight, SWP_NOACTIVATE);
+      } else if (verb == "flick") { // X Y NOTCHES: a quick wheel, one notch at a time, looked at while it is still settling
+        POINT at{};
+        int notches = 0;
+        in >> at.x >> at.y >> notches;
+        HWND under = window;
+        for (;;) { // whatever else is in front on the desk is not ours to scroll
+          POINT p = at;
+          MapWindowPoints(window, under, &p, 1);
+          HWND next = ChildWindowFromPointEx(under, p, CWP_SKIPINVISIBLE);
+          if (!next || next == under)
+            break;
+          under = next;
+        }
+        POINT screenAt = at;
+        ClientToScreen(window, &screenAt);
+        for (int i = 0; i < std::abs(notches); ++i) {
+          SendMessageW(under, WM_MOUSEWHEEL, MAKEWPARAM(0, notches > 0 ? WHEEL_DELTA : -WHEEL_DELTA), MAKELPARAM(screenAt.x, screenAt.y));
+          MSG paint{};
+          while (PeekMessageW(&paint, nullptr, WM_PAINT, WM_PAINT, PM_REMOVE))
+            DispatchMessageW(&paint);
+        }
+        shotWaitUntil = GetTickCount64() + 30;
       } else if (verb == "wheel") {
         POINT at{};
         int notches = 0;
@@ -260,16 +292,70 @@
         setInputDevice(true);
         padStep(PadSample{}, 1.f / 60.f);
         padRepaint();
+      } else if (verb == "grow") {
+        // grow KIND DENSITY SIZE SCALE SEED AX AY [BX BY]: one Growth brush stroke, pressed on the plan like a
+        // hand would (map metres). The lists are the panel's own rows; SEED -1 leaves the seed random.
+        int kind = 0, density = 1, size = 2, scale = 1, seed = -1;
+        float ax = 0, ay = 0, bx = 0, by = 0;
+        in >> kind >> density >> size >> scale >> seed >> ax >> ay;
+        if (!(in >> bx >> by))
+          bx = ax, by = ay;
+        SendMessageW(window, WM_COMMAND, ToolBase + GrowthTool, 0);
+        for (auto [list, id, choice] : {std::tuple{growthKindList, int(GrowthKindList), kind}, std::tuple{growthModeList, int(GrowthModeList), 0},
+                                        std::tuple{growthSizeList, int(GrowthSizeList), size}, std::tuple{growthDensityList, int(GrowthDensityList), density},
+                                        std::tuple{growthScaleList, int(GrowthScaleList), scale}}) {
+          SendMessageW(list, CB_SETCURSEL, choice, 0);
+          SendMessageW(window, WM_COMMAND, MAKEWPARAM(id, CBN_SELCHANGE), reinterpret_cast<LPARAM>(list));
+        }
+        SetWindowTextW(growthSeedBox, seed < 0 ? L"" : std::to_wstring(seed).c_str());
+        auto v = planView();
+        auto press = [&](UINT message, float x, float y) {
+          SendMessageW(plan, message, MK_LBUTTON, MAKELPARAM(int(std::round(v.ox + x * v.cell)), int(std::round(v.oy + y * v.cell))));
+        };
+        const int steps = std::max(1, int(std::hypot(bx - ax, by - ay) / .25f));
+        press(WM_LBUTTONDOWN, ax, ay);
+        for (int i = 1; i <= steps; ++i)
+          press(WM_MOUSEMOVE, ax + (bx - ax) * i / float(steps), ay + (by - ay) * i / float(steps));
+        press(WM_LBUTTONUP, bx, by);
+      } else if (verb == "weather") {
+        // weather LOOK SIZE(dm) AMOUNT(%) OX OY OZ  AX AY AZ [BX BY BZ]: a stroke of the Weathering brush in the 3D
+        // view, from an eye at O dragged from A to B. LOOK is the picture's number.
+        int look = 0, size = 15, amount = 60;
+        float o[3]{}, a[3]{}, b[3]{};
+        in >> look >> size >> amount >> o[0] >> o[1] >> o[2] >> a[0] >> a[1] >> a[2];
+        if (!(in >> b[0] >> b[1] >> b[2]))
+          std::copy(a, a + 3, b);
+        if (tool != WeatherTool)
+          SendMessageW(window, WM_COMMAND, ToolBase + WeatherTool, 0);
+        pickWeather(look);
+        SendMessageW(weatherSizeSlider, TBM_SETPOS, TRUE, size), SendMessageW(weatherAmountSlider, TBM_SETPOS, TRUE, amount);
+        const int serial = pickSerial + 1, steps = std::max(1, int(std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / .1f));
+        for (int i = 0; i <= steps + 1; ++i) {
+          const float t = std::min(1.f, float(i) / float(steps));
+          std::ostringstream ray;
+          ray << "PICK " << serial << ' ' << int(i <= steps) << ' ' << o[0] << ' ' << o[1] << ' ' << o[2];
+          for (int k = 0; k < 3; ++k)
+            ray << ' ' << a[k] + (b[k] - a[k]) * t - o[k];
+          applyPick(ray.str() + " 0");
+        }
+      } else if (verb == "saveas") {
+        std::string out;
+        std::getline(in >> std::ws, out);
+        saveTo(fs::path(wide(out)));
       } else if (verb == "wait") {
         int ms = 0;
         in >> ms;
         shotWaitUntil = GetTickCount64() + ULONGLONG(std::max(0, ms));
-      } else if (verb == "shot") {
+      } else if (verb == "shot" || verb == "peek") { // peek: as it is, no repaint first. A shot cleans the lens and hides the smear.
         std::string out;
         std::getline(in >> std::ws, out);
         if (IsIconic(window) || IsZoomed(window)) ShowWindow(window, SW_RESTORE);
-        SetWindowPos(window, HWND_BOTTOM, -6000, 0, shotWidth, shotHeight, SWP_NOACTIVATE);
-        RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        if (verb == "shot") {
+          SetWindowPos(window, HWND_BOTTOM, shotX, 0, shotWidth, shotHeight, SWP_NOACTIVATE);
+          RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        }
+        static bool seen = false; // a window DWM has never drawn prints white: show it once, come back for the picture
+        if (!seen) { seen = true; --shotLine; shotWaitUntil = GetTickCount64() + 1500; return; }
         // The window's own client area, as DWM composes it (the engine's 3D child included).
         RECT r{};
         GetClientRect(window, &r);
@@ -278,7 +364,12 @@
         HDC screen = GetDC(window), dc = CreateCompatibleDC(screen);
         HBITMAP bitmap = CreateCompatibleBitmap(screen, w, h);
         auto old = SelectObject(dc, bitmap);
-        PrintWindow(window, dc, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
+        if (shotX > 0) { // on the desk: the pixels really there. PrintWindow politely repaints first, smears and all gone
+          HDC bare = GetDCEx(window, nullptr, DCX_CACHE);
+          BitBlt(dc, 0, 0, w, h, bare, 0, 0, SRCCOPY);
+          ReleaseDC(window, bare);
+        } else
+          PrintWindow(window, dc, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
         padPaintPopups(dc);   // the controller's menu and focus ring (NativePad.inc) are popups over the window
         for (HWND room : skin::floats) // a floating panel is its own window: print it and set it where it hovers
           if (room && IsWindowVisible(room)) {

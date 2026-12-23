@@ -273,7 +273,7 @@ inline LRESULT CALLBACK planHook(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     return result;
   }
-  const bool selecting = state.on && e.tool == 0 && !(!e.backgroundTest && (GetKeyState(VK_SPACE) & 0x8000));
+  const bool selecting = state.on && e.tool == 0 && !(!e.backgroundTest && (handKey(VK_SPACE) & 0x8000));
   float x = 0, y = 0, box[4];
   if (m == WM_SETCURSOR && selecting && LOWORD(l) == HTCLIENT) {
     POINT at{};

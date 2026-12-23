@@ -1,0 +1,6 @@
+# Standing water: water treatment, from under the water, looking along it (tubes: water-look).
+map 47
+camera 9.4 16.4 -27.55 30 8
+scenery-only
+size 960 540
+frames 6

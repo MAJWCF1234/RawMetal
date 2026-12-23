@@ -7,6 +7,7 @@
 //  - MatchTest.cpp: --net-test, several Games in one process on one LoopbackHub.
 #include "../game/NetBodyPose.h"
 #include "NetTypes.h"
+#include "../audio/Sound.h"
 #include "../world/SkinbotWalker.h"
 #include <array>
 #include <cstdint>
@@ -22,7 +23,7 @@ namespace retro { class Game; struct InputState; struct CustomCampaign; class Wo
 namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
-constexpr std::uint16_t ProtocolVersion=8;      // 8: dragged bodies
+constexpr std::uint16_t ProtocolVersion=9;      // 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)
 constexpr int MaxSlots=16;
@@ -230,6 +231,29 @@ private:
  std::vector<PropCarried> m_carried;
  float m_propTimer=0,m_carryTimer=0;std::uint32_t m_lastPropMs=0,m_drivenId=0;int m_drivenLevel=-1;
  std::size_t m_propBytes=0;   // prop traffic sent (both ways)
+
+ // MatchWorld.cpp: fires and what they leave, what the world sounds like, blasts, grenades, drones, men knocked about, what
+ // is broken, push crates; and a guest's hands on the host's people.
+ struct World_{
+  struct Level{int fireLast=0;std::uint64_t burntHash=0,mapHash=0;float burntAt=-99,mapAt=-99;};
+  struct Hold{std::size_t actor=0;int slot=0;float heard=0;};struct Later{std::size_t actor=0;float at=0;};
+  struct Recent{Sound sound{};Vec2 world{};float t=0;int speech=-1;};struct Queued{float t=0;int level=0;SoundEvent event;};
+  std::vector<Level> levels;float fireTimer=0,burntTimer=0,mapTimer=0,thrownTimer=0;int grenadeLast=0,droneLast=0;std::size_t soundBytes=0;
+  std::vector<Hold> holds;std::vector<Later> chokes,talkers;   // the host's: men in guests' arms, going down, being talked to
+  std::vector<Recent> recent;std::vector<Queued> queue;std::vector<float> grace;int heard=0;
+  std::map<int,std::uint32_t> firesMs;std::map<int,std::vector<Vec2>> crates;
+  std::vector<Point3> grenadesAt;std::map<int,std::pair<Point3,float>> dronesAt;float thrownHeard=-99,handTimer=0,talkTimer=0;
+ } m_world;
+ void hostWorld(float dt);
+ void hostSounds();
+ void hostHands();
+ void workHand(int slot,const NetHand& hand);
+ void guestWorld(float dt);
+ bool handsOn(std::size_t actor)const;   // this guest's own hands were on him a moment ago: the host has not heard yet
+ bool handleWorldState(int slot,unsigned type,wire::Reader& r);
+ bool handleWorldEvent(int slot,unsigned type,wire::Reader& r);
+ std::vector<int> watchers(int level)const;
+ void clearWorld();
 
  Game& m_game;
  Session* m_session=nullptr;

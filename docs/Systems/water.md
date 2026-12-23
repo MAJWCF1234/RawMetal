@@ -1,0 +1,52 @@
+---
+tags: [systems, rendering, water]
+aliases: [Water]
+---
+
+# Water
+
+Standing water is the `WATER` record: a box with a bed and a surface. The same box floats the props (`Buoyancy.cpp`), slows the player and is drawn. Water 5 cm deep or less is a film and belongs to the floor's wetness (`Wetness.cpp`), not to any of this.
+
+## What an artist sets
+`WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=][|colour=][|waves=][|foam=]`
+
+| Field | Default | What it does |
+|---|---|---|
+| `murk` | 0 | 0 clean coolant to 1 ditch. Sets how far you see, how dull the colour is and how thick the scum. |
+| `clarity=` | from murk | Metres you can see through it (.1 to 60). 0 murk is 9 m, 1 murk is 35 cm. |
+| `colour=#RRGGBB` | teal, brown when murky | The colour that is left when the depth has taken the rest. |
+| `waves=` | 1 | How much it moves by itself, and how strong the light on the bed is. 0 to 3. |
+| `foam=` | 1 | Scum where it stands against something, froth where it is hit. 0 to 2. |
+
+Old maps have none of the named ones and get the defaults.
+
+## How it is drawn
+1. The room is drawn first. When water (or a soft particle) is in the frame, the picture and its depth are copied (`GpuRenderer`, `splitScene`: the copy soft particles already had). No water in the frame, no copy.
+2. `scene.frag` draws the surface over it. It reads the copy where the ripples bend it to, dims it by how much water the look goes through, adds what the water scatters, and fades out over the last 3.5 cm against whatever it touches. It leaves the lean of its surface in the material target (red 1 to 7 means water; no roughness comes out that low).
+   `scene.frag` is built three times (`WaterPart`): a room with no pool in sight, one with, and the water itself. A pool counts as in sight when its box, .8 m wider and 1.6 m higher, is in the picture; without one the room is drawn by the first build and pays nothing for water.
+3. `post.frag` puts the mirror on: Fresnel by the leaning normal, the screen march, then the room probe, then the sky.
+
+`SoftwareRenderer::sendWater` sends up to 16 basins within 80 m, nearest first, in the lamp header (`lampGrid.water`). Past the sixteenth, water is drawn with stock values.
+
+**Caustics** are one net per pixel on the static world under a surface and up to 1.6 m above it on the walls. It is a drawing, not a simulation, except that the real waves focus it too (`waveFocus`). The bed of a pool is no longer glossy.
+
+**Underwater** (`post.frag`): fog by the metre up to the surface, in the water's own colour; the surface from below is a window straight up and a mirror past 49 degrees. The picture sways a little (`composite.frag`, and for screenshots `SoftwareRenderer::render`).
+
+## Waves
+`game/WaterField.h`: a patch of heights 16 m across in 5 cm cells, 60 steps a second. One patch, kept near the player. It is asleep unless something is in the water.
+
+- `Game::updateWaves` (`WaterFx.cpp`) feeds it: splashes `strike` it, and waders, creatures, people and moving props `shoulder` through it.
+- Walls and anything standing in the water reflect it. The patch's own edge swallows it.
+- `Game::waterLevel` is the surface with the wave on it. Whatever floats should ask this and not `World::waterSurface`. Waves under 4 mm do not count, so a calm crate is a calm crate.
+- It is the same every time for the same play. It is not saved.
+
+Tuning (`core/Tune.h`): `water.wave_speed`, `water.wave_damp`, `water.shoulder`, `water.froth_life`, `water.ride`.
+
+## Where it is not
+- **The headset and the software renderer** keep the old painted surface. They show the waves by cutting the surface fine where they run (`WaterRipples.cpp`), and underwater they keep the old tint and haze.
+- Glass, decals and shadow films under water are missing from the see-through picture: they are drawn after the copy is taken.
+- Caustics fall on the static world only, not on props or people. The sun's come through the surface but do not bounce onto walls.
+- `RM_NO_SOFT_DEPTH=1` turns the copy off, and the surface goes back to paint: the A/B switch.
+
+## Checking it
+`python tools/dev/lab.py run --feature=NAME`: `water-look` (stills of the basins; clear shows its bed, foul does not), `water-waves` (the patch by itself and in the game), `water-wake` (a wader, a round and a fall, filmed), `water-record` (the fields), and the older `water-props`, `water-splashes`, `water-ripples`, `water-maps` (every map; about 17 minutes in one piece, or set `RM_PART=0/4` to `3/4` and run the four side by side).

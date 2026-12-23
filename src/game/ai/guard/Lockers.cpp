@@ -283,14 +283,19 @@ int Game::stowLockerAhead()const{
  }return best;
 }
 bool Game::stowBody(){
- const int index=stowLockerAhead();if(index<0)return false;const size_t actor=size_t(m_draggedNpc);const auto&f=m_world.fixtures()[size_t(index)];
+ const int index=stowLockerAhead();if(index<0)return false;const size_t actor=size_t(m_draggedNpc);
+ if(m_netCreaturesRemote)m_netHands.push_back({net::NetHand::Kind::Stow,int(actor),m_level,false,0,index});
+ stowAt(actor,index);dropBody();m_pickupNotice.clear();m_pickupNoticeTime=0;return true;
+}
+// Into this map's locker with him, whoever is doing the lifting.
+void Game::stowAt(size_t actor,int index){
+ const auto&f=m_world.fixtures()[size_t(index)];
  auto put=[&](const char*field,int value){setState(friendlyKey(actor,field),value);};const auto&body=m_friendlyActors[actor].pose;
  put("guard_stowed",index+1);put("guard_stowed_level",m_level+1);put("guard_stow_ms",0);put("guard_stow_fraction",0);
  put("guard_stow_x",int(std::round(std::clamp(body.position.x,0.f,24.f)*1000)));put("guard_stow_y",int(std::round(std::clamp(body.position.y,0.f,24.f)*1000)));put("guard_stow_z",int(std::round(body.z*1000)));
- dropBody();m_pickupNotice.clear();m_pickupNoticeTime=0;lockerDoorsMove(m_level,index,LockerMotion::Stow);
+ lockerDoorsMove(m_level,index,LockerMotion::Stow);
  const float floor=m_world.floorHeight(f.position.x,f.position.y)+f.base;
  SoundEvent clank{Sound::Door,doorsFront(f,0),.3f,1.3f,true,6,floor+1.2f};clank.aiRadius=1.2f;m_sounds.push_back(clank);
- return true;
 }
 // The stow, over the Stow swing of the leaves (open by 0.25 s, held to 1.05 s,
 // shut at 1.4 s): dragged round whichever side of the player he lay on to the

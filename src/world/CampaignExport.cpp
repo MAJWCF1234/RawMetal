@@ -366,7 +366,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   for(const auto& p:m.wetPatches){Rec r("WET");r.i(mi);
    if(p.round&&std::fabs((p.x2-p.x1)-(p.y2-p.y1))<1e-4f)r.n((p.x1+p.x2)*.5f).n((p.y1+p.y2)*.5f).n((p.x2-p.x1)*.5f).n(p.amount).i(p.puddle?1:0);
    else r.n(p.x1).n(p.y1).n(p.x2).n(p.y2).n(p.amount).i(p.puddle?1:0);line(r);}
-  for(const auto& w:m.wearMarks)line(Rec("WEAR").i(mi).i(w.kind).n(w.x1).n(w.y1).n(w.x2).n(w.y2).n(w.width).n(w.amount));
+  for(const auto& w:m.wearMarks){Rec r("WEAR");r.i(mi).i(w.kind).n(w.x1).n(w.y1).n(w.x2).n(w.y2).n(w.width).n(w.amount);if(w.raised())r.n(w.z1).n(w.z2);line(r);}
   for(const auto& e:m.elevators)line(Rec("LIFT").i(mi).n(e.x1).n(e.y1).n(e.x2).n(e.y2),6); // the rest is named, and rides on recordFields
   for(const auto& c:m.compactors)line(Rec("COMPACTOR").i(mi).n(c.x1).n(c.y1).n(c.x2).n(c.y2).n(c.bed).n(c.raised).n(c.period).st(c.stopState),9);
   for(const auto& h:m.navHints)line(Rec("NAV_HINT").i(mi).n(h.position.x).n(h.position.y).n(h.z).i(h.hint));
@@ -517,7 +517,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.eq("musicCue",p.musicCue,q.musicCue);d.eq("spawnYaw",p.spawnYaw,q.spawnYaw);d.eq("spawnPitch",p.spawnPitch,q.spawnPitch);d.eq("startUnarmed",p.startUnarmed,q.startUnarmed);
   for(int k=0;k<4;++k)d.eq("haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);d.eq("wetness",p.wetness,q.wetness);d.eq("viewDistance",p.viewDistance,q.viewDistance);
   d.eq("sunTurn",p.sunTurn,q.sunTurn);d.eq("sunHeight",p.sunHeight,q.sunHeight);d.eq("sunStrength",p.sunStrength,q.sunStrength);for(int k=0;k<3;++k)d.eq("sunColour"+std::to_string(k),p.sunColour[size_t(k)],q.sunColour[size_t(k)]);
-  d.eq("clouds",p.clouds,q.clouds);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);d.eq("grade",p.grade,q.grade);}
+  d.eq("clouds",p.clouds,q.clouds);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);d.eq("grade",p.grade,q.grade);d.eq("darkVision",p.darkVision,q.darkVision);}
  d.eq("visibleResidencyGroups",a.visibleResidencyGroups==b.visibleResidencyGroups,true);
  d.eq("openNorth",a.openNorth,b.openNorth);d.eq("openSouth",a.openSouth,b.openSouth);d.eq("openWest",a.openWest,b.openWest);d.eq("openEast",a.openEast,b.openEast);
  d.eq("wallSurface",a.wallSurface,b.wallSurface);d.eq("floorSurface",a.floorSurface,b.floorSurface);d.eq("ceilingSurface",a.ceilingSurface,b.ceilingSurface);
@@ -567,10 +567,10 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.eq(w+".material",p.material,q.material);d.eq(w+".health",p.health,q.health);d.eq(w+".holds",p.holds,q.holds);d.eq(w+".state",p.state,q.state);d.eq(w+".trigger",p.trigger,q.trigger);d.eq(w+".fixture",p.fixture,q.fixture);d.eq(w+".part",p.part,q.part);}
  d.count("water",a.waterVolumes.size(),b.waterVolumes.size());
  d.count("wear marks",a.wearMarks.size(),b.wearMarks.size());
- for(size_t i=0;i<std::min(a.wearMarks.size(),b.wearMarks.size());++i){const auto&p=a.wearMarks[i];const auto&q=b.wearMarks[i];auto w=at("wear",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".from",Point3{p.x1,p.y1,p.width},Point3{q.x1,q.y1,q.width});d.eq(w+".to",Point3{p.x2,p.y2,p.amount},Point3{q.x2,q.y2,q.amount});}
+ for(size_t i=0;i<std::min(a.wearMarks.size(),b.wearMarks.size());++i){const auto&p=a.wearMarks[i];const auto&q=b.wearMarks[i];auto w=at("wear",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".from",Point3{p.x1,p.y1,p.width},Point3{q.x1,q.y1,q.width});d.eq(w+".to",Point3{p.x2,p.y2,p.amount},Point3{q.x2,q.y2,q.amount});d.eq(w+".heights",Point3{p.z1,p.z2,0},Point3{q.z1,q.z2,0});}
  d.count("wet patches",a.wetPatches.size(),b.wetPatches.size());
  for(size_t i=0;i<std::min(a.wetPatches.size(),b.wetPatches.size());++i){const auto&p=a.wetPatches[i];const auto&q=b.wetPatches[i];auto w=at("wet",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".amount",p.amount,q.amount);}
- for(size_t i=0;i<std::min(a.waterVolumes.size(),b.waterVolumes.size());++i){const auto&p=a.waterVolumes[i];const auto&q=b.waterVolumes[i];auto w=at("water",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bed",p.bed,q.bed);d.eq(w+".surface",p.surface,q.surface);}
+ for(size_t i=0;i<std::min(a.waterVolumes.size(),b.waterVolumes.size());++i){const auto&p=a.waterVolumes[i];const auto&q=b.waterVolumes[i];auto w=at("water",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bed",p.bed,q.bed);d.eq(w+".surface",p.surface,q.surface);d.eq(w+".look",Point3{p.murk,p.clarity,p.waves},Point3{q.murk,q.clarity,q.waves});d.eq(w+".foam",p.foam,q.foam);d.eq(w+".colour",p.colour,q.colour);}
  d.count("emitters",a.emitters.size(),b.emitters.size());
  for(size_t i=0;i<std::min(a.emitters.size(),b.emitters.size());++i){const auto&p=a.emitters[i];const auto&q=b.emitters[i];auto w=at("emitter",i);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".drift",p.drift,q.drift);d.eq(w+".rise",p.rise,q.rise);d.eq(w+".rate",p.rate,q.rate);d.eq(w+".radius",p.radius,q.radius);d.eq(w+".growth",p.growth,q.growth);d.eq(w+".count",p.count,q.count);
   d.eq(w+".kind",int(p.kind),int(q.kind));d.eq(w+".strength",p.strength,q.strength);d.eq(w+".state",p.enabledFlag,q.enabledFlag);d.eq(w+".value",p.enabledValue,q.enabledValue);d.eq(w+".invert",p.invertFlag,q.invertFlag);d.eq(w+".period",p.period,q.period);d.eq(w+".onTime",p.onTime,q.onTime);d.eq(w+".phase",p.phase,q.phase);}
@@ -652,7 +652,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  for(size_t i=0;i<std::min(a.cratePlates.size(),b.cratePlates.size());++i){d.eq(at("plate",i)+".position",a.cratePlates[i].position,b.cratePlates[i].position);d.eq(at("plate",i)+".state",a.cratePlates[i].state,b.cratePlates[i].state);}
  d.eq("crateReset",a.crateReset,b.crateReset);
  d.count("darkZones",a.darkZones.size(),b.darkZones.size());
- for(size_t i=0;i<std::min(a.darkZones.size(),b.darkZones.size());++i){const auto&p=a.darkZones[i];const auto&q=b.darkZones[i];auto w=at("dark",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);d.eq(w+".state",p.state,q.state);d.eq(w+".value",p.value,q.value);d.eq(w+".invert",p.invert,q.invert);d.eq(w+".jam",p.jamFlashlight,q.jamFlashlight);}
+ for(size_t i=0;i<std::min(a.darkZones.size(),b.darkZones.size());++i){const auto&p=a.darkZones[i];const auto&q=b.darkZones[i];auto w=at("dark",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);d.eq(w+".state",p.state,q.state);d.eq(w+".value",p.value,q.value);d.eq(w+".invert",p.invert,q.invert);d.eq(w+".jam",p.jamFlashlight,q.jamFlashlight);d.eq(w+".darkVision",p.darkVision,q.darkVision);}
  d.count("shelters",a.shelters.size(),b.shelters.size());
  for(size_t i=0;i<std::min(a.shelters.size(),b.shelters.size());++i){const auto&p=a.shelters[i];const auto&q=b.shelters[i];auto w=at("shelter",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);}
  if(d.total>out.size())out.push_back("... "+std::to_string(d.total-out.size())+" more differences");

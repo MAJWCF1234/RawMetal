@@ -199,9 +199,11 @@
       const bool on = (id == PlanOnly && viewMode == 1) || (id == Dual && viewMode == 0) || (id == ViewOnly && viewMode == 2) ||
                       (id >= GroupBase && id < GroupBase + 5 && id - GroupBase == group) || (id == 960 && std::wstring(tool_) == L"Stop");
       const bool idle = (id == Undo && history.empty()) || (id == Redo && future.empty());
+      const int page = id >= GroupBase && id < GroupBase + 5 ? id - GroupBase : -1;
+      const COLORREF wash = page >= 0 ? ui::mix(ui::Header, ui::pageInk(page), on ? .34f : .16f) : on ? ui::Sage : ui::SageWash;
       if (on || (hot && !idle))
-        ui::roundBox(dc, r, on ? ui::Sage : ui::SageWash, on ? ui::Sage : ui::SageWash, 12);
-      const COLORREF ink = idle ? ui::InkFaint : on ? ui::SageInk : ui::Ink;
+        ui::roundBox(dc, r, wash, wash, 14);
+      const COLORREF ink = idle ? ui::InkFaint : page >= 0 ? ui::pageInk(page) : on ? ui::SageInk : ui::Ink;
       skin::drawIcon(dc, tool_, RECT{r.left, r.top + 6 + pressed, r.right, r.top + 30 + pressed}, ink);
       words(tool_, RECT{r.left, r.top + 32, r.right, r.bottom - 2}, idle ? ui::InkFaint : on ? ui::SageInk : ui::InkSoft, smallFont);
       return true;
@@ -331,13 +333,14 @@
     FillRect(dc, &r, back);
     DeleteObject(back);
     const bool hot = ui::hotControl == d->hwndItem;
-    ui::roundBox(dc, r, on ? ui::Sage : hot ? ui::SageWash : ui::Sand, on ? ui::SageEdge : hot ? ui::Glow : ui::SandEdge, 14, on ? 2 : 1);
-    const COLORREF ink = on ? ui::SageInk : ui::Ink;
     const auto &t = toolInfo[which];
+    const COLORREF page = ui::pageInk(t.group), ink = ui::Ink;
+    ui::roundBox(dc, r, on ? ui::mix(ui::Sand, page, .32f) : hot ? ui::mix(ui::Sand, page, .14f) : ui::Sand,
+                 on ? page : hot ? ui::mix(ui::SandEdge, page, .7f) : ui::SandEdge, 16, on ? 2 : 1);
     RECT picture{r.left, r.top + 8, r.right, r.top + 38};
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, ink);
-    if (!skin::drawIcon(dc, t.name, picture, ink)) {
+    if (!skin::drawIcon(dc, t.name, picture, on ? ui::mix(page, ui::Ink, .35f) : page)) {
       SelectObject(dc, chipFont);
       DrawTextW(dc, t.glyph, -1, &picture, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
@@ -412,7 +415,7 @@
         RedrawWindow(room, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
       }
     if (dock.persist)
-      std::ofstream(root / L"theme.txt") << skin::themes[skin::current].word << '\n';
+      std::ofstream(root / L"theme.txt") << skin::themes[skin::current].word << (skin::picked ? " picked\n" : "\n");
     SetWindowPos(window, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
   }
@@ -747,6 +750,7 @@
   // WM_COMMAND for everything the dock owns. True when it was ours.
   bool dockCommand(int id) {
     if (id >= DockTheme0 && id < DockTheme0 + skin::ThemeCount) {
+      skin::picked = true;
       setTheme(id - DockTheme0);
     } else if (id >= DockMenu0 && id < DockMenu0 + 5) {
       dockMenu(id - DockMenu0, id);
@@ -814,7 +818,7 @@
     for (int i = 0; i < 5; ++i)
       placeControl(GetDlgItem(window, DockMenu0 + i), 8 + i * 50, 3, 48, 24, TRUE);
     int right = w - 8;
-    for (auto [id, width] : {std::pair{int(ThirdPersonToggle), 132}, std::pair{int(LightViewButton), 124}, std::pair{int(SoundToggle), 100}}) {
+    for (auto [id, width] : {std::pair{int(ThirdPersonToggle), 148}, std::pair{int(LightViewButton), 124}, std::pair{int(SoundToggle), 100}}) {
       right -= width;
       placeControl(GetDlgItem(window, id), right, 2, width, 27, TRUE);
       right -= 6;

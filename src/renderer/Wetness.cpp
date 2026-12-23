@@ -1,12 +1,19 @@
 #include "Wetness.h"
 #include "world/ModelIds.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace retro {
 namespace {
 std::uint32_t hashOf(std::uint32_t x){x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;return x;}
 float smooth(float t){t=std::clamp(t,0.f,1.f);return t*t*(3-2*t);}
+bool wallGrowthFixture(int m){
+ using namespace model;
+ for(int g:{ivy_wall_a,ivy_wall_b,ivy_strand,growth_ivy_creeper,growth_ivy_curtain,growth_ivy_single,creeper,growth_vine_sheet,growth_moss_wall,growth_hanging_vine})
+  if(m==g)return true;
+ return false;
+}
 }
 
 std::array<float,4> WetnessMask::at(float x,float y)const{
@@ -66,28 +73,178 @@ std::vector<FilmShape> shapeFilms(const World& w){
   out.push_back(std::move(film));}
  return out;
 }
-// What the floor remembers, over the wetness mask's own squares: r dust, g polish, b oil.
+namespace {
+// Paint keeps to its own side of a wall. A wall here is a # tile, or boxes that fill 1.3 m or more of the column (so
+// a sill and the head over it are one; a lintel, a deck and a crate are not). HACK: anything over 3 m both ways is a
+// roof or a slab as far as this is concerned.
+struct Walls {
+ static constexpr int N=WetnessMask::Size;static constexpr float T=WetnessMask::Texel;std::vector<char> wall;
+ Walls(const World& w,bool wanted){
+  if(!wanted)return;wall.assign(size_t(N*N),0);std::vector<float> filled(size_t(N*N),0.f);
+  for(const auto& b:w.structures()){if(!b.solid||b.rail||(b.x2-b.x1>3.f&&b.y2-b.y1>3.f))continue;
+   const float cx=(b.x1+b.x2)*.5f,cy=(b.y1+b.y2)*.5f,hx=std::max((b.x2-b.x1)*.5f,T*.5f),hy=std::max((b.y2-b.y1)*.5f,T*.5f);
+   for(int y=std::max(0,int((cy-hy)/T));y<=std::min(N-1,int((cy+hy)/T));++y)for(int x=std::max(0,int((cx-hx)/T));x<=std::min(N-1,int((cx+hx)/T));++x)
+    if(std::abs((x+.5f)*T-cx)<=hx&&std::abs((y+.5f)*T-cy)<=hy)filled[size_t(y*N+x)]+=b.top-b.bottom;}
+  for(int y=0;y<N;++y)for(int x=0;x<N;++x)wall[size_t(y*N+x)]=w.tile(int((x+.5f)*T),int((y+.5f)*T))=='#'||filled[size_t(y*N+x)]>=1.3f;}
+ // A mark painted on a face may start in the wall's own square, and a wall's near square takes what is on its face.
+ // Any other wall on the way is the end of it.
+ bool between(float ax,float ay,float bx,float by)const{
+  const float length=std::hypot(bx-ax,by-ay);const int steps=int(length/(T*.4f)),last=std::clamp(int(by/T),0,N-1)*N+std::clamp(int(bx/T),0,N-1);int inside=0;bool out=false;
+  for(int i=0;i<steps;++i){const float t=float(i)/float(steps);const int x=std::clamp(int((ax+(bx-ax)*t)/T),0,N-1),y=std::clamp(int((ay+(by-ay)*t)/T),0,N-1);
+   if(!wall[size_t(y*N+x)])out=true;else if((out&&y*N+x!=last)||++inside>4)return true;}
+  return false;}
+};
+// Metres from each square to the nearest thing standing on the floor, looking no further than a metre and a bit; -1 in it.
+std::vector<float> toNearest(const World& w){
+ constexpr int N=WetnessMask::Size,R=4;constexpr float T=WetnessMask::Texel;std::vector<float> out(size_t(N*N),-1.f);std::vector<char> open(size_t(N*N),0);
+ for(int y=0;y<N;++y)for(int x=0;x<N;++x){const float px=(x+.5f)*T,py=(y+.5f)*T;open[size_t(y*N+x)]=w.tile(int(px),int(py))!='#'&&w.fits(px,py,w.floorHeight(px,py)+.12f,.2f,false);}
+ for(int y=0;y<N;++y)for(int x=0;x<N;++x){if(!open[size_t(y*N+x)])continue;float near=1e9f;
+  for(int dy=-R;dy<=R;++dy)for(int dx=-R;dx<=R;++dx){const int a=x+dx,b=y+dy;if(a<0||b<0||a>=N||b>=N||open[size_t(b*N+a)])continue;near=std::min(near,std::hypot(float(dx),float(dy))*T);}
+  out[size_t(y*N+x)]=near;}
+ return out;}
+}
+// What the floor remembers, over the wetness mask's own squares: r dust, g polish, b oil, a decay/overgrowth.
 std::vector<std::uint32_t> bakeWear(const World& w){
  constexpr int N=WetnessMask::Size;constexpr float T=WetnessMask::Texel;
- std::array<std::vector<float>,3> mark;for(auto& m:mark)m.assign(size_t(N*N),0.f);
- auto stroke=[&](const WearMark& s){const float r=s.width*.5f,dx=s.x2-s.x1,dy=s.y2-s.y1,l2=dx*dx+dy*dy;auto& to=mark[size_t(s.kind)];
+ std::array<std::vector<float>,4> mark;for(auto& m:mark)m.assign(size_t(N*N),0.f);
+ const Walls walls(w,std::any_of(w.wearMarks().begin(),w.wearMarks().end(),[](const WearMark& m){return m.kind==WearMark::Decay;}));
+ auto stroke=[&](const WearMark& s){if(s.kind<0||s.kind>=4||s.raised())return;const float r=s.width*.5f,dx=s.x2-s.x1,dy=s.y2-s.y1,l2=dx*dx+dy*dy;auto& to=mark[size_t(s.kind)];
   const int x0=std::max(0,int((std::min(s.x1,s.x2)-r)/T)),x1=std::min(N-1,int((std::max(s.x1,s.x2)+r)/T)),y0=std::max(0,int((std::min(s.y1,s.y2)-r)/T)),y1=std::min(N-1,int((std::max(s.y1,s.y2)+r)/T));
   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const float px=(x+.5f)*T-s.x1,py=(y+.5f)*T-s.y1,t=l2>0?std::clamp((px*dx+py*dy)/l2,0.f,1.f):0.f,d=std::hypot(px-dx*t,py-dy*t);
-   if(d<r){auto& v=to[size_t(y*N+x)];v=std::max(v,s.amount*smooth((1-d/r)*1.6f));}}};
+   if(d>=r)continue;auto& v=to[size_t(y*N+x)];
+   if(s.amount<=0.f&&s.kind!=WearMark::Decay){v*=1.f-smooth((1-d/r)*1.6f);continue;} // the eraser
+   if(s.kind!=WearMark::Decay){v=std::max(v,s.amount*smooth((1-d/r)*1.6f));continue;}
+   if(walls.between(s.x1+dx*t,s.y1+dy*t,(x+.5f)*T,(y+.5f)*T))continue;
+   // A broad shoulder, and the last pass wins, like paint: a sparse stroke over a dense one thins it out, and any
+   // number of sparse strokes crossing stay sparse.
+   const float hold=smooth((1-d/r)*1.10f);v=v>s.amount?v+(s.amount-v)*hold:std::max(v,s.amount*hold);}};
  // Nobody sweeps under the pipes: indoors, dust lies within a broom's width of whatever stands on the floor, and the
  // feet that come through a doorway keep it clean. Outdoors the wind does the sweeping.
  if(!w.outdoors()){
-  std::vector<char> open(size_t(N*N),0);
-  for(int y=0;y<N;++y)for(int x=0;x<N;++x){const float px=(x+.5f)*T,py=(y+.5f)*T;open[size_t(y*N+x)]=w.tile(int(px),int(py))!='#'&&w.fits(px,py,w.floorHeight(px,py)+.12f,.2f,false);}
-  constexpr int R=4;auto& dust=mark[WearMark::Dust];
-  for(int y=0;y<N;++y)for(int x=0;x<N;++x){if(!open[size_t(y*N+x)])continue;float near=1e9f;
-   for(int dy=-R;dy<=R;++dy)for(int dx=-R;dx<=R;++dx){const int a=x+dx,b=y+dy;if(a<0||b<0||a>=N||b>=N||open[size_t(b*N+a)])continue;near=std::min(near,std::hypot(float(dx),float(dy))*T);}
-   dust[size_t(y*N+x)]=.75f*smooth(1.15f-near);}
+  const auto near=toNearest(w);auto& dust=mark[WearMark::Dust];
+  for(size_t i=0;i<near.size();++i)if(near[i]>=0.f)dust[i]=.75f*smooth(1.15f-near[i]);
   for(const auto& d:w.doors()){const float c=(d.left+d.right)*.5f;stroke(d.alongY?WearMark{WearMark::Polish,d.y,c,d.y,c,3.2f,.6f}:WearMark{WearMark::Polish,c,d.y,c,d.y,3.2f,.6f});}}
  for(const auto& s:w.wearMarks())stroke(s);
+ // Only explicit brush marks weather the floor. No automatic coat from
+ // stacked foliage or hand-placed plants. Leave all three original channels intact.
  std::vector<std::uint32_t> out(size_t(N*N));auto byte=[](float v){return std::uint32_t(std::clamp(int(std::lround(v*255.f)),0,255));};
- for(size_t i=0;i<out.size();++i)out[i]=byte(mark[0][i]*(1-mark[1][i]))|(byte(mark[1][i])<<8)|(byte(mark[2][i])<<16);
+ for(size_t i=0;i<out.size();++i)out[i]=byte(mark[0][i]*(1-mark[1][i]))|(byte(mark[1][i])<<8)|(byte(mark[2][i])<<16)|(byte(mark[3][i])<<24);
  return out;}
+// A wall stain follows the actual vertical extent of a plant, even on a lintel.
+// Each channel is a separate height sample, so two patches with a gap cannot
+// interpolate a column of grime between them. No plant count in the strength.
+std::vector<std::uint32_t> bakeWallGrowth(const World& w,const std::vector<std::uint32_t>& wear,float originZ,float span){
+ constexpr int N=WetnessMask::Size,levels=GrowthSlices*4;
+ constexpr float T=WetnessMask::Texel;
+ std::vector<std::uint32_t> out;
+ if(wear.size()!=size_t(N*N)||span<=0.f)return out;
+ const float step=span/float(levels-1);
+ for(const auto& f:w.fixtures()){
+  if(!f.visible||!wallGrowthFixture(f.model))continue;
+  const float nx=std::sin(f.yaw),ny=std::cos(f.yaw),cx=f.position.x-nx*f.depth*.5f,cy=f.position.y-ny*f.depth*.5f;
+  const float half=f.width*.5f,reach=half+.65f,z0=w.floorHeight(f.position.x,f.position.y)+f.base,z1=z0+f.height;
+  const int x0=std::max(0,int((cx-reach)/T)),x1=std::min(N-1,int((cx+reach)/T));
+  const int y0=std::max(0,int((cy-reach)/T)),y1=std::min(N-1,int((cy+reach)/T));
+  for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+   const size_t i=size_t(y*N+x);
+   const float amount=float(wear[i]>>24);
+   if(amount<=0.f)continue;
+   const float dx=(x+.5f)*T-cx,dy=(y+.5f)*T-cy;
+   const float along=std::abs(dx*ny-dy*nx),across=std::abs(dx*nx+dy*ny);
+   const float weight=amount*smooth((half+.42f-along)/.60f)*smooth((.38f-across)/.28f);
+   if(weight<.5f)continue;
+   if(out.empty())out.resize(size_t(N*N*GrowthSlices));
+   for(int k=0;k<levels;++k){
+    const float z=originZ+k*step,gap=std::max(z0-z,z-z1);
+    const auto value=std::uint32_t(std::lround(weight*smooth(1.f-gap/std::max(.48f,step))));
+    auto& texel=out[size_t(k/4)*N*N+i];const int shift=(k%4)*8;
+    if(value>((texel>>shift)&255u))texel=(texel&~(255u<<shift))|(value<<shift);
+   }
+  }
+ }
+ return out;
+}
+std::vector<std::uint32_t> bakeRoots(const World& w,const std::vector<std::uint32_t>& wear){
+ constexpr int N=WetnessMask::Size;constexpr float T=WetnessMask::Texel;
+ std::vector<std::uint32_t> out;if(wear.size()!=size_t(N*N))return out;
+ using namespace model;const float ground=w.layers().front().elevation;
+ static constexpr int tufts[]={grass_a,grass_b,grass_c,grass_l,tall_grass_l,tall_grass_m,goldenrod,aster,dogbane,clover_patch,grass_patch,grass_bush};
+ std::vector<float> whole,paving; // what is left of the floor, and of anything on top of the soil
+ for(const auto& f:w.fixtures()){
+  if(!f.visible)continue;
+  const bool fern=f.model==bracken||f.model==fern_a||f.model==fern_big||f.model==sumac;
+  if(!fern&&std::none_of(std::begin(tufts),std::end(tufts),[&](int g){return g==f.model;}))continue;
+  // On the floor, not in a planter on it.
+  if(std::fabs(f.base)>.3f&&std::fabs(f.base-(w.floorHeight(f.position.x,f.position.y)-ground))>.3f)continue;
+  const float r=.5f*std::max(f.width,f.depth)+.55f,hurt=fern?.85f:.68f;
+  const int x0=std::max(0,int((f.position.x-r)/T)),x1=std::min(N-1,int((f.position.x+r)/T)),y0=std::max(0,int((f.position.y-r)/T)),y1=std::min(N-1,int((f.position.y+r)/T));
+  for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const size_t i=size_t(y*N+x);const float decay=float(wear[i]>>24)/255.f;if(decay<=0.f)continue;
+   const float d=std::hypot((x+.5f)*T-f.position.x,(y+.5f)*T-f.position.y);if(d>=r)continue;
+   if(whole.empty())whole.assign(size_t(N*N),1.f),paving.assign(size_t(N*N),1.f);
+   const float in=std::min(1.f,decay*3.f)*hurt;
+   whole[i]*=1.f-in*smooth(1.35f*(1.f-d/r));paving[i]*=1.f-.8f*in*smooth(1.f-d/(r*.8f));}
+ }
+ if(whole.empty())return out;
+ out.resize(size_t(N*N));
+ for(size_t i=0;i<out.size();++i)out[i]=std::uint32_t(std::lround((1.f-whole[i])*255.f))|(std::uint32_t(std::lround((1.f-paving[i])*255.f))<<8);
+ return out;
+}
+WeatherMasks bakeWeather(const World& w,float originZ,float span){
+ constexpr int N=WetnessMask::Size,L=WeatherLevels;constexpr float T=WetnessMask::Texel;WeatherMasks out;
+ auto lies=[](const WearMark& s){return !s.raised()&&s.kind>=WearMark::Crack;};
+ const auto& marks=w.wearMarks();const bool ground=std::any_of(marks.begin(),marks.end(),lies),raised=span>0&&std::any_of(marks.begin(),marks.end(),[](const WearMark& s){return s.raised();});
+ if(!ground&&!raised)return out;
+ const Walls walls(w,true);auto byte=[](float v){return std::uint32_t(std::clamp(int(std::lround(v*255.f)),0,255));};
+ // The last pass wins, like paint (and like decay): none at all is the eraser.
+ auto lay=[](float& v,float amount,float hold){v=v>amount?v+(amount-v)*hold:std::max(v,amount*hold);};
+ if(ground){
+  std::array<std::vector<float>,4> on;for(auto& c:on)c.assign(size_t(N*N),0.f);
+  for(const auto& s:marks){if(!lies(s))continue;const float r=s.width*.5f,dx=s.x2-s.x1,dy=s.y2-s.y1,l2=dx*dx+dy*dy;auto& to=on[size_t(s.kind-WearMark::Crack)];
+   const int x0=std::max(0,int((std::min(s.x1,s.x2)-r)/T)),x1=std::min(N-1,int((std::max(s.x1,s.x2)+r)/T)),y0=std::max(0,int((std::min(s.y1,s.y2)-r)/T)),y1=std::min(N-1,int((std::max(s.y1,s.y2)+r)/T));
+   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const float px=(x+.5f)*T,py=(y+.5f)*T,t=l2>0?std::clamp(((px-s.x1)*dx+(py-s.y1)*dy)/l2,0.f,1.f):0.f,cx=s.x1+dx*t,cy=s.y1+dy*t,d=std::hypot(px-cx,py-cy);
+    if(d<r&&!walls.between(cx,cy,px,py))lay(to[size_t(y*N+x)],s.amount,smooth((1-d/r)*1.1f));}}
+  // The room has a say: the broom never got into the corners, and a slab goes first at its edges and where the doors are.
+  const auto near=toNearest(w);out.floor.resize(size_t(N*N));
+  for(int y=0;y<N;++y)for(int x=0;x<N;++x){const size_t i=size_t(y*N+x);if(on[0][i]+on[1][i]+on[2][i]+on[3][i]<=0.f)continue;
+   float edge=near[i]<0.f?1.f:smooth(1.2f-near[i]),door=0.f;
+   if(on[0][i]>0.f)for(const auto& d:w.doors()){const float c=(d.left+d.right)*.5f,px=(x+.5f)*T,py=(y+.5f)*T;door=std::max(door,smooth(1.6f-std::hypot(px-(d.alongY?d.y:c),py-(d.alongY?c:d.y))));}
+   out.floor[i]=byte(on[0][i]*(.72f+.28f*std::max(edge,door)))|(byte(on[1][i]*(.62f+.38f*edge))<<8)|(byte(on[2][i])<<16)|(byte(on[3][i])<<24);}
+  out.flags|=1;}
+ if(raised){
+  const float step=span/float(L-1);std::array<std::vector<float>,6> on;
+  auto channel=[](int kind){return kind==WearMark::Polish?4:kind==WearMark::Oil?5:kind-WearMark::Crack;};
+  for(const auto& s:marks){if(!s.raised())continue;const int c=channel(s.kind);if(c<0||c>5)continue;auto& to=on[size_t(c)];if(to.empty()){if(s.amount<=0)continue;to.assign(size_t(N*N*L),0.f);}
+   const float r=s.width*.5f,dx=s.x2-s.x1,dy=s.y2-s.y1,dz=s.z2-s.z1,l2=dx*dx+dy*dy+dz*dz,tall=std::min(1.f,r/(step*.8f));
+   const bool runs=s.amount>0&&(s.kind==WearMark::Rust||s.kind==WearMark::Damp||s.kind==WearMark::Oil);
+   const int x0=std::max(0,int((std::min(s.x1,s.x2)-r)/T)),x1=std::min(N-1,int((std::max(s.x1,s.x2)+r)/T)),y0=std::max(0,int((std::min(s.y1,s.y2)-r)/T)),y1=std::min(N-1,int((std::max(s.y1,s.y2)+r)/T));
+   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const float px=(x+.5f)*T,py=(y+.5f)*T,foot=w.floorHeight(px,py);int seen=-1;
+    for(int k=0;k<L;++k){const float z=originZ+k*step,t=l2>0?std::clamp(((px-s.x1)*dx+(py-s.y1)*dy+(z-s.z1)*dz)/l2,0.f,1.f):0.f,cx=s.x1+dx*t,cy=s.y1+dy*t,cz=s.z1+dz*t;
+     // What is wet runs down. Damp painted anywhere near the floor came up out of it, so it goes all the way.
+     float up=(z-cz)*tall;if(runs&&up<0)up*=s.kind==WearMark::Damp&&cz-r<foot+.6f?.15f:.45f;
+     const float d=std::sqrt((px-cx)*(px-cx)+(py-cy)*(py-cy)+up*up);if(d>=r)continue;
+     if(seen<0)seen=walls.between(cx,cy,px,py);if(seen)break;
+     lay(to[size_t((k*N+y)*N+x)],s.amount,smooth((1-d/r)*1.1f));}}
+   // Rust comes from somewhere: anything bolted to the wall under the brush bleeds down it. Plants do not rust.
+   if(s.kind!=WearMark::Rust||s.amount<=0)continue;
+   for(const auto& f:w.fixtures()){if(!f.visible||f.width>3.f||f.depth>3.f||wallGrowthFixture(f.model))continue;
+    const float foot=w.floorHeight(f.position.x,f.position.y),low=foot+f.base;if(f.base<.35f)continue;
+    const float t=l2>0?std::clamp(((f.position.x-s.x1)*dx+(f.position.y-s.y1)*dy+(low-s.z1)*dz)/l2,0.f,1.f):0.f,ax=s.x1+dx*t,ay=s.y1+dy*t;
+    const float away=std::sqrt((f.position.x-ax)*(f.position.x-ax)+(f.position.y-ay)*(f.position.y-ay)+(low-s.z1-dz*t)*(low-s.z1-dz*t));if(away>=r+.4f||walls.between(ax,ay,f.position.x,f.position.y))continue;
+    const float half=.5f*std::max(f.width,f.depth)+.1f,drop=std::min(1.6f,low-foot);
+    for(int y=std::max(0,int((f.position.y-half)/T));y<=std::min(N-1,int((f.position.y+half)/T));++y)for(int x=std::max(0,int((f.position.x-half)/T));x<=std::min(N-1,int((f.position.x+half)/T));++x)
+     for(int k=0;k<L;++k){const float under=low-(originZ+k*step);if(under<-step||under>drop)continue;auto& v=to[size_t((k*N+y)*N+x)];v=std::max(v,std::min(1.f,s.amount*1.15f)*smooth(1.15f*(1.f-std::max(0.f,under)/std::max(.1f,drop))));}}
+  }
+  const bool more=!on[4].empty()||!on[5].empty(),any=more||!on[0].empty()||!on[1].empty()||!on[2].empty()||!on[3].empty();
+  if(any){const size_t bank=size_t(N*N*L);out.walls.assign(bank*(more?2:1),0u);
+   for(int c=0;c<6;++c)if(!on[size_t(c)].empty())for(size_t i=0;i<bank;++i)out.walls[(c>3?bank:0)+i]|=byte(on[size_t(c)][i])<<(c%4*8);
+   out.flags|=more?6:2;}}
+ return out;
+}
+GroundMasks bakeGround(const World& w,float originZ,float span){
+ // The stamp is how the renderer knows these from the last ones.
+ static std::atomic<std::uint64_t> stamps{0};
+ GroundMasks g;g.wet=bakeWetness(w,originZ);g.wear=bakeWear(w);g.wallGrowth=bakeWallGrowth(w,g.wear,originZ,span);g.roots=bakeRoots(w,g.wear);g.weather=bakeWeather(w,originZ,span);g.stamp=++stamps;return g;
+}
 WetnessMask bakeWetness(const World& w,float originZ){
  constexpr int N=WetnessMask::Size;constexpr float T=WetnessMask::Texel;
  WetnessMask mask;mask.originZ=originZ;
@@ -127,7 +284,7 @@ WetnessMask bakeWetness(const World& w,float originZ){
   else if(e.kind==ParticleKind::Steam||(e.kind==ParticleKind::Plume&&!w.outdoors()))spot(x,y,1.f*reach,.45f,.2f,wall?.5f:0.f);}
  for(const auto& h:w.hazards())if(h.kind==Hazard::Kind::Steam){const float cx=(h.x1+h.x2)*.5f,cy=(h.y1+h.y2)*.5f;
   spot(cx,cy,(std::hypot(h.x2-h.x1,h.y2-h.y1)*.5f+.5f)*reach,.45f,.2f,nearWall(cx,cy)?.5f:0.f);}
- // Floor drains: the water runs to them.
+ // Floor drains.
  for(const auto& f:w.fixtures())if(f.model==model::med_floor_drain)spot(f.position.x,f.position.y,1.1f*reach,.7f,1.f,0.f);
  // Authored wet patches (WET records): their own amount, unscaled.
  for(const auto& p:w.wetPatches()){const float cx=(p.x1+p.x2)*.5f,cy=(p.y1+p.y2)*.5f;

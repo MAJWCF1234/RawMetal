@@ -15,7 +15,9 @@
 #include "lab/LabFixture.h"
 #include "game/EngineRegressionScene.h"
 #include "world/ModelIds.h"
+#include "renderer/Wetness.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -77,6 +79,45 @@ const bool tube=add({
   if(s.frame==WalkFrom+70)r.push=moving(s,"walked through (held)","walked through");
   if(s.frame==ShootAt+3)s.shoot("shot");},
  .metrics=[](Scene& s,Report& rep){auto& r=runs()[&s];
+  // Compare actual baked masks, including a pile of identical plants. A
+  // sparse mark must remain sparse. No implicit floor paint from foliage.
+  {auto m=regression::room();author(*m);
+   auto plain=std::make_unique<Game>(regression::campaign(m));
+   const auto clean=bakeWear(plain->world());
+   rep.check("no wear alpha from plants alone",std::none_of(clean.begin(),clean.end(),[](auto t){return (t>>24)!=0;}),"");
+   int previous=0;
+   for(float density:{.32f,.62f,.92f}){
+    auto painted=regression::room();author(*painted);
+    for(int n=0;n<12;++n)onWall(*painted,model::ivy_wall_a,.35f,18.f,2.65f);
+    painted->wearMarks.push_back({WearMark::Decay,18.f,10.f,18.f,10.f,4.f,density});
+    auto sample=std::make_unique<Game>(regression::campaign(painted));const auto& world=sample->world();
+    const auto wear=bakeWear(world);const auto wall=bakeWallGrowth(world,wear,0.f,Ceiling);
+    constexpr size_t N=WetnessMask::Size,index=39*N+72;
+    const int peak=int(wear.at(index)>>24),mid=int(wear.at(index-4*N)>>24),edge=int(wear.at(index-6*N)>>24);
+    rep.check("decay follows density "+fixed(density),std::abs(peak-density*255.f)<2 && peak>previous+60 && peak>mid && mid>edge && edge>0 && (wear.at(index-8*N)>>24)==0,std::to_string(peak));
+    rep.check("separate wall height "+fixed(density),wall.size()==GrowthSlices*N*N && (wall[index]&255u)==0 && (wall[3*N*N+index]&255u)>0,"");
+    rep.check("water unchanged "+fixed(density),bakeWetness(world,0.f).texels==bakeWetness(plain->world(),0.f).texels,"");
+    previous=peak;
+   }
+   // Sparse over dense thins it, and a wall stops it, whichever kind of wall.
+   constexpr size_t N=WetnessMask::Size;
+   auto over=regression::room();over->wearMarks={{WearMark::Decay,18.f,10.f,18.f,10.f,4.f,.92f},{WearMark::Decay,18.f,10.f,18.f,10.f,4.f,.32f}};
+   const int thinned=int(bakeWear(std::make_unique<Game>(regression::campaign(over))->world()).at(39*N+72)>>24);
+   rep.check("sparse over dense is sparse",std::abs(thinned-82)<=3,std::to_string(thinned));
+   auto split=regression::room();split->structures.push_back({12.f,10.8f,23.f,11.f,0.f,3.f,false,15});split->wearMarks={{WearMark::Decay,18.f,10.f,18.f,10.f,4.f,.92f}};
+   const auto kept=bakeWear(std::make_unique<Game>(regression::campaign(split))->world());
+   // The slab breaks where a plant stands in decay, and nowhere else; pull the plant and it is whole again.
+   auto rooted=regression::room();rooted->wearMarks={{WearMark::Decay,18.f,10.f,18.f,10.f,5.f,.62f}};
+   auto roots=[&]{const auto g=std::make_unique<Game>(regression::campaign(rooted));return bakeRoots(g->world(),bakeWear(g->world()));};
+   rep.check("decay alone leaves the slab whole",roots().empty(),"");
+   piece(*rooted,model::bracken,1.f,18.f,10.f,0,0);
+   const auto broken=roots();
+   rep.check("a fern breaks the slab",broken.size()==N*N&&(broken.at(39*N+72)&255u)>170&&((broken.at(39*N+72)>>8)&255u)>100,broken.empty()?"none":std::to_string(broken.at(39*N+72)&255u));
+   rep.check("only round itself",broken.size()==N*N&&broken.at(39*N+79)==0,"");
+   rooted->wearMarks.clear();rep.check("not in a clean room",roots().empty(),"");
+   {auto g=std::make_unique<Game>(regression::campaign(rooted));const auto from=std::chrono::steady_clock::now();for(int k=0;k<5;++k)bakeGround(g->world(),0.f,Ceiling);
+    const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count()/5;rep.check("the ground bakes while you brush",ms<60,fixed(float(ms))+" ms");}
+   rep.check("a wall stops the decay",(kept.at(39*N+72)>>24)>200&&(kept.at(46*N+72)>>24)==0,std::to_string(kept.at(46*N+72)>>24));}
   {Game g(room());const World& w=g.world();int ivy=0,hung=0,grass=0,solid=0;
    for(const auto& f:w.fixtures()){solid+=f.solid;hung+=hangs(f.model);grass+=f.model==model::grass_l;ivy+=f.model==model::ivy_wall_a||f.model==model::ivy_wall_b||f.model==model::growth_vine_sheet||f.model==model::growth_moss_wall;}
    rep.metric("ivy_and_moss",ivy);rep.metric("creepers",hung);rep.metric("grass",grass);

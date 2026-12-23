@@ -47,6 +47,11 @@
 #include <objidl.h>
 #include <dwmapi.h>
 #include <uxtheme.h>
+// Shift, Ctrl, Alt and Space as the person at the keyboard holds them. A test has nobody at the keyboard: whoever is
+// playing something else on this machine with Shift down used to fail one run in three.
+static bool noHands = false;
+static SHORT handKey(int key) { return noHands ? SHORT(0) : GetKeyState(key); }
+static SHORT handKeyNow(int key) { return noHands ? SHORT(0) : GetAsyncKeyState(key); }
 namespace Gdiplus {
 using std::max;
 using std::min;
@@ -205,6 +210,28 @@ inline void useDarkTheme() {
   TerracottaLip = RGB(200, 96, 0), Brick = RGB(218, 68, 83), Peach = RGB(70, 70, 72), PeachEdge = RGB(100, 100, 102),
   PeachLip = RGB(84, 84, 86), Glow = RGB(61, 174, 233), Bezel = RGB(14, 14, 16);
 }
+inline COLORREF mix(COLORREF a, COLORREF b, float t) {
+  auto f = [t](int x, int y) { return int(x + (y - x) * t + .5f); };
+  return RGB(f(GetRValue(a), GetRValue(b)), f(GetGValue(a), GetGValue(b)), f(GetBValue(a), GetBValue(b)));
+}
+// Each page of tools has a colour, and it follows the tool everywhere: its tile, its card, its bars and switches.
+// Fifty grey squares in a grey box was accurate, and nobody wanted to spend twelve hours in it.
+inline bool lightLook = false;
+inline int pageNow = 0; // the page whose tools are out; layout() says
+inline COLORREF pageInk(int page) {
+  static constexpr COLORREF inks[] = {RGB(0xF2, 0xB3, 0x4C), RGB(0xF2, 0x86, 0x78), RGB(0x7F, 0xCF, 0x86), RGB(0xB3, 0x97, 0xF2),
+                                      RGB(0x66, 0xBE, 0xE6)};
+  const COLORREF c = inks[std::clamp(page, 0, 4)];
+  return lightLook ? mix(c, RGB(20, 14, 10), .36f) : c;
+}
+// GDI+ wants waking once. It lives as long as the program; nobody mourns it.
+inline void wakePlus() {
+  static ULONG_PTR token = 0;
+  if (!token) {
+    Gdiplus::GdiplusStartupInput start;
+    Gdiplus::GdiplusStartup(&token, &start, nullptr);
+  }
+}
 // Icon chips on the tool tiles, one tint per page.
 constexpr COLORREF PageTint[] = {RGB(0xF3, 0xC9, 0xB3), RGB(0xF4, 0xDF, 0xA8), RGB(0xCD, 0xE2, 0xC2),
                                  RGB(0xDD, 0xCE, 0xEC), RGB(0xC6, 0xDF, 0xEB)};
@@ -258,14 +285,25 @@ inline HPEN dashedPen(int width, COLORREF color) {
                       &brush, 2, dashes);
 }
 inline void roundBox(HDC dc, RECT r, COLORREF fill, COLORREF edge, int radius, int edgeWidth = 1) {
-  auto brush = CreateSolidBrush(fill);
-  auto pen = CreatePen(PS_INSIDEFRAME, edgeWidth, edge);
-  auto oldBrush = SelectObject(dc, brush), oldPen = SelectObject(dc, pen);
-  RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
-  SelectObject(dc, oldBrush);
-  SelectObject(dc, oldPen);
-  DeleteObject(brush);
-  DeleteObject(pen);
+  // Smooth corners. RoundRect's are drawn in LEGO.
+  const float inset = edgeWidth * .5f, x = r.left + inset, y = r.top + inset, w = r.right - r.left - edgeWidth, h = r.bottom - r.top - edgeWidth;
+  if (w <= 1 || h <= 1)
+    return;
+  wakePlus();
+  Gdiplus::Graphics g(dc);
+  g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+  g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+  const float d = std::max(1.f, std::min({float(radius), w, h}));
+  Gdiplus::GraphicsPath path;
+  path.AddArc(x, y, d, d, 180, 90);
+  path.AddArc(x + w - d, y, d, d, 270, 90);
+  path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+  path.AddArc(x, y + h - d, d, d, 90, 90);
+  path.CloseFigure();
+  Gdiplus::SolidBrush brush(Gdiplus::Color(255, GetRValue(fill), GetGValue(fill), GetBValue(fill)));
+  g.FillPath(&brush, &path);
+  Gdiplus::Pen pen(Gdiplus::Color(255, GetRValue(edge), GetGValue(edge), GetBValue(edge)), float(edgeWidth));
+  g.DrawPath(&pen, &path);
 }
 enum class Look { Plain, Chosen, Play, Playing, PlayFrom, Idle };
 // A chunky, rounded button: a darker lip underneath that it sinks into when
@@ -817,7 +855,8 @@ enum {
   // The Multiplayer page and the Spawn tool (NativeMultiplayer.inc).
   MultiplayerTab=2670,SpawnTeamList,MpDeathmatch,MpCoop,MpMapList,MpPlayersList,MpFragList,MpTimeList,MpFriendlyFire,MpPlaceSpawns,
   PastTheEdge=2690, // ... +4: woods, cavern, towers, another world, nothing (applyHorizon)
-  TriggerAllPlayers=2680, AiManager, AnimatorButton=2899, HangModeList=2890
+  TriggerAllPlayers=2680, AiManager, AnimatorButton=2899, HangModeList=2890,
+  ToolCard=2900, PickedCard // the inspector's two cards (NativeCozy.inc)
 };
 // Every tool keeps its historical number (tests and saved habits use them).
 // shape: s select, t tile paint, R room, w window, c copy, v paste, a action,
@@ -884,13 +923,14 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Hang cloth", L"≋", L"Hang a curtain, a strap or a cable (pick on the right). Curtain: drag along where its top hangs. Strap: click where it hangs from. Cable: drag from one end to the other; a loose cable from the wall to where its end lies. It sways when walked through and drapes over things.", 1, "CLOTH", 'l'},
     {L"Spawn", L"⚑", L"Click where a player starts in a multiplayer match. R turns the way they face. Pick one to turn it, give it a team or nudge it. The Multiplayer page has the rest.", 2, "SPAWN", 'p'},
     {L"Lift", L"⇅", L"Drag out a lift on the lowest floor it serves. It finds the floors beside it and opens its own gates and shaft. Look (cage, mine, freight, passenger, platform), speed, stops and floor names on the right.", 0, "LIFT", 'r'},
+    {L"Weathering", L"☔", L"Paint dirt, cracks, damp, rust, worn paths and oil on floors, walls and ceilings, in the 3D view or on the plan. Pick a picture on the right, then brush. Clean (or Alt) wipes it off. Ctrl+Z takes a stroke back.", 1, "", 'W'},
 };
 static constexpr int ToolCount = int(std::size(toolInfo)), LampTool = 6, WindowTool = 27,
                      CrateTool = 36, CreatureTool = 37, PaintTool = 38, ShapeDrawTool = 39, CorridorTool = 40,
                      HeightTool = 41, SoundTool = 42, DoorTool = 21, EmitterTool = 32, FilmTool = 43,
                      TerrainTool = 44, NatureTool = 45, WaterTool = 11, FlooringTool = 46,
                                           GlassTool = 35, GlazingTool = 47, BreachTool = 48, GrowthTool = 49, ConnectTool = 50, CaveTool = 51, ClothTool = 52,
-                     SpawnTool = 53, LiftTool = 54;
+                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55;
 static constexpr const wchar_t *groupNames[] = {L"Build", L"Decor", L"People", L"Logic", L"World"};
 // The few fields a person ever needs, in plain words. Everything else waits behind Advanced.
 struct Friendly {
@@ -914,7 +954,7 @@ static constexpr Friendly friendlyFields[] = {
     {"AMBIENT", "sound", L"Sound (bank name)"},
     {"AMBIENT", "gain", L"Loudness"},
     {"AMBIENT", "radius", L"Heard within (m)"},
-    {"AMBIENT", "mode", L"0 loop, 1 now and then, 2 on a switch"},
+    {"AMBIENT", "mode", L"Plays (0 on a loop, 1 now and then, 2 on a switch)"},
     {"AMBIENT", "every", L"Seconds between"},
     {"AMBIENT", "spread", L"...and up to this many more"},
     {"AMBIENT", "state", L"Switch (any name)"},
@@ -967,7 +1007,7 @@ static constexpr Friendly friendlyFields[] = {
     {"STAIR", "steps", L"Steps"},
     {"WATER", "surface", L"Water height (m)"},
     {"WATER", "murk", L"Murk (0 clear - 1 black)"},
-    {"WEAR", "kind", L"0 dust, 1 polish, 2 oil"},
+    {"WEAR", "kind", L"Look (0 dust, 1 polish, 2 oil, 3 decay, 4 cracks, 5 dirt, 6 rust, 7 damp)"},
     {"WEAR", "width", L"Width (m)"},
     {"WEAR", "amount", L"How much (0 - 1)"},
     {"PIPE", "z", L"Height (m)"},
@@ -982,7 +1022,7 @@ static constexpr Friendly friendlyFields[] = {
     {"EMITTER", "radius", L"Size as it leaves (m; fire: half width)"},
     {"EMITTER", "growth", L"Swells by (fire: flame height)"},
     {"EMITTER", "count", L"How many at once (1 - 64)"},
-    {"EMITTER", "kind", L"What: 1 smoke, 2 steam, 3 sparks, 4 dust, 5 grit, 6 drips, 7 spray, 8 fire, 9 gas, 10 current"},
+    {"EMITTER", "kind", L"What (1 smoke, 2 steam, 3 sparks, 4 dust, 5 grit, 6 drips, 7 spray, 8 fire, 9 gas, 10 current)"},
     {"EMITTER", "strength", L"Thickness or brightness (0 - 4)"},
     {"EMITTER", "state", L"Only while switch..."},
     {"EMITTER", "value", L"...is set to"},
@@ -1010,7 +1050,7 @@ static constexpr Friendly friendlyFields[] = {
     {"PRIM", "w", L"Width (m; 0 = usual)"},
     {"PRIM", "d", L"Depth (m; 0 = usual)"},
     {"PRIM", "h", L"Height (m; 0 = usual)"},
-    {"PRIM", "facing", L"Faces: 0 south, 1 east, 2 north, 3 west"},
+    {"PRIM", "facing", L"Faces (0 south, 1 east, 2 north, 3 west)"},
     {"PRIM", "material", L"Material"},
     {"PRIM", "solid", L"Solid (1 yes, 0 walk through)"},
     {"SURFACE", "wall", L"Walls (-1 to 16)"},
@@ -1112,12 +1152,18 @@ struct Editor {
     if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt", "desk"};
     if (!f.empty() && f[0] == "LIFT") offered = {"look", "floors", "stops", "sides", "speed", "wait", "start", "shaft", "wall", "tall", "gates", "lamp", "needs", "locked", "name"};
     if (!f.empty() && f[0] == "SURFACE") offered = {"skirting", "skirtheight"};
+    if (!f.empty() && f[0] == "WATER") offered = {"clarity", "colour", "waves", "foam"};
+    if (f.size() > 6 && f[0] == "CLUTTER") offered = {"alight", "burns", "conducts"};
+    if (!f.empty() && f[0] == "CLOTH") offered = {"alight", "burns"};
     if (f.size() > 8 && f[0] == "MAP") {
       if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife"};
       offered.push_back("music");
       offered.push_back("grade");
+      offered.push_back("dark_vision");
       offered.push_back("horizon");
     }
+    if (!f.empty() && f[0] == "DARK") offered = {"dark_vision"};
+    if (!f.empty() && f[0] == "CREATURE") offered = {"eyeshine"};
     if (!f.empty() && f[0] == "HORIZON")
       offered = {"ground", "floor", "rough", "roof", "roof_material", "model_size", "towers", "tower_size", "tower_material", "lights", "gap"};
     for (const char *key : offered)
@@ -1160,6 +1206,7 @@ struct Editor {
   std::vector<std::pair<size_t, std::string>> dragMates;
   bool connectTest = false, caveTest = false, kitTest = false, aiManagerTest = false, aiEngineeringTest = false, aiLiveTest = false;
   bool animatorTest = false, hangTest = false;
+  bool weatherTest = false;
   bool backgroundTest = false, layoutTest = false, editingTest = false, funTest = false, skyTest = false, menuTest = false, outdoorTest = false, formatTest = false, finishTest = false, groundTest = false, soakTest = false, flooringTest = false, glazingTest = false, breachTest = false, growthTest = false, picturesTest = false, shapeTest = false, ghostTest = false, turnTest = false, nudgeTest = false, multiplayerTest = false, auditTest = false, padTest = false;
   int menuTestAction = 0; // 0 close, 1 play the full game from the editor
   bool menuShown = false;
@@ -1215,6 +1262,7 @@ struct Editor {
 #include "NativeFlooringMethods.inc"
 #include "NativeStability.inc"
 #include "NativeShots.inc"
+#include "NativeCozy.inc"
 #include "NativeSelectionMethods.inc"
 #include "NativeGizmoMethods.inc"
 #include "NativeShapeTool.inc"
@@ -1249,9 +1297,11 @@ struct Editor {
 #include "NativeConnectTool.inc"
 #include "NativeConnectRegression.inc"
 #include "NativeGrowthTool.inc"
+#include "NativeWeatherTool.inc"
 #include "NativeCaveTool.inc"
 #include "NativeCaveRegression.inc"
 #include "NativeGrowthRegression.inc"
+#include "NativeWeatherRegression.inc"
 #include "NativeEditorPictures.inc"
 #include "NativeFinishRegression.inc"
 #include "NativeFlooringRegression.inc"
@@ -2205,7 +2255,7 @@ struct Editor {
     message(L"All " + std::wstring(which[surface]) + L" on this map are now " + wide(parts::finishNames[paintFinish()]) + L".");
   }
   void paintGesture(float ax, float ay, float bx, float by) {
-    bool pickUp = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    bool pickUp = (handKeyNow(VK_MENU) & 0x8000) != 0;
     paintGestureNow(ax, ay, bx, by, pickUp);
     if (!pickUp)
       endPaintStroke(); // R turns what this stroke painted (NativeMaterialTurn.inc)
@@ -2385,6 +2435,8 @@ struct Editor {
       doc2.add({"LIGHT", "0", "12", "16", "2.6", "0", "0", "1.4", "8", "4500"});
       shot("mat-" + std::to_string(id), doc2, 12, 15.3f, 1.5f, 270, 1.5f, 1.3f);
     }
+    weatherThumbnails(base, shot); // NativeWeatherTool.inc
+    portraitThumbnails(base, shot); // NativeCozy.inc
     for (int i = 0; i < 13; ++i) {
       if (!needed("surf-" + std::to_string(i)))
         continue;
@@ -2440,9 +2492,11 @@ struct Editor {
     edperf::Scope perfScope("thumbnails_poll");
     bool done = WaitForSingleObject(shotsProcess.hProcess, 0) == WAIT_OBJECT_0;
     thumbs.rescan();
-    for (auto *g : {&partsGrid, &paintGrid})
+    for (auto *g : {&partsGrid, &paintGrid, &weatherGrid, &galleries[0].grid, &galleries[1].grid, &galleries[2].grid})
       if (g->hwnd && IsWindowVisible(g->hwnd))
         InvalidateRect(g->hwnd, nullptr, FALSE);
+    if (HWND card = GetDlgItem(window, PickedCard); card && IsWindowVisible(card))
+      InvalidateRect(card, nullptr, FALSE);
     if (done)
       CloseHandle(shotsProcess.hProcess), shotsProcess = {}, markFailedShots();
   }
@@ -2607,7 +2661,7 @@ struct Editor {
       if (brush == 1) return L"Press X at one corner, move to the opposite corner, press X again.";
       if (brush == 2) return L"Move the cursor there and press A to fill.";
       return L"Press X to start painting, move the cursor, press X again to stop.";
-    case 'F': case 'H': case 'T': case 'N': case 'G': return L"Press X to start brushing, move the cursor, press X again to stop.";
+    case 'F': case 'H': case 'T': case 'N': case 'G': case 'W': return L"Press X to start brushing, move the cursor, press X again to stop.";
     case 'w': case 'P': case 'K': return L"Press X to start, move to size or stretch it, press X again.";
     case 'r': case 'l': case 'd': return L"Press X to start, move to size or stretch it, press X again.";
     case 'p': case 'g': return L"Move the cursor there and press A to place. Y turns it first.";
@@ -3009,49 +3063,77 @@ struct Editor {
         if (f[size_t(i)].empty())
           f[size_t(i)] = i == 17 ? "-1" : "0";
   }
+  // Moving a page of controls one at a time carries each one's old pixels over the next one's, and scrolling came out
+  // as confetti. So: everything moves unseen, then the page is painted once. layout() does its own painting.
+  template <class F> void movePage(HWND page, F &&move) {
+    if (skin::arranging)
+      return move();
+    {
+      const skin::Arranging quietly;
+      move();
+    }
+    RedrawWindow(page, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+  }
   void fieldLayout() {
+    movePage(form, [&] { placeFields(); });
+  }
+  void placeFields(bool again = false) {
     edperf::Scope perfScope("ui_fieldLayout");
     RECT r{};
     GetClientRect(form, &r);
     int first = schemas.empty() ? 2 : schemas[size_t(kind)].scoped ? 2 : 1;
-    int row = 0;
+    int down = 4; // how far down the page the next row goes
+    const int wide_ = std::max(120, int(r.right) - 8);
+    // A number, a switch or a choice is one line: its name, then its bar. Words get a line of their own to be typed on.
+    auto layRow = [&](int slot, HWND name, HWND box, bool shown) {
+      HWND bar = barOf(slot);
+      const Dial *d = dialOf(slot);
+      const bool bars = shown && bar && d && d->mode != Dial::Words;
+      showControl(name, shown);
+      showControl(box, shown && (!bars || typingSlot == slot));
+      showControl(bar, bars && typingSlot != slot);
+      if (!shown)
+        return;
+      const int y = down - formScroll, split = wide_ * 42 / 100;
+      if (bars) {
+        placeControl(name, 2, y + 6, split - 8, 20, TRUE);
+        placeControl(typingSlot == slot ? box : bar, split, y + (typingSlot == slot ? 2 : 0), wide_ - split, typingSlot == slot ? 26 : 30, TRUE);
+        if (typingSlot != slot)
+          InvalidateRect(bar, nullptr, FALSE);
+        down += 36;
+      } else {
+        placeControl(name, 2, y + 2, wide_, 20, TRUE);
+        placeControl(box, 2, y + 23, wide_ - 2, 26, TRUE);
+        down += 56;
+      }
+    };
+    if (modelScaleBox)
+      layRow(ScaleSlot, modelScaleLabel, modelScaleBox, modelScaleShown); // first: it is the one everybody wants
     for (size_t i = 0; i < fieldInputs.size(); i++) {
       bool shown = i < fieldShown.size() && fieldShown[i];
-      showControl(fieldLabels[i], shown);
-      showControl(fieldInputs[i], shown);
-      if (!shown)
-        continue;
-      int y = row++ * 54 - formScroll;
-      placeControl(fieldLabels[i], 10, y + 6, std::max(50L, r.right - 36), 20, TRUE);
-      placeControl(fieldInputs[i], 10, y + 27, std::max(50L, r.right - 36), 26,
-                 TRUE);
-    }
-    if (modelScaleBox) {
-      showControl(modelScaleLabel, modelScaleShown);
-      showControl(modelScaleBox, modelScaleShown);
-      if (modelScaleShown) {
-        int y = row++ * 54 - formScroll;
-        placeControl(modelScaleLabel, 10, y + 6, std::max(50L, r.right - 36), 20, TRUE);
-        placeControl(modelScaleBox, 10, y + 27, std::max(50L, r.right - 36), 26, TRUE);
-      }
+      layRow(int(i), fieldLabels[i], fieldInputs[i], shown);
     }
     const bool trigger = !schemas.empty() && schemas[size_t(kind)].kind == "SCRIPT_TRIGGER" && record >= 0;
     if (triggerAllPlayers) {
       showControl(triggerAllPlayers, trigger);
       if (trigger) {
-        int y = row++ * 54 - formScroll;
-        placeControl(triggerAllPlayers, 10, y + 10, std::max(50L, r.right - 36), 28, TRUE);
+        placeControl(triggerAllPlayers, 2, down - formScroll + 2, wide_, 28, TRUE);
+        down += 36;
       }
     }
     SCROLLINFO s{sizeof(s),
                  SIF_RANGE | SIF_PAGE | SIF_POS,
                  0,
-                 row * 54 + 8,
+                 down + 8,
                  UINT(r.bottom),
                  formScroll,
                  0};
     SetScrollInfo(form, SB_VERT, &s, TRUE);
     (void)first;
+    if (const int most = std::max(0, down + 8 - int(r.bottom)); !again && formScroll > most) { // the page got shorter
+      formScroll = most;
+      placeFields(true);
+    }
   }
   HWND controlWindow(const wchar_t *cls, const wchar_t *text, DWORD style,
                      int id, HWND parent = nullptr) {
@@ -3091,13 +3173,15 @@ struct Editor {
     fieldInputs.clear();
     fieldLabels.clear();
     fieldShown.clear();
+    dials.clear();
+    typingSlot = -1;
     modelScaleShown = false;
     formScroll = 0;
     if (schemas.empty()) {
       for (size_t i = 0; i < poolInputs.size(); ++i)
-        ShowWindow(poolLabels[i], SW_HIDE), ShowWindow(poolInputs[i], SW_HIDE);
+        ShowWindow(poolLabels[i], SW_HIDE), ShowWindow(poolInputs[i], SW_HIDE), ShowWindow(poolBars[i], SW_HIDE);
       if (modelScaleBox)
-        ShowWindow(modelScaleLabel, SW_HIDE), ShowWindow(modelScaleBox, SW_HIDE);
+        ShowWindow(modelScaleLabel, SW_HIDE), ShowWindow(modelScaleBox, SW_HIDE), ShowWindow(scaleBar, SW_HIDE);
       return;
     }
     auto &s = schemas[size_t(kind)];
@@ -3112,17 +3196,22 @@ struct Editor {
       auto *nice = friendlyLabel(s.kind, name);
       if (s.kind == "CLUTTER" && !nativeLooseModel(f))
         nice = nullptr;
-      fieldShown.push_back(advanced || (nice && record >= 0));
+      // A lamp's light and a pool's murk have proper sliders above. Asking twice only makes people wonder which is true.
+      const bool twice = (s.kind == "LIGHT" && (name == "intensity" || name == "range" || name == "kelvin")) || (s.kind == "WATER" && name == "murk") ||
+                         (s.kind == "EMITTER" && (name == "kind" || name == "strength"));
+      fieldShown.push_back(advanced || (nice && record >= 0 && !twice));
       auto value = i < int(f.size()) ? decoded(f[size_t(i)])
                    : fresh           ? initial(s, i)
                                      : "";
       size_t slot = fieldInputs.size();
       if (slot >= poolInputs.size()) {
-        poolLabels.push_back(controlWindow(L"STATIC", L"", 0, 0, form));
+        poolLabels.push_back(controlWindow(L"STATIC", L"", SS_ENDELLIPSIS | SS_NOPREFIX, 0, form));
         poolInputs.push_back(controlWindow(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP,
                                            1000 + int(slot), form));
+        poolBars.push_back(makeBar(int(slot)));
       }
-      setControlText(poolLabels[slot], nice && !advanced ? nice : plainField(name).c_str());
+      dials.push_back(dialFor(s.kind, i, name, {}, value, nice ? std::wstring(nice) : plainField(name)));
+      setControlText(poolLabels[slot], advanced ? plainField(name).c_str() : dials.back().mode == Dial::Words && nice ? nice : dials.back().title.c_str());
       setControlText(poolInputs[slot], wide(value).c_str());
       fieldLabels.push_back(poolLabels[slot]);
       fieldInputs.push_back(poolInputs[slot]);
@@ -3138,14 +3227,20 @@ struct Editor {
         if (s.kind == "SCRIPT_TRIGGER" && key == "players") continue;
         size_t slot = fieldInputs.size();
         if (slot >= poolInputs.size()) {
-          poolLabels.push_back(controlWindow(L"STATIC", L"", 0, 0, form));
+          poolLabels.push_back(controlWindow(L"STATIC", L"", SS_ENDELLIPSIS | SS_NOPREFIX, 0, form));
           poolInputs.push_back(controlWindow(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, 1000 + int(slot), form));
+          poolBars.push_back(makeBar(int(slot)));
         }
-        setControlText(poolLabels[slot], key == "+" ? L"Add a field: key=value" : namedLabel(key).c_str());
+        // The key in brackets is for people reading the guide; they have Advanced on.
+        std::wstring said = namedLabel(key);
+        if (const auto tail = said.rfind(L"  ("); !advanced && tail != std::wstring::npos && namedLabels.count(key))
+          said.resize(tail);
+        dials.push_back(key == "+" ? Dial{} : dialFor(s.kind, -1, key, key, decoded(value), said));
+        setControlText(poolLabels[slot], key == "+" ? L"Add a field: key=value" : advanced || dials.back().mode == Dial::Words ? said.c_str() : dials.back().title.c_str());
         setControlText(poolInputs[slot], wide(key == "+" ? std::string() : decoded(value)).c_str());
         fieldLabels.push_back(poolLabels[slot]);
         fieldInputs.push_back(poolInputs[slot]);
-        fieldShown.push_back(true);
+        fieldShown.push_back(advanced || key != "+"); // key=value is engine talk
         namedKeys.push_back(key);
       }
     }
@@ -3159,14 +3254,17 @@ struct Editor {
     }
     modelScaleShown = nativeSizedModel(f);
     if (modelScaleShown && !modelScaleBox) {
-      modelScaleLabel = controlWindow(L"STATIC", L"Scale by factor (1 = current size)", 0, 0, form);
+      modelScaleLabel = controlWindow(L"STATIC", L"Bigger, smaller", SS_ENDELLIPSIS, 0, form);
       modelScaleBox = controlWindow(L"EDIT", L"1", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, 0, form);
+      scaleBar = makeBar(ScaleSlot);
+      scaleDial.mode = Dial::Number, scaleDial.lo = .05, scaleDial.hi = 50;
+      scaleDial.full = L"The whole thing bigger or smaller";
     }
     if (modelScaleShown)
       setControlText(modelScaleBox, L"1");
     laps.lap("fields_texts");
     for (size_t i = fieldInputs.size(); i < poolInputs.size(); ++i)
-      showControl(poolLabels[i], false), showControl(poolInputs[i], false);
+      showControl(poolLabels[i], false), showControl(poolInputs[i], false), showControl(poolBars[i], false);
     laps.lap("fields_hide");
     fieldLayout();
     laps.lap("fields_layout");
@@ -3539,6 +3637,8 @@ struct Editor {
     return result;
   }
   void selectRecord(int index, bool preserveSelection = false) {
+    if (index >= 0)
+      pickTool = tool;
     pickedText = index >= 0 && size_t(index) < doc.lines.size() ? doc.lines[size_t(index)] : std::string();
     edperf::Scope perfScope("ui_selectRecord");
     if (ghosting)
@@ -3670,8 +3770,8 @@ struct Editor {
   }
   // Seen before the key filter: R's press, its repeats, mouse moves while it is held, and its release.
   bool spinMessage(const MSG &msg) {
-    const bool rKey = msg.wParam == 'R' && !(GetKeyState(VK_CONTROL) & 0x8000);
-    if (msg.message == WM_KEYDOWN && msg.wParam == 'R' && (GetKeyState(VK_CONTROL) & 0x8000) && !spinArmed &&
+    const bool rKey = msg.wParam == 'R' && !(handKey(VK_CONTROL) & 0x8000);
+    if (msg.message == WM_KEYDOWN && msg.wParam == 'R' && (handKey(VK_CONTROL) & 0x8000) && !spinArmed &&
         !(GetFocus() && GetParent(GetFocus()) == form) && spinTurnable()) {
       nextTurnStep(); // Ctrl+R: a finer (or back to the quarter) step for a tap (Shift+R turns the other way)
       return true;
@@ -3704,7 +3804,7 @@ struct Editor {
         remember();
       }
       float angle = spinStartYaw + float(dx) * .012f;
-      if (GetKeyState(VK_SHIFT) & 0x8000)
+      if (handKey(VK_SHIFT) & 0x8000)
         angle = std::round(angle / .261799388f) * .261799388f;
       spinTo(angle);
       return false;
@@ -4176,6 +4276,10 @@ struct Editor {
       {L"Cleanup medic", 8, 1},      {L"Cleanup rusher", 9, 1},
       {L"Wasp body", 1, 1},          {L"Huntsman body", 2, 1},
   };
+  // How tall each stands. The Builder used to write 1 for everybody: a facility staffed by children.
+  static float personHeight(int visual) {
+    return visual == 1 ? 1.15f : visual == 2 ? 1.5f : visual == 3 ? 1.f : visual >= 4 && visual <= 9 ? 1.6f : visual == 15 ? 1.8f : 1.7f;
+  }
   int personRole() const {
     if (!roleList)
       return 1;
@@ -4209,7 +4313,7 @@ struct Editor {
     auto mi = std::to_string(map);
     auto index = std::to_string(doc.records("ACTOR", map).size());
     auto z = nativeNumber(layerElevation());
-    addAuthored({"ACTOR", mi, clock, std::to_string(role.visual), "1", "0",
+    addAuthored({"ACTOR", mi, clock, std::to_string(role.visual), trimmed(personHeight(role.visual)), "0",
              "0", index});
     addAuthored({"ACTOR_KEY", mi, index, "0", nativeNumber(x), nativeNumber(y), z,
              "0", "0", "0"});
@@ -4811,7 +4915,7 @@ struct Editor {
         message(L"A breach goes through a wall: drag along one (# tiles or a wall block).");
         return;
       }
-      if (tool == GlazingTool && std::hypot(bx - ax, by - ay) < .3f && paintGlazingBay(bx, by, !backgroundTest && (GetKeyState(VK_SHIFT) & 0x8000)))
+      if (tool == GlazingTool && std::hypot(bx - ax, by - ay) < .3f && paintGlazingBay(bx, by, !backgroundTest && (handKey(VK_SHIFT) & 0x8000)))
         return;
       remember();
       int added = authorKind(info.kind, ax, ay, bx, by);
@@ -4876,11 +4980,15 @@ struct Editor {
       growthDab(x, y); // NativeGrowthTool.inc
       return;
     }
+    if (brushShape == 'W') {
+      weatherDab(weatherPlanSpot(x, y)); // NativeWeatherTool.inc
+      return;
+    }
     if (brushShape == 'F') {
       // The outline lives beside the map until it becomes walls, a block or terraces.
       if (!history.empty() && history.back() == doc.text())
         history.pop_back();
-      outline[size_t(cy * 24 + cx)] = (GetAsyncKeyState(VK_MENU) & 0x8000) ? 0 : 1;
+      outline[size_t(cy * 24 + cx)] = (handKeyNow(VK_MENU) & 0x8000) ? 0 : 1;
       if (ideas.empty() || ideas[0].action != 11)
         ideasFor(ShapeDrawTool);
       InvalidateRect(plan, nullptr, FALSE);
@@ -4910,7 +5018,7 @@ struct Editor {
   }
   bool brushTool() const {
     char s = toolInfo[std::clamp(tool, 0, ToolCount - 1)].shape;
-    return (s == 't' && brush == 0) || s == 'F' || s == 'H' || s == 'T' || s == 'N' || s == 'G';
+    return (s == 't' && brush == 0) || s == 'F' || s == 'H' || s == 'T' || s == 'N' || s == 'G' || s == 'W';
   }
   bool fillTool() const { return toolInfo[std::clamp(tool, 0, ToolCount - 1)].shape == 't' && brush == 2; }
   bool dragTool() const {
@@ -5129,6 +5237,11 @@ struct Editor {
         paintRay(ox, oy, oz, dx, dy, dz);
         return;
       }
+      if (tool == WeatherTool) {
+        if (auto spot = weatherHit(ox, oy, oz, dx, dy, dz))
+          remember(), brushing = true, weatherAim = spot, weatherDab(*spot);
+        return;
+      }
       if (tool != 0) {
         float fx, fy;
         bool cave = false;
@@ -5199,7 +5312,10 @@ struct Editor {
       viewDrag = false;
     } else if (brushing) {
       float fx, fy;
-      if (held && pointOnFloor(ox, oy, oz, dx, dy, dz, layerElevation(), fx, fy))
+      if (held && tool == WeatherTool) {
+        if (auto spot = weatherHit(ox, oy, oz, dx, dy, dz))
+          weatherAim = spot, weatherDab(*spot);
+      } else if (held && pointOnFloor(ox, oy, oz, dx, dy, dz, layerElevation(), fx, fy))
         brushCell(std::clamp(fx, 0.f, 23.99f), std::clamp(fy, 0.f, 23.99f));
       if (!held) {
         brushing = false;
@@ -5288,7 +5404,7 @@ struct Editor {
     }
     // Keys typed in the Sign designer belong to it (Tab moves between its boxes), except F5 play.
     if (signDesigner && (msg.hwnd == signDesigner || IsChild(signDesigner, msg.hwnd)) &&
-        !(msg.message == WM_KEYDOWN && (msg.wParam == VK_F5 || (msg.wParam == 'Z' && (GetKeyState(VK_CONTROL) & 0x8000)))))
+        !(msg.message == WM_KEYDOWN && (msg.wParam == VK_F5 || (msg.wParam == 'Z' && (handKey(VK_CONTROL) & 0x8000)))))
       return IsDialogMessageW(signDesigner, const_cast<MSG *>(&msg)) != FALSE;
     if (msg.message == WM_MOUSEWHEEL && plan && msg.hwnd != plan && IsWindowVisible(plan)) {
       POINT at{GET_X_LPARAM(msg.lParam), GET_Y_LPARAM(msg.lParam)};
@@ -5306,8 +5422,8 @@ struct Editor {
       return false;
     if (campaignShortcut(msg)) // Open from campaign: Ctrl+Shift+A admin, Ctrl+Shift+E export my changes
       return true;
-    bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0,
-         shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+    bool ctrl = (handKey(VK_CONTROL) & 0x8000) != 0,
+         shift = (handKey(VK_SHIFT) & 0x8000) != 0;
     wchar_t cls[32]{};
     GetClassNameW(msg.hwnd, cls, 32);
     bool typing = _wcsicmp(cls, L"EDIT") == 0;
@@ -5611,7 +5727,9 @@ struct Editor {
       if (before == f && NativeDocument::named(doc.lines[size_t(record)]) == named)
         return; // leaving a field unchanged is not an edit
     }
-    remember();
+    if (!barHeld || !barRemembered)
+      remember(); // a bar being dragged is one change, however many times it says so
+    barRemembered = barHeld;
     int selected = record;
     if (record >= 0) {
       const bool rows = NativeDocument::named(doc.lines[size_t(record)]).size() != named.size();
@@ -5709,11 +5827,16 @@ struct Editor {
 #include "NativePopouts.inc"
 #include "NativeMaterialLab.inc"
   void layoutTools() {
-    if (!toolShelf)
-      return;
+    if (toolShelf)
+      movePage(toolShelf, [&] { placeTools(); });
+  }
+  void placeTools(bool again = false) {
     RECT shelf{};
     GetClientRect(toolShelf, &shelf);
     const int row = 70, width = std::max(40, (int(shelf.right) - 8) / 2);
+    // Stop at the ends before anything moves, not after: the tiles used to slide off and stay there.
+    const int count = int(std::count_if(toolInfo, toolInfo + tools.size(), [&](const auto &t) { return t.group == group; }));
+    toolScroll = std::clamp(toolScroll, 0, std::max(0, (count + 1) / 2 * row - int(shelf.bottom)));
     int slot = 0;
     for (size_t i = 0; i < tools.size(); ++i) {
       bool shown = toolInfo[i].group == group;
@@ -5724,10 +5847,14 @@ struct Editor {
       ++slot;
     }
     int content = (slot + 1) / 2 * row;
-    toolScroll = std::clamp(toolScroll, 0, std::max(0, content - int(shelf.bottom)));
     SCROLLINFO info{sizeof(info), SIF_RANGE | SIF_PAGE | SIF_POS, 0, content,
                     UINT(std::max(1, int(shelf.bottom))), toolScroll, 0};
     SetScrollInfo(toolShelf, SB_VERT, &info, TRUE);
+    // The scroll bar came or went, and took its width with it. Once more, with the real width.
+    RECT now{};
+    GetClientRect(toolShelf, &now);
+    if (!again && now.right != shelf.right)
+      placeTools(true);
   }
   // The script parts linked to the selected trigger, in plain words.
   std::string selectedEvent() const {
@@ -5809,6 +5936,7 @@ struct Editor {
   unsigned layoutCount = 0; // a press that already laid out (by picking) skips a second pass
   void layout() {
     ++layoutCount;
+    ui::pageNow = group;
     edperf::Scope perfScope("ui_layout");
     const skin::Arranging quietly;
     edperf::Laps laps;
@@ -5939,14 +6067,25 @@ struct Editor {
     for (HWND list : caveControls())
       if (list)
         ShowWindow(list, SW_HIDE);
-    for (int id : {AutoDetail, NewObject, Apply})
+    for (int id : {AutoDetail, NewObject, Apply, ToolCard, PickedCard})
       ShowWindow(GetDlgItem(window, id), SW_HIDE);
     if(inspectorShown&&!layersDock&&!multiplayerDock){
     ShowWindow(form,SW_SHOW);for(int id:{TurnSelected,Duplicate,Remove,Advanced,MakePrefab,PlacePrefab})ShowWindow(GetDlgItem(window,id),SW_SHOW);
     const auto &info = toolInfo[std::clamp(tool, 0, ToolCount - 1)];
-    headingCaption = captions.size();
-    caption(rx, y, 312, std::wstring(info.glyph) + L"  " + info.name);
-    y += 32;
+    headingCaption = size_t(-1);
+    const bool pickedOne = record >= 0 && record < int(doc.lines.size());
+    auto putCard = [&](int id, int which, const Card &c) {
+      cards[which] = c;
+      HWND h = GetDlgItem(window, id);
+      const int height = cardHeight(c, sideContentWidth(PanelInspector));
+      placeControl(h, rx, y, 312, height, TRUE);
+      ShowWindow(h, SW_SHOW);
+      y += height + 10;
+    };
+    // Something picked with another tool stays picked, but it does not crowd the one now in hand.
+    const bool showPick = pickedOne && (tool == 0 || pickTool == tool);
+    if (tool || !pickedOne)
+      putCard(ToolCard, 0, toolCard());
     auto row = [&](HWND list, const wchar_t *text, int height = 300) {
       if (!list)
         return;
@@ -6029,6 +6168,18 @@ struct Editor {
         refreshPaint();
     }
     paintShown = tool == PaintTool;
+    for (HWND c : {weatherGrid.hwnd, weatherSizeSlider, weatherAmountSlider})
+      if (c)
+        ShowWindow(c, tool == WeatherTool ? SW_SHOW : SW_HIDE);
+    if (tool == WeatherTool && weatherGrid.hwnd) {
+      placeControl(weatherGrid.hwnd, rx, y, 312, 196, TRUE); // two rows of four: every look in sight, no scrolling
+      y += 204;
+      for (auto [slider, text] : {std::pair{weatherSizeSlider, L"Brush size"}, std::pair{weatherAmountSlider, L"How bad"}}) {
+        caption(rx, y + 6, 96, text);
+        placeControl(slider, rx + 96, y, 216, 32, TRUE);
+        y += 36;
+      }
+    }
     if(tool==2)for(LRESULT i=0;i<SendMessageW(materialList,CB_GETCOUNT,0,0);++i)if(SendMessageW(materialList,CB_GETITEMDATA,i,0)==floorPaintMaterial){SendMessageW(materialList,CB_SETCURSEL,i,0);break;}
     if (tool == 9 || tool == 20 || tool==2)
       row(materialList, L"Finish");
@@ -6047,10 +6198,9 @@ struct Editor {
     turnRows(row); // the paint's turn, or the picked surface's (NativeMaterialTurn.inc)
     if (tool == 8 || tool == 9 || tool == 14 || tool == 15)
       row(heightList, L"Height");
+    y += placeGallery(rx, y, rightBottom - 54 - y - 230, true); // plants, people and creatures by their pictures
     if (tool == 13)
-      row(roleList, L"Who"), row(behaviourList, L"Does");
-    if (tool == CreatureTool)
-      row(creatureList, L"Creature");
+      row(behaviourList, L"Does");
     if (tool == 30)
       row(pickupList, L"Leave");
     if (tool == 22)
@@ -6074,8 +6224,6 @@ struct Editor {
     }
     if (tool == NatureTool) {
       row(natureModeList, L"Brush");
-      if (listIndex(natureModeList) == 0)
-        row(natureSetList, L"Plant");
       row(terrainSizeList, L"Size");
       if (listIndex(natureModeList) == 0) {
         row(natureDensityList, L"Density");
@@ -6115,10 +6263,6 @@ struct Editor {
       ShowWindow(GetDlgItem(window, FilmMaker), SW_SHOW);
       y += 42;
     }
-    placeControl(GetDlgItem(window, AiManager), rx, y, 153, 30, TRUE);
-    placeControl(GetDlgItem(window, AnimatorButton), rx + 159, y, 153, 30, TRUE);
-    ShowWindow(GetDlgItem(window, AnimatorButton), SW_SHOW);
-    y += 36;
     if (tool == 23)
       row(groundList, L"Ground");
     if (tool == 26)
@@ -6131,28 +6275,41 @@ struct Editor {
       ShowWindow(b, SW_SHOW);
       y += 38;
     }
-    y += 10;
-    std::wstring picked = L"Nothing picked";
-    if (record >= 0 && record < int(doc.lines.size())) {
-      auto f = NativeDocument::fields(doc.lines[size_t(record)]);
-      picked = selectedRecords.size()>1?std::to_wstring(selectedRecords.size())+L" objects selected":L"Picked: " + plainKind(f[0]);
+    // Buttons turn up when there is something for them to do.
+    if (showPick)
+      putCard(PickedCard, 1, pickedCard());
+    auto pair = [&](int a, int b, bool shown) {
+      int i = 0;
+      const int first = a == AiManager ? 186 : 153; // a longer name than most
+      for (int id : {a, b}) {
+        ShowWindow(GetDlgItem(window, id), shown ? SW_SHOW : SW_HIDE);
+        if (shown)
+          placeControl(GetDlgItem(window, id), i ? rx + first + 6 : rx, y, i ? 306 - first : first, 32, TRUE), ++i;
+      }
+      y += shown ? 40 : 0;
+    };
+    for (int id : {TurnSelected, Duplicate, Remove})
+      ShowWindow(GetDlgItem(window, id), showPick ? SW_SHOW : SW_HIDE);
+    if (showPick) {
+      placeControl(GetDlgItem(window, TurnSelected), rx, y, 100, 34, TRUE);
+      placeControl(GetDlgItem(window, Duplicate), rx + 106, y, 100, 34, TRUE);
+      placeControl(GetDlgItem(window, Remove), rx + 212, y, 100, 34, TRUE);
+      y += 42;
     }
-    caption(rx, y, 312, picked);
-    y += 24;
-    placeControl(GetDlgItem(window, TurnSelected), rx, y, 100, 34, TRUE);
-    placeControl(GetDlgItem(window, Duplicate), rx + 106, y, 100, 34, TRUE);
-    placeControl(GetDlgItem(window, Remove), rx + 212, y, 100, 34, TRUE);
-    y += 42;
-    placeControl(GetDlgItem(window, MakePrefab), rx, y, 153, 30, TRUE);
-    placeControl(GetDlgItem(window, PlacePrefab), rx + 159, y, 153, 30, TRUE);
-    y += 38;
+    pair(MakePrefab, PlacePrefab, showPick);
+    if (!pickedOne && tool == 0) {
+      ShowWindow(GetDlgItem(window, PlacePrefab), SW_SHOW);
+      placeControl(GetDlgItem(window, PlacePrefab), rx, y, 312, 32, TRUE);
+      y += 40;
+    }
+    pair(AiManager, AnimatorButton, !showPick && (tool == 0 || group == 2 || group == 3)); // and always in More
     // A placed kit (or prefab) picked: Take apart frees its pieces.
-    ShowWindow(GetDlgItem(window, TakeApart), prefabPlacePicked() && selectedRecords.size() <= 1 ? SW_SHOW : SW_HIDE);
-    if (prefabPlacePicked() && selectedRecords.size() <= 1) {
+    ShowWindow(GetDlgItem(window, TakeApart), showPick && prefabPlacePicked() && selectedRecords.size() <= 1 ? SW_SHOW : SW_HIDE);
+    if (showPick && prefabPlacePicked() && selectedRecords.size() <= 1) {
       placeControl(GetDlgItem(window, TakeApart), rx, y, 312, 30, TRUE);
       y += 38;
     }
-    bool lamp = lightPicked();
+    bool lamp = showPick && lightPicked();
     for (HWND c : {brightSlider, reachSlider, warmSlider, GetDlgItem(window, FlickerToggle)})
       if (c)
         ShowWindow(c, lamp ? SW_SHOW : SW_HIDE);
@@ -6176,7 +6333,7 @@ struct Editor {
       placeControl(flicker, rx, y, 312, 34, TRUE);
       y += 44;
     }
-    if (waterPicked() && waterMurkSlider) {
+    if (showPick && waterPicked() && waterMurkSlider) {
       syncWaterControls();
       for (auto [slider, text] : {std::pair{waterMurkSlider, L"Murk"}, std::pair{waterWetSlider, L"Wet banks"}}) {
         caption(rx, y + 6, 96, text);
@@ -6185,7 +6342,7 @@ struct Editor {
         y += 36;
       }
     }
-    if (emitterPicked() && emitterKindList) {
+    if (showPick && emitterPicked() && emitterKindList) {
       syncEmitterControls();
       row(emitterKindList, L"What");
       row(emitterRestyleList, L"Restyle");
@@ -6196,12 +6353,12 @@ struct Editor {
         y += 36;
       }
     }
-    if (auto glow = crystalGlow(); !glow.empty()) {
+    if (auto glow = crystalGlow(); showPick && !glow.empty()) {
       caption(rx, y, 312, L"Crystal glow: by its model and Height");
       caption(rx, y + 20, 312, glow);
       y += 46;
     }
-    if (creaturePicked() && preyList && hunterList) {
+    if (showPick && creaturePicked() && preyList && hunterList) {
       syncCreatureControls();
       if (creatureField(2) == "7")
         row(creatureBodyList, L"Body");
@@ -6211,7 +6368,7 @@ struct Editor {
     // The Spawn tool, or a picked spawn: its team, the count and the warning (NativeMultiplayer.inc).
     if (tool == SpawnTool || spawnPicked())
       spawnRows(row, caption, rx, y);
-    if (doorPicked() && doorKindList) {
+    if (showPick && doorPicked() && doorKindList) {
       syncDoorControls();
       row(doorKindList, L"Opens by");
       row(doorAxisList, L"Stands");
@@ -6228,7 +6385,7 @@ struct Editor {
         y += 38;
       }
     }
-    if (!selectedEvent().empty()) {
+    if (showPick && !selectedEvent().empty()) {
       row(actionList, L"Add");
       placeControl(linkList, rx, y, 312, 92, TRUE);
       ShowWindow(linkList, SW_SHOW);
@@ -6248,10 +6405,14 @@ struct Editor {
     }
     placeControl(GetDlgItem(window, Advanced), rx + 212, rightBottom - 46, 100, 34, TRUE);
     placeControl(form, rx, y, 312, std::max(70, rightBottom - 54 - y), TRUE);
+    if (pickedOne && !showPick && !advanced)
+      ShowWindow(form, SW_HIDE);
     }else{
-      for(HWND c:{form,partsGrid.hwnd,paintGrid.hwnd,brightSlider,reachSlider,warmSlider,timeSlider})if(c)ShowWindow(c,SW_HIDE);
+      for(HWND c:{form,partsGrid.hwnd,paintGrid.hwnd,weatherGrid.hwnd,weatherSizeSlider,weatherAmountSlider,brightSlider,reachSlider,warmSlider,timeSlider})if(c)ShowWindow(c,SW_HIDE);
       for(HWND c:partTabButtons)ShowWindow(c,SW_HIDE);for(HWND c:swatches)ShowWindow(c,SW_HIDE);
       for(int id:{TurnSelected,Duplicate,Remove,Advanced,NewObject,Apply,FlickerToggle,OutlineWalls,OutlineBlock,OutlineTerraces,MakePrefab,PlacePrefab,TakeApart})ShowWindow(GetDlgItem(window,id),SW_HIDE);
+      for(int id:{AiManager,AnimatorButton})ShowWindow(GetDlgItem(window,id),SW_HIDE);
+      placeGallery(0,0,0,false);
       if(inspectorShown&&multiplayerDock)layoutMultiplayerPage(rx,y,312,rightBottom-54); // NativeMultiplayer.inc
       else if(inspectorShown)layoutLayerDock(rx,y,312,rightBottom-54);
     }
@@ -6370,11 +6531,23 @@ struct Editor {
      if(bounds(form).right-bounds(form).left<=before+40)throw std::runtime_error("Dragging a panel edge did not widen it");press(DockReset);}
     press(DockShut1);if(shown(form))throw std::runtime_error("Closed inspector is still showing");press(DockShow1);if(!shown(form))throw std::runtime_error("Inspector did not reopen");
     press(DockMapTab);if(shown(toolShelf)||!shown(mapSearch))throw std::runtime_error("Map page did not replace the tools");press(DockToolsTab);
+    // Copy only shows with something picked, so pick something: its buttons have to follow the panel out and home again.
+    for(size_t i=0;i<doc.lines.size();++i)if(handleFor(i)){selectRecordOnly(int(i));break;}
+    if(record<0)throw std::runtime_error("Nothing to pick in the layout test's map");
+    press(DockToolsTab);layout();if(!shown(GetDlgItem(window,Duplicate)))throw std::runtime_error("Copy is hidden with something picked");
     press(DockFloat1);
     if(!dock.floating[1]||GetParent(form)!=skin::floats[1]||!GetDlgItem(window,Duplicate)||GetParent(GetDlgItem(window,Duplicate))!=skin::floats[1])throw std::runtime_error("Floating inspector did not take its controls");
     press(DockFloat1);if(GetParent(form)!=window||GetParent(GetDlgItem(window,Duplicate))!=window)throw std::runtime_error("Docked inspector did not bring its controls home");
+    selectRecordOnly(-1);layout();if(shown(GetDlgItem(window,Duplicate)))throw std::runtime_error("Copy is showing with nothing to copy");
     press(DockFloat0);if(GetParent(toolShelf)!=skin::floats[0])throw std::runtime_error("Floating tools did not take the tool shelf");press(DockReset);
     if(GetParent(toolShelf)!=window)throw std::runtime_error("Reset layout left a panel floating");
+    // Scroll the tools well past both ends: the first tile must come to rest at the top, the last inside the shelf.
+    SetWindowPos(window,nullptr,0,0,1280,720,SWP_NOACTIVATE|SWP_NOZORDER);layout();
+    for(int turn:{-9,9})for(int i=0;i<9;++i){SendMessageW(toolShelf,WM_MOUSEWHEEL,MAKEWPARAM(0,turn<0?-WHEEL_DELTA:WHEEL_DELTA),0);
+      RECT first{},shelfNow{};GetWindowRect(tools[0],&first);GetWindowRect(toolShelf,&shelfNow);
+      if(first.top>shelfNow.top)throw std::runtime_error("Tools scrolled past the top and stayed there");
+      if(toolScroll<0||(turn<0&&i==8&&toolScroll==0))throw std::runtime_error("Tools did not scroll");}
+    if(toolScroll)throw std::runtime_error("Tools did not scroll back to the top");
     const int wasTheme=skin::current;for(int i=0;i<skin::ThemeCount;++i)press(DockTheme0+i);press(DockTheme0+wasTheme);
     HDC dc = CreateCompatibleDC(nullptr);
     BITMAPINFO info{};
@@ -7235,6 +7408,7 @@ struct Editor {
     verifyConnectRegressions(false); // NativeConnectRegression.inc: the Connect tool
     verifyKits(false); // NativeKitRegression.inc: kits placed, turned, saved and taken apart
     verifyGrowthRegressions(false);  // NativeGrowthRegression.inc: the Growth brush
+    verifyWeather();                 // NativeWeatherRegression.inc: the Weathering brush
     verifyShapes(false);             // NativeShapeRegression.inc: the Shape tool's palette, sizing, handles and picking
     verifyFinishes(); // NativeFinishRegression.inc: stair and balcony finishes
     verifyGround(false); // NativeGroundRegression.inc: rooms on the land, footings, raise, patios
@@ -8431,7 +8605,7 @@ struct Editor {
         continue;
       }
       // Ctrl+Shift+A here too.
-      if (msg.message == WM_KEYDOWN && msg.wParam == 'A' && (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000)) {
+      if (msg.message == WM_KEYDOWN && msg.wParam == 'A' && (handKey(VK_CONTROL) & 0x8000) && (handKey(VK_SHIFT) & 0x8000)) {
         p.adminRow = true;
         showCampaignAdmin(p);
         continue;
@@ -8674,7 +8848,7 @@ struct Editor {
     message(why);
   }
   bool campaignShortcut(const MSG &msg) {
-    if (msg.message != WM_KEYDOWN || !(GetKeyState(VK_CONTROL) & 0x8000) || !(GetKeyState(VK_SHIFT) & 0x8000))
+    if (msg.message != WM_KEYDOWN || !(handKey(VK_CONTROL) & 0x8000) || !(handKey(VK_SHIFT) & 0x8000))
       return false;
     if (msg.wParam == 'A')
       openFromCampaign(true);
@@ -9110,6 +9284,30 @@ struct Editor {
       summary(what + ": preview fps per 2 s", fps);
       summary(what + ": preview work per frame", work);
     };
+    if (fixture >= 0) { // an inspector bar dragged: every step is a whole edit, so it had better be a cheap one
+      tool = 0;
+      selectRecordOnly(fixture);
+      for (const char *kindName : {"FIXTURE", "CLUTTER"}) // a model on this map: not everything has a size bar
+        for (size_t i : doc.records(kindName, map))
+          if (!modelScaleShown && handleFor(i))
+            selectRecordOnly(int(i));
+      layout();
+      if (record < 0 || !modelScaleShown)
+        throw std::runtime_error("The timing run found no model to size");
+      out << "inspector bar: size bar " << (modelScaleShown ? "shown" : "MISSING") << "\n";
+      const float wide0 = number(NativeDocument::fields(doc.lines[size_t(record)])[nativeModelWidth(NativeDocument::fields(doc.lines[size_t(record)]))], 0);
+      dragBar(0, 1, false);
+      std::vector<double> barMove;
+      for (int i = 0; i < 60; ++i) {
+        barMove.push_back(timed([&] { SendMessageW(scaleBar, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(45 + i * 2, 12)); pumpOnce(); }) + paint());
+        Sleep(8);
+      }
+      out << "inspector bar: " << (barHeld ? "held to the end" : "LET GO EARLY") << "\n";
+      SendMessageW(scaleBar, WM_LBUTTONUP, 0, MAKELPARAM(163, 12));
+      out << "inspector bar: width went from " << wide0 << " to " << number(NativeDocument::fields(doc.lines[size_t(record)])[nativeModelWidth(NativeDocument::fields(doc.lines[size_t(record)]))], 0) << " m\n";
+      SendMessageW(window, WM_COMMAND, Undo, 0);
+      summary("inspector bar: each step of a drag + repaint", barMove);
+    }
     size_t mark = previewLines().size();
     pump(6500, [] { return false; });
     frameStats(mark, "idle");
@@ -9856,7 +10054,7 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
       }
     } else if (e->tool == 9)
       e->drawShapeGhost(dc, ox, oy, cell, stretching, hx, hy, ghost);
-    else if (shape == 'T' || shape == 'N' || shape == 'G')
+    else if (shape == 'T' || shape == 'N' || shape == 'G' || shape == 'W')
       e->drawBrushRing(dc, ox, oy, cell, hx, hy);
     else if (shape == 'd')
       // The door this click or drag fits, in the wall's direction, as R has turned it.
@@ -9919,7 +10117,7 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
   }
   e->drawPadCursor(dc, ox, oy, cell); // the controller's cursor (NativePad.inc)
   SelectClipRgn(dc, nullptr);
-  {
+  if (!e->sideShown(Editor::PanelInspector)) { // the inspector's card says this; with it put away, the plan does
     RECT strip{0, 0, r.right, 28};
     FillRect(dc, &strip, e->planBrush);
     SetTextColor(dc, e->tool == 0 ? ui::Selected : ghost);
@@ -9987,7 +10185,7 @@ static LRESULT CALLBACK planProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       e->zoomPlan(GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1.25f : 0.8f, at.x, at.y);
       return 0;
     }
-    bool spaceHeld = !e->backgroundTest && (GetKeyState(VK_SPACE) & 0x8000) != 0;
+    bool spaceHeld = !e->backgroundTest && (handKey(VK_SPACE) & 0x8000) != 0;
     if (m == WM_MBUTTONDOWN || (m == WM_LBUTTONDOWN && spaceHeld)) {
       e->panning = true;
       e->panFrom = {GET_X_LPARAM(l), GET_Y_LPARAM(l)};
@@ -10327,14 +10525,24 @@ static LRESULT CALLBACK formProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     SetBkColor(reinterpret_cast<HDC>(w), edit ? ui::Field : ui::Paper);
     return reinterpret_cast<LRESULT>(edit ? e->fieldBrush : e->panel);
   }
+  // A bar is a handle on its box: when the box changes, whoever changed it, the bar says so.
+  if (e && m == WM_COMMAND && HIWORD(w) == EN_CHANGE) {
+    const int slot = reinterpret_cast<HWND>(l) == e->modelScaleBox ? Editor::ScaleSlot : LOWORD(w) - 1000;
+    if (HWND bar = e->barOf(slot))
+      InvalidateRect(bar, nullptr, FALSE);
+    return 0;
+  }
   // A changed field keeps its value as soon as you leave it: no Apply step.
   // Applied at once (the quiet path keeps the boxes), before a click elsewhere
   // can pick something new and refill them.
-  if (e && m == WM_COMMAND && HIWORD(w) == EN_KILLFOCUS && e->record >= 0)
-    try {
-      e->apply(true);
-    } catch (const std::exception &error) {
-      e->message(wide(error.what()));
+  if (e && m == WM_COMMAND && HIWORD(w) == EN_KILLFOCUS) {
+    if (e->record >= 0)
+      try {
+        e->apply(true);
+      } catch (const std::exception &error) {
+        e->message(wide(error.what()));
+      }
+    e->doneTyping();
   }
   if (e && m == WM_COMMAND && LOWORD(w) == TriggerAllPlayers && HIWORD(w) == BN_CLICKED && e->record >= 0)
     try {
@@ -10446,6 +10654,10 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       const auto *d = &buffered.item;
       HDC dc = d->hDC;
       if(d->CtlID==LayerPreview){e->drawLayerPreview(dc,d->rcItem);return TRUE;}
+      if (d->CtlID == ToolCard || d->CtlID == PickedCard) {
+        e->drawCard(d, e->cards[d->CtlID - ToolCard]);
+        return TRUE;
+      }
       if (d->CtlType == ODT_COMBOBOX || d->CtlType == ODT_LISTBOX) {
         ui::drawListRow(d, e->font);
         if (d->CtlID == MaterialList || d->CtlID == FlooringLookList)
@@ -10603,7 +10815,8 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         std::getline(in, rest);
         std::getline(in, rest);
         if(state=="READY"){const auto hover=e->channelText(e->session/L"hover.txt");e->applyHoverRay(hover);e->pointerIn3D=hover.rfind("HOVER",0)==0;e->ghostHover(hover);
-          if(e->tool==PaintTool){e->paintHoverRay=e->pointerIn3D?hover:std::string();if(e->pointerIn3D)e->paintPointer(hover);}}
+          if(e->tool==PaintTool){e->paintHoverRay=e->pointerIn3D?hover:std::string();if(e->pointerIn3D)e->paintPointer(hover);}
+          if(!e->brushing&&!e->playing&&(e->tool==WeatherTool||e->weatherAim))e->weatherPointer(e->tool==WeatherTool?hover:std::string());}
         if (state == "READY" && rest.rfind("PICK ", 0) == 0) {
           try {
             e->applyPick(rest);
@@ -10720,6 +10933,13 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if(slider==e->layerOpacity){e->layerOpacityChanged(LOWORD(w)!=TB_THUMBTRACK);return 0;}
       if(slider==e->doorOpenSlider){e->doorOpenChanged(LOWORD(w));return 0;}
       if(slider==e->emitterHeadingSlider||slider==e->emitterStrengthSlider){e->emitterSliderChanged(slider,LOWORD(w));return 0;}
+      if (slider == e->weatherSizeSlider || slider == e->weatherAmountSlider) {
+        wchar_t said[64];
+        slider == e->weatherSizeSlider ? swprintf(said, 64, L"The brush is %.1f m across.", e->weatherRadius() * 2) : swprintf(said, 64, L"How bad: %d%%.", int(std::lround(e->weatherAmount() * 100)));
+        e->message(said);
+        InvalidateRect(e->plan, nullptr, FALSE);
+        return 0;
+      }
       if(slider==e->waterMurkSlider||slider==e->waterWetSlider){e->waterSliderChanged(slider,LOWORD(w));return 0;}
       if (slider == e->historySlider) {
         e->scrubTo(int(SendMessageW(slider, TBM_GETPOS, 0, 0)));
@@ -11342,7 +11562,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       for (auto mode : {L"--selftest", L"--background-test", L"--layout-test", L"--editing-test", L"--remake-test",
                         L"--fun-test", L"--skybox-test", L"--simulate-test", L"--script", L"--outdoor-test", L"--format-test",
                         L"--finish-test", L"--ground-test", L"--soak-test", L"--flooring-test",
-                        L"--glazing-test", L"--breach-test", L"--growth-test", L"--connect-test", L"--shape-test", L"--cave-test", L"--kit-test",
+                        L"--glazing-test", L"--breach-test", L"--growth-test", L"--weather-test", L"--connect-test", L"--shape-test", L"--cave-test", L"--kit-test",
                         L"--ghost-test", L"--turn-test", L"--nudge-test", L"--multiplayer-test", L"--audit-test", L"--pad-test"})
         if (std::wstring(argv[1]) == mode)
           NativeDocument::verify = true;
@@ -11442,6 +11662,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       LocalFree(argv);
       return code;
     }
+    noHands = argc > 1 && std::wstring(argv[1]).ends_with(L"-test");
     if (argc > 1 && std::wstring(argv[1]) == L"--background-test") {
       e.backgroundTest = true;
       e.doc.open(e.root / L"custom maps" / L"Starter Map (old).rmc");
@@ -11473,6 +11694,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       e.backgroundTest = e.kitTest = true;
     if (argc > 1 && std::wstring(argv[1]) == L"--growth-test")
       e.backgroundTest = e.growthTest = true;
+    if (argc > 1 && std::wstring(argv[1]) == L"--weather-test")
+      e.backgroundTest = e.weatherTest = true;
     // The Shape tool alone, with its pictures (NativeShapeRegression.inc; --editing-test runs it too).
     if (argc > 1 && std::wstring(argv[1]) == L"--shape-test")
       e.backgroundTest = e.shapeTest = true;
@@ -11973,7 +12196,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       pictures.lpszClassName = L"RawMetalPictures";
       RegisterClassW(&pictures);
       e.thumbs.folder = e.thumbFolder();
-      for (auto *g : {&e.partsGrid, &e.paintGrid}) {
+      for (auto *g : {&e.partsGrid, &e.paintGrid, &e.weatherGrid}) {
         g->cache = &e.thumbs;
         g->font = e.smallFont;
         g->hwnd = CreateWindowExW(0, L"RawMetalPictures", L"", WS_CHILD | WS_VSCROLL, 0, 0, 10, 10, e.window,
@@ -11986,6 +12209,11 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       e.paintGrid.groupNames = Editor::paintSections;
       e.partsGrid.onPick = [&e](int i, bool keep) { e.pickPart(i, keep); };
       e.paintGrid.onPick = [&e](int i, bool) { e.pickPaint(i); };
+      e.weatherGrid.cell = 58;
+      e.weatherGrid.onPick = [&e](int i, bool) { e.pickWeather(i); };
+      e.weatherGrid.onHover = [&e](int i) { e.message(Editor::weatherLooks[size_t(i)].how); };
+      e.weatherGrid.placeholder = [](const parts::Item &) { return ui::PageTint[1]; };
+      e.refreshWeather();
       e.partsGrid.onHover = [&e](int i) { e.message(e.partsGrid.items[size_t(i)].name + L". Click to use it, right-click to save it."); };
       e.paintGrid.onHover = [&e](int i) { e.message(e.paintGrid.items[size_t(i)].name); };
       e.partsGrid.placeholder = [](const parts::Item &item) { return ui::PageTint[size_t(item.group) % 5]; };
@@ -12000,6 +12228,12 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
           e.savedParts.insert(key);
     }
     // Lamp controls: drag and the picture relights.
+    e.weatherSizeSlider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 0);
+    e.weatherAmountSlider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 0);
+    SendMessageW(e.weatherSizeSlider, TBM_SETRANGE, FALSE, MAKELPARAM(3, 60));
+    SendMessageW(e.weatherAmountSlider, TBM_SETRANGE, FALSE, MAKELPARAM(10, 100));
+    SendMessageW(e.weatherSizeSlider, TBM_SETPOS, TRUE, 15);
+    SendMessageW(e.weatherAmountSlider, TBM_SETPOS, TRUE, 60);
     e.brightSlider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, BrightSlider);
     // A picked door's Starts open (NativeDoorMethods.inc).
     e.doorOpenSlider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, DoorOpenSlider);
@@ -12093,6 +12327,9 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       for (int g = 0; g < 5; ++g)
         tip(e.groupTabs[size_t(g)], groupNames[g]);
     }
+    e.makeGalleries(instance);
+    for (int id : {ToolCard, PickedCard})
+      EnableWindow(e.button(L"", id), FALSE); // a picture, not a button: the controller walks past it
     trace("controls created");
     if (skin::splash)
       skin::boot(L"Opening your map...");
@@ -12247,6 +12484,14 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     if (e.shapeTest) {
       int code = 0;
       try { e.verifyShapes(true); } catch (const std::exception &error) { std::ofstream(e.root / L"native-editor-shape-test.txt", std::ios::app) << "FAIL: " << error.what() << '\n'; code = 1; }
+      e.dirty = false;
+      DestroyWindow(e.window);
+      return code;
+    }
+    if (e.weatherTest) {
+      int code = 0;
+      std::ofstream report(e.root / L"native-editor-weather-test.txt");
+      try { e.verifyWeather(); report << "PASS\n"; } catch (const std::exception &error) { report << "FAIL: " << error.what() << "\n"; code = 1; }
       e.dirty = false;
       DestroyWindow(e.window);
       return code;
@@ -12632,7 +12877,12 @@ int runNativeEditor(HINSTANCE instance) {
     std::ifstream themeFile(fs::path(exe).parent_path() / L"theme.txt");
     std::string word;
     themeFile >> word;
-    skin::apply(std::max(0, skin::fromWord(word)));
+    std::string picked;
+    themeFile >> picked;
+    skin::picked = picked == "picked";
+    // The old default wrote itself down as if somebody had chosen it. Only a look a person clicked says "picked".
+    const int known = skin::fromWord(word);
+    skin::apply(known < 0 || (word == "dark" && picked != "picked") ? skin::fromWord("lantern") : known);
     skin::darkMenus();
   }
   int argc = 0;

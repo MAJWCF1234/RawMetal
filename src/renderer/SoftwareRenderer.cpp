@@ -50,6 +50,7 @@ bool g_crispTexels = true;
 bool g_postProcessing = true; // GPU post pass: occlusion, haze, bloom, grade
 bool g_pixelLighting = true; // GPU per-pixel lamps with cube shadow maps
 bool g_temporalAA = true; // windowed temporal anti-aliasing
+SoftwareRenderer::DarkView g_darkView = SoftwareRenderer::DarkView::Auto; // whose eyes the dark is seen with
 bool g_tiltShift = true; // windowed tilt-shift stylisation
 bool g_thirdPerson = false; // forced third person: the THIRDPERSON console command
 int g_detailLayer = 1; // close-up detail grain on per-pixel-lit surfaces (2/3: debug views)
@@ -335,6 +336,7 @@ bool SoftwareRenderer::pixelLighting(){return g_pixelLighting;}
 void SoftwareRenderer::setTemporalAA(bool enabled){g_temporalAA=enabled;}
 void SoftwareRenderer::grabPresented(std::vector<std::uint32_t>* into){if(m_gpu)m_gpu->grabPresented(into);}
 void SoftwareRenderer::setTiltShift(bool enabled){g_tiltShift=enabled;}
+void SoftwareRenderer::setDarkView(DarkView view){g_darkView=view;}
 void SoftwareRenderer::setThirdPerson(bool enabled){g_thirdPerson=enabled;}
 bool SoftwareRenderer::thirdPerson(){return g_thirdPerson;}
 bool SoftwareRenderer::tiltShift(){return g_tiltShift;}
@@ -842,7 +844,9 @@ const SoftwareRenderer::Texture& SoftwareRenderer::madeTexture(const MadeMateria
  // The distant copies are made from the finished texture. Painting each one separately left the seam repair on the
  // full size only: walk away from a repaired wall and its seams came back.
  if(!t.mips.empty())prepareDecal(t,false);
- const float gloss=std::max(made.shine,made.wet*.8f);
+ const float dull=1.f-std::clamp(made.weather*.55f+made.dirt*.7f,0.f,.9f);
+ t.glossStrength*=dull;t.polish*=dull;
+ const float gloss=std::max(made.shine,made.wet*.8f*dull);
  if(gloss>0||made.metal>0){t.glossStrength=std::max(t.glossStrength,gloss*.55f);t.polish=std::max(t.polish,gloss*.8f);t.metalness=std::max(t.metalness,made.metal);}
  const float bumps=made.bumps*(1.f-made.wet*.35f);
  for(auto& level:t.normalLevels)for(auto& n:level){n.x*=bumps;n.y*=bumps;const float length=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);if(length>1e-5f){n.x/=length;n.y/=length;n.z/=length;}}
@@ -1849,6 +1853,29 @@ void SoftwareRenderer::drawConsole(const Game& game){
  const int k=uiKeylink(98,fy+64,"ENTER","Run");uiKeylink(98+k+14,fy+64,"ESC","Close");
 }
 // The plants' springs for this frame: the bodies lying among them push too.
+// The pools close the eye, nearest first, for the shaders: what each takes out of the light and gives back.
+void SoftwareRenderer::sendWater(const Game& game){
+ std::vector<std::pair<float,std::array<float,16>>> close;const Vec2 origin=game.chunkOffset(game.level());const Vec2 eye=m_view.pos+origin;const float eyeZ=m_view.z+m_view.eye;
+ for(int level=0;level<game.chunkCount();++level){if(!game.chunkResident(level))continue;const auto&w=game.chunkWorld(level);if(w.waterVolumes().empty())continue;
+  const Vec2 o=game.chunkOffset(level);const float bank=w.layers().empty()?0.f:w.layers().front().elevation;
+  for(const auto&v:w.waterVolumes()){if(waterFilm(v,bank))continue;
+   const float dx=std::max({v.x1+o.x-eye.x,eye.x-v.x2-o.x,0.f}),dy=std::max({v.y1+o.y-eye.y,eye.y-v.y2-o.y,0.f}),away=dx*dx+dy*dy;if(away>80*80)continue;
+   // Coolant is teal, a ditch is the colour of a ditch. The colour is what survives: the rest of the light goes first.
+   auto part=[&](int shift,float clear,float foul){return v.colour>=0?std::pow(float(v.colour>>shift&255)/255.f,2.2f):clear+(foul-clear)*std::sqrt(v.murk);};
+   const float c[3]={part(16,.20f,.13f),part(8,.62f,.15f),part(0,.70f,.10f)};const float mean=std::max(.05f,1-(c[0]+c[1]+c[2])/3),dull=.25f+.6f*v.murk;
+   std::array<float,16> r{v.x1+o.x,v.y1+o.y,v.x2+o.x,v.y2+o.y,v.surface,v.bed,v.waves,v.foam};
+   const float sight=v.sight(),glow=.115f*(1+.9f*v.murk);
+   for(int k=0;k<3;++k){r[size_t(8+k)]=3.f/sight*(dull+(1-dull)*(1-c[k])/mean);r[size_t(12+k)]=c[k]*glow;}
+   r[11]=sight;r[15]=v.murk;close.push_back({away,r});}}
+ std::stable_sort(close.begin(),close.end(),[](const auto&a,const auto&b){return a.first<b.first;});
+ float over=-1000;int in=-1;std::vector<std::array<float,16>> rows;for(const auto&n:close){if(rows.size()>=size_t(GpuRenderer::MaxBasins))break;
+  if(in<0&&n.first<=0&&n.second[4]>eyeZ){in=int(rows.size());over=n.second[4]-eyeZ;}rows.push_back(n.second);}
+ m_gpu->setWater(rows,over,in);
+ const auto& waves=game.waterField();static thread_local std::vector<std::int16_t> texels;
+ if(waves.awake()&&!rows.empty()){if(m_waveSerial!=waves.serial()||texels.empty()){texels.resize(size_t(WaterField::N)*WaterField::N*4);waves.pack(texels.data());m_waveSerial=waves.serial();}
+  m_gpu->setWaves(texels.data(),waves.serial(),WaterField::N,WaterField::Cell,waves.x0(),waves.y0());}
+ else m_gpu->setWaves(nullptr,0,WaterField::N,WaterField::Cell,0,0);
+}
 void SoftwareRenderer::updatePlants(const Game& game){
  std::vector<PlantBones::Pusher> bodies;
  for(auto&[slot,corpse]:m_corpses){if(!corpse.carcass.built()||corpse.seen<game.elapsed()-.5f)continue;const Point3 c=corpse.carcass.centre();bodies.push_back({game.level(),{c.x,c.y,c.z-.25f},std::min(.6f,corpse.carcass.radius()*.45f),.45f,{}});}
@@ -2014,6 +2041,7 @@ void SoftwareRenderer::render(const Game& game){
    if(parallel){perf::Scope profile(perf::PoseWait);m_animationWorker->wait();m_poseReady=true;}if(trackedHands)drawTrackedHands(game);else if(showViewModel)drawViewModel(game);m_poseReady=false;
   }catch(...){if(parallel)m_animationWorker->wait();m_poseReady=false;throw;}
  };
+ m_residue=0;
  if(m_gpu){try{if(m_vrReuseScene)m_gpu->beginReuse();else m_gpu->begin(m_width,m_height);auto origin=game.chunkOffset(game.level());float muzzleFlash=game.muzzleFlash();m_gpu->setView(m_view.pos.x+origin.x,m_view.pos.y+origin.y,m_view.z+m_view.eye,m_view.angle,m_view.pitch/140.f,float(m_width)/std::max(1,m_height),game.flashlightOn(),muzzleFlash,game.elapsed());
   std::array<float,16> fogLights{};std::array<float,4> fogPowers{};std::array<float,4> distances{144.f,144.f,144.f,144.f};std::array<Point3,4> fogTones;fogTones.fill(WorldLight{}.tone());
   const auto&world=game.world();if(!world.outdoors())for(const auto&lamp:world.lights()){
@@ -2081,15 +2109,35 @@ void SoftwareRenderer::render(const Game& game){
   m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
   // The air the eye is in: its zone's, its map's or the environment's, eased between them.
   std::array<float,4> atmosphere=game.haze();
+  sendWater(game);
   m_gpu->setSkyStyle(world.driftingClouds()?1:0);m_gpu->setStorm(game.stormIntensity());
-  if(world.waterSurface(m_view.pos.x,m_view.pos.y)>m_view.z+m_view.eye+.03f)atmosphere={.10f,.20f,.22f,.085f};
+  // Underwater the post pass does the fog by the metre (post.frag). Without it, the headset included, it is this haze.
+  if(world.waterSurface(m_view.pos.x,m_view.pos.y)>m_view.z+m_view.eye+.03f){if(m_gpu->postProcessing())atmosphere={};else atmosphere={.10f,.20f,.22f,.085f};}
   // True darkness: haze goes black (it still swallows distance), the ambient
   // fill and exposure lift go, and a shot lights the room out to 12 m.
   // An ash storm closes the haze in to a brown wall and takes the light down with it.
   if(const float storm=game.stormIntensity();storm>0){const std::array<float,4> ash{.26f,.21f,.17f,.075f};for(size_t c=0;c<4;++c)atmosphere[c]+=(ash[c]-atmosphere[c])*storm;}
   const float darkness=game.darkness();for(int c=0;c<3;++c)atmosphere[size_t(c)]*=1.f-darkness;
   const float gloom=std::min(1.f,darkness+game.stormIntensity()*.5f);
-  m_gpu->setDarkness(gloom,.045f-.033f*gloom,game.weaponFlashes());
+  // The eyes (DarkVision.h). A capture shows the camera's picture unless it is asked for the player's.
+  {const bool wanted=g_darkView==DarkView::Auto?m_gpu->hasSurface()||m_vrRendering:g_darkView!=DarkView::Off;
+   const float target=wanted&&!game.titleScreen()?game.darkVision()*game.settings().darkVision:0.f,now=game.elapsed(),dt=now-m_eyesAt;m_eyesAt=now;
+   // A pinned view is what it says, now; only play eases from one box's word to the next.
+   if(m_eyeStrength<0||!(dt>=0&&dt<1)){m_eyes=DarkEyes{};m_eyeStrength=target;}else if(g_darkView!=DarkView::Auto&&g_darkView!=DarkView::Live)m_eyeStrength=target;else m_eyeStrength+=std::clamp(target-m_eyeStrength,-dt/.8f,dt/.8f);
+   m_residue=darkResidue()*m_eyeStrength;
+   if(m_eyeStrength<=0)m_gpu->setDarkVision(0,1,0,0);
+   else{
+    auto meter=m_gpu->darkMeter();
+    // No exposure stage (a headset, or effects switched off): the light on the player stands in for the light in the view.
+    if(!m_gpu->postProcessing()||m_vrRendering||!meter.valid){
+     if(m_eyes.dark<0||now-m_eyeLightAt>.1f||now<m_eyeLightAt){m_eyeLightAt=now;m_eyeLight=game.hiddenLocker()>=0?0.f:game.lightAt(m_view.pos,m_view.z+m_view.eye,false);}
+     meter={m_eyeLight*.11f,m_eyeLight*.2f+muzzleFlash*.8f,true};}
+    m_eyes.step(dt,meter,game.flashlightOn()?.35f:1.f);
+    const float shimmer=game.settings().darkNoise*(m_vrRendering?.35f:1.f);
+    if(g_darkView==DarkView::Fresh||g_darkView==DarkView::Adapted)m_gpu->setDarkVision(-m_eyeStrength,g_darkView==DarkView::Adapted?1.f:0.f,shimmer,now);
+    else m_gpu->setDarkVision(m_eyes.dark*m_eyeStrength,m_eyes.adapted,shimmer,now);
+   }}
+  m_gpu->setDarkness(gloom,.045f-.033f*gloom,game.weaponFlashes(),m_residue);
   // The board's grade belongs indoors (World::displayGrade). Walking out of a door it fades over a second or so;
   // a load, a capture jump or a stall snaps it, or a map shot comes out half in the last map's look.
   {const auto now=std::chrono::steady_clock::now();const float target=world.displayGrade(),dt=std::chrono::duration<float>(now-m_gradeAt).count();
@@ -2108,11 +2156,12 @@ void SoftwareRenderer::render(const Game& game){
  else scene();
  bool underwater=!game.titleScreen()&&game.world().waterSurface(m_view.pos.x,m_view.pos.y)>m_view.z+m_view.eye+.03f;
  if(!directPresentation&&underwater){
-  const auto source=m_pixels;
-  for(int y=0;y<m_height;++y){int wobble=int(std::sin(game.elapsed()*7.f+y*.055f)*2.f);
-   for(int x=0;x<m_width;++x){auto c=source[size_t(y*m_width+std::clamp(x+wobble,0,m_width-1))];
-    unsigned r=(c>>16&255u)*4/10,g=(c>>8&255u)*8/10,b=(c&255u)*9/10;
-    m_pixels[size_t(y*m_width+x)]=0xff000000u|(r<<16)|(g<<8)|b;
+  const auto source=m_pixels;const bool fogged=m_gpu&&m_gpu->postProcessing();const float t=game.elapsed();
+  std::vector<int> down(static_cast<size_t>(m_width));for(int x=0;x<m_width;++x){const float u=float(x)/m_width;down[size_t(x)]=int(std::lround(.8f*std::sin(t*1.7f+u*14)*.0017f*std::sin(3.14159f*u)*m_height));}
+  for(int y=0;y<m_height;++y){const float v=float(y)/m_height;const int across=int(std::lround((std::sin(t*2.1f+v*19)+.5f*std::sin(t*3.3f-v*41))*.0017f*std::sin(3.14159f*v)*m_width));
+   for(int x=0;x<m_width;++x){auto c=source[size_t(std::clamp(y+down[size_t(x)],0,m_height-1)*m_width+std::clamp(x+across,0,m_width-1))];
+    if(!fogged){const unsigned r=(c>>16&255u)*4/10,g=(c>>8&255u)*8/10,b=(c&255u)*9/10;c=(r<<16)|(g<<8)|b;}
+    m_pixels[size_t(y*m_width+x)]=0xff000000u|(c&0xffffffu);
    }
   }
  }

@@ -101,6 +101,7 @@ add_executable(RawMetal WIN32
     net/MatchCoop.cpp
     net/MatchChat.cpp
     net/MatchProps.cpp
+    net/MatchWorld.cpp
     net/MatchTest.cpp
     game/MultiplayerMenu.cpp
     renderer/RemotePlayers.cpp
@@ -110,6 +111,8 @@ add_executable(RawMetal WIN32
     game/VrHands.cpp
     game/VrGuns.cpp
     game/Liquids.cpp
+    game/Heat.cpp
+    game/Balance.cpp
     game/physics/Vectra.cpp
     game/physics/Joints.cpp
     game/physics/PropBodies.cpp
@@ -235,6 +238,7 @@ add_executable(RawMetal WIN32
     game/SoftBodies.cpp
     game/Buoyancy.cpp
     game/WaterFx.cpp
+    game/WaterField.cpp
     game/Ragdoll.cpp
     audio/AudioEngine.cpp
     audio/MicMonitor.cpp
@@ -262,6 +266,7 @@ add_executable(RawMetal WIN32
     renderer/Carcass.cpp
     renderer/Foliage.cpp
     renderer/Humanoid.cpp
+    renderer/Limber.cpp
     renderer/GoreFx.cpp
     renderer/Particles.cpp
     renderer/WaterRipples.cpp
@@ -290,10 +295,10 @@ list(APPEND CMAKE_PREFIX_PATH ${RAWMETAL_VULKAN_SDKS})
 find_package(Vulkan REQUIRED COMPONENTS glslc)
 set(RAWMETAL_SHADERS "${CMAKE_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${RAWMETAL_SHADERS}")
-foreach(SHADER scene.vert scene.frag composite.vert composite.frag post.frag occlusion.frag shadow.frag lampshadow.vert lampshadow.frag taa.frag sunshadow.vert sunshadow.frag exposure.frag bloom.frag)
+foreach(SHADER scene.vert scene.frag composite.vert composite.frag post.frag occlusion.frag shadow.frag lampshadow.vert lampshadow.frag taa.frag sunshadow.vert sunshadow.frag exposure.frag bloom.frag darkvision.frag)
   add_custom_command(OUTPUT "${RAWMETAL_SHADERS}/${SHADER}.inc"
     COMMAND Vulkan::glslc --target-env=vulkan1.0 -O -mfmt=c "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/${SHADER}" -o "${RAWMETAL_SHADERS}/${SHADER}.inc"
-    DEPENDS "renderer/shaders/${SHADER}" VERBATIM)
+    DEPENDS "renderer/shaders/${SHADER}" "renderer/shaders/darkvision.glsl" VERBATIM)
   target_sources(RawMetal PRIVATE "${RAWMETAL_SHADERS}/${SHADER}.inc")
 endforeach()
 add_custom_command(OUTPUT "${RAWMETAL_SHADERS}/actor.vert.inc"

@@ -25,10 +25,17 @@ struct ClothRun {
  vectra::Space space;std::deque<vectra::Shape> shapes;std::vector<std::unique_ptr<vectra::Joint>> joints;
  int beads=0;                            // the first `beads` bodies are its beads; the rest are this step's obstacles
  std::vector<Point3> safe;std::vector<float> floor;std::vector<Point3> probe;   // per bead: last place clear of walls, the floor under it and where it was asked
+ std::vector<char> gone;                 // per bead: burnt away (Heat.cpp), holding nothing and held by nothing
  std::vector<char> open;                 // per bead: no wall within a bead and 5 cm of where it was asked
  Point3 lo{},hi{};                       // its beads' box (last step)
  float carry=0;                          // time not yet stepped
  bool asleep()const{for(int i=0;i<beads;++i)if(!space.bodies[size_t(i)].sleeping&&!space.bodies[size_t(i)].kinematic)return false;return true;}
+ // A bead burnt through: it stops being there, and whatever hung from it finds out.
+ void burnThrough(int bead){if(bead<0||bead>=beads)return;if(gone.empty())gone.assign(size_t(beads),0);if(gone[size_t(bead)])return;gone[size_t(bead)]=1;
+  auto& b=space.bodies[size_t(bead)];b.v={};b.w={};b.kinematic=true;b.setMass(1);b.updateInertia();
+  std::erase_if(space.constraints,[&](const vectra::Constraint* c){const auto* j=static_cast<const vectra::Joint*>(c);return j->a==bead||j->b==bead;});
+  for(int i=0;i<beads;++i)space.wake(i);}
+ bool isGone(int bead)const{return !gone.empty()&&gone[size_t(bead)];}
  Point3 at(int col,int row)const{const auto& x=space.bodies[size_t(row*cols+col)].x;return {x.x,x.y,x.z};}
 };
 }

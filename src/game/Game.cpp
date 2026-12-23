@@ -227,7 +227,7 @@ void Game::loadLevel(int level,bool carry,bool reportHealth) {
     m_damageFlash = 0.0f;
     m_elapsed = 0.0f;
     m_casings.clear();m_spread=m_recoilDebt=0;   // spent cases belong to the map they fell in
-    m_waterSplashes.clear();m_waterFeet=-1e9f;m_wakeWay=0;m_waterSoundsSeen=0;m_waterNpcDown.clear();m_waterDeaths.clear();
+    m_waterSplashes.clear();m_waterField.still();m_waterFieldTime=0;m_waterFeet=-1e9f;m_wakeWay=0;m_waterSoundsSeen=0;m_waterNpcDown.clear();m_waterDeaths.clear();
     m_kills = 0;
     m_won = false;
     m_hitFlash=0;m_critFlash=0;
@@ -336,8 +336,9 @@ void Game::detonateBarrel(int level,int tx,int ty){
  auto&world=friendlyWorld(level);if(world.tile(tx,ty)!='B')return;
  const float floor=world.floorHeight(tx+.5f,ty+.5f);const Vec2 at{tx+.5f,ty+.5f};world.destroyTile(tx,ty);
  m_barrelExplosions.push_back({at,floor+.55f,m_elapsed,level});if(m_barrelExplosions.size()>16)m_barrelExplosions.erase(m_barrelExplosions.begin());
+ if(m_netPropsHost)m_netBlasts.push_back({level,tx,ty,true,{at.x,at.y,floor+.55f}});
  auto shift=chunkOffset(m_level)-chunkOffset(level);Vec2 here=at-shift;
- blastProps({here.x,here.y,floor+.55f},false);
+ if(!m_netPropsRemote)blastProps({here.x,here.y,floor+.55f},false);
  float near=std::clamp(1.f-length(here-m_player.pos)/9.f,0.f,1.f);
  m_verticalSpringVelocity-=.6f+1.2f*near;m_damageFlash=std::max(m_damageFlash,.25f+.55f*near);
  m_sounds.push_back({Sound::LiftCrash,here,1.f,.8f,true,17,floor+.6f});
@@ -346,6 +347,7 @@ void Game::detonateBarrel(int level,int tx,int ty){
  m_bulletImpacts.push_back({at,floor+.012f,{0,0},m_elapsed,level,false,-2,1.f});if(m_bulletImpacts.size()>96)m_bulletImpacts.erase(m_bulletImpacts.begin());
  auto&clutter=level==m_level?m_clutter:m_chunks[level].clutter;
  for(auto&c:Clutter::shards(ShardOf::Barrel,{at.x,at.y,floor+kBarrelSize[2]*.5f},kBarrelSize,-float(tx),6,3.6f,3.8f))clutter.push_back(c);
+ if(m_netPropsRemote)return;   // (a guest: the show is his, the harm is the host's)
  auto&enemies=level==m_level?m_enemies:m_chunks[level].enemies;
  // What the blast kills it takes apart.
  for(auto&e:enemies)if(e.alive&&length(e.pos-at)<kUnarmedMelee.barrelRadius&&applyEnemyDamage(e,kUnarmedMelee.barrelDamage,false,false,level)){e.deathBlast=true;e.blastOrigin={at.x,at.y,floor+.3f};
@@ -356,6 +358,11 @@ void Game::detonateBarrel(int level,int tx,int ty){
   bool queued=false;for(const auto&q:m_pendingBarrels)queued|=q.level==level&&int(std::floor(q.pos.x))==x&&int(std::floor(q.pos.y))==y;if(queued)continue;
   m_pendingBarrels.push_back({{x+.5f,y+.5f},floor,m_elapsed+.18f+.09f*float(fuse++),level});}
 }
+// A guest hearing of a blast (net/MatchWorld.cpp): all of the noise and none of the damage.
+void Game::showBlast(int level,bool barrel,int x,int y,Point3 at){
+ if(barrel){detonateBarrel(level,x,y);return;}
+ m_barrelExplosions.push_back({{at.x,at.y},at.z,m_elapsed,level});if(m_barrelExplosions.size()>16)m_barrelExplosions.erase(m_barrelExplosions.begin());
+ const Vec2 here=Vec2{at.x,at.y}+chunkOffset(level)-chunkOffset(m_level);m_sounds.push_back({Sound::LiftCrash,here,1,.9f,true,20,at.z});}
 Game Game::barrelInspection(float age){auto game=mapInspection({12.5f,4.5f},-kPi*.5f,-35,0,false,-999,true);game.shoot();game.m_elapsed=std::max(0.f,age);return game;}
 
 bool Game::lineOfSight(const Vec2& a,const Vec2& b)const{return m_world.rayClear(a,m_world.floorHeight(a.x,a.y)+.75f,b,m_world.floorHeight(b.x,b.y)+.75f);}
@@ -758,7 +765,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         // Guard perception consumes this frame's movement, throws and shots.
         updateFriendlyActors(dt,true);
         // The knocked stagger (RigidClutter.cpp): over whatever their minds just chose.
-        poseBodyKnocks(dt);
+        poseBodyKnocks(dt);updateBalance(dt);
         {perf::Scope profile(perf::Takedown);updateTakedown(dt);}
         // A co-op guest: the host's guards think and fight; here they are posed from its snapshots (Match).
         if(!m_netCreaturesRemote){
@@ -766,10 +773,10 @@ void Game::updateFrame(const InputState& input, float dt) {
         updateGuardCombat(dt);
         {perf::Scope profile(perf::GuardTasks);for(size_t actor=0;actor<m_friendlyActors.size();++actor)if(m_friendlyActors[actor].track().ai.mode==ActorAiMode::Guard&&actorInFrame(m_friendlyActors[actor].level))finishGuardTask(actor);}
         {perf::Scope profile(perf::Grenades);updateTacticalGrenades(dt);}}
-        updateEnemies(dt);updateWater(dt,true);
+        updateEnemies(dt);updateWater(dt,true);updateWaves(dt);
         // AI may walk back into a held prop after the hand sweep; clear that overlap.
         resolveHeldPropBodies();
-        {perf::Scope profile(perf::Voices);updateStances(dt);updateNpcVoices(dt);updateAmbience(dt);}
+        {perf::Scope profile(perf::Voices);updateStances(dt);if(!m_netCreaturesRemote)updateNpcVoices(dt);updateAmbience(dt);}
         {perf::Scope profile(perf::Pickups);updatePickups();updateSidearms();}
         updateCasings(dt);
 

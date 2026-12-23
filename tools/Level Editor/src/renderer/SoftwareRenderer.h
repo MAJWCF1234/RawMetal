@@ -19,6 +19,8 @@ namespace retro::signart{struct Design;}
 namespace retro::cull{struct CullIndex;}
 namespace retro::humanoid{struct Labels;}
 #include "Carcass.h"
+#include "DarkVision.h"
+#include <map>
 #include "Foliage.h"
 #include "../core/EditorView.h"
 #include "../core/CleanupBodies.h"
@@ -150,6 +152,11 @@ public:
     static void setTemporalAA(bool enabled);
     static bool temporalAA();
     static void setTiltShift(bool enabled);
+    // Whose eyes see the dark (DarkVision.h). Auto: the player's in a window or a headset, a camera's in a capture.
+    // Fresh and Adapted pin the player's (just in from the light; been here a while), Live lets a capture's run on game time.
+    enum class DarkView {Auto,Off,Live,Fresh,Adapted};
+    static void setDarkView(DarkView view);
+    const DarkEyes& darkEyes()const{return m_eyes;}
     // Forced third person: the camera over Claire's right shoulder.
     static void setThirdPerson(bool enabled);
     static bool thirdPerson();
@@ -223,6 +230,12 @@ private:
     // This frame's camera (Game::view): the player, or a locker's path in or out.
     Player m_view;
     // The grade the view has now (World::displayGrade eased), where and when it was last set; below zero: not yet.
+    // The player's eyes, the strength they have here (eased from zone to zone), and the light on them where nothing meters.
+    DarkEyes m_eyes;float m_eyeStrength=-1,m_eyesAt=0,m_eyeLight=0,m_eyeLightAt=-1;
+    float m_residue=0; // the ambient true darkness leaves this frame (DarkVision.h darkResidue); 0 without a graphics card
+    // The room's darkness as laid on here. The vertex shader takes the ambient away too, and twice would leave a prop
+    // blacker than its wall; with eyes to see it, that is left to the shader.
+    float ownDarkness(const Game& game)const{return m_residue>0&&m_pixelLighting?0.f:std::min(game.darkness(),1.f-m_residue);}
     float m_grade=-1,m_gradeX=0,m_gradeY=0;std::chrono::steady_clock::time_point m_gradeAt{};
     bool m_vrReuseScene=false; // second eye: replay the first eye's geometry
     // The VR avatar (game/Avatar.h, docs/Systems/avatar.md): her body from the first-person body pass (legs and
@@ -334,7 +347,12 @@ private:
     // over `soft` metres where it nears what lies behind it, and blended `blend` of the way toward the
     // flipbook's next frame, `step` across the atlas. grazing (a soft light card): faded out as it turns
     // edge-on to the eye, so a flat card never reads as a plane.
-    struct CardLook {float opacity=1,soft=0,blend=0,step=0,grazing=0;};
+    struct VesselLook {Point3 centre{},axis{0,0,1},normal{0,0,1};float height=0,radius=0,plane=0;int shape=0,liquid=0;float stir=0,froth=0,coat=0;};
+    struct CardLook {float opacity=1,soft=0,blend=0,step=0,grazing=0;
+        // Liquid the graphics card traces for itself (scene.frag, surface codes 7 and 8), in camera space. vessel: what a
+        // bottle holds. radius: a run of liquid across u (bead: a drop), this many metres thick from its middle.
+        const VesselLook* vessel=nullptr;float radius=0;bool bead=false;int liquid=0;
+        bool tint=false;};   // clear glass that brings its colour and nothing else
     struct NormalLighting {std::array<Point3,2> directions{};std::array<float,2> weights{};Point3 surfaceNormal{};};
     // A wall made of some rows of another (its clean part), which stacks on itself for as high as the hall goes.
     static Texture wallRows(const Texture& from,int first,int last,bool mirror);
@@ -431,6 +449,7 @@ private:
     bool plantModel(int model);
     static bool hangingPlant(int model);
     void updatePlants(const Game& game);
+    void sendWater(const Game& game);std::uint64_t m_waveSerial=0;
     // A man's body model cut into the parts he bends at (Humanoid.h), once per model; civilians by their arm joints.
     static const humanoid::Labels& humanParts(const Mesh& mesh,int civilianBody);
     std::vector<HitBurst> m_goreBursts;
@@ -512,6 +531,7 @@ public:
 private:
     MacReport m_macReport;
     Mesh m_waspMesh{114},m_bruteMesh{116},m_wardenMesh{242},m_mutantMesh{272,"",274},m_snatcherMesh{2126,"",2128},m_chimeraMesh{2129,"",2131},m_cursedMesh{2441,"",2443},m_minerMesh{3430,"",3432},m_pointerMesh{3510,"",3512};
+    std::map<unsigned,Texture> m_eyeShine; // a glint per colour (Scene3D.cpp shineEyes)
     // The Transformed's other bodies, in TransformedBody order.
     std::array<Mesh,3> m_transformedBodies{Mesh{3513,"",3515},Mesh{3516,"",3518},Mesh{3519,"",3521}};std::array<Texture,3> m_transformedSheets;
     Mesh& creatureMesh(const Enemy& e){return e.model()>=0?m_transformedBodies[size_t(e.model())]:this->*creatureVisuals[size_t(e.kind)].mesh;}
@@ -961,7 +981,9 @@ private:
     // Each resident map's light probes, baked on a worker from a copy of the map and swapped in
     // when done (LightProbes.h). key: the lamps, the powers they were baked at, the crystals and
     // the geometry; a map is never left without probes while its next bake runs.
-    struct ChunkProbes {std::shared_ptr<const ProbeBake> bake;std::uint64_t key=0,pendingKey=0;std::shared_future<std::shared_ptr<const ProbeBake>> pending;};
+    struct ChunkProbes {std::shared_ptr<const ProbeBake> bake;std::uint64_t key=0,pendingKey=0;std::shared_future<std::shared_ptr<const ProbeBake>> pending;
+     // The floor's own marks, baked apart: they are quick and the light is not (chunkProbes).
+     std::shared_ptr<const GroundMasks> ground;std::uint64_t groundKey=0,groundPendingKey=0;std::shared_future<std::shared_ptr<const GroundMasks>> groundPending;};
     std::array<ChunkProbes,Game::MaxChunks> m_chunkProbes;
     // Bakes taken in (each one changes the light), and whether render is already settling an
     // inspection frame (render, SoftwareRenderer.cpp).

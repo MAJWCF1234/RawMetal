@@ -393,7 +393,7 @@ void Game::guardBaseIntent(int level,size_t actor,const ActorTrack&track,ActorPo
    if(pause==0){point=(point+1)%int(config.patrol.size());put("guard_point",point);put("guard_arrived",0);goal=config.patrol[size_t(point)].position+home;goalZ=config.patrol[size_t(point)].z;}
   }wantsMove=(!arrived||!get("guard_arrived"))&&!get("guard_ear_ms"); // stopped dead by a noise, for its beat
   // Spoken to: he stops where he is and turns to the player until it is over.
-  if(get("talking")){auto at=m_player.pos+chunkOffset(m_level)-globalOrigin-pose.position;pose.yaw+=std::clamp(std::remainder(std::atan2(at.x,at.y)-pose.yaw,2*kPi),-4.f*dt,4.f*dt);wantsMove=false;}
+  if(get("talking")){const Vec2 frame=chunkOffset(m_level)-globalOrigin;auto at=nearestPlayer(pose.position-frame,pose.z).body->pos+frame-pose.position;pose.yaw+=std::clamp(std::remainder(std::atan2(at.x,at.y)-pose.yaw,2*kPi),-4.f*dt,4.f*dt);wantsMove=false;}
   if(wantsMove)guardRoute(level,actor,goal+globalOrigin,goalZ,ms,goal,goalZ);
  }
  if(mode==GuardState::Search||mode==GuardState::Suspicious){put("guard_route_next",0);put("guard_route_wait",0);}

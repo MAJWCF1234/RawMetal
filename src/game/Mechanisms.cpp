@@ -57,6 +57,14 @@ float Game::darknessTarget(bool* jamming)const{
  if(!dark&&m_world.underRock(m_player.pos.x,m_player.pos.y,eye))dark=true;
  if(jamming)*jamming=jam;return dark?1.f:0.f;
 }
+// How much of the dark the player's own eyes see here (MAP and DARK dark_vision=); of several boxes, the last wins. A box
+// that says nothing goes by the map, and is dark enough for eyes if the map says nothing either.
+float Game::darkVision()const{
+ const float eye=m_player.z+m_player.eye;float strength=m_world.darkVision();
+ for(const auto& zone:m_world.darkZones())
+  if((zone.darkVision>=0||m_world.definition().darkVision<0)&&m_player.pos.x>=zone.x1&&m_player.pos.x<zone.x2&&m_player.pos.y>=zone.y1&&m_player.pos.y<zone.y2&&eye>=zone.bottom&&eye<zone.top&&darkZoneActive(zone))strength=zone.darkVision>=0?zone.darkVision:1.f;
+ return strength;
+}
 // Before the first update after a load (inspection frames, a restored save)
 // the target applies at once: a dark room never opens with a lit frame.
 float Game::darkness()const{return m_darknessSettled?m_darkness:darknessTarget(nullptr);}
@@ -106,6 +114,10 @@ std::array<electric::Flash,4> Game::weaponFlashes()const{
  // Sparks and arcs light the room lit or dark, and harder in the dark.
  if(electric::shown>1)for(int level=0;level<chunkCount();++level)if(chunkResident(level)){const auto origin=chunkOffset(level);
   for(auto f:electricNow(level).flashes){f.at=f.at+Point3{origin.x,origin.y,0};f.strength*=1+.6f*dark;offer(f);}}
+ // And what burns (Heat.cpp): low, warm, and never still. Two waves that do not agree is all a flicker is.
+ static const Point3 firelight=WorldLight::tone(1900,0,{1,1,1});
+ for(const auto& f:fires())if(f.kind==heat::Kind::Flame&&f.strength>0){const auto origin=chunkOffset(f.level);const float p=float(f.seed&1023u)*.0061f,flick=.82f+.12f*std::sin(m_elapsed*11.3f+p)+.09f*std::sin(m_elapsed*17.9f+p*2.3f);
+  offer({{f.at.x+origin.x,f.at.y+origin.y,f.at.z+f.tall*.45f},f.strength*std::clamp(.12f+.75f*f.half+.2f*f.tall,.12f,.85f)*flick*(1+.6f*dark),firelight,3.5f+4*std::min(1.f,f.tall)});}
  m_electricFrame.flashes=flashes;m_electricFrame.lit=true;return flashes;
 }
 // A terminal worked by a player (E on it, or a co-op guest's hand the host runs for them): what it does to

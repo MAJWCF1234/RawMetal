@@ -170,7 +170,7 @@ void destroyEditorViewport(Win32Window* window){
 }
 int runEditorPreview(const EditorPreviewOptions& options){
  // The game may share this process; leave its anti-aliasing the way we found it.
- struct PutBack {bool was=SoftwareRenderer::temporalAA();~PutBack(){SoftwareRenderer::setTemporalAA(was);}} putBack;
+ struct PutBack {bool was=SoftwareRenderer::temporalAA();~PutBack(){SoftwareRenderer::setTemporalAA(was);SoftwareRenderer::setDarkView(SoftwareRenderer::DarkView::Auto);}} putBack;
  if(options.pack.empty()||options.control.empty()||options.status.empty())throw std::runtime_error("Editor preview requires pack, control and status files");
  constexpr int width=DisplayWidth,height=DisplayHeight;
  // The builder passes a window it created on its own thread. Making the child
@@ -405,6 +405,8 @@ int runEditorPreview(const EditorPreviewOptions& options){
   }
   if(playing&&!(play!=0&&valid)&&scene&&haveEditCamera){scene->restoreEditorCamera(editCamera);haveEditCamera=false;}
   playing=play!=0&&valid;
+  // Whoever is building a dark room gets to see it. Whoever is playing it does not, for about fourteen seconds.
+  SoftwareRenderer::setDarkView(playing?SoftwareRenderer::DarkView::Live:SoftwareRenderer::DarkView::Off);
   // Over the shoulder in play when asked: the renderer draws her from outside only out of inspection.
   {const bool third=playing&&lookThird;if(third!=thirdShown){thirdShown=third;renderer->setEnvironmentInspection(!third);SoftwareRenderer::setThirdPerson(third);}}
   // The Animator's preview (anim.txt): "ANIM name time x y feet facing" holds that animation's pose there; "ANIM 0" none.

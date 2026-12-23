@@ -7,8 +7,8 @@
 // drift, how fast a sinker goes down and that it lies still on the bed; a throw slowed by the water;
 // a floating crate shoved by the player wading; a floating crate saved and loaded mid-bob.
 // water-splashes (standalone): the player's jump in, steps and wake in shallow water, a creature and a
-// man dying in water, the splash sounds by size, the AI stimulus, the spray and crown by energy and
-// the rings on the surface (their spread, fade, overlap and the cut of the surface for drawing).
+// man dying in water, the splash sounds by size, the AI stimulus and the spray and crown by energy.
+// (The waves they send out: WaterWaves.cpp.)
 // water-ripples (fixture water-pool, the Starter Map's welcome basin): a fall, a round and a step
 // raised on the real pool, filmed "before", "after" and "later".
 #include "lab/Lab.h"
@@ -18,6 +18,7 @@
 #include "game/Buoyancy.h"
 #include "renderer/WaterRipples.h"
 #include "world/ModelIds.h"
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -88,7 +89,8 @@ const bool props=add({.name="water-props",.summary="props float or sink by densi
   float worst=0;for(int i=0;i<120;++i){a.update({},1.f/60);if(loaded)b.update({},1.f/60);}
   if(loaded&&!LabAccess::clutter(b).empty()){const auto&x=LabAccess::clutter(a)[0],&y=LabAccess::clutter(b)[0];worst=std::max({std::fabs(x.z-y.z),std::fabs(x.pos.x-y.pos.x),std::fabs(x.pos.y-y.pos.y)});}
   report<<"saved mid-bob, loaded, 2 s on: worst difference "<<fixed(worst*1000,3)<<" mm (loaded "<<loaded<<")\n";
-  check(loaded&&worst<.001f,"a floating prop saved and loaded mid-bob goes on as it was","worst "+fixed(worst*1000,3)+" mm");}
+  // Waves are not saved (they are gone in seconds), so a load puts it back on flat water: a centimetre, not a hair.
+  check(loaded&&worst<.01f,"a floating prop saved and loaded mid-bob goes on as it was","worst "+fixed(worst*1000,3)+" mm");}
  return passed;}});
 
 // The cards a splash throws (Particles::draw over a still room), a moment after it.
@@ -135,38 +137,29 @@ const bool splashes=add({.name="water-splashes",.summary="jumps, steps, wakes, b
  {const int shot=splashCards(WaterSplashKind::Shot,1),step=splashCards(WaterSplashKind::Step,.3f),wake=splashCards(WaterSplashKind::Wake,.5f),gentle=splashCards(WaterSplashKind::Entry,.5f),mid=splashCards(WaterSplashKind::Entry,1.5f),big=splashCards(WaterSplashKind::Entry,3),body=splashCards(WaterSplashKind::Body,2);
   report<<"cards at 0.15 s: shot "<<shot<<" step "<<step<<" wake "<<wake<<" entry p0.5 "<<gentle<<" p1.5 "<<mid<<" p3 "<<big<<" body p2 "<<body<<'\n';
   check(step<shot&&wake<shot&&gentle<mid&&mid<big&&big>shot*2,"spray and crown grow with the energy of what fell in","step "+std::to_string(step)+" < shot "+std::to_string(shot)+", entry "+std::to_string(gentle)+" < "+std::to_string(mid)+" < "+std::to_string(big));}
- // The rings.
- {std::vector<WaterSplash> list;WaterSplash a;a.point={5,5,0};a.time=0;a.power=2;a.kind=WaterSplashKind::Entry;list.push_back(a);
-  auto peak=[&](float now,float& radius,float& slope){const auto f=ripples::gather(list,0,now);float h=0;radius=0;slope=0;for(float d=0;d<2.f;d+=.005f){const float v=std::fabs(f.height(5+d,5));if(v>h){h=v;radius=d;}slope=std::max(slope,std::sqrt(lengthSq(f.slope(5+d,5))));}return h;};
-  float r1,s1,r2,s2,r3,s3;const float h1=peak(.3f,r1,s1),h2=peak(1.2f,r2,s2),h3=peak(2.45f,r3,s3);
-  report<<"entry p2 rings: 0.3 s peak "<<fixed(h1*1000,2)<<" mm at "<<fixed(r1)<<" m slope "<<fixed(s1)<<"; 1.2 s "<<fixed(h2*1000,2)<<" mm at "<<fixed(r2)<<" m slope "<<fixed(s2)<<"; 2.45 s "<<fixed(h3*1000,3)<<" mm\n";
-  check(r2>r1+.25f&&h2<h1&&h3<.0002f&&s1>.1f,"a splash's rings spread, fade and are gone in their time");
-  WaterSplash b=a;b.point={6,5,0};b.time=.2f;b.kind=WaterSplashKind::Shot;b.power=1;list.push_back(b);WaterSplash c=a;c.point={5,6,0};c.time=.4f;c.kind=WaterSplashKind::Step;c.power=.3f;list.push_back(c);
-  const auto f=ripples::gather(list,0,.6f);const auto cut=ripples::cut(f,3,3,9,9);float moving=0;for(const auto&m:cut.moving)moving+=(m.x2-m.x1)*(m.y2-m.y1);
-  report<<"three splashes at 0.6 s: "<<f.rings.size()<<" rings, surface cut: "<<cut.still.size()<<" still cells, "<<cut.moving.size()<<" moving cells ("<<fixed(moving)<<" m2) at "<<cut.fine<<"x"<<cut.fine<<'\n';
-  check(f.rings.size()==6&&!cut.moving.empty()&&moving<12,"several splashes ring at once, and only where they run is the surface cut fine");}
  return passed;}});
 
 // The real pool: a fall, a round and a step raised on the Starter Map's welcome basin.
 const bool rippled=add({.name="water-ripples",.summary="rings and splashes on the Starter Map's welcome pool, filmed before, after and later",.fixtures={"water-pool"},
  .step=[](Scene& s,float){if(s.frame==12){LabAccess::waterSplash(s.g(),{15.2f,15.3f,.42f},2.2f,WaterSplashKind::Entry);LabAccess::waterSplash(s.g(),{16.8f,14.7f,.42f},1.f,WaterSplashKind::Shot);LabAccess::waterSplash(s.g(),{14.1f,16.2f,.42f},.4f,WaterSplashKind::Step);}
-  // A wader's wake across the near side: a ring every 32 cm, a tenth of a second apart.
-  if(s.frame==40)for(int k=0;k<8;++k)LabAccess::waterSplash(s.g(),{13.6f+k*.32f,14.5f,.42f},.9f,WaterSplashKind::Wake,k*.09f);},
+  // Somebody wades across the near side at a walk.
+  if(s.frame>=40&&s.frame<112){const Vec2 p=Vec2{13.6f+(s.frame-40)*.03f,14.5f}+s.g().chunkOffset(s.g().level());LabAccess::waterField(s.g()).shoulder(p,.27f,{1.8f,0},1.f/60);}},
  .capture=[](Scene& s,const Frame& f){if(f.index==11)s.shoot("before");if(f.index==20)s.shoot("after");if(f.index==50)s.shoot("later");if(f.index==85)s.shoot("rings");if(f.index==130)s.shoot("fading");},
- .metrics=[](Scene& s,Report& r){const auto f=ripples::gather(s.g().waterSplashes(),s.g().level(),s.g().elapsed());r.metric("rings",double(f.rings.size()));
-  float hmax=0;for(float x=13.2f;x<17.8f;x+=.02f)for(float y=13.7f;y<17.3f;y+=.02f)hmax=std::max(hmax,std::fabs(f.height(x,y)));r.metric("peak_mm",hmax*1000,"mm");
+ .metrics=[](Scene& s,Report& r){const auto& f=s.g().waterField();const Vec2 o=s.g().chunkOffset(s.g().level());
+  float hmax=0;for(float x=13.2f;x<17.8f;x+=.02f)for(float y=13.7f;y<17.3f;y+=.02f)hmax=std::max(hmax,std::fabs(f.height(Vec2{x,y}+o)));r.metric("peak_mm",hmax*1000,"mm");
   int floating=0,sunk=0;for(const auto&c:LabAccess::clutter(s.g()))if(c.model>=0&&c.pos.x>13&&c.pos.x<18&&c.pos.y>13.6f&&c.pos.y<17.4f){if(c.z>.05f)++floating;else ++sunk;}
   r.metric("props_afloat",floating);r.metric("props_sunk",sunk);
-  r.check("rings still run on the pool",f.rings.size()>=3&&hmax>.0005f,"rings "+std::to_string(f.rings.size())+" peak "+fixed(hmax*1000)+" mm");},
- .reporter=[](Scene& s,Overlay& o){const auto f=ripples::gather(s.g().waterSplashes(),s.g().level(),s.g().elapsed());
-  for(const auto&r:f.rings){const float age=f.now-r.born,rad=ripples::radius(r,age);for(int k=0;k<32;++k){const float a=k*kTwoPi/32,b=(k+1)*kTwoPi/32;o.line({r.x+std::cos(a)*rad,r.y+std::sin(a)*rad,.43f},{r.x+std::cos(b)*rad,r.y+std::sin(b)*rad,.43f},0x40c0ff);}}}});
+  r.check("waves still run on the pool",f.awake()&&hmax>.0005f,"peak "+fixed(hmax*1000)+" mm");}});
+
 
 // Every campaign map and Ashfall zone chunk with water a crate can float in: a wooden crate let go over
 // the middle of each such WATER rides it, a metal can goes to its bed, and a round into it splashes.
 const bool maps=add({.name="water-maps",.summary="in every campaign map and Ashfall chunk with water, a crate floats, a can sinks to the bed and a round splashes",.standalone=+[]{
  std::ofstream report("water-maps-test.txt");bool passed=true;int pools=0,floated=0,sank=0,splashed=0;
+ // A quarter of an hour in one piece. RM_PART=0/4 to 3/4 are the same maps dealt out to four processes; run all of them or it proves nothing.
+ int part=0,parts=1;if(const char* deal=std::getenv("RM_PART")){if(std::sscanf(deal,"%d/%d",&part,&parts)!=2||parts<1||part<0||part>=parts){report<<"FAIL RM_PART wants 0/4, not "<<deal<<'\n';return false;}report<<"part "<<part<<" of "<<parts<<'\n';}
  for(WorldId id:{WorldId::Campaign,WorldId::Ashfall}){Game probe=Game::mapInspection({12,12},0,0,0,false,-999,false,id);const int count=probe.chunkCount();
-  for(int level=0;level<count;++level){Game g=Game::mapInspection({12,12},0,0,level,false,-999,false,id);if(g.level()!=level)continue;
+  for(int level=part;level<count;level+=parts){Game g=Game::mapInspection({12,12},0,0,level,false,-999,false,id);if(g.level()!=level)continue;
    const auto volumes=g.world().waterVolumes();int tried=0;
    for(const auto&v:volumes){const World& w=g.world();
     // Open water: a spot whose metre round it is clear from the bed to 2.4 m over the surface, with no

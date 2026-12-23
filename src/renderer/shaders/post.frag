@@ -13,7 +13,7 @@ layout(set=0,binding=4) uniform sampler2D materialImage;
 layout(set=0,binding=5) uniform sampler2D bloomImage;
 // The room reflection probes (GpuRenderer captureReflections), the off-screen fallback for SSR.
 layout(set=0,binding=6) uniform samplerCubeArray reflectionAtlas;
-layout(std430,set=0,binding=7) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];} lampGrid;
+layout(std430,set=0,binding=7) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[68];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];} lampGrid;
 // The look's values (LookTuning.h, GpuRenderer writeLook): the screen reflections' strength (LookA.x),
 // the screen march's roughest finish (LookB.x), a debug switch (LookC.y: 2 no screen march).
 #define LookA lampGrid.reflections[141]
@@ -271,6 +271,10 @@ vec4 screenReflection(vec3 center,vec3 normal,float roughness){
  return vec4(0.0);
 }
 
+// The eye in the water (setWater row 2: which basin). What the water glows with, by the light in the room over it.
+vec3 submergedGlow(){int in0=int(lampGrid.water[2].x);if(in0<0)return vec3(0.0);
+ float sky;vec4 room=probeReflection(lampGrid.eye.xyz+vec3(0.0,0.0,lampGrid.water[0].z),vec3(0.0,0.0,1.0),0.9,sky);
+ float lit=lampGrid.sun.w>0.0?dot(lampGrid.sunColor.rgb,vec3(0.2126,0.7152,0.0722))*min(lampGrid.sun.w,1.5)*0.8+0.25:room.a>0.0?dot(room.rgb,vec3(0.2126,0.7152,0.0722))*1.7:0.15;return lampGrid.water[4+4*in0+3].rgb*clamp(lit+0.05,0.0,1.6);}
 void main(){
  vec4 source=texture(sceneImage,uv);
  vec3 color=source.rgb;float depth=source.a;
@@ -290,6 +294,31 @@ void main(){
   // AO (squared again, about the fourth power of the raw horizon term)
   // darkens only the indirect share, lamp shadows only the direct share.
   vec4 material=texture(materialImage,uv);float directShare=clamp(material.b,0.0,1.0);
+  // Water (scene.frag): it has already got its light, so no corner shade or screen shadow lies on it. It only wants its
+  // mirror: the lean of the surface came in g and b, and how much of it shows in r.
+  float water=floor(material.r*255.0+0.5);
+  if(water>=1.0&&water<=7.0){
+   vec2 lean=material.gb*2.0-1.0;lean*=abs(lean);
+   vec3 center=viewPosition(uv,depth),toEye=normalize(-center),up=normalize(vec3(-lean,1.0));
+   bool under=worldVector(toEye).z<0.0;if(under)up=-up;
+   vec3 normal=viewDirection(up);float NoV=dot(normal,toEye);
+   // A ripple that leans away from the eye shows its near side, not a black hole.
+   if(NoV<0.05){normal=normalize(normal+toEye*(0.05-NoV));NoV=0.05;}
+   // From underneath it is a window straight up and a perfect mirror past 49 degrees.
+   float inAir=sqrt(max(1.0-1.77*(1.0-NoV*NoV),0.0));
+   float mirror=under?0.02+0.98*pow(1.0-inAir,5.0):min((0.02+0.98*pow(1.0-NoV,5.0))*LookA.x*(water-1.0)/6.0,0.95);
+   if(mirror>0.004){
+    vec4 seen=LookC.y>1.5?vec4(0.0):screenReflection(center,normal,0.0);
+    if(under)seen=vec4(mix(submergedGlow(),seen.rgb,seen.a),1.0);
+    else if(seen.a<0.999){vec3 R=normalize(worldVector(reflect(-toEye,normal)));R.z=abs(R.z);
+     float sky;vec4 probe=probeReflection(lampGrid.eye.xyz+worldVector(center),R,0.03,sky);
+     if(probe.a>0.0){if(lampGrid.sun.w>0.0)sky=max(sky,smoothstep(0.03,0.25,R.z));   // a probe on a beach mostly saw the beach
+      vec3 room=lampGrid.sun.w>0.0&&R.z>0.0?mix(probe.rgb,proceduralSky(R),sky):probe.rgb;seen=vec4(mix(room,seen.rgb,seen.a),max(seen.a,probe.a));}
+     // Out of doors nobody put a probe down, but there is always a sky.
+     else if(lampGrid.sun.w>0.0)seen=vec4(mix(proceduralSky(R),seen.rgb,seen.a),1.0);}
+    color=mix(source.rgb,seen.rgb,mirror*seen.a);}
+   else color=source.rgb;
+  }else{
   color*=mix(max(occlusion.a*occlusion.a,0.04),1.0,directShare);
   // One bounce: nearby lit surfaces tint and fill this one (colour bleeding).
   // Bounce is low-frequency light; within arm's reach the screen-space
@@ -340,7 +369,16 @@ void main(){
      color=max(color+weight*(hit.rgb-probe.rgb),vec3(0.0));}}
    if(filmStrength>0.004)color=mix(color,sharp.rgb,filmStrength*sharp.a);
   }
+  }
  }
+ // Eye in the water: it dims and colours everything by how much of it there is on the way, up to the surface and no
+ // further, and has a glow of its own. This is the fog down here; the haze is switched off (SoftwareRenderer::render).
+ if(lampGrid.water[0].z>0.0&&lampGrid.water[2].x>=0.0){
+  int in0=int(lampGrid.water[2].x);vec2 at2=uv*2.0-1.0;vec3 along=vec3(at2.x/p.camera.z,-at2.y/(p.camera.z*p.camera.y),1.0);
+  float run=(viewModel?0.45:surface?depth:40.0)*length(along),rise=worldVector(normalize(along)).z;
+  if(rise>0.001)run=min(run,lampGrid.water[0].z/rise);
+  // (Two thirds of the honest absorption: at the honest figure you cannot see your own feet, and somebody has to fight in this.)
+  vec3 keep=exp(-lampGrid.water[4+4*in0+2].rgb*run*0.65);color=color*keep+submergedGlow()*(0.75+0.55*rise)*(1.0-keep);}
  // Auto exposure scales scene light; haze and shafts below are added in
  // display terms so a dark room is not filled with brightened fog.
  float exposure=texture(exposureImage,vec2(0.5)).r;
@@ -401,7 +439,10 @@ void main(){
  color=mix(vec3(luminance),color,p.frame.w);
  float shadowMix=1.0-clamp(luminance*4.0,0.0,1.0),highMix=clamp(luminance*1.5-0.4,0.0,1.0);
  // grade.x is a black point: haze and bounce must not lift the darkest tones.
- color=max(color-vec3(p.grade.x),vec3(0.0))*(1.0+p.grade.x*4.0)+vec3(0.55,0.75,1.0)*p.grade.z*shadowMix;
+ // An eye in the dark lives on exactly what that throws away, so there (below zero, and the picture dark: DarkVision.h's
+ // gate) most of it is left for darkvision.glsl.
+ float black=abs(p.grade.x),kept=p.grade.x<0.0?0.6*(1.0-smoothstep(log(0.003),log(0.007),log(max(texture(exposureImage,vec2(0.5)).g,1e-5)))):0.0;
+ color=max(color-vec3(black),color*kept)*(1.0+black*4.0)+vec3(0.55,0.75,1.0)*p.grade.z*shadowMix;
  color*=mix(vec3(1.0),vec3(1.0+p.grade.y,1.0+p.grade.y*0.45,1.0-p.grade.y*0.3),highMix);
  outColor=vec4(max(color,vec3(0.0)),depth);
 }
