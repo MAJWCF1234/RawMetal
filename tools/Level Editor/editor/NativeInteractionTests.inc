@@ -197,6 +197,13 @@
      SendMessageW(window,WM_COMMAND,MAKEWPARAM(CreatureBodyList,CBN_SELCHANGE),reinterpret_cast<LPARAM>(creatureBodyList));
      require(aiNamed(changed(),"body")==creatureBodies[size_t(body)]&&history.size()==steps+1&&record==int(changed()),"The Body box did not write body= as one Undo");
      require(validateDocument(),"The engine rejected a Transformed with a body");}
+    // A guard, and what he does about being knocked over.
+    reset();
+    {const auto clock=ensureClock();addAuthored({"ACTOR","0",clock,"4","1.75","0","0","0"});addAuthored({"ACTOR_KEY","0","0","0","12.5","12.5","0","0","0","0"});addAuthored({"ACTOR_KEY","0","0","60000","12.5","12.5","0","0","0","1"});addAuthored({"ACTOR_AI","0","0","3","","1.4","2","6"});addAuthored({"ACTOR_PATROL","0","0","12.5","12.5","0","1000"});tool=0;
+     auto key=[&]{return doc.records("ACTOR_KEY",0).front();};selectRecord(int(key()));layout();require(guardPicked()&&(GetWindowLongW(guardRiseList,GWL_STYLE)&WS_VISIBLE),"A picked guard does not say what he does after a knockdown");const auto was=doc.text();
+     for(int pick:{1,3,2,0}){const auto steps=history.size();SendMessageW(guardRiseList,CB_SETCURSEL,pick,0);SendMessageW(window,WM_COMMAND,MAKEWPARAM(GuardRiseList,CBN_SELCHANGE),reinterpret_cast<LPARAM>(guardRiseList));
+      require(guardRise()==guardRises[size_t(pick)]&&doc.records("ACTOR_RISE",0).size()==size_t(pick?1:0)&&history.size()==steps+1&&record==int(key()),"Knocked over did not write one ACTOR_RISE as one Undo");require(validateDocument(),"The engine rejected ACTOR_RISE");}
+     require(doc.text()==was,"The game's own time again did not give back the exact map");passed.push_back("a guard's Knocked over box (a few seconds, straight up, takes his time, stays down), one-step Undo, engine-valid");}
     passed.push_back("a Transformed's Body box (work suit, distilled, hollowed, receiver), one-step Undo, engine-valid");
     passed.push_back("the Machine and the mining robot (CREATURE kinds 8 and 9) are in the Creature list, placeable where clicked, pickable and engine-valid");
 
@@ -344,6 +351,13 @@
     eraseNativeObject(doc,seam);refresh();
     passed.push_back("door boxes: opens by, swing side, hinge end and axis about the centre, one Undo each, exact Undo, entry doors kept along X");
 
+    // Made of (field 18): wood swings; a door that slides is steel again.
+    {
+      selectRecord(int(firstDoor()));layout();auto from=doc.text();auto was=doc.lines[firstDoor()];require(shown(doorMadeList),"A picked door does not say what it is made of");
+      box(doorMadeList,DoorMadeList,2);f=fieldsOf(firstDoor());require(f.size()>18&&f[18]=="3","Made of: Wood did not write DOOR field 18");require(validateDocument(),"The engine rejected a wooden door");
+      box(doorKindList,DoorKindList,0);require(nativeDoor(fieldsOf(firstDoor()))->leaf==0&&validateDocument(),"A wooden door made to slide stayed wood");SendMessageW(window,WM_COMMAND,Undo,0);selectRecord(int(firstDoor()));layout();
+      box(doorMadeList,DoorMadeList,0);require(doc.lines[firstDoor()]==was,"Steel again did not give back the exact short record");for(int i=0;i<2;++i)SendMessageW(window,WM_COMMAND,Undo,0);require(doc.text()==from,"Undo did not take Made of back exactly");selectRecord(int(firstDoor()));layout();
+    }
     // Lock shown, Breaks down and Starts open (DOOR fields 24, 23, 16) through their controls.
     {
       selectRecord(int(firstDoor()));layout();

@@ -33,6 +33,21 @@ void Game::addVrHandBodies(vectra::Space& space,std::vector<Clutter>& list,float
   // What it is about to touch wakes (a kinematic body does not wake a sleeper by contact alone).
   if(s>.02f)for(auto&o:space.bodies)if(o.user>=0&&o.sleeping&&vrHandMeets(o)&&o.shape&&lenSq(o.x-b.x)<(o.shape->bound+HandRadius+.05f)*(o.shape->bound+HandRadius+.05f)){o.sleeping=false;o.sleepTime=0;}
   b.user=VrHandBody-hand;b.id=(1<<19)-40-hand;space.bodies.push_back(b);}}
+// The other players' hands, on the host: the same small ball, chasing where the last report put the hand. It has no
+// hand to draw, so it needs no settling against what it cannot move. The filter keeps it off props somebody carries.
+bool Game::netReachNear(const std::vector<Clutter>& list,int level)const{
+ for(const auto& reach:m_netReaches){if(reach.level!=level)continue;
+  for(const auto&c:list){if(c.model<0||c.broken||c.netHolder>=0)continue;const auto e=c.extent();const float r=HandRadius+.25f;
+   for(const Point3 at:{reach.at,reach.now})if(std::fabs(at.x-c.pos.x)<e[0]+r&&std::fabs(at.y-c.pos.y)<e[1]+r&&at.z>c.z-r&&at.z<c.z+2*e[2]+r)return true;}}
+ return false;}
+void Game::addNetReaches(vectra::Space& space,const std::vector<Clutter>& list,int level,float h){
+ using namespace vectra;static Shape ball=[]{Shape s;s.add(PartKind::Sphere,{},{HandRadius,HandRadius,HandRadius});s.finish();return s;}();
+ for(auto& reach:m_netReaches){if(reach.level!=level)continue;const int k=2+2*(reach.id&15)+reach.hand;reach.stepped=true;
+  Body b;b.shape=&ball;b.x={reach.now.x,reach.now.y,reach.now.z};b.kinematic=true;b.setMass(0);b.gravity={};b.material={.8f,.7f,0,.002f};b.sleeping=false;b.sleepTime=0;
+  const Point3 to=reach.at-reach.now;V3 v=V3{to.x,to.y,to.z}*(1/std::max(h,1e-4f));const float s=len(v);if(s>HandPush)v=v*(HandPush/s);b.v=v;
+  if(s>.02f)for(auto&o:space.bodies)if(o.user>=0&&o.sleeping&&vrHandMeets(o)&&list[size_t(o.user)].netHolder<0&&o.shape&&lenSq(o.x-b.x)<(o.shape->bound+HandRadius+.05f)*(o.shape->bound+HandRadius+.05f)){o.sleeping=false;o.sleepTime=0;}
+  reach.now=reach.now+Point3{v.x,v.y,v.z}*h;
+  b.user=VrHandBody-k;b.id=(1<<19)-40-k;space.bodies.push_back(b);}}
 // --vr-test / engine.vr: the hardening of the VR hands, the two-hand release and the Physgloves lock.
 bool Game::testVrHardening(std::ostream& report){
  bool ok=true;auto check=[&](bool pass,const char* what){report<<(pass?"PASS: ":"FAIL: ")<<what<<'\n';ok&=pass;};

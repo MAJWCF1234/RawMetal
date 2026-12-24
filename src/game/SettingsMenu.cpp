@@ -385,6 +385,7 @@ void Game::updatePauseMenu(const InputState& input){
  const int row=m_menuSelection;
  if(row==PauseResume){m_paused=false;m_suppressFire=true;m_menuArmed=-1;return;}
  if(row==PauseSettings){openSettings(m_vrInputActive?SettingsTab::Vr:SettingsTab::Audio);return;}
+ if(row==(match?PauseMatchPhoto:PausePhoto)){if(openPhoto()){m_paused=false;m_menuMessage.clear();}return;}
  if(match){
   if(row==PauseMatchCode){if(!m_matchView.joinCode.empty()&&copyTextToClipboard(m_matchView.joinCode))m_menuMessage="COPIED TO THE CLIPBOARD";return;}
   if(row==PauseMatchLeave){leaveMatch();m_titlePrevious=input;return;}
@@ -456,9 +457,9 @@ bool Game::testSettingsMenu(std::ostream& report){
  auto clickAt=[](Game& g,int x,int y){g.update({},.02f);InputState i{};i.pointerX=x;i.pointerY=y;i.fire=true;g.update(i,.02f);i.fire=false;g.update(i,.02f);};
  auto game=validationScene(Enemy::Kind::Huntsman);
  key(game,&InputState::escape);
- check(game.paused()&&game.menuPage()==MenuPage::Pause&&game.menuRows()==6,"Esc opens PAUSE with six rows");
+ check(game.paused()&&game.menuPage()==MenuPage::Pause&&game.menuRows()==7,"Esc opens PAUSE with seven rows");
  // The pointer finds every pause row where PauseMenuLayout puts it.
- {bool all=true;for(int r=0;r<6;++r){game.update({},.02f);InputState i{};i.pointerX=PauseMenuLayout::clickX();i.pointerY=PauseMenuLayout::clickY(r,false);game.update(i,.02f);all&=game.menuSelection()==r;}
+ {bool all=true;for(int r=0;r<PauseMenuLayout::rows(false);++r){game.update({},.02f);InputState i{};i.pointerX=PauseMenuLayout::clickX();i.pointerY=PauseMenuLayout::clickY(r,false);game.update(i,.02f);all&=game.menuSelection()==r;}
   check(all,"hovering each pause row selects it");}
  clickAt(game,PauseMenuLayout::clickX(),PauseMenuLayout::clickY(PauseSettings,false));
  check(game.menuPage()==MenuPage::Options&&game.settingsTab()==SettingsTab::Audio&&game.settingsOnTabs(),"SETTINGS opens on AUDIO with the page column chosen");
@@ -533,7 +534,7 @@ bool Game::testSettingsMenu(std::ostream& report){
  key(game,&InputState::menuUp);check(game.menuArmed()<0,"moving away disarms it");
  // A match's pause: four rows; save and load are not there. (One scene throughout: building a Game is slow.)
  key(game,&InputState::escape);game.m_matchView.active=true;game.m_matchView.joinCode="K7QM-2X";key(game,&InputState::escape);
- check(game.paused()&&game.menuRows()==4,"in a match PAUSE has RESUME, SETTINGS, JOIN CODE and LEAVE MATCH");
+ check(game.paused()&&game.menuRows()==5,"in a match PAUSE has RESUME, SETTINGS, PHOTO MODE, JOIN CODE and LEAVE MATCH");
  game.m_matchView={};game.m_paused=false;
  // Settings from the title: Esc in the column returns to the title.
  game.showTitleScreen();game.m_titleSelection=game.titleRows()-2;key(game,&InputState::menuAccept);

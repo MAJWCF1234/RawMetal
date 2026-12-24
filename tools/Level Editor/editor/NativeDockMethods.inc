@@ -190,7 +190,7 @@
       return true;
     }
     // Toolbar: a line icon over a word.
-    const wchar_t *tool_ = id == Undo ? L"Undo" : id == Redo ? L"Redo" : id == PlanOnly ? L"Plan" : id == Dual ? L"Split" : id == ViewOnly ? L"3D"
+    const wchar_t *tool_ = id == Undo ? L"Undo" : id == Redo ? L"Redo" : id == PlanOnly ? L"2D" : id == Dual ? L"2D+3D" : id == ViewOnly ? L"3D"
                            : id == Save ? L"Save" : id == Open ? L"Open" : id == DockLayoutMenu ? L"Layout" : id == DockWindows ? L"More"
                            : id == 960 ? (label(d->hwndItem).starts_with(L"\u25A0") ? L"Stop" : L"Simulate")
                            : id >= GroupBase && id < GroupBase + 5 ? groupNames[id - GroupBase] : nullptr;
@@ -204,7 +204,7 @@
       if (on || (hot && !idle))
         ui::roundBox(dc, r, wash, wash, 14);
       const COLORREF ink = idle ? ui::InkFaint : page >= 0 ? ui::pageInk(page) : on ? ui::SageInk : ui::Ink;
-      skin::drawIcon(dc, tool_, RECT{r.left, r.top + 6 + pressed, r.right, r.top + 30 + pressed}, ink);
+      skin::drawIcon(dc, id == PlanOnly ? L"Plan" : id == Dual ? L"Split" : tool_, RECT{r.left, r.top + 6 + pressed, r.right, r.top + 30 + pressed}, ink);
       words(tool_, RECT{r.left, r.top + 32, r.right, r.bottom - 2}, idle ? ui::InkFaint : on ? ui::SageInk : ui::InkSoft, smallFont);
       return true;
     }
@@ -721,7 +721,7 @@
           add(TurnSelected, L"Turn\tR"), line(), add(MakePrefab, L"Make prefab"), add(PlacePrefab, L"Place prefab");
     } else if (which == 2 || which == 5) {
       if (which == 2) {
-        add(PlanOnly, L"2D paint\tF2", viewMode == 1), add(Dual, L"2D + 3D\tF3", viewMode == 0), add(ViewOnly, L"3D edit\tF4", viewMode == 2), line();
+        add(PlanOnly, L"2D only\tF2", viewMode == 1), add(Dual, L"2D + 3D\tF3", viewMode == 0), add(ViewOnly, L"3D only\tF4", viewMode == 2), line();
         add(SoundToggle, L"Builder sounds", !sfx::muted), add(LightViewButton, L"Light view..."), add(ThirdPersonToggle, L"Play in third person", thirdPersonPlay), line();
       }
       add(DockShow0, L"Tools panel", !dock.shut[0]), add(DockShow1, L"Inspector panel", !dock.shut[1]);
@@ -737,7 +737,7 @@
       for (int i = 0; i < 5; ++i)
         add(PastTheEdge + i, past[i], now == i);
     } else {
-      add(DockMaterials, L"Material maker"), add(DockThings, L"Things on this map"), add(DockSounds, L"Sounds"), line();
+      add(DockMaterials, L"Material maker"), add(DockThings, L"Things on this map"), add(DockSounds, L"Sounds"), add(DockSteps, L"History"), line();
       add(AiManager, L"AI && Entity Manager"), add(AnimatorButton, L"Animator"), add(FilmMaker, L"Filmmaker");
     }
     RECT at{};
@@ -764,6 +764,8 @@
       openThings();
     } else if (id == DockSounds) {
       openSounds();
+    } else if (id == DockSteps) {
+      openSteps();
     } else if (id == DockToolsTab || id == DockMapTab) {
       dock.mapTab = id == DockMapTab;
       layout();

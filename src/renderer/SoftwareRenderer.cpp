@@ -1,3 +1,4 @@
+#include "Particles.h"
 #include "LookTuning.h"
 #include "core/BootHardware.h"
 #include "../core/FrameProfile.h"
@@ -13,8 +14,10 @@
 #include "../world/ModelIds.h"
 #include "../world/SkyboxCatalog.h"
 #include "SignArt.h"
+#include "Ink.h"
 #include "../world/CustomCampaign.h"
 #include "../world/CampaignExport.h"
+#include <tuple>
 #include <filesystem>
 #include <fstream>
 #include "../core/PackedResource.h"
@@ -307,7 +310,7 @@ void SoftwareRenderer::prepareAhead(const Game& game){
  // while meshes decode so we use the full available crossing budget.
  // m_warmJobs retains ownership even when the target changes.
  if(!urgent&&m_aheadModels.valid()&&m_aheadModels.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
- const double slice=m_vrRendering?2.:urgent?8.:close?2.:1.;
+ const double slice=m_vrRendering?2.:urgent?4.:close?2.:1.;
  AheadBuild build{m_aheadWorld.get(),std::min(slice,m_buildBudgetMs)};
  m_ahead=&build;try{drawScene(game,false,target);}catch(...){m_ahead=nullptr;throw;}m_ahead=nullptr;
  if(build.done){m_aheadDone[target]={stamp,build.key};m_aheadWorld.reset();m_aheadLevel=-1;}
@@ -1116,11 +1119,21 @@ unsigned uiGlyphIndex(char c){return signart::glyphIndex(c);}
 int SoftwareRenderer::uiTextWidth(const char* s,int face,int size,int tracking)const{
  if(m_ui!=1.f){auto&f=uiFace(face,std::max(4,int(size*m_ui+.5f)));float w=0;for(;*s;++s)w+=f.glyphs[uiGlyphIndex(*s)].advance+tracking*m_ui;return int(w/m_ui+.5f);}
  auto&f=uiFace(face,size);int w=0;for(;*s;++s)w+=f.glyphs[uiGlyphIndex(*s)].advance+tracking;return w;}
+// Every face and size the interface is set in (whoever adds one adds it here, or the first to read it waits for it).
+// The first message card of the game used to stop it for a tenth of a second while Windows drew an alphabet.
+void SoftwareRenderer::warmFonts(){
+ m_fontsAt=m_ui;m_fontWarmer=std::jthread([scale=m_ui](std::stop_token stop){Particles::blendedAtlas();Particles::glowAtlas();   // and the sheets the first puff of steam is cut from: sixteen milliseconds
+  static constexpr std::pair<int,int> set[]={{9,16},{9,14},{2,32},{7,18},{9,15},{9,11},{9,13},{2,34},{2,42},{2,44},{2,45},{2,46},{2,54},{2,78},{2,105},{6,12},{6,13},{6,16},{6,17},{6,19},{6,21},{6,23},{7,19},{7,20},{7,21},{7,22},{7,24},{7,28},{7,30},{8,18},{8,20},{8,21},{8,29},{9,8},{9,9},{9,17},{9,18},{9,19},{9,20},{9,22},{9,23},{9,31},{9,44},{9,64},{0,11},{1,12},{6,8}};
+  for(const auto& [which,size]:set){if(stop.stop_requested())return;signart::face(which,scale==1.f?size:std::max(4,int(size*scale+.5f)));}});
+}
 int SoftwareRenderer::uiText(int x,int y,const char* s,std::uint32_t c,int face,int size,float alpha,int tracking){
  if(m_ui!=1.f){auto&f=uiFace(face,std::max(4,int(size*m_ui+.5f)));
   float pen=float(cx(x));const int top=cy(y),start=cx(x);
   for(;*s;++s){auto&g=f.glyphs[uiGlyphIndex(*s)];const int px=int(pen+.5f);
-   for(int yy=0;yy<f.height;++yy)for(int xx=0;xx<f.width;++xx)if(auto cover=g.alpha[size_t(yy)*f.width+xx])blendCanvas(px-4+xx,top+yy,c,alpha*cover/255.f);
+   // A letter is mostly the paper round it. Eight empty pixels at a stride.
+   for(int yy=0;yy<f.height;++yy){const auto* line=g.alpha.data()+size_t(yy)*f.width;
+    for(int xx=0;xx<f.width;++xx){std::uint64_t eight;if(xx+8<=f.width&&(std::memcpy(&eight,line+xx,8),eight==0)){xx+=7;continue;}
+     if(auto cover=line[xx])blendCanvas(px-4+xx,top+yy,c,alpha*cover/255.f);}}
    pen+=g.advance+tracking*m_ui;}
   return int((pen-start)/m_ui+.5f);}
  auto&f=uiFace(face,size);int pen=x;
@@ -1142,9 +1155,7 @@ void SoftwareRenderer::blendCanvas(int x,int y,std::uint32_t c,float alpha){
  if(alpha<=0||x<0||y<0||x>=W||y>=H)return;
  if(m_wearOn&&(alpha*=wearAt(x,y))<=0)return;
  if(m_scanOn&&int(float(y)/m_ui)%3==2)alpha*=.54f;alpha=std::min(alpha,1.f);
- auto& d=m_pixels[size_t(y)*W+x];float below=float(d>>24)/255.f*(1-alpha),out=alpha+below;
- auto channel=[&](int shift){return std::uint32_t(std::clamp((float((c>>shift)&255)*alpha+float((d>>shift)&255)*below)/std::max(out,1e-4f),0.f,255.f)+.5f);};
- d=(std::uint32_t(out*255.f+.5f)<<24)|(channel(16)<<16)|(channel(8)<<8)|channel(0);
+ auto& d=m_pixels[size_t(y)*W+x];d=inkOver(d,inkOf(c),alpha);
 }
 void SoftwareRenderer::fill(int x,int y,int w,int h,std::uint32_t c,float alpha){
  if(alpha<=0||w<=0||h<=0)return;alpha=std::min(alpha,1.f);
@@ -1154,8 +1165,18 @@ void SoftwareRenderer::fill(int x,int y,int w,int h,std::uint32_t c,float alpha)
  // What blend() writes for c at full alpha over anything, or at any alpha over the
  // cleared (transparent black) HUD canvas, without its per-pixel float maths.
  const std::uint32_t over=(std::uint32_t(alpha*255.f+.5f)<<24)|(c&0xffffffu);const bool opaque=alpha>=1.f,exact=alpha>=1e-4f;
+ if(m_wearOn){for(int yy=y0;yy<y1;++yy){auto*row=m_pixels.data()+size_t(yy)*W;
+  for(int xx=x0;xx<x1;++xx){auto&d=row[xx];if(opaque||(d==0&&exact))d=over;else blendCanvas(xx,yy,c,alpha);}}return;}
+ const __m128 ink=inkOf(c);
  for(int yy=y0;yy<y1;++yy){auto*row=m_pixels.data()+size_t(yy)*W;
-  for(int xx=x0;xx<x1;++xx){auto&d=row[xx];if(opaque||(d==0&&exact))d=over;else blendCanvas(xx,yy,c,alpha);}}
+  if(opaque){std::fill(row+x0,row+x1,over);continue;}
+  const float a=m_scanOn&&int(float(yy)/m_ui)%3==2?alpha*.54f:alpha;
+  // What is underneath is mostly the same as next door, and so is the answer.
+  std::uint32_t was=0,now=exact?over:inkOver(0,ink,a);
+  __m128i was4=_mm_setzero_si128(),now4=_mm_set1_epi32(int(now));
+  for(int xx=x0;xx<x1;){
+   if(xx+4<=x1){auto* q=reinterpret_cast<__m128i*>(row+xx);if(_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_loadu_si128(q),was4))==0xffff){_mm_storeu_si128(q,now4);xx+=4;continue;}}
+   auto&d=row[xx++];if(d!=was){was=d;now=d==0&&exact?over:inkOver(d,ink,a);was4=_mm_set1_epi32(int(was));now4=_mm_set1_epi32(int(now));}d=now;}}
 }
 void SoftwareRenderer::gradient(int x,int y,int w,int h,std::uint32_t c,float from,float to,bool horizontal){
  if(m_ui!=1.f){   // on a canvas: the same fade, a canvas pixel at a time
@@ -1172,8 +1193,14 @@ void SoftwareRenderer::gradient(int x,int y,int w,int h,std::uint32_t c,float fr
   }
   return;
  }
- for(int yy=std::max(0,y);yy<std::min(m_height,y+h);++yy)for(int xx=std::max(0,x);xx<std::min(m_width,x+w);++xx){
-  float t=float(xx-x)/std::max(1,w-1);blend(xx,yy,c,from+(to-from)*t);}
+ if(m_wearOn||m_scanOn){for(int yy=std::max(0,y);yy<std::min(m_height,y+h);++yy)for(int xx=std::max(0,x);xx<std::min(m_width,x+w);++xx){
+  float t=float(xx-x)/std::max(1,w-1);blend(xx,yy,c,from+(to-from)*t);}return;}
+ // A column has one strength all the way down, and usually one thing under it.
+ const int x0=std::max(0,x),x1=std::min(m_width,x+w),y0=std::max(0,y),y1=std::min(m_height,y+h);if(x0>=x1||y0>=y1)return;
+ struct Column {float alpha;std::uint32_t was,now;};static thread_local std::vector<Column> columns;columns.resize(size_t(x1-x0));const __m128 ink=inkOf(c);
+ for(int xx=x0;xx<x1;++xx){auto& k=columns[size_t(xx-x0)];const float t=float(xx-x)/std::max(1,w-1);k.alpha=std::min(from+(to-from)*t,1.f);k.was=0;k.now=k.alpha>0?inkOver(0,ink,k.alpha):0;}
+ for(int yy=y0;yy<y1;++yy){auto*row=m_pixels.data()+size_t(yy)*m_width+x0;
+  for(auto& k:columns){auto& d=*row++;if(k.alpha<=0)continue;if(d!=k.was){k.was=d;k.now=inkOver(d,ink,k.alpha);}d=k.now;}}
 }
 void SoftwareRenderer::frame(int x,int y,int w,int h,std::uint32_t c,float alpha){fill(x,y,w,1,c,alpha);fill(x,y+h-1,w,1,c,alpha);fill(x,y+1,1,h-2,c,alpha);fill(x+w-1,y+1,1,h-2,c,alpha);}
 // Smoked glass with a hairline edge and red corner ticks.
@@ -1280,7 +1307,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  if(hud>0&&!shut)drawStudyBelt(game,hud);
  // Status: type over a floor shadow, no slab. Vitals left, weapon right, as Half-Life's suit drew them.
  if(hud>0){gradient(0,m_height-74,m_width,74,black,0.f,.8f*hud,false);
- drawStudyVitals(game,hud);drawStudyAmmo(game,hud);
+ drawStudyVitals(game,hud);if(!game.crewWatching())drawStudyAmmo(game,hud);
  if(!game.unarmed()){const auto ammo=game.hudAmmo();
   // A magazine reads 0 until it seats: no prompt while the change is under way.
   if(ammo.loaded==0&&!game.reloading())uiText(m_width/2-uiTextWidth("RELOAD  [R]",0,12,2)/2,m_height/2+24,"RELOAD  [R]",red,0,12,hud,2);}
@@ -1345,7 +1372,8 @@ void SoftwareRenderer::drawHud(const Game& game){
   int size=std::max(22,m_height/14),track=size/3,w=uiTextWidth(title,1,size,track),x=cx-w/2,y=m_height/6;
   for(auto [dx,dy]:{std::pair{-2,0},{2,0},{0,-2},{0,2}})uiText(x+dx,y+dy,title,bone,1,size,a*.08f,track);
   uiText(x+1,y+2,title,black,1,size,a*.45f,track);uiText(x,y,title,rgb(250,248,242),1,size,a,track);}
- if(game.dead()||game.won()){const std::string restart=game.padPrompt(game.won()?"ESC  CONTINUE":"ESC  RETRY");
+ drawOperations(game);
+ if((game.dead()&&!game.crewWatching())||game.won()){const std::string restart=game.padPrompt(game.won()?"ESC  CONTINUE":"ESC  RETRY");
   const auto saved=beginStudy();
   studyEnd(mapLabel,game.won()?"Sector cleared":"You died",game.dead(),game.won()?"The interlock lets go. The way down is open.":"Signal lost. Restore the last checkpoint or start again.",restart.c_str(),game.dead()?.55f:.35f);
   endStudy(saved);}
@@ -1392,7 +1420,8 @@ void SoftwareRenderer::drawHud(const Game& game){
   if(!floated)promptPanel(offVents(m_height-65,23),said.c_str(),paper);}
  if(auto caption=game.actorCaption();!caption.empty()&&game.logTime()<=0)promptPanel(m_height-112,std::string(caption).c_str(),paper);
  else if(auto pickup=shut?nullptr:game.nearbyPickup()){
-  const char* message=pickup->kind==Pickup::Kind::Ammo?"12 GA / 16 SHELLS":pickup->kind==Pickup::Kind::HandgunAmmo?"9MM / 12 ROUNDS":pickup->kind==Pickup::Kind::MacAmmo?".380 / 32 ROUNDS":pickup->kind==Pickup::Kind::MachinePistol?"MAC-11 / .380 x 32":pickup->kind==Pickup::Kind::Handgun?"HANDGUN / 9MM":pickup->kind==Pickup::Kind::Shotgun?"SHOTGUN / 12 GA":pickup->kind==Pickup::Kind::Sniper?"SNIPER RIFLE / .308":pickup->kind==Pickup::Kind::SniperAmmo?".308 / 10 ROUNDS":p.health>=100?"FIRST AID / HEALTH FULL":"FIRST AID / 35 HEALTH";
+  const ItemText* good=pickup->kind==Pickup::Kind::Good?game.itemText(pickup->item):nullptr;
+  const char* message=good?good->name.c_str():pickup->kind==Pickup::Kind::Medkit?"MEDKIT":pickup->kind==Pickup::Kind::Ammo?"12 GA / 16 SHELLS":pickup->kind==Pickup::Kind::HandgunAmmo?"9MM / 12 ROUNDS":pickup->kind==Pickup::Kind::MacAmmo?".380 / 32 ROUNDS":pickup->kind==Pickup::Kind::MachinePistol?"MAC-11 / .380 x 32":pickup->kind==Pickup::Kind::Handgun?"HANDGUN / 9MM":pickup->kind==Pickup::Kind::Shotgun?"SHOTGUN / 12 GA":pickup->kind==Pickup::Kind::Sniper?"SNIPER RIFLE / .308":pickup->kind==Pickup::Kind::SniperAmmo?".308 / 10 ROUNDS":p.health>=100?"FIRST AID / HEALTH FULL":"FIRST AID / 35 HEALTH";
   promptPanel(m_height-65,message,amber);
  }
  // Shut in, the hint sits low on the steel under the vent band, off the
@@ -1402,6 +1431,25 @@ void SoftwareRenderer::drawHud(const Game& game){
  if(const float struggle=game.captureStruggle();struggle>=0&&game.interactionHint()){const int w=188,x=cx-w/2,y=std::min((shut&&locker?m_height-10:m_height-88)+4,m_height-10); // under the prompt, clear of a caption above it
   fill(x,y,w,8,rgb(6,5,5),.78f);fill(x+1,y+1,int(std::round((w-2)*std::clamp(struggle,0.f,1.f))),6,struggle>.75f?amber:red,1);frame(x,y,w,8,rgb(236,228,214),.22f);}
  drawTerminal(game);
+}
+// The shift across the top, and whoever is in trouble down the left (Operations.cpp decides what it says).
+void SoftwareRenderer::drawOperations(const Game& game){
+ const auto v=game.opsView();const auto bone=rgb(236,228,214),black=rgb(0,0,0),amber=rgb(232,160,60),red=rgb(234,52,40);const int cx=m_width/2;
+ if(v.dark>0)fill(0,0,m_width,m_height,black,v.dark);
+ if(v.over){const auto saved=beginStudy();studyEnd(v.overLines[0].c_str(),"Game over",true,v.overLines[1].c_str(),nullptr,.82f);endStudy(saved);
+  const auto& next=v.overLines[2];uiText(cx-uiTextWidth(next.c_str(),0,12,2)/2,m_height*62/100,next.c_str(),bone,0,12,.7f,2);return;}
+ if(v.shift){
+  // The clock is the thing you glance at, so it is the big one. Everything else gets out of its way.
+  const auto tone=v.lost||v.hurry?red:bone;const int cw=uiTextWidth(v.clock.c_str(),1,26,3),y=16;
+  gradient(cx-170,y-8,170,58,black,0.f,.62f,true);gradient(cx,y-8,170,58,black,.62f,0.f,true);
+  uiText(cx-cw/2,y+8,v.clock.c_str(),tone,1,26,v.hurry&&(int(game.elapsed()*2)&1)?.6f:1.f,3);
+  const int tw=uiTextWidth(v.title.c_str(),0,10,2);uiText(cx-tw/2,y-4,v.title.c_str(),v.lost?red:bone,0,10,.75f,2);
+  if(!v.count.empty()){const int w=uiTextWidth(v.count.c_str(),0,11,1),x=cx-cw/2-22-w;uiText(x,y+13,v.count.c_str(),v.part>=1?amber:bone,0,11,1,1);fill(x,y+29,w,2,bone,.2f);fill(x,y+29,int(w*v.part),2,amber,1);}
+  for(int i=0;i<v.warnings;++i){const int x=cx+cw/2+22+i*14;fill(x,y+16,9,9,i<v.warned?red:bone,i<v.warned?1.f:.18f);frame(x,y+16,9,9,bone,.3f);}
+ }
+ int y=m_height/2-int(v.crew.size())*9;
+ for(const auto& line:v.crew){const int w=uiTextWidth(line.text.c_str(),0,11,1);gradient(20,y-2,w+40,16,black,.6f,0.f,true);fill(20,y-2,2,16,line.bad?red:amber,1);uiText(30,y,line.text.c_str(),line.bad?red:bone,0,11,1,1);y+=19;}
+ if(!v.self.empty()){const int w=uiTextWidth(v.self.c_str(),0,12,1),at=m_height-128;gradient(cx-w/2-40,at-4,w/2+40,22,black,0.f,.72f,true);gradient(cx,at-4,w/2+40,22,black,.72f,0.f,true);uiText(cx-w/2,at,v.self.c_str(),red,0,12,1,1);}
 }
 // A terminal open on screen: the personnel computer full screen, or the
 // local-control panel. The desktop HUD and the VR panel both draw it.
@@ -1719,6 +1767,23 @@ void SoftwareRenderer::drawInventory(const Game& game){
   }
   composite(art);
  };
+ // Something to use up: its own model, stood up and lit from the left like everything else on the shelf.
+ auto goodsPicture=[&](int model,int ix,int iy,int width,int height){
+  const auto& mesh=m_facilityMeshes[size_t(model)];if(width<12||height<12||mesh.triangles.empty())return;
+  const auto mid=(mesh.minimum+mesh.maximum)*.5f,size=mesh.maximum-mesh.minimum;const float turn=.5f,c=std::cos(turn),s=std::sin(turn),wide=size.x*c+size.z*s;
+  constexpr int SS=2;const int iw=width*SS,ih=height*SS;const float scale=std::min((iw-6*SS)/std::max(.001f,wide),(ih-4*SS)/std::max(.001f,size.y+size.z*.25f));
+  std::vector<float> depth(size_t(iw*ih),1e9f);std::vector<std::uint32_t> colour(size_t(iw*ih));
+  for(const auto& t:mesh.triangles){Point3 p[3];for(int k=0;k<3;++k){const auto q=t.v[k].p-mid;const float x=q.x*c+q.z*s,z=q.z*c-q.x*s;p[k]={iw*.5f+x*scale,ih*.5f-(q.y-z*.22f)*scale,z*scale};}
+   const Point3 u=p[1]-p[0],v=p[2]-p[0];Point3 n{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};const float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);if(len<1e-9f||std::fabs(n.z)<.001f*len)continue;n=n*((n.z>0?-1.f:1.f)/len);
+   const float lit=.78f+.34f*std::max(0.f,-.45f*n.x-.6f*n.y-.66f*n.z);const Texture& skin=facilityTexture(model,t.part);
+   const float det=(p[1].y-p[2].y)*(p[0].x-p[2].x)+(p[2].x-p[1].x)*(p[0].y-p[2].y);if(std::fabs(det)<.001f)continue;
+   const int x0=std::max(0,int(std::min({p[0].x,p[1].x,p[2].x}))),x1=std::min(iw-1,int(std::max({p[0].x,p[1].x,p[2].x}))+1),y0=std::max(0,int(std::min({p[0].y,p[1].y,p[2].y}))),y1=std::min(ih-1,int(std::max({p[0].y,p[1].y,p[2].y}))+1);
+   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const float a=((p[1].y-p[2].y)*(x+.5f-p[2].x)+(p[2].x-p[1].x)*(y+.5f-p[2].y))/det,b=((p[2].y-p[0].y)*(x+.5f-p[2].x)+(p[0].x-p[2].x)*(y+.5f-p[2].y))/det,g=1-a-b;
+    if(a<0||b<0||g<0)continue;const float z=a*p[0].z+b*p[1].z+g*p[2].z;auto& d=depth[size_t(y*iw+x)];if(z>=d)continue;d=z;
+    const auto k=sample(skin,a*t.v[0].u+b*t.v[1].u+g*t.v[2].u,a*t.v[0].v+b*t.v[1].v+g*t.v[2].v);auto ch=[&](int at){return std::min(255,int(float((k>>at)&255)*lit));};colour[size_t(y*iw+x)]=0xff000000u|unsigned(ch(16)<<16|ch(8)<<8|ch(0));}}
+  for(int y=0;y<height;++y)for(int x=0;x<width;++x){int r=0,g=0,b=0,n=0;for(int j=0;j<SS;++j)for(int i=0;i<SS;++i)if(const auto q=colour[size_t((y*SS+j)*iw+x*SS+i)]){r+=(q>>16)&255;g+=(q>>8)&255;b+=q&255;++n;}
+   if(n)blend(ix+x,iy+y,rgb(r/n,g/n,b/n),float(n)/(SS*SS));}
+ };
  // No picture for this gun yet? Write its name in the box and get on with your life.
  auto picture=[&](const Game::InvItem&it,int x,int y,int w,int h){
   if(it.weapon){const auto id=WeaponId(it.key-1000);switch(id){
@@ -1732,6 +1797,7 @@ void SoftwareRenderer::drawInventory(const Game& game){
    case WeaponId::MachinePistol:icon(m_macAmmoMesh,m_macAmmoTexture,x,y,w,h,false);break;
    default:icon(m_nineMesh,m_nineTexture,x,y,w,h,false);break;}return;}
   if(it.key==2)icon(m_medkitMesh,m_medkitTexture,x,y,w,h,true);
+  if(it.look>=0)goodsPicture(it.look,x,y,w,h);
  };
  // The pack, to the study (the interface study's locker, which MJ called almost perfect: a physical case, never a
  // hologram). The case, its panels and keys are the study's own pixels (p_base); the mounts, cargo boxes, badge and
@@ -1779,7 +1845,7 @@ void SoftwareRenderer::drawInventory(const Game& game){
   else{fill(r.x,r.y,r.w,r.h,on?rgb(131,99,59):rgb(90,85,70),1);frame(r.x,r.y,r.w,r.h,on?rgb(228,179,97):rgb(118,106,80),1);}
   if(it.key>=2000)picture(it,r.x+3,r.y+13,r.w-6,r.h-17);
   else picture(it,r.x+5,r.y+5,r.w-10,r.h-10);
-  if(!it.weapon&&it.key==100)uiTextIn(r.x+6,r.y,r.h,up(it.name).substr(0,size_t(r.w/10)).c_str(),cream,Mono,15);
+  if(!it.weapon&&(it.key==100||(it.key==101&&it.look<0)))uiTextIn(r.x+6,r.y,r.h,up(it.name).substr(0,size_t(r.w/10)).c_str(),cream,Mono,15);
   if(it.key>=2000){
    // The pack counts every round carried. Keep label and count on separate lines even when
    // everything is loaded and the HUD quite correctly says zero reserve.
@@ -1819,9 +1885,9 @@ void SoftwareRenderer::drawInventory(const Game& game){
    uiTextIn(1081,590,19,"LOADED",cream,Mono,15,1,1);const int shown=std::min(cap,16);for(int i=0;i<shown;++i)fill(1262+int(i*10.2f),602,8,6,i*cap/shown<pool.loaded?rgb(174,194,161):rgb(193,210,205),i*cap/shown<pool.loaded?1.f:.28f);
    std::snprintf(b,sizeof b,"%d / %d",pool.loaded,cap);uiTextRight(1476,590,19,b,cream,Mono,15,1,1);
    uiTextIn(1081,631,19,"RESERVE",cream,Mono,15,1,1);std::snprintf(b,sizeof b,"%d ROUNDS",pool.reserve());uiTextRight(1476,631,19,b,cream,Mono,15,1,1);}
-  const bool usable=it.weapon||it.key==2;
+  const bool usable=it.weapon||it.key==2||!it.verb.empty();
   uiBake(Bake_p_solid,0,0,usable?1.f:.35f);
-  const std::string verb=it.weapon?(it.held?"PUT AWAY":"DRAW"):usable?"USE  +35":"NO USE";
+  const std::string verb=it.weapon?(it.held?"PUT AWAY":"DRAW"):!it.verb.empty()?up(it.verb):it.key==2?"USE  +35":it.key==101?"FOR OTHERS":"NO USE";
   uiTextIn(I::UseX+23,I::UseY,I::ButtonH,verb.c_str(),rgb(19,17,14),TahomaBold,20,usable?1.f:.5f,2);
   if(usable)uiArrow(1238,716,rgb(19,17,14));
   if(it.weapon&&it.slot>=0)uiTextIn(I::StowX+14,I::UseY+2,I::ButtonH,"STOW",rgb(221,220,209),Bold,17,1,1);}
@@ -1854,6 +1920,8 @@ void SoftwareRenderer::drawConsole(const Game& game){
 }
 // The plants' springs for this frame: the bodies lying among them push too.
 // The pools close the eye, nearest first, for the shaders: what each takes out of the light and gives back.
+// Six bits each way, an eighth of a metre a second a step; scene.frag waterRun undoes it.
+static float flowCode(const WaterVolume& v){auto bits=[](float f){return float(std::clamp(int(std::lround(f*8))+32,0,63));};return bits(std::cos(v.heading)*v.current)+64*bits(std::sin(v.heading)*v.current);}
 void SoftwareRenderer::sendWater(const Game& game){
  std::vector<std::pair<float,std::array<float,16>>> close;const Vec2 origin=game.chunkOffset(game.level());const Vec2 eye=m_view.pos+origin;const float eyeZ=m_view.z+m_view.eye;
  for(int level=0;level<game.chunkCount();++level){if(!game.chunkResident(level))continue;const auto&w=game.chunkWorld(level);if(w.waterVolumes().empty())continue;
@@ -1863,7 +1931,7 @@ void SoftwareRenderer::sendWater(const Game& game){
    // Coolant is teal, a ditch is the colour of a ditch. The colour is what survives: the rest of the light goes first.
    auto part=[&](int shift,float clear,float foul){return v.colour>=0?std::pow(float(v.colour>>shift&255)/255.f,2.2f):clear+(foul-clear)*std::sqrt(v.murk);};
    const float c[3]={part(16,.20f,.13f),part(8,.62f,.15f),part(0,.70f,.10f)};const float mean=std::max(.05f,1-(c[0]+c[1]+c[2])/3),dull=.25f+.6f*v.murk;
-   std::array<float,16> r{v.x1+o.x,v.y1+o.y,v.x2+o.x,v.y2+o.y,v.surface,v.bed,v.waves,v.foam};
+   std::array<float,16> r{v.x1+o.x,v.y1+o.y,v.x2+o.x,v.y2+o.y,v.surface,v.bed,v.waves,v.foam+4*flowCode(v)};
    const float sight=v.sight(),glow=.115f*(1+.9f*v.murk);
    for(int k=0;k<3;++k){r[size_t(8+k)]=3.f/sight*(dull+(1-dull)*(1-c[k])/mean);r[size_t(12+k)]=c[k]*glow;}
    r[11]=sight;r[15]=v.murk;close.push_back({away,r});}}
@@ -1876,6 +1944,9 @@ void SoftwareRenderer::sendWater(const Game& game){
   m_gpu->setWaves(texels.data(),waves.serial(),WaterField::N,WaterField::Cell,waves.x0(),waves.y0());}
  else m_gpu->setWaves(nullptr,0,WaterField::N,WaterField::Cell,0,0);
 }
+void SoftwareRenderer::forgetScene(){m_lightingGame=0;m_cullStats.clear();m_plants.forget();if(m_gpu)m_gpu->forgetLivePaint();}
+void SoftwareRenderer::setLivePainting(bool on){m_livePainting=on;m_plants.setLive(on);if(m_gpu)m_gpu->setLivePaint(on);}
+bool SoftwareRenderer::livePaintingMoving()const{return m_plants.sprouting()||(m_gpu&&m_gpu->livePaintMoving());}
 void SoftwareRenderer::updatePlants(const Game& game){
  std::vector<PlantBones::Pusher> bodies;
  for(auto&[slot,corpse]:m_corpses){if(!corpse.carcass.built()||corpse.seen<game.elapsed()-.5f)continue;const Point3 c=corpse.carcass.centre();bodies.push_back({game.level(),{c.x,c.y,c.z-.25f},std::min(.6f,corpse.carcass.radius()*.45f),.45f,{}});}
@@ -1883,10 +1954,21 @@ void SoftwareRenderer::updatePlants(const Game& game){
  m_plants.update(game,bodies,game.elapsed());}
 #include "MapDiagnostics.inc"
 
+// A baked map leaves a quarter of a million remembered light samples behind it, each its own little allocation. Freed on the
+// main thread that was thirty milliseconds, on the frame you came through the door. Somebody else can take the bins out.
+void SoftwareRenderer::dropLighting(int level,bool lightOnly){
+ auto& light=m_chunkLighting[size_t(level)];auto& normal=m_chunkNormalLighting[size_t(level)];auto& sight=m_chunkSight[size_t(level)];
+ if(lightOnly?light.size()<20000:light.size()+normal.size()+sight.size()<20000){light.clear();if(!lightOnly){normal.clear();sight.clear();}return;}
+ auto old=std::make_shared<std::tuple<std::decay_t<decltype(light)>,std::decay_t<decltype(normal)>,std::decay_t<decltype(sight)>>>();std::get<0>(*old)=std::move(light);light={};
+ if(!lightOnly){std::get<1>(*old)=std::move(normal);std::get<2>(*old)=std::move(sight);normal={};sight={};}
+ std::erase_if(m_rubbish,[](const std::future<void>& f){return f.wait_for(std::chrono::seconds(0))==std::future_status::ready;});
+ m_rubbish.push_back(std::async(std::launch::async,[old=std::move(old)]()mutable{old.reset();}));
+}
 void SoftwareRenderer::render(const Game& game){
  // The sniper rifle's scope narrows the lens while it is at the eye; the game's own lens comes back after the frame.
  struct LensRestore{float was=Projection::horizontal;~LensRestore(){Projection::horizontal=was;}} lensRestore;
  if(!m_vrRendering&&game.scopeBlend()>0){const float k=game.scopeBlend();Projection::horizontal=Projection::gameHorizontal*(1.f+(kSniperZoom-1.f)*k*k*(3.f-2.f*k));}
+ if(!m_vrRendering&&game.cameraAway())Projection::horizontal=Projection::gameHorizontal*game.lensZoom();
  // An inspection frame on Vulkan (a test, a shot) is drawn once the light it is drawn with has
  // settled: lamp shadows that were still being drawn, reflection probes not yet captured and probe
  // bakes taken in during a frame change the next one, so it is drawn again until a frame changes
@@ -1907,6 +1989,7 @@ void SoftwareRenderer::render(const Game& game){
  if(m_bodyOrbit>0){const float bearing=m_view.angle+m_bodyOrbitYaw;const Vec2 from=m_view.pos;float reach=m_bodyOrbit;
   for(float r=.4f;r<=m_bodyOrbit;r+=.1f){Vec2 q=from+Vec2{std::cos(bearing),std::sin(bearing)}*r;if(!clearLens({from.x,from.y,m_view.z+1.f},{q.x,q.y,m_view.z+1.f})){reach=std::max(.4f,r-.3f);break;}}
   m_view.pos+=Vec2{std::cos(bearing),std::sin(bearing)}*reach;m_view.angle=bearing+kPi;m_view.pitch=-14.f;m_view.eye=1.f;m_bodyOutside=true;}
+ else if(game.cameraAway()&&!m_vrRendering)m_bodyOutside=true;
  else if(g_thirdPerson&&!m_vrRendering&&!m_environmentInspection&&!game.titleScreen()&&!game.inspectionCamera()&&game.hiddenLocker()<0&&!game.lockerViewLocked()){
   // Over the right shoulder: out to her shoulder first (.55 m aside, .12 m
   // up), then 1.75 m back along the look, each leg stopped short of anything
@@ -1945,7 +2028,7 @@ void SoftwareRenderer::render(const Game& game){
  // light is stale and its geometry key (Scene3D) no longer matches, so that map
  // rebuilds; every other map keeps its buffers and its bakes.
  else for(int level=0;level<game.chunkCount()&&level<Game::MaxChunks;++level)if(m_chunkStaticSeen[size_t(level)]!=game.staticRevision(level)){
-  m_chunkStaticSeen[size_t(level)]=game.staticRevision(level);m_chunkLighting[size_t(level)].clear();m_chunkNormalLighting[size_t(level)].clear();m_chunkSight[size_t(level)].clear();
+  m_chunkStaticSeen[size_t(level)]=game.staticRevision(level);dropLighting(level);
   m_chunkLightCells[size_t(level)].clear();m_chunkLightCounts[size_t(level)]=0;m_chunkLightSourceKeys[size_t(level)]=0;
  }
  int logicalWidth=m_width,logicalHeight=m_height;
@@ -1970,6 +2053,7 @@ void SoftwareRenderer::render(const Game& game){
  struct CorpseBudgetRestore{bool& active;bool previous;~CorpseBudgetRestore(){active=previous;}} corpseBudgetRestore{m_corpseBudgetActive,m_corpseBudgetActive};
  m_corpseBudgetActive=!m_environmentInspection&&!game.titleScreen();
  if(!m_vrReuseScene){m_corpseWorkMs=0;m_corpseBuilds=0;m_corpseSteps=0;m_corpseWatched=0;if(++m_corpseFrame==0)++m_corpseFrame;}
+ retireRisen(game);
  // Warm nearby dead bodies before they are on screen. Play draw uses the same budget.
  // Round-robin unsettled bodies only — skip already-asleep ones so slots are not wasted on the first few.
  // Covers map-laid tracks (B slots) and autonomous NPCs (A slots).
@@ -2023,7 +2107,7 @@ void SoftwareRenderer::render(const Game& game){
  // Whose arms are drawn is chosen here too: tracked hands (VR) never go through prepareViewModel.
  if(!game.titleScreen())m_kitView=playerBody(game.settings().character).character==3;
  const bool trackedHands=(m_vrRendering||m_vrScripted)&&!game.titleScreen();
- const bool showViewModel=!game.titleScreen()&&!m_environmentInspection&&!m_bodyOutside&&
+ const bool showViewModel=!game.titleScreen()&&!game.crewWatching()&&!m_environmentInspection&&!m_bodyOutside&&
      ((game.hiddenLocker()<0&&!game.lockerViewLocked())||game.lockerHands());
  const bool poseVisible=showViewModel&&game.scopeBlend()<=.2f&&
      (!game.handsLowered()||game.heldNpc()>=0||game.lockerHands());
@@ -2105,7 +2189,7 @@ void SoftwareRenderer::render(const Game& game){
    }
    m_gpu->setSun(sunData);}
   {const auto tone=world.skyAmbientTone();if(m_gpu)m_gpu->setSkyAmbient(tone.x,tone.y,tone.z,world.outdoors(),world.skyExposure());}
-  m_gpu->setLens(game.settings().depthOfField,game.settings().lensEffects);
+  m_gpu->setLens(game.photo().on&&game.photo().soft?float(game.photo().soft):game.settings().depthOfField,game.settings().lensEffects);
   m_gpu->setFogLights(fogLights,fogPowers,fogTones);m_gpu->setCrispTexels(g_crispTexels);m_gpu->setTemporalAA(g_temporalAA);m_gpu->setTiltShift(g_tiltShift);m_gpu->setPostProcessing(g_postProcessing&&game.settings().postEffects,g_postOcclusionView);
   // The air the eye is in: its zone's, its map's or the environment's, eased between them.
   std::array<float,4> atmosphere=game.haze();
@@ -2192,14 +2276,16 @@ void SoftwareRenderer::render(const Game& game){
  const bool vrPanel=m_vrRendering&&VrRuntime::active()&&(VrRuntime::active()->titlePanel()||game.talking());
  if(!m_environmentInspection&&(vrPanel||(!m_vrRendering&&(directPresentation||m_uiCapture)))){
   int cw=1600;if(!m_vrRendering&&!m_uiCapture&&m_gpu&&m_gpu->hasSurface())cw=std::clamp(int(m_gpu->surfaceExtent().first),1280,1920);
-  const int ch=cw*m_height/m_width;m_hud.resize(size_t(cw)*size_t(ch));m_hudW=cw;m_hudH=ch;
-  if(directPresentation||m_vrRendering)std::fill(m_hud.begin(),m_hud.end(),0u);
+  const int ch=cw*m_height/m_width;const bool known=m_hudW==cw&&m_hudH==ch&&m_hudInk.size()==size_t(ch)&&m_hud.size()==size_t(cw)*size_t(ch);m_hud.resize(size_t(cw)*size_t(ch));m_hudW=cw;m_hudH=ch;
+  // Most of the canvas is nothing. Wipe the rows that were written on last time, if the last frame said which.
+  if(directPresentation&&known){for(int y=0;y<ch;++y)if(m_hudInk[size_t(y)])std::fill_n(m_hud.data()+size_t(y)*cw,cw,0u);}
+  else if(directPresentation||m_vrRendering)std::fill(m_hud.begin(),m_hud.end(),0u);
   else for(int y=0;y<ch;++y){const auto*src=m_pixels.data()+size_t(y*m_height/ch)*m_width;auto*row=m_hud.data()+size_t(y)*cw;for(int x=0;x<cw;++x)row[x]=src[x*m_width/cw];}
-  m_pixels.swap(m_hud);m_pw=cw;m_ph=ch;m_ui=float(cw)/float(m_width);canvasBack.on=true;
+  m_hudInk.clear();m_pixels.swap(m_hud);m_pw=cw;m_ph=ch;m_ui=float(cw)/float(m_width);canvasBack.on=true;if(directPresentation&&m_fontsAt!=m_ui)warmFonts();
  }
  else if(directPresentation)std::fill(m_pixels.begin(),m_pixels.end(),0u);
 #include "DebugLayer.inc"
- if(!m_environmentInspection){if(game.titleScreen())drawTitle(game);else {if(m_vrRendering){std::fill(m_pixels.begin(),m_pixels.end(),0u);drawTerminal(game);}else if(!(game.paused()&&(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Options))){if(!game.remotePlayers().empty())drawNameTags(game);if(!game.inventoryOpen()&&!game.paused()&&!game.consoleOpen())drawHud(game);/* the study's pages stand alone */if(game.inMatch())drawMatchHud(game);}if(game.consoleOpen())drawConsole(game);else if(game.paused())drawSettings(game);else if(game.inventoryOpen())drawInventory(game);else if(game.talking())drawDialogue(game);}if(game.loading())drawLoading(game);}
+ if(!m_environmentInspection){if(game.titleScreen())drawTitle(game);else {if(m_vrRendering){std::fill(m_pixels.begin(),m_pixels.end(),0u);drawTerminal(game);}else if(!(game.paused()&&(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Options))){if(!game.remotePlayers().empty())drawNameTags(game);if(game.cameraAway())drawCameraCard(game);else if(!game.inventoryOpen()&&!game.paused()&&!game.consoleOpen())drawHud(game);/* the study's pages stand alone */if(game.inMatch())drawMatchHud(game);}if(game.consoleOpen())drawConsole(game);else if(game.paused())drawSettings(game);else if(game.inventoryOpen())drawInventory(game);else if(game.talking())drawDialogue(game);}if(game.loading())drawLoading(game);}
  if(m_vrRendering){auto [x,y]=VrRuntime::active()->pointer();if(x>=0&&y>=0){rect(x-4,y-4,9,9,0xff101010u);rect(x-3,y-1,7,3,0xfff4f4f0u);rect(x-1,y-3,3,7,0xfff4f4f0u);}}
  // In the headset the interface is light thrown into the room, not a screen: what is dark thins out to nothing (a
  // projector cannot draw black), what is bright stays, and every third line of the study's own scan drops back.
@@ -2214,7 +2300,10 @@ void SoftwareRenderer::render(const Game& game){
  if(finishing)try{const auto from=std::chrono::steady_clock::now();m_animationWorker->wait();perf::costs[perf::PoseWait]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();m_submitMs=m_finishMs;for(size_t i=0;i<m_finishCosts.size();++i)perf::costs[i]+=m_finishCosts[i];}
   catch(const std::exception&e){m_gpu.reset();m_gpuName="Software fallback: "+std::string(e.what());std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
    std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<e.what()<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";directPresentation=false;}
- if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?titleExposure(game):game.paused()?.25f:game.inventoryOpen()?.22f:1.f;float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);m_gpu->present(m_pixels.data(),canvasW(),canvasH(),underwater,sceneDim,game.damageFlash(),shotKick,game.alarmPulse());m_presentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();}
+ if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?titleExposure(game):game.paused()?.25f:game.inventoryOpen()?.22f:game.breathDim();float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);if(canvasBack.on&&!m_vrRendering){const int cw=canvasW(),ch=canvasH();m_hudInk.assign(size_t(ch),0);for(int y=0;y<ch;++y){const auto* row=m_pixels.data()+size_t(y)*cw;int x=0;const __m128i none=_mm_setzero_si128();
+   for(;x+16<=cw;x+=16){const auto* q=reinterpret_cast<const __m128i*>(row+x);if(_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(_mm_or_si128(_mm_loadu_si128(q),_mm_loadu_si128(q+1)),_mm_or_si128(_mm_loadu_si128(q+2),_mm_loadu_si128(q+3))),none))!=0xffff)break;}
+   if(x+16<=cw)m_hudInk[size_t(y)]=1;else for(;x<cw;++x)if(row[x]){m_hudInk[size_t(y)]=1;break;}}}
+  m_gpu->present(m_pixels.data(),canvasW(),canvasH(),underwater,sceneDim,game.damageFlash(),shotKick,game.alarmPulse(),m_hudInk.empty()?nullptr:m_hudInk.data());m_presentMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-presentStart).count();}
 }
 }
 

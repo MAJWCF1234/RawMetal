@@ -68,6 +68,7 @@ bool Game::batterDoor(Enemy& e,Vec2 goal){
   const Vec2 c=d.centre();const float base=m_world.floorHeight(c.x,c.y)+d.z;if(std::fabs(e.z-base)>.6f)continue;
   const Vec2 at=d.nearestOnLine(e.pos,.2f),to=at-e.pos;e.heading=std::atan2(to.y,to.x);
   const auto& traits=creatureTraits(e.kind);e.attackCooldown=std::max(1.1f,traits.cooldown);
+  dentDoor(m_level,{at.x,at.y,base+std::clamp(e.hull()*.62f,.6f,1.7f)},{to.x,to.y,0},700+traits.damage*22,.34f);
   const bool push=off*d.swing<0,broke=m_world.batterDoor(i,traits.damage,push);
   // Its own blows are marked as its own (-2-index): every other creature and guard hears the door go,
   // but it does not take the din at the leaf for where its quarry went and stop beating.

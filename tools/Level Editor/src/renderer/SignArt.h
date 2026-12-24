@@ -28,11 +28,8 @@ struct Glyph{int advance=0;std::vector<std::uint8_t> alpha;};
 struct Face{int width=0,height=0;std::array<Glyph,96> glyphs;};
 // 0-3 are the UI's faces; 4 is a hand (chalk and marker); 5 a heavy stencil-like face; 6 the UI's bold mono (small capitals).
 inline constexpr int FaceCount=11;   // 7-9: the study's Tahoma, Tahoma bold and plain Consolas; 10 its handwriting
-inline const Face& face(int which,int size){
- static std::map<int,Face> faces;static std::mutex guard;std::lock_guard lock(guard);
- which=std::clamp(which,0,FaceCount-1);
- if(auto found=faces.find(which*1024+size);found!=faces.end())return found->second;
- auto& out=faces[which*1024+size];
+inline Face bakeFace(int which,int size){
+ Face out;
  static const wchar_t* names[FaceCount]={L"Bahnschrift SemiBold SemiConden",L"Bahnschrift Light SemiCondensed",L"Impact",L"Bahnschrift SemiCondensed",L"Ink Free",L"Bahnschrift Bold Condensed",L"Consolas",L"Tahoma",L"Tahoma",L"Consolas",L"Segoe Print"};
  HDC dc=CreateCompatibleDC(nullptr);
  HFONT font=CreateFontW(-size,0,0,0,which==5||which==6||which==8?FW_BOLD:FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,names[which]);
@@ -49,6 +46,13 @@ inline const Face& face(int which,int size){
  }
  SelectObject(dc,oldBitmap);SelectObject(dc,oldFont);DeleteObject(bitmap);DeleteObject(font);DeleteDC(dc);
  return out;
+}
+// Windows takes up to sixty milliseconds over one face at one size. Nobody holds the lock while it thinks: somebody else may
+// want a face that is done. Two who want the same new one both draw it, and the second throws his away.
+inline const Face& face(int which,int size){
+ static std::map<int,Face> faces;static std::mutex guard;which=std::clamp(which,0,FaceCount-1);const int key=which*1024+size;
+ {std::lock_guard lock(guard);if(auto found=faces.find(key);found!=faces.end())return found->second;}
+ auto made=bakeFace(which,size);std::lock_guard lock(guard);return faces.emplace(key,std::move(made)).first->second;
 }
 inline unsigned glyphIndex(char c){unsigned v=(unsigned char)c;return v<32||v>127?'?'-32:v-32;}
 inline int textWidth(std::string_view s,int which,int size,int tracking){auto&f=face(which,size);int w=0;for(char c:s)w+=f.glyphs[glyphIndex(c)].advance+tracking;return w;}

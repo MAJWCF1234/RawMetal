@@ -23,6 +23,7 @@ struct BodyGuest {
  virtual bool resting()const=0;                              // asleep: something has to touch him first
  virtual bool willing()const=0;                              // false: he is busy with something only his own step does
  virtual void where(Point3& centre,float& radius)const=0;
+ virtual void rouse()=0;                                     // what he was lying on is not there any more: up, and find out
  // This frame he is (or is not) the props' to step: the renderer's own clock leaves him alone while he is.
  virtual void adopt(bool taken)=0;
  // One props step, half of one of his own ticks: his sections, joints and the living near him go into `space` as guest

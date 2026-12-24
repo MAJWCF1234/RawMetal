@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <vector>
+#include <deque>
 namespace retro {
 // The minimap's floor plans. One per map you are near: what is wall, floor, furniture or water on the storey you stand
 // on, every quarter of a metre, read from the same collision you walk on, so the map cannot disagree with your shins.
@@ -31,7 +32,8 @@ public:
 private:
  static std::uint64_t stateOf(const World& world);
  struct Entry {Plan shown,next;int row=-1;};
- std::vector<Entry> m_entries;std::uint64_t m_frame=0;double m_spent=0;
+ std::deque<Entry> m_entries;   // a deque: whoever asked for map one still holds its plan while we make room for map nine. A vector moved house.
+ std::uint64_t m_frame=0;double m_spent=0;
  inline static thread_local Statistics s_statistics{};
 };
 }

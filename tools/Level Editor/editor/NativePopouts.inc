@@ -1,6 +1,62 @@
   // ---- The mock-up wanted a shelf along the bottom. It got windows instead: they can sit on another screen,
   // and they do not squash the pictures. "Things" is everything on this map; "Sounds" is the sound box.
-  HWND thingsWindow = nullptr, soundsWindow = nullptr;
+  HWND thingsWindow = nullptr, soundsWindow = nullptr, stepsWindow = nullptr;
+  bool fillingSteps = false;
+
+  // What one step did, in a few words, by laying the map before it over the map after it.
+  static std::wstring stepWords(const std::string &before, const std::string &after) {
+    const size_t least = std::min(before.size(), after.size());
+    size_t head = size_t(std::mismatch(before.begin(), before.begin() + std::ptrdiff_t(least), after.begin()).first - before.begin());
+    while (head > 0 && before[head - 1] != '\n')
+      --head;
+    size_t tail = 0;
+    while (tail < least - head && before[before.size() - 1 - tail] == after[after.size() - 1 - tail])
+      ++tail;
+    while (tail > 0 && before[before.size() - tail - 1] != '\n' && before.size() - tail > head)
+      --tail;
+    const auto kinds = [&](const std::string &text) {
+      std::vector<std::string> out;
+      std::istringstream in(text.substr(head, text.size() - tail > head ? text.size() - tail - head : 0));
+      for (std::string line; std::getline(in, line);)
+        if (const auto bar = line.find('|'); bar != std::string::npos && line[0] != '#')
+          out.push_back(line.substr(0, bar));
+      return out;
+    };
+    const auto was = kinds(before), now = kinds(after);
+    const auto &told = now.size() >= was.size() ? now : was;
+    if (told.empty())
+      return L"A small change";
+    const bool one = std::all_of(told.begin(), told.end(), [&](const auto &k) { return k == told[0]; });
+    std::wstring thing = plainKind(told[0]);
+    if (!thing.empty())
+      thing[0] = wchar_t(::towlower(thing[0]));
+    const auto many = now.size() > was.size() ? now.size() - was.size() : was.size() > now.size() ? was.size() - now.size() : now.size();
+    return (now.size() > was.size() ? L"Added " : was.size() > now.size() ? L"Took away " : L"Changed ") + thing +
+           (many > 1 ? (one ? L", " + std::to_wstring(many) + L" of them" : L" and more, " + std::to_wstring(many) + L" things") : std::wstring());
+  }
+  void fillSteps() {
+    if (!stepsWindow || fillingSteps)
+      return;
+    fillingSteps = true;
+    HWND list = ::GetDlgItem(stepsWindow, 2);
+    const std::string now = doc.text();
+    std::vector<const std::string *> text;
+    for (const auto &t : history)
+      text.push_back(&t);
+    text.push_back(&now);
+    for (size_t i = future.size(); i-- > 0;)
+      text.push_back(&future[i]);
+    SendMessageW(list, WM_SETREDRAW, FALSE, 0);
+    SendMessageW(list, LB_RESETCONTENT, 0, 0);
+    SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(history.size() >= 50 ? L"As far back as it goes" : L"When you opened it"));
+    for (size_t i = 1; i < text.size(); ++i)
+      SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>((std::to_wstring(i) + L".  " + stepWords(*text[i - 1], *text[i])).c_str()));
+    SendMessageW(list, LB_SETCURSEL, history.size(), 0);
+    SendMessageW(list, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(list, nullptr, TRUE);
+    fillingSteps = false;
+  }
+  bool stepsOpen() const { return stepsWindow && IsWindowVisible(stepsWindow); }
 
   void fillThings() {
     HWND list = ::GetDlgItem(thingsWindow, 2), find = ::GetDlgItem(thingsWindow, 1);
@@ -12,7 +68,7 @@
     SendMessageW(list, LB_RESETCONTENT, 0, 0);
     static const std::set<std::string> shown{"LIGHT", "FIXTURE", "DOOR", "SIGN", "CREATURE", "PICKUP", "TERMINAL", "STRUCT", "PRIM",
         "STAIR", "PIPE", "WATER", "HAZARD", "CLUTTER", "ZONE", "SCRIPT_EVENT", "EMITTER", "AMBIENT", "LEAD", "SPAWN", "BREAKABLE",
-        "JOINT", "CLOTH", "GLAZING", "BREACH", "COMPACTOR", "LIFT", "DARK"};
+        "JOINT", "CLOTH", "GLAZING", "BREACH", "COMPACTOR", "LIFT", "DARK", "STATION", "DECISION", "CHOICE"};
     const std::string mine = std::to_string(map);
     std::map<std::string, int> counted;
     for (size_t i = 0; i < doc.lines.size(); ++i) {
@@ -60,7 +116,7 @@
       return 0;
     }
     if (m == WM_ACTIVATE && LOWORD(w) != WA_INACTIVE) {
-      things ? e->fillThings() : e->fillSounds(); // the map may have changed while you were away
+      things ? e->fillThings() : h == e->stepsWindow ? e->fillSteps() : e->fillSounds(); // the map may have changed while you were away
       return 0;
     }
     if (m == WM_COMMAND && LOWORD(w) == 1 && HIWORD(w) == EN_CHANGE) {
@@ -80,6 +136,8 @@
           e->relayout();
           e->publish(false, false);
         }
+      } else if (h == e->stepsWindow) {
+        e->scrubTo(int(row));
       } else {
         SendMessageW(e->window, WM_COMMAND, ToolBase + SoundTool, 0);
         SendMessageW(e->soundList, CB_SETCURSEL, row, 0);
@@ -121,10 +179,11 @@
       child(3, L"STATIC", hint, SS_NOPREFIX);
       SendMessageW(slot, WM_SIZE, 0, 0);
     }
-    things ? fillThings() : fillSounds();
+    things ? fillThings() : slot == stepsWindow ? fillSteps() : fillSounds();
     ShowWindow(slot, dock.persist ? SW_SHOW : SW_SHOWNOACTIVATE);
     skin::dressWindow(slot);
     skin::kit(slot);
   }
   void openThings() { openPopout(thingsWindow, L"Things on this map", L"Click one to pick it.", true); }
+  void openSteps() { openPopout(stepsWindow, L"History", L"Click a step to go back to it.", false); }
   void openSounds() { openPopout(soundsWindow, L"Sounds", L"Click one, then click the map.", false); }

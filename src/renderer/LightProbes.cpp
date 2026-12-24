@@ -2,6 +2,7 @@
 #include "world/ModelIds.h"
 #include "world/CustomCampaign.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -273,30 +274,33 @@ const ProbeBake* SoftwareRenderer::chunkProbes(const Game& game,int level,const 
  // in play, so each keeps its own flat room bounce at this frame's power (scene.frag, Scene3D).
  for(size_t i=0;i<w.lights().size();++i)if(w.lights()[i].switchable())input.lampPower[i]=0.f;
  auto collect=[&]{
-  try{entry.bake=entry.pending.get();if(entry.bake){++g_probeBakes;g_probeBakeMs=entry.bake->volume.milliseconds;}}catch(const std::exception& e){std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Light probe bake failed on map "<<level<<": "<<e.what()<<'\n';}
-  // The floor may have moved on while the light was baking: keep the newer one.
-  if(entry.bake&&entry.ground&&entry.groundKey!=entry.pendingKey){auto kept=std::make_shared<ProbeBake>(*entry.bake);kept->ground=*entry.ground;entry.bake=kept;}
+  try{entry.bake=entry.pending.get();entry.lightAsked=entry.pendingAsked;if(entry.bake){++g_probeBakes;g_probeBakeMs=entry.bake->volume.milliseconds;}}catch(const std::exception& e){std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Light probe bake failed on map "<<level<<": "<<e.what()<<'\n';}
+  // The floor may have moved on while the light was baking: keep the newer one. Newer by when it was asked for, not by being
+  // different: this used to keep an old bare floor over the painted one, for good, whenever the light won the race.
+  if(entry.bake&&entry.ground&&entry.groundAsked>entry.lightAsked){auto kept=std::make_shared<ProbeBake>(*entry.bake);kept->ground=*entry.ground;entry.bake=kept;}
   entry.pending={};entry.key=entry.pendingKey;++m_probeBakesTaken;
   // The CPU rasteriser's vertex light carries the fill: its cache for this map goes.
-  m_chunkLighting[size_t(level)].clear();
+  dropLighting(level,true);
  };
  if(entry.pending.valid()&&entry.pending.wait_for(std::chrono::seconds(0))==std::future_status::ready)collect();
  // The floor does not wait for the light. Brush some grass on in the Builder and the slab under it should break now, not
  // when the last ray has landed.
  if(entry.groundPending.valid()&&entry.groundPending.wait_for(std::chrono::seconds(0))==std::future_status::ready){
-  try{entry.ground=entry.groundPending.get();entry.groundKey=entry.groundPendingKey;
-   if(entry.bake&&entry.key!=entry.groundKey){auto next=std::make_shared<ProbeBake>(*entry.bake);next->ground=*entry.ground;entry.bake=next;}
+  try{entry.ground=entry.groundPending.get();entry.groundKey=entry.groundPendingKey;entry.groundAsked=entry.groundPendingAsked;
+   if(entry.bake&&entry.groundAsked>entry.lightAsked){auto next=std::make_shared<ProbeBake>(*entry.bake);next->ground=*entry.ground;entry.bake=next;}
   }catch(const std::exception& e){entry.groundKey=entry.groundPendingKey;std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Ground bake failed on map "<<level<<": "<<e.what()<<'\n';}
   entry.groundPending={};}
- if(entry.bake&&entry.key!=key&&entry.groundKey!=key&&!entry.groundPending.valid()&&!m_environmentInspection){
-  auto copy=std::make_shared<const World>(w);const float z=entry.bake->volume.origin.z,span=entry.bake->volume.nz*entry.bake->volume.cellZ;entry.groundPendingKey=key;
+ if(entry.bake&&entry.key!=key&&entry.groundKey!=key&&!entry.groundPending.valid()&&(!m_environmentInspection||m_livePainting)){
+  auto copy=std::make_shared<const World>(w);const float z=entry.bake->volume.origin.z,span=entry.bake->volume.nz*entry.bake->volume.cellZ;entry.groundPendingKey=key;entry.groundPendingAsked=++entry.asked;
   entry.groundPending=std::async(std::launch::async,[copy,z,span]{return std::make_shared<const GroundMasks>(bakeGround(*copy,z,span));}).share();}
  if(entry.key!=key&&!entry.pending.valid()){
   // The bake reads a copy of the map, so play (doors, crates, a chunk streamed out) never races it.
   auto copy=std::make_shared<const World>(w);input.emitters=crystalEmitters(w);
   // What the map's own finishes return of the light on them: their mean colour, kept in a sane range.
+  // (A byte has 256 values. We asked pow() about them three million times, on the main thread, as you walked up to a door.)
+  static const std::array<double,256> linear=[]{std::array<double,256> t{};for(int i=0;i<256;++i)t[size_t(i)]=std::pow(i/255.,2.2);return t;}();
   auto mean=[](const Texture* t,Point3 fallback){if(!t||t->pixels.empty())return fallback;double c[3]{};
-   for(auto p:t->pixels)for(int k=0;k<3;++k)c[k]+=std::pow(((p>>(16-8*k))&255)/255.,2.2);
+   for(auto p:t->pixels)for(int k=0;k<3;++k)c[k]+=linear[(p>>(16-8*k))&255];
    Point3 m{float(c[0]/t->pixels.size()),float(c[1]/t->pixels.size()),float(c[2]/t->pixels.size())};
    // Half its colour only: a room's mean finish (a teal-banded clinic, rust) bounced and then lit on
    // that same finish again would wash every face in it; the lamps' own tones carry the colour.
@@ -305,13 +309,13 @@ const ProbeBake* SoftwareRenderer::chunkProbes(const Game& game,int level,const 
   if(auto*set=surfaceSet(w.floorSurface()))input.surfaces.floor=mean(set->floor,defaults.floor);
   if(auto*set=surfaceSet(w.wallSurface()))input.surfaces.wall=mean(set->wall,defaults.wall);
   if(auto*set=surfaceSet(w.ceilingSurface()))input.surfaces.ceiling=mean(set->ceiling,defaults.ceiling);
-  entry.pendingKey=key;
+  entry.pendingKey=key;entry.pendingAsked=++entry.asked;
   entry.pending=std::async(std::launch::async,[copy,input]{return std::make_shared<const ProbeBake>(bakeLightProbes(*copy,input));}).share();
  }
  // In play only a map's first bake is waited for (a re-bake comes in when it is done, never as a
  // hitch); an inspection frame (a test, a shot) waits for the bake of what it is shown, so the
  // same moment asked twice draws with the same light.
- if(entry.pending.valid()&&((wait&&!entry.bake)||m_environmentInspection)){entry.pending.wait();collect();}
+ if(entry.pending.valid()&&((wait&&!entry.bake)||(m_environmentInspection&&!(m_livePainting&&entry.bake)))){entry.pending.wait();collect();}
  return entry.bake.get();
 }
 }

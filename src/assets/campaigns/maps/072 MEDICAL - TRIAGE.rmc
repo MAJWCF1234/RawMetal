@@ -545,17 +545,17 @@ SEQUENCE_CUE|0|md_triage_rise|2600|2|6.55|8.4|0.6|1||-11.5
 SEQUENCE_CUE|0|md_triage_breath|3000|41|13.6|14.95|0.12|1||-11.3
 SEQUENCE_CUE|0|md_triage_breath|14500|41|13.6|14.95|0.12|1||-11.3
 SEQUENCE_CUE|0|md_triage_hush|0|41|5.75|8.05|0.3|1||-11.1
-SEQUENCE_CUE|0|md_triage_hush|400|26|5.75|8.05|0.9|1|PATIENT: ...keep the lights on. They don't get up while the lights are on.|-11.1|md_triage_hush_1
+SEQUENCE_CUE|0|md_triage_hush|400|26|5.75|8.05|0.9|1|PATIENT: Keep the lights on. They don't get up while the lights are on.|-11.1|md_triage_hush_1
 SEQUENCE_CUE|0|md_triage_dark_t1|3500|24|18.2|11.5|0.7|1||-9.1
 SEQUENCE_CUE|0|md_triage_dark_t2|3850|24|14.6|11.5|0.7|1||-9.1
 SEQUENCE_CUE|0|md_triage_dark_t3|4200|24|10.9|11.5|0.7|1||-9.1
 SEQUENCE_CUE|0|md_triage_dark_t4|4550|24|7|11.5|0.7|1||-9.1
 SEQUENCE_CUE|0|md_triage_dark_t4|4700|31|13.55|14.6|0.85|1||-11.4
 SEQUENCE_CUE|0|md_triage_radio|0|78|22.2|13.9|0.8|1||-11.3
-SEQUENCE_CUE|0|md_triage_radio|500|26|22.2|13.9|0.9|1|RADIO: Shots in triage. Somebody's moving in triage.|-11.3|md_triage_radio_1
+SEQUENCE_CUE|0|md_triage_radio|500|26|22.2|13.9|0.9|1|RADIO: Sir, I can hear shooting in Triage. Somebody's in there.|-11.3|md_triage_radio_1
 SEQUENCE_CUE|0|md_triage_radio|4300|78|22.2|13.9|0.8|1||-11.3
-SEQUENCE_CUE|0|md_triage_radio|4700|26|22.2|13.9|0.9|1|INVESTIGATOR (RADIO): Triage is closed. Leave it.|-11.3|md_triage_radio_2
-SEQUENCE_CUE|0|md_triage_radio|8600|26|22.2|13.9|0.9|1|RADIO: ...Copy. Leaving it.|-11.3|md_triage_radio_3
+SEQUENCE_CUE|0|md_triage_radio|4700|26|22.2|13.9|0.9|1|INVESTIGATOR (RADIO): Triage is closed. Leave them to it.|-11.3|md_triage_radio_2
+SEQUENCE_CUE|0|md_triage_radio|8600|26|22.2|13.9|0.9|1|RADIO: There's people in there, sir. ...Copy.|-11.3|md_triage_radio_3
 EMITTER|0|10.55|1.215|-10.4648|0|0.7|-0.35|0.1854781|0.01|0|18|3|0.95
 EMITTER|0|21.4|11.5|-8.84|0|0|0|0.5|0.008|0|1|6
 EMITTER|0|2.65|1.28|-10.71|0|0|0|0.5|0.008|0|1|6
@@ -566,6 +566,7 @@ PICKUP|0|1|21.8|15.45|-12
 PICKUP|0|1|20.5|5.95|-12
 PICKUP|0|2|17.05|13.9|-11.37
 PICKUP|0|2|22.8|6.22|-11.25
+PICKUP|0|10|22.62|5.85|-11.250|item=bandage
 CLUTTER|0|7|6.98|8.05|-12|1.5707964|234|1.98|0.94|0.84|0|0|#0
 CLUTTER|0|7|6.3|9.75|-12|-0.4|351|0.075|0.148|0.061|0|0|#0
 CLUTTER|0|7|5.45|9.8|-12|-2.2|351|0.075|0.148|0.061|0|0|#0

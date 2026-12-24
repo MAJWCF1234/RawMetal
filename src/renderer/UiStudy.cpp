@@ -521,6 +521,12 @@ void SoftwareRenderer::drawStudyVitals(const Game& game,float hud){
  char b[16];std::snprintf(b,sizeof b,"%d",std::max(0,int(p.health)));const int hw=uiTextIn(74,786,41,b,tone,Impact,34,hud,2);
  uiEkg(74+hw+6,797,60,19,tone,.9f*hud,game.elapsed(),p.health);
  for(int i=0;i<12;++i){const bool lit=p.health>i*100.f/12.f;const int x=46+i*13;frame(x,828,11,7,rgb(175,219,212),.32f*hud);if(lit)fill(x+1,829,9,5,tone,.95f*pulse*hud);}
+ // Her breath, only while there is a question about it.
+ if(game.air()<.995f){const float air=game.air();const auto blue=air<.25f?rgb(255,86,69):rgb(150,214,232);const float beat=air<.25f&&(int(game.elapsed()*5)&1)?.5f:1.f;
+  uiTextIn(46,752,13,"AIR",blue,Bold,13,hud,1);for(int i=0;i<12;++i){const int x=46+i*13;frame(x,769,11,7,rgb(175,219,212),.32f*hud);if(air>i/12.f)fill(x+1,770,9,5,blue,.95f*beat*hud);}}
+ // And her legs, where a map gets tired of being sprinted through (MULTIPLAYER stamina=).
+ if(game.stamina()<.995f){const float left=game.stamina();const int up=game.air()<.995f?36:0;const auto tone=game.winded()?rgb(255,86,69):rgb(233,177,92);
+  uiTextIn(46,752-up,13,game.winded()?"OUT OF BREATH":"STAMINA",tone,Bold,13,hud,1);for(int i=0;i<12;++i){const int x=46+i*13;frame(x,769-up,11,7,rgb(175,219,212),.32f*hud);if(left>i/12.f)fill(x+1,770-up,9,5,tone,.95f*hud);}}
  uiBake(Bake_h_eye,0,0,hud);
  const int lit=int(std::lround(game.playerExposure()*5.f)),loud=int(std::ceil(game.playerNoise()*5.f-.01f));
  for(int i=0;i<5;++i)fill(71+i*10,852,7,5,i<lit?rgb(255,194,123):rgb(193,210,205),(i<lit?1.f:.28f)*hud);
@@ -554,6 +560,26 @@ void SoftwareRenderer::drawStudyPrompt(int bottom,const char* message,std::uint3
  for(int i=0;i<w;++i){const float u=float(i)/float(w-1),a=u<.12f?u/.12f:u>.88f?(1-u)/.12f:1.f;fill(x+i,y,1,h,rgb(2,8,9),.74f*a);}
  int tx=x+26;if(!key.empty()){uiKbd(tx,y+5,key.c_str(),true);tx+=kw;}
  uiTextIn(tx,y,h,text.c_str(),rgb(221,216,190),Tahoma,20);
+ endStudy(saved);
+}
+
+// Photo mode's keys along the foot of the picture, and the bars of a shot the map is showing. Nothing at all on the frame
+// that is being saved.
+void SoftwareRenderer::drawCameraCard(const Game& game){
+ const auto saved=beginStudy();const auto& p=game.photo();
+ if(game.shot().on){const auto& s=game.shot();const float in=std::clamp(std::min(s.time,s.length-s.time)/.45f,0.f,1.f);
+  if(s.bars){const int bar=int(std::lround(96*in*in*(3-2*in)));fill(0,0,1600,bar,rgb(0,0,0),1);fill(0,900-bar,1600,bar,rgb(0,0,0),1);}
+  if(s.time>1.2f&&s.length>3)uiKeylink(1430,852,game.padPrompts()?"A":"SPACE","Skip",15,.55f*in);
+  endStudy(saved);return;}
+ if(p.shoot){endStudy(saved);return;}
+ const bool pad=game.padPrompts();
+ if(p.saidFor>0&&!p.said.empty()){const int w=uiTextWidth(p.said.c_str(),Mono,17)+40;const float a=std::min(1.f,p.saidFor*3);fill(800-w/2,60,w,34,rgb(2,8,9),.7f*a);uiTextIn(800-w/2+20,60,34,p.said.c_str(),rgb(232,189,112),Mono,17,a);}
+ if(p.help&&!p.playing){
+  const char* soft[]={"Background","Background: soft","Background: softer"};char marks[32];std::snprintf(marks,sizeof marks,p.marks.empty()?"Mark":"Mark (%d)",int(p.marks.size()));
+  const std::vector<std::pair<const char*,const char*>> keys=pad?std::vector<std::pair<const char*,const char*>>{{"RT","Take it"},{"DPAD","Zoom"},{"LT","Hide this"},{"B","Leave"}}:
+   std::vector<std::pair<const char*,const char*>>{{"CLICK","Take it"},{"WHEEL","Zoom"},{"E",p.her?"Hide body":"Show body"},{"F",soft[p.soft]},{"R",marks},{"Z","Undo mark"},{"G","Run the marks"},{"RIGHT CLICK","Hide this"},{"ESC","Leave"}};
+  int wide=-26;for(const auto& k:keys)wide+=std::max(29,uiTextWidth(k.first,Mono,15)+16)+10+uiTextWidth(upper(k.second).c_str(),Mono,14)+int(upper(k.second).size())+26;
+  const int x0=800-wide/2;fill(x0-24,836,wide+48,44,rgb(2,8,9),.72f);int x=x0;for(const auto& k:keys)x+=uiKeylink(x,844,k.first,k.second,14,1)+26;}
  endStudy(saved);
 }
 

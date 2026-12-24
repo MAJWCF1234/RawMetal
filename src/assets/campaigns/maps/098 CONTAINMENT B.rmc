@@ -847,7 +847,7 @@ AMBIENT|0|glass_bang|6.5|18.5|-999|0.48|14|1|32|45
 AMBIENT|0|monster_groan|17.5|5.5|-999|0.42|18|1|58|70
 TIMED_SEQUENCE|0|cona_b_clock|cona_b_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|cona_b_hum|cona_b_hum_done|1|9|9.5|14|-15|-12|3600000|3600000|10000|3000000|49|0.6|1|0
-TIMED_SEQUENCE|0|cona_b_radio|cona_b_radio_done|9.5|9|14.5|15|-100|100|26500|25800|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|cona_b_radio|cona_b_radio_done|9.5|9|14.5|15|-100|100|28300|27600|0|0|2|0.5|0.65|0
 ACTOR|0|cona_b_clock|4|1.7|0|0|0
 ACTOR_KEY|0|0|0|11|7|-15|0.4|4|1|-1
 ACTOR_KEY|0|0|1000|11|7|-15|0.4|4|1|-1
@@ -880,20 +880,20 @@ ACTOR_PATROL|0|4|19.6|10.6|-15|60000|0
 ACTOR_HEALTH|0|4|45|cona_b_doc_damage|cona_b_doc_dead
 ACTOR_KEY|0|4|0|19.6|10.6|-15|0|0|0|-1
 ACTOR_KEY|0|4|60000|19.6|10.6|-15|0|0|1|-1
-SEQUENCE_CUE|0|cona_b_radio|900|26|15.6|11.6|0.9|1|INVESTIGATOR (RADIO): Intake detail. Containment B detail is compromised. Treat them as exposed.|-13.5|cona_b_radio_1
-SEQUENCE_CUE|0|cona_b_radio|8100|26|15.6|11.6|0.9|1|RADIO (B): Sir, this is B. We're not exposed. We're shut in. Kessler's dead.|-13.5|cona_b_radio_2
-SEQUENCE_CUE|0|cona_b_radio|13900|26|15.6|11.6|0.9|1|INVESTIGATOR (RADIO): Then you know what exposed looks like.|-13.5|cona_b_radio_3
-SEQUENCE_CUE|0|cona_b_radio|16800|26|15.6|11.6|0.9|1|B DETAIL: He's not coming. Nobody's coming. Sit down, Doc.|-13.5|cona_b_radio_4
-SEQUENCE_CUE|0|cona_b_radio|21200|26|15.6|11.6|0.9|1|B DETAIL: You. Anything comes through that hole while you're here, we've got it.|-13.5|cona_b_radio_5
-DIALOGUE|0|cona_b_hello|B DETAIL|So the hub got its power and not us. Hands where I can see them.|cona_b_hello
+SEQUENCE_CUE|0|cona_b_radio|900|26|15.6|11.6|0.9|1|INVESTIGATOR (RADIO): Intake team. The men inside Containment B have been exposed. If they come out, shoot them.|-13.5|cona_b_radio_1
+SEQUENCE_CUE|0|cona_b_radio|8250|26|15.6|11.6|0.9|1|RADIO (B): Sir, this is B! We're not exposed, we're locked in! Kessler's dead. We need help.|-13.5|cona_b_radio_2
+SEQUENCE_CUE|0|cona_b_radio|14850|26|15.6|11.6|0.9|1|INVESTIGATOR (RADIO): I know. I'm sorry you heard that.|-13.5|cona_b_radio_3
+SEQUENCE_CUE|0|cona_b_radio|18100|26|15.6|11.6|0.9|1|B DETAIL: He's not coming. Nobody's coming for us. Sit down, Doc.|-13.5|cona_b_radio_4
+SEQUENCE_CUE|0|cona_b_radio|23000|26|15.6|11.6|0.9|1|B DETAIL: Hey. You. If anything comes through that hole while you're in here, we'll cover you.|-13.5|cona_b_radio_5
+DIALOGUE|0|cona_b_hello|B DETAIL|So they got the power back on, and nobody came for us. Hands where I can see them.|cona_b_hello
 DIALOGUE_REPLY|0|cona_b_hello|What happened in here?|cona_b_what||1|||
 DIALOGUE_REPLY|0|cona_b_hello|Come with me.|cona_b_come||1|||
 DIALOGUE_REPLY|0|cona_b_hello|Which way out?|cona_b_way||1|||
-DIALOGUE|0|cona_b_what|B DETAIL|Every cell let go at two. Same second. Kessler held the inner door and the door held him.|cona_b_what
+DIALOGUE|0|cona_b_what|B DETAIL|At two o'clock, every cell in here opened. All of them, the same second. Kessler held the door shut so we could get in here. He's still out there.|cona_b_what
 DIALOGUE_REPLY|0|cona_b_what|Back.|cona_b_hello||1|||
-DIALOGUE|0|cona_b_come|B DETAIL|Doc can't walk. And you heard the radio. Out there we're exposed. In here we're just stuck.|cona_b_come
+DIALOGUE|0|cona_b_come|B DETAIL|Doc can't walk, and I'm not leaving him. You heard the radio, anyway. If we go out there, our own people will shoot us.|cona_b_come
 DIALOGUE_REPLY|0|cona_b_come|Back.|cona_b_hello||1|||
-DIALOGUE|0|cona_b_way|B DETAIL|West is where it started. Don't. The aisle's grown shut; out our door and round is the only way south. Handling floor, then the theater. The spur east loops back to A.|cona_b_way
+DIALOGUE|0|cona_b_way|B DETAIL|Not west. That's where it started, and the way through has grown shut. Go out of our door and round to the south. Handling floor first, then the theater.|cona_b_way
 DIALOGUE_REPLY|0|cona_b_way|Back.|cona_b_hello||1|||
 HAZARD|0|7|1.6|1.8|5.2|5.4|-15|-12|10
 HAZARD|0|7|2.6|12.25|9.5|12.6|-15|-12.6|6

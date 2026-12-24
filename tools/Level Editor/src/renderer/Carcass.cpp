@@ -13,7 +13,10 @@
 #include <fstream>
 #include <functional>
 #include <numeric>
+#include <bit>
 #include <queue>
+#include <span>
+#include <xmmintrin.h>
 #include <unordered_map>
 namespace retro {
 namespace {
@@ -105,29 +108,74 @@ int Carcass::joints(bool seamsOnly)const{int n=0;for(auto&j:m_joints)if(!seamsOn
 Point3 Carcass::carry(const Section& s,Point3 rest)const{Point3 d=rest-s.restCentre;return s.centre+s.axes[0]*d.x+s.axes[1]*d.y+s.axes[2]*d.z;}
 bool Carcass::neighbours(int a,int b)const{for(auto&j:m_joints)if(!j.cut&&((j.a==a&&j.b==b)||(j.a==b&&j.b==a)))return true;return false;}
 
-void Carcass::build(const std::vector<MeshTriangle>& posed,const World& world,Point3 push,float scale,unsigned seed,float reach,const Rig* rig){
+// The ground a body asks after: his own map, and past its edge whatever is joined on there. A map by itself says "wall"
+// out there, and men died propped up against an open doorway.
+struct Ground {
+ const World& home;struct Side {const World* world;Vec2 at;};std::array<Side,3> sides{};int count=0;
+ Ground(const World& own,const std::vector<Carcass::Land>& lands,const std::function<const World*(int)>& of):home(own){
+  if(of)for(const auto& l:lands)if(count<int(sides.size()))if(const World* w=of(l.level))sides[size_t(count++)]={w,l.offset};}
+ operator const World&()const{return home;}
+ const World& at(float& x,float& y)const{
+  if(count&&(x<0||y<0||x>=float(World::Width)||y>=float(World::Height)))for(int i=0;i<count;++i){const float lx=x-sides[size_t(i)].at.x,ly=y-sides[size_t(i)].at.y;
+   if(lx>=0&&ly>=0&&lx<float(World::Width)&&ly<float(World::Height)){x=lx;y=ly;return *sides[size_t(i)].world;}}
+  return home;}
+ float supportBelow(float x,float y,float z)const{const World& w=at(x,y);return w.supportBelow(x,y,z);}
+ float clearanceAbove(float x,float y,float z)const{const World& w=at(x,y);return w.clearanceAbove(x,y,z);}
+ bool fits(float x,float y,float z,float h,bool dynamic)const{const World& w=at(x,y);return w.fits(x,y,z,h,dynamic);}
+ bool rayClear(Vec2 a,float az,Vec2 b,float bz,bool c,bool d)const{Vec2 p=a,q=b;const World& u=at(p.x,p.y);const World& v=at(q.x,q.y);if(&u==&v)return u.rayClear(p,az,q,bz,c,d);
+  for(int i=1;i<=8;++i){const float t=float(i)/8;if(!fits(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,az+(bz-az)*t,.001f,false))return false;}return true;}   // over the line: looked at in steps
+};
+namespace {
+// A table for one build: keys go in, nothing comes out, and the numbers are the order they came in, which is what the
+// body is made in. std::unordered_map gave the same numbers and a heap block for each of five thousand corners.
+struct Places {
+ struct Slot{std::uint64_t key;int value;};std::vector<Slot> slots;size_t mask;
+ explicit Places(size_t most):slots(std::bit_ceil(most*2+2),Slot{0,-1}),mask(slots.size()-1){}
+ std::pair<int*,bool> put(std::uint64_t key,int value){size_t at=size_t((key*0x9e3779b97f4a7c15ull)>>20)&mask;
+  for(;;at=(at+1)&mask){auto&s=slots[at];if(s.value<0){s={key,value};return {&s.value,true};}if(s.key==key)return {&s.value,false};}}
+};
+// The point farthest from every one picked so far, a new pick folded in: the first of equals, as one at a time found it.
+// Four at a time, since a body asks this 160 times over all its skin and it was most of what a death cost.
+int farthest(const float* x,const float* y,const float* z,float* reach,int count,Point3 at,int otherwise){
+ const __m128 ax=_mm_set1_ps(at.x),ay=_mm_set1_ps(at.y),az=_mm_set1_ps(at.z);__m128 most=_mm_set1_ps(-1);
+ for(int v=0;v<count;v+=4){const __m128 dx=_mm_sub_ps(_mm_loadu_ps(x+v),ax),dy=_mm_sub_ps(_mm_loadu_ps(y+v),ay),dz=_mm_sub_ps(_mm_loadu_ps(z+v),az);
+  const __m128 d=_mm_sqrt_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(dx,dx),_mm_mul_ps(dy,dy)),_mm_mul_ps(dz,dz)));
+  const __m128 r=_mm_min_ps(d,_mm_loadu_ps(reach+v));_mm_storeu_ps(reach+v,r);most=_mm_max_ps(r,most);}
+ alignas(16) float lane[4];_mm_store_ps(lane,most);const float far=std::max({lane[0],lane[1],lane[2],lane[3]});
+ if(!(far>-1))return otherwise;
+ for(int v=0;v<count;++v)if(reach[v]==far)return v;
+ return otherwise;
+}
+}
+void Carcass::build(const std::vector<MeshTriangle>& posed,const World& home,Point3 push,float scale,unsigned seed,float reach,const Rig* rig){const Ground world(home,m_lands,m_landOf);
  *this=Carcass{};if(posed.empty())return;
  if(rig&&(rig->part.size()!=posed.size()||rig->bind.size()!=posed.size()||rig->limits.empty()))rig=nullptr;
  m_triangles=posed;m_scale=scale;m_seed=seed*2654435761u|1u;m_reach=std::max(0.f,reach);m_rigged=rig!=nullptr;
  const int T=int(posed.size());m_corner.resize(size_t(T)*3);
  // Corners that share a place are one vertex, whatever the UV seams say.
  std::vector<Point3> bindAt;
- {std::unordered_map<std::uint64_t,int> cells;cells.reserve(size_t(T)*2);
+ {Places cells(size_t(T)*3);
   auto cell=[](Point3 p){auto q=[](float v){return std::uint64_t(std::int64_t(std::floor(v*500.f+.5f)))&0x1fffffu;};return q(p.x)|q(p.y)<<21|q(p.z)<<42;};
-  for(int t=0;t<T;++t)for(int k=0;k<3;++k){auto p=posed[size_t(t)].v[k].p;auto [slot,fresh]=cells.try_emplace(cell(p),int(m_rest.size()));if(fresh){m_rest.push_back(p);if(rig)bindAt.push_back(rig->bind[size_t(t)].v[k].p);}m_corner[size_t(t*3+k)]=slot->second;}}
+  for(int t=0;t<T;++t)for(int k=0;k<3;++k){auto p=posed[size_t(t)].v[k].p;auto [slot,fresh]=cells.put(cell(p),int(m_rest.size()));if(fresh){m_rest.push_back(p);if(rig)bindAt.push_back(rig->bind[size_t(t)].v[k].p);}m_corner[size_t(t*3+k)]=*slot;}}
  const int V=int(m_rest.size());
  Point3 lo=m_rest[0],hi=lo;for(auto p:m_rest){lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};}
  m_size=std::max(.05f,span(hi-lo));const Point3 mid=(lo+hi)*.5f;
- std::vector<std::vector<int>> around(static_cast<size_t>(V));
- for(int t=0;t<T;++t)for(int k=0;k<3;++k){int a=m_corner[size_t(t*3+k)],b=m_corner[size_t(t*3+(k+1)%3)];if(a!=b){around[size_t(a)].push_back(b);around[size_t(b)].push_back(a);}}
+ // Who each vertex shares an edge with, all in one row: counted, then dealt out in the order the triangles name them.
+ std::vector<int> firstOf(size_t(V)+1,0),beside;
+ for(int t=0;t<T;++t)for(int k=0;k<3;++k){int a=m_corner[size_t(t*3+k)],b=m_corner[size_t(t*3+(k+1)%3)];if(a!=b){++firstOf[size_t(a)+1];++firstOf[size_t(b)+1];}}
+ for(int v=0;v<V;++v)firstOf[size_t(v)+1]+=firstOf[size_t(v)];
+ beside.resize(size_t(firstOf[size_t(V)]));{std::vector<int> next(firstOf.begin(),firstOf.end()-1);
+  for(int t=0;t<T;++t)for(int k=0;k<3;++k){int a=m_corner[size_t(t*3+k)],b=m_corner[size_t(t*3+(k+1)%3)];if(a!=b){beside[size_t(next[size_t(a)]++)]=b;beside[size_t(next[size_t(b)]++)]=a;}}}
+ auto around=[&](int v){return std::span<const int>(beside.data()+firstOf[size_t(v)],size_t(firstOf[size_t(v)+1]-firstOf[size_t(v)]));};
  // The part each vertex is, when the body was told.
  std::vector<int> vertexPart;
  if(rig){vertexPart.assign(size_t(V),-1);for(int t=0;t<T;++t)for(int k=0;k<3;++k){int&p=vertexPart[size_t(m_corner[size_t(t*3+k)])];if(p<0)p=rig->part[size_t(t)];}}
  // The body is a cloud of points spread evenly over its skin.
- std::vector<int> seat;{std::vector<float> reachTo(size_t(V),1e30f);int pick=0;float far=-1;const int wanted=std::min(160,V);
+ std::vector<int> seat;{const size_t row=(size_t(V)+3)&~size_t(3);std::vector<float> flat(row*4,0.f);float*fx=flat.data(),*fy=fx+row,*fz=fy+row,*reachTo=fz+row;
+  for(size_t v=0;v<row;++v){const bool real=v<size_t(V);fx[v]=real?m_rest[v].x:0;fy[v]=real?m_rest[v].y:0;fz[v]=real?m_rest[v].z:0;reachTo[v]=real?1e30f:-2.f;}
+  int pick=0;float far=-1;const int wanted=std::min(160,V);
   for(int v=0;v<V;++v){float d=span(m_rest[size_t(v)]-mid);if(d>far){far=d;pick=v;}}
-  for(int i=0;i<wanted;++i){seat.push_back(pick);far=-1;int next=pick;const Point3 at=m_rest[size_t(pick)];
-   for(int v=0;v<V;++v){float d=span(m_rest[size_t(v)]-at);if(d<reachTo[size_t(v)])reachTo[size_t(v)]=d;if(reachTo[size_t(v)]>far){far=reachTo[size_t(v)];next=v;}}pick=next;}
+  for(int i=0;i<wanted;++i){seat.push_back(pick);pick=farthest(fx,fy,fz,reachTo,V,m_rest[size_t(pick)],pick);}
   // Told its parts, every part with skin enough gets points enough to turn on its own.
   if(rig)for(int p=0;p<int(rig->limits.size());++p){int have=0,skin=0;for(int s:seat)have+=vertexPart[size_t(s)]==p;for(int v=0;v<V;++v)skin+=vertexPart[size_t(v)]==p;if(skin<8)continue;
    while(have<5){int best=-1;float most=-1;for(int v=0;v<V;++v){if(vertexPart[size_t(v)]!=p)continue;float d=1e30f;for(int s:seat)if(vertexPart[size_t(s)]==p)d=std::min(d,span(m_rest[size_t(s)]-m_rest[size_t(v)]));if(have==0)d=span(m_rest[size_t(v)]-mid);if(d>most){most=d;best=v;}}
@@ -138,10 +186,10 @@ void Carcass::build(const std::vector<MeshTriangle>& posed,const World& world,Po
  std::vector<int> near(size_t(V),-1);{std::vector<float> walk(size_t(V),1e30f);using Item=std::pair<float,int>;std::priority_queue<Item,std::vector<Item>,std::greater<Item>> open;
   for(int i=0;i<N;++i){int v=seat[size_t(i)];if(near[size_t(v)]>=0)continue;walk[size_t(v)]=0;near[size_t(v)]=i;open.push({0.f,v});}
   while(!open.empty()){auto [d,v]=open.top();open.pop();if(d>walk[size_t(v)])continue;
-   for(int u:around[size_t(v)]){float nd=d+span(m_rest[size_t(u)]-m_rest[size_t(v)]);if(nd<walk[size_t(u)]){walk[size_t(u)]=nd;near[size_t(u)]=near[size_t(v)];open.push({nd,u});}}}
+   for(int u:around(v)){float nd=d+span(m_rest[size_t(u)]-m_rest[size_t(v)]);if(nd<walk[size_t(u)]){walk[size_t(u)]=nd;near[size_t(u)]=near[size_t(v)];open.push({nd,u});}}}
   for(int v=0;v<V;++v)if(near[size_t(v)]<0){float best=1e30f;for(int i=0;i<N;++i){float d=span(m_particles[size_t(i)].rest-m_rest[size_t(v)]);if(d<best){best=d;near[size_t(v)]=i;}}}}
  std::vector<char> linked(size_t(N)*size_t(N),0);auto link=[&](int a,int b)->char&{return linked[size_t(a)*size_t(N)+size_t(b)];};
- for(int v=0;v<V;++v)for(int u:around[size_t(v)]){int a=near[size_t(v)],b=near[size_t(u)];if(a!=b){link(a,b)=1;link(b,a)=1;}}
+ for(int v=0;v<V;++v)for(int u:around(v)){int a=near[size_t(v)],b=near[size_t(u)];if(a!=b){link(a,b)=1;link(b,a)=1;}}
  // Shells: a model is often several skins that only touch.
  Groups shells(N);for(int a=0;a<N;++a)for(int b=a+1;b<N;++b)if(link(a,b))shells.join(a,b);
  std::vector<int> shellSize(size_t(N),0);for(int i=0;i<N;++i)++shellSize[size_t(shells.find(i))];
@@ -191,11 +239,11 @@ void Carcass::build(const std::vector<MeshTriangle>& posed,const World& world,Po
  // Seams: the edges where one section's triangles meet another's. Each is a joint while it holds
  // and the rim of a wound once it is cut.
  std::vector<Point3> seamSum(size_t(R)*size_t(R));std::vector<int> seamCount(size_t(R)*size_t(R),0);
- {std::unordered_map<std::uint64_t,std::array<int,2>> sides;sides.reserve(size_t(T)*2);std::vector<std::uint64_t> order;order.reserve(size_t(T)*2);
+ {Places known(size_t(T)*3);struct Side{std::uint64_t key;int one,two;};std::vector<Side> order;order.reserve(size_t(T)*2);
   for(int t=0;t<T;++t)for(int k=0;k<3;++k){int a=m_corner[size_t(t*3+k)],b=m_corner[size_t(t*3+(k+1)%3)];if(a==b)continue;std::uint64_t key=std::uint64_t(std::uint32_t(std::min(a,b)))<<32|std::uint32_t(std::max(a,b));
-   auto [slot,fresh]=sides.try_emplace(key,std::array<int,2>{-1,-1});if(fresh){slot->second[0]=t;order.push_back(key);}else if(slot->second[1]<0)slot->second[1]=t;}
-  for(auto key:order){auto pair=sides[key];int a=int(key>>32),b=int(key&0xffffffffu),first=m_owner[size_t(pair[0])];
-   if(pair[1]<0){m_edges.push_back({a,b,first,-1});continue;}int second=m_owner[size_t(pair[1])];if(first==second)continue;
+   auto [slot,fresh]=known.put(key,int(order.size()));if(fresh)order.push_back({key,t,-1});else if(auto&side=order[size_t(*slot)];side.two<0)side.two=t;}
+  for(const auto&side:order){int a=int(side.key>>32),b=int(side.key&0xffffffffu),first=m_owner[size_t(side.one)];
+   if(side.two<0){m_edges.push_back({a,b,first,-1});continue;}int second=m_owner[size_t(side.two)];if(first==second)continue;
    m_edges.push_back({a,b,first,second});m_edges.push_back({a,b,second,first});size_t at=size_t(std::min(first,second))*size_t(R)+size_t(std::max(first,second));
    seamSum[at]=seamSum[at]+(m_rest[size_t(a)]+m_rest[size_t(b)])*.5f;++seamCount[at];}}
  Groups whole(R);
@@ -318,7 +366,7 @@ void Carcass::fit(){
 
 // Come to rest: no section lies in the floor or a wall. Each section is lifted by the most its own skin is
 // in the floor; each piece is slid by the most it is in a wall, whole, so no section is pushed into the next.
-void Carcass::settle(const World& world){
+void Carcass::settle(const World& home){const Ground world(home,m_lands,m_landOf);
  const int V=int(m_binds.size());if(V==0)return;
  for(int round=0;round<6;++round){bool moved=false;
   std::vector<float> up(m_sections.size(),0.f),side(m_sections.size(),0.f);std::vector<Point3> slide(m_sections.size());
@@ -369,7 +417,7 @@ Point3 turnBy(const Point3 axes[3],const float inv[9],Point3 u){const Point3 l{d
 
 void Carcass::shift(int section,Point3 by){auto&s=m_sections[size_t(section)];s.centre=s.centre+by;s.com=s.com+by;
  for(auto&p:m_particles)if(p.region==section){p.x=p.x+by;p.previous=p.x;}}
-void Carcass::step(const World& world){
+void Carcass::step(const World& home){const Ground world(home,m_lands,m_landOf);
  const auto started=std::chrono::steady_clock::now();
  if(m_glide){float most=0;for(const auto&e:m_ease)most=std::max(most,span(e));const float share=most<1e-6f?1.f:std::min(1.f,.015f/most);
   for(size_t s=0;s<m_ease.size()&&s<m_sections.size();++s){shift(int(s),m_ease[s]*share);m_ease[s]=m_ease[s]*(1-share);}
@@ -582,6 +630,7 @@ void Carcass::advance(const World& world,float toAge){
  if(steps==720&&m_age<toAge)m_age=toAge;
 }
 
+void Carcass::rouse(){if(!built()||!m_asleep)return;m_asleep=false;m_shoved=true;m_quiet=0;m_woke=m_age;m_dirty=true;if(m_vectra)m_vectra->wake=true;}
 int Carcass::advanceLimited(const World& world,float toAge,int maxSteps,std::chrono::steady_clock::time_point deadline){
  if(!built())return 0;
  // The props' solver has him (BodyGuest.h) and keeps his time. If it has fallen behind (a hitch), what was missed is let go:
@@ -598,7 +647,7 @@ int Carcass::advanceLimited(const World& world,float toAge,int maxSteps,std::chr
     if(std::fabs(lx)<o.half.x+.02f&&std::fabs(ly)<o.half.y+.02f&&std::fabs(d.z)<o.half.z+.02f){woken=true;break;}}
    if(woken)break;}
   if(!woken){m_age=std::max(m_age,toAge);return 0;}
-  m_asleep=false;m_shoved=true;m_quiet=0;m_woke=m_age;m_dirty=true;if(m_vectra)m_vectra->wake=true;}
+  rouse();}
  int steps=0;const bool onVectra=vectraBodies();
  while(m_age+Tick*.5f<toAge&&steps<maxSteps&&!m_asleep&&std::chrono::steady_clock::now()<deadline){
   if(onVectra)stepVectra(world);else step(world);++steps;
@@ -884,7 +933,7 @@ float sunk(){return tune("carcass.vsunk",.04f);}
 // Which of his sections a body is, in his own space or as a guest: -1 a thing near him, -2 the hand on him.
 int ownPart(int user){if(!vectra::isGuest(user))return user;const int p=vectra::guestPart(user);return p==vectra::GuestHand?-2:p>=vectra::GuestSolid?-1:p;}
 }
-bool Carcass::vectraReady(const World& world){
+bool Carcass::vectraReady(const World& home){const Ground world(home,m_lands,m_landOf);
  using namespace vectra;
  const auto started=std::chrono::steady_clock::now();
  if(!m_bodies)bodies();knobs();
@@ -1032,7 +1081,7 @@ bool Carcass::skinContacts(vectra::Space& sp,int ia,int ib,float margin,std::vec
 // meets as a wall, never lifted onto the top (which would throw the body on down a stair). A blast that punches
 // straight through the floor is not a riser — dropping the floor contact then left no wall normal either (lateral
 // move ~0), and pieces slept ~10 cm under. Keep the floor contact unless the last free spot sat on a lower surface.
-void Carcass::groundContacts(const World& world,vectra::Space& sp,int bi,float margin,std::vector<vectra::Manifold>& out){
+void Carcass::groundContacts(const World& home,vectra::Space& sp,int bi,float margin,std::vector<vectra::Manifold>& out){const Ground world(home,m_lands,m_landOf);
  using namespace vectra;const float Sunk=sunk();
  auto floorHit=[&](float sep,float margin,Point3 safe,float floorZ){
   if(sep>=margin)return false;
@@ -1086,7 +1135,7 @@ void Carcass::stepVectra(const World& world){
  ++Steps;StepMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
 }
 // A tick stepped, here or in the props' space: back to the sections and their points, and whether he has come to rest.
-void Carcass::vectraDone(const World& world){
+void Carcass::vectraDone(const World& home){const Ground world(home,m_lands,m_landOf);
  using namespace vectra;auto& vs=*m_vectra;Space& space=vs.space;const int R=int(m_sections.size()),sections=vs.sections;const bool movers=vs.movers;const float Sunk=sunk();
  auto live=[&](const Section&s){return s.mass>0&&!s.members.empty();};
  auto at=[&](const Section&s,Point3 rest){const Point3 d=rest-s.comRest;return s.com+s.axes[0]*d.x+s.axes[1]*d.y+s.axes[2]*d.z;};
@@ -1250,6 +1299,7 @@ struct Carcass::Guest:vectra::BodyGuest {
  bool resting()const override{return body->m_asleep;}
  bool willing()const override{return body->built()&&vectraBodies()&&body->m_ease.empty();}
  void where(Point3& centre,float& radius)const override{centre=body->m_centre;radius=body->m_radius;}
+ void rouse()override{body->rouse();}
  void adopt(bool taken)override{body->m_adoptedAt=-1;if(taken==body->m_adopted)return;body->m_adopted=taken;if(body->m_vectra){auto& vs=*body->m_vectra;vs.half=false;vs.first=0;}}
  void join(const World& world,vectra::Space& space,int index)override;
  void leave(const World& world,vectra::Space& space)override;

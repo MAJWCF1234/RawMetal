@@ -18,6 +18,7 @@
 // step of his body costs, how far into any prop he goes, and for shot or thrown-at bodies how they answer.
 #include "lab/Lab.h"
 #include "lab/LabAccess.h"
+#include "renderer/Limber.h"
 #include "lab/LabFixture.h"
 #include "lab/LabImage.h"
 #include "renderer/Humanoid.h"
@@ -51,6 +52,29 @@ bool rigLabels(){
  std::vector<std::pair<std::string,const Image*>> sheet;for(size_t i=0;i<tiles.size();++i)sheet.push_back({"mesh "+std::to_string(i),&tiles[i]});
  savePng("rig-labels.png",contactSheet(sheet,4,400));return true;}
 const bool labelsTube=add({.name="ragdoll-rig",.summary="the human rigs as Humanoid cuts them (rig-labels.png)",.standalone=rigLabels});
+
+// ------------------------------------------------------------------ joints by hand
+// An authored animation's joints (Limber.h posed): every human mesh saluting on one leg, with the numbers to say it is the left
+// one, and that the arm went forward and the knee went back. A person whose knees bend the other way is a horror all of its own.
+bool heldJoints(){
+ auto storage=std::make_unique<SoftwareRenderer>(160,90);auto& r=*storage;std::vector<Image> tiles;std::ofstream out("held-joints.txt");bool all=true;
+ for(int m=0;m<LabAccess::humanMeshes();++m){Mesh& mesh=LabAccess::humanMesh(r,m);const auto& labels=LabAccess::humanParts(r,m);const auto& skin=limber::skinOf(m<6?m:-1-(m-6),labels,mesh.bindTriangles());
+  mesh.poseCreature(0,0);const auto was=mesh.triangles;if(!skin.ok||skin.corner.size()!=was.size()*3){out<<"FAIL mesh "<<m<<" has no joints to pose\n";all=false;continue;}
+  constexpr float D=3.14159265f/180;const auto pose=[&](std::array<float,3> head,std::vector<std::pair<int,std::array<float,3>>> set){std::array<std::array<float,3>,12> j{};for(auto& [i,v]:set)j[size_t(i)]={v[0]*D,v[1]*D,v[2]*D};for(auto& h:head)h*=D;
+   std::vector<MeshTriangle> q;limber::apply(skin,limber::posed(skin,was,head,j,1),was,q);return q;};
+  // The end of his left arm, and the sole of his left foot: +x is a person's left.
+  const auto hand=[&](const std::vector<MeshTriangle>& f){Point3 p{};int n=0;for(int c:skin.tip[1]){p=p+f[size_t(c/3)].v[c%3].p;++n;}return p*(1.f/float(n));};
+  const auto foot=[&](const std::vector<MeshTriangle>& f){Point3 p{};int n=0;for(int c:skin.sole[1]){p=p+f[size_t(c/3)].v[c%3].p;++n;}return p*(1.f/float(n));};
+  const float H=labels.height;const auto still=pose({0,0,0},{}),arm=pose({0,0,0},{{2,{0,80,0}}}),wide=pose({0,0,0},{{2,{0,0,70}}}),knee=pose({0,0,0},{{8,{0,80,0}}}),both=pose({30,10,0},{{0,{0,-10,8}},{2,{0,35,75}},{4,{0,95,0}},{6,{0,75,0}},{8,{0,85,0}}});
+  float moved=0;for(size_t i=0;i<was.size();++i)for(int k=0;k<3;++k)moved=std::max(moved,len3(still[i].v[k].p-was[i].v[k].p));
+  const Point3 h0=hand(was),h1=hand(arm),h2=hand(wide),f0=foot(was),f1=foot(knee);const bool ok=moved<.001f*H&&(m<6||m==12?h1.z>h0.z+.12f*H&&h2.x>h0.x+.08f*H:len3(h1-h0)>.12f*H&&len3(h2-h0)>.06f*H)&&   // soldiers hold their guns up already: any way it goes, it goes
+   f1.z<f0.z-.10f*H&&f1.y>f0.y+.05f*H;all&=ok;
+  out<<(ok?"PASS":"FAIL")<<" mesh "<<m<<": arm forward "<<fixed((h1.z-h0.z)/H,2)<<", arm out "<<fixed((h2.x-h0.x)/H,2)<<", foot back "<<fixed((f0.z-f1.z)/H,2)<<" and up "<<fixed((f1.y-f0.y)/H,2)<<" (of his height)\n";
+  Image tile(400,220,0x202020);float y0=1e9f;for(auto& t:was)for(auto& v:t.v)y0=std::min(y0,v.p.y);const float s=170.f/H;const auto& part=labels.part;
+  for(size_t t=0;t<both.size();++t)for(int k=0;k<4;++k){const Point3 c=k<3?both[t].v[k].p:(both[t].v[0].p+both[t].v[1].p+both[t].v[2].p)*(1.f/3);const auto col=PartColours[part[t]];tile.put(int(100-c.x*s),int(205-(c.y-y0)*s),col);tile.put(int(300+c.z*s),int(205-(c.y-y0)*s),col);}
+  drawText(tile,4,4,"MESH "+std::to_string(m)+" FROM THE FRONT, FROM HIS RIGHT",0xffff60);tiles.push_back(tile);}
+ std::vector<std::pair<std::string,const Image*>> sheet;for(size_t i=0;i<tiles.size();++i)sheet.push_back({"mesh "+std::to_string(i),&tiles[i]});if(!sheet.empty())savePng("held-joints.png",contactSheet(sheet,4,400));return all;}
+const bool heldTube=add({.name="held-joints",.summary="people posed joint by joint by an authored animation (held-joints.txt, held-joints.png)",.standalone=heldJoints});
 
 // ------------------------------------------------------------------ measuring a body
 // The rotation that best carries `a` onto `b` (Horn, Jacobi), as axes.

@@ -105,13 +105,14 @@
   static bool groundRelativeKind(const std::string &k) {
     static const std::set<std::string> kinds = {"STRUCT", "PRIM", "STAIR", "BREAKABLE", "FIXTURE", "CLUTTER", "HAZARD", "EMITTER",
                                                 "CREATURE", "PICKUP", "SIGN", "LEAD", "LIGHT", "TERMINAL", "DOOR", "PROP",
-                                                "ACTOR_KEY", "ACTOR_IDLE_KEY", "SHELTER", "HUNG_SUIT", "NAV_HINT", "TIMED_SEQUENCE"};
+                                                "ACTOR_KEY", "ACTOR_IDLE_KEY", "SHELTER", "HUNG_SUIT", "NAV_HINT", "TIMED_SEQUENCE", "DECISION", "CHOICE"};
     return kinds.count(k) != 0;
   }
   std::optional<creation::Box> worldBox(const std::vector<std::string> &f) const {
     if (auto spawn = spawnBox(f)) // a match spawn: a person's height on its floor (NativeMultiplayer.inc)
       return spawn;
-    auto box = creationBox(f);
+    auto box = decisionBox(f); // a place to decide, or a flag at something to do (NativeDecisionTool.inc)
+    if (!box) box = creationBox(f);
     if (!box || f.empty() || !onTerrain() || !groundRelativeKind(f[0]))
       return box;
     if (f[0] == "STRUCT" || f[0] == "BREAKABLE") {

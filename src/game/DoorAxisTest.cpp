@@ -55,6 +55,7 @@ bool Game::testDoorAxis(){
   check(!w.rayClear({10,11},1.5f,{15,11},1.5f,true,true,false,true)&&!g.soundRayClear({10,11},1.5f,{15,11},1.5f,.25f,.25f),"Shut, it stops sight and sound across the wall");
   w.setDoor(0,1,true);
   check(!w.doorBlocks(12.5f,11,0,1.7f)&&w.doorBlocks(13.5f,10.02f,0,1.7f)&&!w.doorBlocks(11.5f,10.02f,0,1.7f),"Open, the gap is clear and the leaf lies against +x");
+  check(!w.doorBlocks(12.38f,10.02f,0,1.7f)&&w.doorBlocks(12.62f,10.02f,0,1.7f),"Open, nothing of it sticks out at the hinge on the side it does not swing to (it used to catch anyone sliding along the wall)");
   check(w.rayClear({10,11},1.5f,{15,11},1.5f,true,true,false,true)&&g.soundRayClear({10,11},1.5f,{15,11},1.5f,.25f,.25f),"Open, sight and sound pass");
   w.setDoor(0,0,false);
 

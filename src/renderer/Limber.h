@@ -26,6 +26,9 @@ struct Bend {
 Bend bend(const Skin& skin,const std::vector<MeshTriangle>& posed,const balance::Pose& pose,const std::array<Point3,2>& foot,const std::array<Point3,2>& hand,Point3 foldAxis,float fold,float drop,Point3 hole,bool guns);
 // The same from where he stands: at is his feet, lean how far over he goes per metre up.
 Bend bendAt(const Skin& skin,const std::vector<MeshTriangle>& posed,const balance::Pose& pose,Point3 at,float yaw,float scale,Vec2 lean,bool guns);
+// Every joint by hand, over the clip (an authored animation, world/Animation.h): head, then AnimJoints in their order, each
+// turn, lift, lean in radians. left: +1 where +x is the body's left (people), -1 where it is its right (creatures).
+Bend posed(const Skin& skin,const std::vector<MeshTriangle>& faces,const std::array<float,3>& head,const std::array<std::array<float,3>,12>& joint,float left);
 // The faces, bent.
 void apply(const Skin& skin,const Bend& bend,const std::vector<MeshTriangle>& posed,std::vector<MeshTriangle>& out);
 }

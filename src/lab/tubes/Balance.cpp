@@ -2,6 +2,8 @@
 //
 // balance: the numbers. Small shove, no step; bigger, some steps; too big, the floor. A wall saves him, a crate behind his
 // heels does the opposite. The same twice, and alike at 60 and 144 frames a second.
+// get-up: over he goes, and up again: how long, which way up, from where he lay, and everything that ought to stop him.
+// get-up-film: the same (getup-*.png).
 // balance-film: the same as strips, for eyes (balance-*.png).
 #include "lab/Lab.h"
 #include "lab/LabAccess.h"
@@ -19,13 +21,15 @@ namespace {
 std::string n2(double v,int d=2){char b[32];std::snprintf(b,sizeof b,"%.*f",d,v);return b;}
 // The middle of a frame: the health bar is not what is being judged.
 Image middle(const Image& i){const int w=i.width*13/20,h=i.height*13/20,x0=(i.width-w)/2,y0=(i.height-h)*3/5;Image o(w,h);for(int y=0;y<h;++y)for(int x=0;x<w;++x)o.at(x,y)=i.pixels[size_t(y0+y)*size_t(i.width)+size_t(x0+x)];return o;}
+float riseTold=-1;Vec2 shelf{};   // ACTOR_RISE for the next Ring's men, and a shelf over a spot they might fall under
 struct Ring {
  std::unique_ptr<Game> g;SoftwareRenderer& r;float dt;bool film,plain=false;int frame=0,every=6;std::vector<Image> strip;Vec2 lookAt{12,12},from{2.6f,-1.6f};
  // What was seen of man 0.
  float lean=0,leanNow=0,reach=0,walked=0;Vec2 began{-1,-1};float step=0,spread=0,hands=0,low=9,high=0;int steps=0;bool fell=false;float fellAt=-1;std::array<bool,2> up{false,false};
  Ring(SoftwareRenderer& renderer,std::vector<Vec2> men,float hz=60,bool pictures=false,bool armed=false,float wallY=-1):r(renderer),dt(1/hz),film(pictures){
   auto m=regression::room();m->definition.playerStart={3,3};if(film)for(Vec2 at:{Vec2{10,9},Vec2{15,11},Vec2{11,15}})m->lights.push_back({at,3.1f,WorldLightMount::Ceiling,0,1.3f,11});if(wallY>0)m->structures.push_back({6,wallY,18,wallY+.3f,0,4});
-  for(size_t i=0;i<men.size();++i){auto a=regression::guard(men[i],men[i]);a.visual=ActorVisual(int(ActorVisual::Cleanup)+int(i)%3);a.scale=1.75f;a.ai.armed=armed;a.damageState=stateId("bal_damage_"+std::to_string(i));a.deadState=stateId("bal_dead_"+std::to_string(i));m->actorTracks.push_back(a);}
+  for(size_t i=0;i<men.size();++i){auto a=regression::guard(men[i],men[i]);a.visual=ActorVisual(int(ActorVisual::Cleanup)+int(i)%3);a.scale=1.75f;a.ai.armed=armed;a.ai.riseSeconds=riseTold;a.damageState=stateId("bal_damage_"+std::to_string(i));a.deadState=stateId("bal_dead_"+std::to_string(i));m->actorTracks.push_back(a);}
+  if(shelf.x>0)m->structures.push_back({shelf.x-1.6f,shelf.y-1.6f,shelf.x+1.6f,shelf.y+1.6f,.95f,1.05f});
   LabAccess::resetRenderer(r);g=std::make_unique<Game>(regression::campaign(m));LabAccess::player(*g).pos={3,3};LabAccess::setGod(*g,true);LabAccess::bareHands(*g);LabAccess::clutter(*g).clear();every=int(std::lround(hz/10));}
  void tick(){
   LabAccess::player(*g).pos={3,3};g->update({},dt);if(plain)LabAccess::steady(*g);const auto& n=g->npcActors()[0];if(began.x<0)began=n.pose.position;walked=length(n.pose.position-began);
@@ -88,6 +92,42 @@ bool film(){
  scene("crate",2.3f,false,-1,[](Ring& s){auto c=crateAt({12,14.2f},14,.55f);c.z=1.f;c.velocity={0,-6};c.vz=1.5f;c.sleeping=false;LabAccess::clutter(*s.g)={c};});
  return true;}
 const bool balanceTube=add({.name="balance",.summary="a living man keeping his feet: shoved, shot, tripped, against a wall, over; 60 and 144 frames a second, cost",.standalone=numbers});
+// Over, then up. Down for `lay` seconds, up for `rise`.
+struct Rise {float lay=-1,rise=-1;bool down=false;Point3 lay0{},face{};Vec2 up{};};
+Rise upAgain(Ring& s,Vec2 push,float limit=16){Rise o;s.run(.3f);balance::floor(*s.g,0,push);float t=0;bool rising=false;
+ while(t<limit){s.tick();t+=s.dt;const auto& n=s.g->npcActors()[0];
+  if(!rising&&s.g->npcRising(0)){rising=true;o.lay=t;o.down=LabAccess::actorField(*s.g,0,"rise_down")!=0;}
+  if(!rising)if(auto* c=LabAccess::humanCorpse(s.r,*s.g,0)){o.lay0=c->carcass.centre();if(const auto* l=s.g->npcLying(0))o.face=l->front*(1/std::max(.001f,std::sqrt(l->front.x*l->front.x+l->front.y*l->front.y+l->front.z*l->front.z)));}
+  if(rising&&!s.g->npcRising(0)&&o.rise<0){o.rise=t-o.lay;o.up=n.pose.position;return o;}}
+ return o;}
+bool getUps(){
+ std::ofstream o("getup.txt");bool ok=true;auto check=[&](bool pass,const std::string& what){o<<(pass?"PASS ":"FAIL ")<<what<<'\n';ok&=pass;o.flush();};
+ auto storage=std::make_unique<SoftwareRenderer>(160,90);auto& r=*storage;
+ // 1. Shoved about, every way: he lies, gets up from where he lay and goes to see who that was.
+ {int faceDown=0,onBack=0,up=0,close=0,wary=0;float least=99,most=0;
+  for(int k=0;k<8;++k){const float a=float(k)*.7854f;Ring s(r,{{12,12}});const auto x=upAgain(s,Vec2{std::cos(a),std::sin(a)}*(1.2f+.2f*float(k%4)));(x.down?faceDown:onBack)++;const float off=length(x.up-Vec2{x.lay0.x,x.lay0.y});
+   o<<"  "<<k<<": lay "<<n2(x.lay)<<" s, "<<(x.down?"face down":"on his back")<<" (chest to "<<n2(x.face.x)<<" "<<n2(x.face.y)<<" "<<n2(x.face.z)<<"), up in "<<n2(x.rise)<<" s, "<<n2(off)<<" m from his middle\n";up+=x.rise>1.5f&&x.rise<6&&s.g->npcActors()[0].pose.clip!=4;close+=off<1.1f;least=std::min(least,x.lay);most=std::max(most,x.lay);wary+=s.g->guardState(0)==GuardState::Investigate;}
+  check(up==8,"all eight get up again");check(close==8,"from where they lay, near enough");check(faceDown&&onBack,"some off their backs, some off their faces");check(least>2.5f&&most<9&&most-least>.3f,"after a few seconds, no two alike");check(wary==8,"and go looking for who did it");}
+ // 2. The map's word: this long; not at all.
+ {riseTold=1.5f;Ring s(r,{{12,12}});const auto x=upAgain(s,{0,1.4f});check(std::fabs(x.lay-1.5f)<.1f,"ACTOR_RISE 1.5 has him lie there a second and a half ("+n2(x.lay)+")");riseTold=0;Ring never(r,{{12,12}});const auto y=upAgain(never,{0,1.4f},12);check(y.lay<0&&never.g->npcIncapacitated(0),"ACTOR_RISE 0 leaves him down");riseTold=-1;}
+ // 3. No room: he waits for it.
+ {shelf={12,12};Ring s(r,{{12,12}});const auto x=upAgain(s,{0,.4f},12);shelf={};check(x.lay<0&&s.g->npcWinded(0),"under a shelf he stays put");}
+ // 4. Killed half way up, he is dead, and a body.
+ {Ring s(r,{{12,12}});s.run(.3f);balance::floor(*s.g,0,{0,1.4f});for(int i=0;i<900&&!s.g->npcRising(0);++i)s.tick();s.run(1.4f);const bool was=s.g->npcRising(0);LabAccess::killNpc(*s.g,0,{12,9});s.run(1.5f);const auto* c=LabAccess::humanCorpse(r,*s.g,0);
+  check(was&&s.g->npcDeath(0).dead&&!s.g->npcRising(0)&&s.g->npcActors()[0].pose.clip==4&&c&&c->carcass.built(),"killed half way up he goes down for good");}
+ // 5. A save while he lies there, and one while he is on his way up.
+ for(bool half:{false,true}){Ring s(r,{{12,12}});s.run(.3f);balance::floor(*s.g,0,{0,1.4f});for(int i=0;i<900&&!s.g->npcRising(0);++i){s.tick();if(!half&&i>90)break;}if(half)s.run(1);
+  Ring t(r,{{12,12}});const bool read=LabAccess::decodeSave(*t.g,LabAccess::encodeSave(*s.g));const int a=LabAccess::actorField(*s.g,0,half?"rise_ms":"winded_ms"),b=LabAccess::actorField(*t.g,0,half?"rise_ms":"winded_ms");t.run(half?5.f:14.f);
+  check(read&&a>0&&a==b&&!t.g->npcIncapacitated(0)&&!t.g->npcRising(0),half?"saved half way up, he finishes it":"saved winded, he gets up after the load");}
+ // 6. Knocked over twice: the second time from where he is, not from where he was.
+ {Ring s(r,{{12,12}});upAgain(s,{0,1.6f});s.run(2.5f);const Vec2 at=s.g->npcActors()[0].pose.position;balance::floor(*s.g,0,{0,.6f});s.tick();const auto* c=LabAccess::humanCorpse(r,*s.g,0);const Point3 m=c?c->carcass.centre():Point3{};check(c&&length(Vec2{m.x,m.y}-at)<.6f&&m.z>.5f,"and he can be knocked over again, from where he is standing by then");}
+ o<<(ok?"ok\n":"FAILED\n");return ok;}
+bool getUpFilm(){auto r=std::make_unique<SoftwareRenderer>(800,450);
+ auto scene=[&](const char* name,Vec2 push,bool armed,Vec2 from){riseTold=1.4f;Ring s(*r,{{12,12}},60,true,armed);riseTold=-1;s.from=from;s.film=false;s.run(.3f);balance::floor(*s.g,0,push);s.film=true;s.run(1.1f);s.strip.clear();s.every=6;s.lookAt=s.g->npcActors()[0].pose.position;
+  s.frame=0;s.run(4.2f);s.save(name,6);};
+ scene("getup-back",{0,-1.5f},false,{2.6f,-1.6f});scene("getup-front",{0,1.5f},false,{2.6f,-1.6f});scene("getup-armed",{1.f,.9f},true,{-2.4f,1.9f});return true;}
+const bool getUpTube=add({.name="get-up",.summary="knocked over and up again: how long, which way up, no room, killed, saved, told (getup.txt)",.needsGpu=true,.standalone=getUps});
+const bool getUpFilmTube=add({.name="get-up-film",.summary="getting up as strips for judging (balance-getup-*.png)",.needsGpu=true,.standalone=getUpFilm});
 const bool balanceFilm=add({.name="balance-film",.summary="the balance scenes as strips for judging (balance-*.png)",.needsGpu=true,.standalone=film});
 }
 }

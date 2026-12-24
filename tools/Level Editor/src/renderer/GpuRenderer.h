@@ -51,6 +51,9 @@ public:
     bool pollStaticCache(int slot);
     bool cachePending(int slot,std::uint64_t key)const;
  void clearStaticCaches();
+ // Tests run without a window, and a window is what asks for the blocks. True when geometry now goes through staging.
+ bool useStagedStreams();
+ bool streamsUnderway()const;std::size_t streamPagesUsed()const;
  void dumpStaticCaches(const std::string&path)const;
  void dropStaticCache(int slot);
  // Lamp shadow maps still queued: a changed lamp set redraws a bounded
@@ -125,6 +128,10 @@ public:
  void useProbes(int level,const ProbeBake* bake,std::uint64_t key,Vec2 offset);
  bool reflectionsPending()const;
  std::uint64_t reflectionCaptures()const;
+ // Paint that arrives while you watch (Wetness.h growToward). The Builder's picture only.
+ void setLivePaint(bool on);
+ void forgetLivePaint();   // another campaign: nothing on screen was painted by this hand
+ bool livePaintMoving()const;
  void saveSunCascades(const char* prefix);
  std::uint64_t shadowFacesDrawn()const;
  std::uint64_t staticCacheHits()const;
@@ -193,7 +200,7 @@ public:
  // SteamVR is told to stretch that part (VrRuntime::submit bounds). Set before the first eye of a frame.
  void setVrRenderScale(float scale);
  std::pair<int,int> surfaceExtent()const;
- void present(const std::uint32_t* overlay,int overlayWidth,int overlayHeight,bool underwater,float sceneDim,float damageFlash,float shotKick,float alarm=0);
+ void present(const std::uint32_t* overlay,int overlayWidth,int overlayHeight,bool underwater,float sceneDim,float damageFlash,float shotKick,float alarm=0,const std::uint8_t* rowsWithInk=nullptr);   // rows: one byte a row, 0 where the overlay is all clear
  const std::string& adapter()const;
  static bool testEmissionMips();
  static bool testDiffuseMips();

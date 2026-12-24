@@ -285,6 +285,17 @@
       } else
         report << "NOTE: the carved cave had no floor below the land here; the cave case was not run\n";
     }
+    // The outline and the pointer agree on where a thing is, whatever shape the pane is.
+    for (const float shape : {.4f, .5625f, .9f, 1.3f, 2.f}) {
+      const retro::EditorLens lens{3, 4, 2.2f, .7f, -.35f, 1040, 1600, 900, shape};
+      for (const auto &p : {std::array{250.f, 200.f}, std::array{1400.f, 700.f}, std::array{800.f, 850.f}}) {
+        float dx, dy, dz, sx = 0, sy = 0;
+        lens.ray(p[0], p[1], dx, dy, dz);
+        require(lens.project(3 + dx * 5, 4 + dy * 5, 2.2f + dz * 5, sx, sy) && std::abs(sx - p[0]) < .5f && std::abs(sy - p[1]) < .5f,
+                "in a pane " + std::to_string(shape) + " as tall as wide, the outline is " + std::to_string(sy - p[1]) + " off the pointer");
+      }
+    }
+    pass("3D: the outline sits under the pointer in a wide pane and a tall one");
     if (pictures)
       ghostPictures();
     snap = savedSnap, smartSnap = savedSmart;

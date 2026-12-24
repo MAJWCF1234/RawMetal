@@ -14,12 +14,15 @@
 //    and through water: puddles and pools. The living it reaches are shocked, the dead twitch, and what burns may catch.
 //  - People and creatures, alive or dead, catch when they are in flames for most of a second. The living run about in it,
 //    lose their health to it and light what they blunder into; most go out by dying. The dead char.
+//  - So does the player, but he is given a chance: a second and a half in it to catch, a few seconds of it, and water,
+//    a bottle or patience to be rid of it.
+//  - A wooden door (DOOR leaf 3, or burns=1) catches from what burns against it, and in a minute or so is a doorway.
 //  - A curtain or a strap (CLOTH) burns bead by bead, up faster than across and across faster than down; a bead that is
 //    gone lets go of its neighbours, so what hung from it falls, still alight, on whatever is underneath.
 //  - A room where nothing is warm and nothing live is loose costs a glance at a flag.
 //
 // By hand, per prop (CLUTTER named fields): burns=0|1, conducts=0|1, alight=1 (burning when the map opens). A CLOTH takes
-// burns and alight, a CREATURE burns.
+// burns and alight, a DOOR that swings burns and alight, a CREATURE burns.
 #include "../core/Math.h"
 #include <vector>
 namespace retro::heat {
@@ -34,7 +37,7 @@ struct State {
  bool cold()const{return over<=0&&burnt<=0&&!alight;}
 };
 // Whose skin: somebody of the map's or a guard (Game::npcActors), a figure on the map's own track, a creature.
-enum class Flesh {Person,Figure,Creature};
+enum class Flesh {Person,Figure,Creature,Player};   // Player: by number, 0 this one
 // What of a fire there is to see: flames; steam (one put out, or water on hot metal); smoke alone (smouldering, a dead one).
 enum class Kind {Flame,Steam,Smoke};
 // Something burning, as the picture, the light and the sound want it (Game::fires): the middle of its base, in its
@@ -46,6 +49,7 @@ struct Told {
  struct Prop {unsigned id=0;float over=0,burnt=0;bool alight=false,live=false,wet=false;};
  struct Skin {int kind=0,index=0;float burnt=0;bool alight=false;};
  struct Rag {int index=0;std::vector<float> burnt;};
- std::vector<Prop> props;std::vector<Skin> skins;std::vector<Rag> rags;
+ struct Door {int index=0;float burnt=0;bool alight=false,gone=false;};
+ std::vector<Prop> props;std::vector<Skin> skins;std::vector<Rag> rags;std::vector<Door> doors;
 };
 }

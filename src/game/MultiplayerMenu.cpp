@@ -17,7 +17,7 @@ namespace retro {
 bool copyTextToClipboard(const std::string& text);
 namespace {
 enum Action:int{ActNone,ActQuick,ActBrowse,ActHost,ActJoin,ActCharacter,ActPlayerName,ActBack,ActQuickDeathmatch,ActQuickCoop,ActRefresh,ActMode,ActHideFull,
- ActLobby,ActHostMode,ActHostMap,ActHostPlayers,ActHostPrivate,ActHostName,ActHostGo,ActCopy,ActLeave,ActJoinField,ActJoinGo,ActClaire,ActLimitator,ActLeon,ActKit,ActNameKey};
+ ActLobby,ActHostMode,ActHostMap,ActHostPlayers,ActHostBots,ActHostAim,ActHostPrivate,ActHostRun,ActHostName,ActHostGo,ActCopy,ActLeave,ActJoinField,ActJoinGo,ActClaire,ActLimitator,ActLeon,ActKit,ActNameKey};
 constexpr int BrowseTop=355,BrowseRow=66,BrowseRows=6;   // the study's table: rows under the header at 326
 constexpr int NameColumns=10,NameRows=4;
 constexpr std::string_view NameLetters="1234567890abcdefghijklmnopqrstuvwxyz";
@@ -174,9 +174,14 @@ std::vector<TitleItem> Game::titleItems()const{
    row(Y,"MODE",net::modeName(m_hostDraft.mode),true,ActHostMode);
    row(Y+H,"MAP",haveMap?customCampaignName(m_hostDraft.map):"NONE ALLOWS THIS MODE",!maps.empty(),ActHostMap);
    row(Y+2*H,"PLAYERS",std::to_string(m_hostDraft.maxPlayers),true,ActHostPlayers);
-   row(Y+3*H,"PRIVATE",m_hostDraft.privateGame?"ON":"OFF",true,ActHostPrivate);
-   add(TitleItem::Field,X,Y+4*H,W,T,"NAME",m_hostDraft.name,true,ActHostName);
-   row(Y+5*H+G,busy?"OPENING THE LOBBY":"HOST GAME","",usable&&haveMap&&!m_hostDraft.name.empty(),ActHostGo);back(Y+6*H+G);break;}
+   {const bool dm=m_hostDraft.mode==net::Mode::Deathmatch;const auto* rules=haveMap?campaignMultiplayer(m_hostDraft.map):nullptr;const int own=rules?rules->bots:0;static constexpr const char* aims[]={"EASY","FAIR","DEADLY"};
+    const auto kept=!dm&&m_hostDraft.map>=0&&haveMap&&rules?runLabel(*m_customCampaigns[size_t(m_hostDraft.map)]):std::string();
+    if(!kept.empty())row(Y+3*H,"SAVED RUN",m_hostDraft.resume?"GO ON: "+kept:std::string("START A NEW ONE"),true,ActHostRun);   // the crew's own, from the last shift they finished
+    else row(Y+3*H,"COMPUTER PLAYERS",!dm?"NOT IN CO-OP":m_hostDraft.bots<0?(own?std::to_string(own)+", THE MAP'S":std::string("NONE")):m_hostDraft.bots?std::to_string(m_hostDraft.bots):std::string("NONE"),dm,ActHostBots);
+    row(Y+4*H,"THEIR AIM",aims[size_t(m_hostDraft.bots<0&&rules?rules->botSkill:m_hostDraft.botSkill)],dm&&(m_hostDraft.bots>0||own>0),ActHostAim);}
+   row(Y+5*H,"PRIVATE",m_hostDraft.privateGame?"ON":"OFF",true,ActHostPrivate);
+   add(TitleItem::Field,X,Y+6*H,W,T,"NAME",m_hostDraft.name,true,ActHostName);
+   row(Y+7*H+G,busy?"OPENING THE LOBBY":"HOST GAME","",usable&&haveMap&&!m_hostDraft.name.empty(),ActHostGo);back(Y+8*H+G);break;}
   case TitlePage::Lobby:{
    const bool code=m_netSession&&m_netSession->state()==net::SessionState::InLobby&&!m_netSession->lobby().joinCode.empty();
    add(TitleItem::Row,X,722,300,T,"COPY CODE",m_joinCopied>0?"COPIED":"",code,ActCopy);add(TitleItem::Row,X+330,722,260,T,"LEAVE LOBBY","",true,ActLeave);break;}
@@ -295,6 +300,10 @@ void Game::updateMultiplayerMenu(const InputState& input){
   case ActHostMap:if(change){const auto maps=hostableMaps(m_hostDraft.mode);if(maps.empty())return;int at=0;for(size_t i=0;i<maps.size();++i)if(maps[i]==m_hostDraft.map)at=int(i);
    m_hostDraft.map=maps[size_t((at+change+int(maps.size()))%int(maps.size()))];}return;
   case ActHostPlayers:if(change){m_hostDraft.maxPlayers+=change;if(m_hostDraft.maxPlayers>16)m_hostDraft.maxPlayers=2;if(m_hostDraft.maxPlayers<2)m_hostDraft.maxPlayers=16;}return;
+  case ActHostBots:if(change&&item.enabled){if(m_hostDraft.bots<0){const auto* rules=campaignMultiplayer(m_hostDraft.map);m_hostDraft.bots=rules?rules->bots:0;m_hostDraft.botSkill=rules?rules->botSkill:1;}
+   m_hostDraft.bots=(m_hostDraft.bots+(change>0?1:15))%16;}return;
+  case ActHostAim:if(change&&item.enabled){if(m_hostDraft.bots<0){const auto* rules=campaignMultiplayer(m_hostDraft.map);m_hostDraft.bots=rules?rules->bots:0;m_hostDraft.botSkill=rules?rules->botSkill:1;}m_hostDraft.botSkill=(m_hostDraft.botSkill+(change>0?1:2))%3;}return;
+  case ActHostRun:if(change)m_hostDraft.resume=!m_hostDraft.resume;return;
   case ActHostPrivate:if(change)m_hostDraft.privateGame=!m_hostDraft.privateGame;return;
   case ActMode:if(change){m_browseMode=(m_browseMode+(change>0?1:2))%3;browseRefresh();}return;
   case ActHideFull:if(change){m_browseHideFull=!m_browseHideFull;browseRefresh();}return;
@@ -413,11 +422,12 @@ bool Game::testMultiplayerMenu(std::ostream& report){
  check(host.sessionUsable()&&host.sessionWord()=="SIGNED IN","signed in on the hub after a tick");
  host.m_titleSelection=2;key(host,&InputState::menuAccept);check(host.titlePage()==TitlePage::Host,"HOST A GAME opens the host page");
  check(host.hostableMaps(net::Mode::Deathmatch).size()==1&&host.hostableMaps(net::Mode::Coop).size()==3,"maps offered by what each campaign's MULTIPLAYER record allows");
- // Rows: MODE, MAP, PLAYERS, PRIVATE, NAME, HOST GAME, BACK. Players stepped to 6 by the left key.
+ // Rows: MODE, MAP, PLAYERS, COMPUTER PLAYERS, THEIR AIM, PRIVATE, NAME, HOST GAME, BACK. Players stepped to 6 by the left key.
  host.m_titleSelection=2;for(int i=0;i<2;++i)key(host,&InputState::menuLeft);check(host.hostDraft().maxPlayers==6,"PLAYERS steps with left and right (8 to 6)");
- host.m_titleSelection=4;{InputState typed{};typed.textInput="\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\bThe Pit";tickUpdate(host,typed,1.f/60);tickUpdate(host,{},1.f/60);}
+ host.m_titleSelection=3;key(host,&InputState::menuRight);check(host.hostDraft().bots==1,"COMPUTER PLAYERS steps up from none");key(host,&InputState::menuLeft);check(host.hostDraft().bots==0,"and back");
+ host.m_titleSelection=6;{InputState typed{};typed.textInput="\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\bThe Pit";tickUpdate(host,typed,1.f/60);tickUpdate(host,{},1.f/60);}
  check(host.hostDraft().name=="The Pit","the game's name is typed into NAME");
- host.m_titleSelection=5;key(host,&InputState::menuAccept);tickUpdate(host,{},1.f/60);
+ host.m_titleSelection=7;key(host,&InputState::menuAccept);tickUpdate(host,{},1.f/60);
  for(int i=0;i<10;++i)tickUpdate(host,{},1.f/60);
  check(hostSession->state()==net::SessionState::InLobby&&!host.titleScreen()&&host.inMatch(),"HOST GAME opens a lobby and takes the host, who has the map, straight down into it");
  const std::string code=hostSession->lobby().joinCode;
@@ -442,9 +452,9 @@ bool Game::testMultiplayerMenu(std::ostream& report){
  check(!guest.titleScreen()&&guest.inMatch(),"a guest who has the map is welcomed and plays");
  guest.leaveMatch();for(int i=0;i<3;++i)tickUpdate(guest,{},1.f/60);
  check(guestSession->state()==net::SessionState::Ready&&!guest.inMatch(),"LEAVE MATCH takes the guest out of the game");
- // In a match the pause menu has no saving: its third row is the join code, its last leaves.
+ // In a match the pause menu has no saving: its fourth row is the join code, its last leaves.
  {host.m_titleScreen=false;host.m_matchView.active=true;host.m_paused=true;host.m_menuPage=MenuPage::Pause;host.m_menuFromTitle=false;host.m_menuSelection=PauseMatchCode;
-  key(host,&InputState::menuAccept);check(host.paused()&&host.menuPage()==MenuPage::Pause&&host.menuRows()==4,"in a match PAUSE has no SAVE GAME (its third row is the join code)");
+  key(host,&InputState::menuAccept);check(host.paused()&&host.menuPage()==MenuPage::Pause&&host.menuRows()==5,"in a match PAUSE has no SAVE GAME (its fourth row is the join code)");
   host.m_menuSelection=PauseMatchLeave;key(host,&InputState::menuAccept);
   check(host.titleScreen()&&host.titlePage()==TitlePage::Multiplayer&&hostSession->state()==net::SessionState::Ready&&!host.inMatch(),"LEAVE MATCH leaves the lobby and shows MULTIPLAYER");}
  return ok;

@@ -22,7 +22,7 @@ float density(const Clutter& c){
  const float bulk=c.mass()/volume(c);
  if(c.model<0)return floats(c)?450.f:2400.f;
  const float low=least(c.material());
- return floats(c)?std::clamp(bulk,low,880.f):std::max(bulk,low);}
+ return floats(c)?std::clamp(bulk,std::min(low,880.f),880.f):std::max(bulk,low);}
 float drag(const Clutter& c){const auto s=c.size();const float area=std::max({s[0]*s[1],s[0]*s[2],s[1]*s[2]});
  return std::clamp(.5f*WaterDensity*area/std::max(.05f,c.mass()),2.5f,14.f);}
 Result step(Clutter& c,float surface,float bed,float now,int seed,float dt,Vec2 lean){

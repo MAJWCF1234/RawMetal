@@ -49,6 +49,15 @@ Nothing below Session knows about the game. Nothing in the game knows about EOS.
 - **An arena can cover several maps.** A deathmatch takes the SPAWNs of `dmmap`, and of every map with a SPAWN that touches it edge to edge, directly or through others with one. SPAWNs on a map that does not touch are left out.
 - A bad value is refused with the line and the field named (src/world/CustomCampaign.cpp `readMultiplayerRecord`).
 - The fields ride on map 0 like every campaign-wide record's, so `exportRmc` writes them back as they were written, under CAMPAIGN.
+- **Computer players** (`MatchBots.cpp`): `bots=0..15` fills a deathmatch up to that many, `botskill=0..2` is how well they aim. The host's menu starts from the map's numbers and can change both.
+  - Each one is a slot the host plays: it walks the navigation grid, picks up guns, sees only what is in front of it and not behind a wall, and dies and comes back like anybody. Guests get it as an ordinary player and need nothing new.
+  - **How it thinks.** An empty gun and nothing to pick up sends it walking or into cover, never to a stop. It looks ten times a second and changes its mind eight times a second (`Bot::Plan`). Noticing somebody takes a moment, longer from the corner of the eye or far off (`noticed`). It remembers where they went and how fast, hears shots and running, and knows roughly where a hit came from. Out of sight it hunts, holds the corner, comes round another way or hides, depending on its nerve and patience, which come from its name.
+  - **Hurt, empty or outnumbered**, it looks for a place nearby that whoever is shooting cannot see (`botCover`), reloads there and comes back. It carries every gun it finds and picks by distance.
+  - **Aim** is a throw that lands near the target and settles, with a tremor that grows with movement (`botskill` scales both). It is never exactly on.
+  - **Routes** treat a shut door as a way through (`World::DoorPlan`); a plain graph query calls such a room a box. A thing it could not reach is left alone, twice as long each time.
+  - `engine.bots-arena`, `-industry`, `-easy` and `-deadly` in the lab play three-minute matches on the real maps and print what gives a bot away: time standing still, life length, rounds a kill, how much of the place it uses, time in each plan.
+  - Give them ideas with a DECISION (map-format.md).
+  - Somebody joining a full match takes a computer player's place. They are not counted as people in the lobby.
 - The Campaign Builder: the **Multiplayer** tab on the right sets the record in plain words and warns when deathmatch is on with fewer than 4 spawns on its map. The **Spawn** tool (People) places spawns: a ghost figure with an arrow follows the pointer on the plan and in 3D, R turns it, a click sets it down. tools/Level Editor/EDITOR.md has the rest.
 - The Starter Map shows it off: deathmatch in the Ground paint yard, with 8 spawns round its middle.
 - **Tests:** `--each-test=map-format` / `engine.map-format` (parse, defaults, refusals, round trip, the Starter Map's spawns); `RawMetalEditor.exe --multiplayer-test` (also inside `--editing-test`).
@@ -86,6 +95,7 @@ Nothing below Session knows about the game. Nothing in the game knows about EOS.
 - **State:**
   - Guests send their own state at 30 Hz; the host sends everyone's at 20 Hz. Both are unreliable, newest wins.
   - A player is 20 bytes in a snapshot (80 in VR, with the avatar pose): feet, angles, velocity, stance, weapon, shots, reload, life, torch and locker (protocol 2), health. A snapshot of 8 players is 170 bytes, and a guest's own state is 28. That is 3.3 KB/s down and 0.8 KB/s up per guest, and 23 KB/s out of the host to 7 guests. These are payload figures; EOS adds its own headers.
+  - Health is the host's to keep. A guest reporting less than the host has is a new wound (a fall, a hazard), except just after the host healed them (`Match::give`): for 1.5 s, or until they report the new number, only what they lost since counts.
   - Others are drawn 100 ms behind, in the host's clock.
   - Movement is the guest's own. The host refuses a move too fast or through a wall, and sends a correction. Every respawn and correction bumps the player's `life`, so older reports are ignored.
 - **Shots:**
@@ -94,12 +104,13 @@ Nothing below Session knows about the game. Nothing in the game knows about EOS.
   - Damage, hits, deaths and the shot's marks go to everyone.
 - **Deathmatch:**
   - No creatures.
-  - Players spawn at the map's SPAWN records, or on open floor spread from the start. A respawn comes after 3 s, at the spawn farthest from living opponents, with full health. Deathmatch starts bare: guns and ammunition are taken from the map, a taken pickup is gone from every screen, and it lies there again 30 s later (`Match::PickupRespawn`, on the host's word).
+  - Players spawn at the map's SPAWN records, or on open floor spread from the start. A respawn comes after 3 s, at the spawn farthest from living opponents, with full health. Deathmatch starts bare: guns and ammunition are taken from the map, a taken pickup is gone from every screen, and it lies there again 30 s later, or after the map's own `respawn=` (`Match::PickupRespawn`, `Game::restockPickups`, on the host's word). Guests count too, so whoever inherits the match carries on from the same second.
+  - A co-op map with `downed=bleed` has no timed respawn: players bleed, go down and are dragged to a med bay ([operations.md](operations.md)). `Match::crewFall` asks before a death, `Match::watchCrew` is the view of whoever is down.
   - The frag or time limit ends the round, and the host starts the next 10 s later.
 - **Co-op:**
   - Guests' minds and scripts are off (`Game::m_netCreaturesRemote`, `m_netScriptsOff`): creatures, guards, civilians, escorts and engineers think on the host only, and scripts run there. Each guest is sent the creatures (15 Hz) and doors (5 Hz) of the map it stands on and the maps stitched beside it, and the people (10 Hz).
   - Players may be on different maps at once: see "Several maps at once" below.
-  - Pickups taken and doors used go both ways.
+  - Pickups taken and doors used go both ways, on every map, loaded or not. One with `respawn=` comes back for everyone on the host's word (`PickupBack`); its clock does not stop for the host's inventory.
   - The host changing map does not move anyone: every map with a player on it runs. With `COOPFOLLOW ON` (host console) the host places the guests who were on the map it left beside it.
   - A downed player returns beside the host after 10 s. Friendly fire follows the map's setting.
   - The host's minds know every player: see "One path" below.
@@ -120,11 +131,14 @@ Single player and co-op run the same code. Scripts, creatures and people read `G
 - **Not sent:** the scripted breach of map 14's receiving bay runs on each machine as before.
 - **The host leaves:** in deathmatch the new host carries on from its own state, and the others hello it again. In co-op the guests' match ends with the line "The host left the game".
 
-## What a guest sees, hears and does (src/net/MatchWorld.cpp; protocol 9)
+## What a guest sees, hears and does (src/net/MatchWorld.cpp; protocol 11)
 A guest runs no minds, no heat and no scripts, so everything those would have shown or sounded like is sent. Everything goes only to the guests on that map or beside it.
 - **Hands on people** (Hand, HandPose): a guest's choke (F), hold (E), release, knock-out, kill, order (Follow, Wait), stowing a body in a locker and answers in a conversation are asked of the host, which checks that the guest is near enough and that the man can be taken (a guard already on alert cannot), and does them. A held guard carries his holder's number (`restraint_by`), so `heldNpc()` is only ever this player's own man. While he is held the guest says where he is 15 times a second; if the holder dies, leaves or goes quiet for 2 s, the man is dropped, out cold. The guest believes its own hands for 0.9 s, so a grab does not slip while the news travels.
 - **Conversations:** the man stops for a guest as he does for the host. The states a reply sets and a squad's stance are the host's, so they count for everyone.
-- **Fires** (Fires, 5 Hz; Burnt, when it changes): the flames as they are drawn, and what the heat did to props, people and cloth. The guest draws, lights and sounds them, burns oil puddles down and lets burnt cloth go. Fire and electric current on the host hurt every player who touches them, in deathmatch too.
+- **Fires** (Fires, 5 Hz; Burnt, when it changes): the flames as they are drawn, and what the heat did to props, people and cloth. The guest draws, lights and sounds them, burns oil puddles down, lets burnt cloth go and loses the doors that burn through. A guest who catches fire sees his flames at his own feet. Fire and electric current on the host hurt every player who touches them, in deathmatch too.
+- **Puddles** (when they change): what is spilt on the host's floors is on the guest's, by kind, place and amount. **Doors** carry a second bit: broken, or burnt through, so a door a Brute took down is down for everyone.
+- **Dents** (when they change, and every so often): each map's bent props and doors. A guest's own shots at a door go to the host as a prop blow of kind 2.
+- **Photo mode and shown cameras:** each player's own. A co-op match runs on while somebody takes a picture, and they stand idle; deathmatch refuses photo mode. A shown camera plays on each machine when the host's state reaches it.
 - **Sounds** (Heard): monsters, guards, radio, NPC gunfire and things falling, to each guest within earshot, at most 14 a frame. Speech and gunshots go reliably. A sound the guest already made itself (within 1.6 m and 0.7 s) is not played twice. A `SoundEvent` marked `told` is one every machine has already: it is never passed on. NPC voices are chosen on the host only.
 - **Blasts** (Blast): a barrel or grenade goes off for everyone; the guest shows it, and the harm is the host's.
 - **Grenades and drones** (12 Hz, only while there are any); men knocked off their balance (Upset); arcs of current (Arc).
@@ -132,7 +146,8 @@ A guest runs no minds, no heat and no scripts, so everything those would have sh
 - **Push crates** (CrateShove): a guest's shoulder is worked on the host. Crates slide on every occupied map, and none slides into a player.
 - **Water and cloth:** every machine wades, splashes and brushes curtains for every player it can see.
 - **Bandwidth:** `--net-test` measured under 3 KB/s to each of two guests, for everything, with three crates burning.
-- **Not yet:** cloth on a map the host is not on does not burn; VR body shoves on people stay on the guest's own machine.
+- **Cloth on other maps:** a co-op host hangs the cloth of every occupied map (`Game::clothsOn`, turned in with the map by `ChunkFrame`) and steps another map's only while fire is at it (`Game::clothStirs`), so it burns there as it does in front of him.
+- **Shouldering people aside:** a prop of 8 kg or more that a guest carries into someone moves them on the host too (`Match::handlePropState` runs `Game::pushBodiesFromCarried` on a copy, so the prop stays where the guest's hand says).
 
 ## Several maps at once (co-op; src/game/ForeignChunks.cpp, MatchPlay.cpp `trackLevels`)
 The host runs every map a player stands on, not only its own.
@@ -143,7 +158,8 @@ The host runs every map a player stands on, not only its own.
 - **What a guest is sent:** the creatures and doors of its map and of the maps beside it (`seesLevel`); a Creatures message carries the list's size, so a creature the guest's own crossing carried along is dropped. Shots on another map are traced in that map's frame and their marks reach only players who can see that map. A guest's lever on another map is worked in that map's frame. A guest's footsteps are heard on its own map.
 - **A guest leaving a map:** a guest walks over a seam on its own; the host takes the new map (its own reports change map with a continuous world position) and makes it resident. Nothing pulls it back.
 - **Frame cost** (`--net-test`, lab build, one host and three guests, six hunting creatures on each map): 0.85 ms with one occupied map, 0.64 ms with two, 1.26 ms with four. A frame for another map costs its creatures' and people's thinking; props and doors of every resident map ran before.
-- **Not yet:** engineers' drones and guard grenades think in the host's own frame only; a guest on another map is not their target. A hunter crossing a seam after a player follows the host only.
+- **Drones and grenades:** each is run by exactly one frame (`Game::frameFor`): its map's own if that is occupied, else the host's if he is on it or beside it, else an occupied map's beside it. A grenade keeps the map it is on (state `map`), because maps may share an origin.
+- **What follows a player over a seam:** a hunter, or anything in full chase within 12 m, comes through after the player it is hunting, host or guest (`Game::chaseThrough`, called by `Match::syncBodies` when a guest walks over; not for a teleport or a respawn). One hunting a guest does not leave with the host.
 
 ## Props (src/net/MatchProps.cpp; deathmatch and co-op)
 The host's props are the truth.
@@ -155,7 +171,9 @@ The host's props are the truth.
 - **Liquids:** a bottle's level rides in PropState; a broken bottle spills on every machine as it breaks; pouring from a tipped bottle runs on each machine from the pose it was sent.
 - **Single player:** none of this runs; with no match props behave exactly as before.
 - **Bandwidth** (payload): a prop in PropState is 13 bytes (14 with liquid). Fifty props awake on a guest's map: 657 bytes a tick, 9.6 KB/s at most; `--net-test` measured 9.0 KB/s while fifty knocked crates fell. At rest a map costs eight props a tick (1.6 KB/s). Up, a guest carrying something sends 15 bytes at 30 Hz (0.44 KB/s); PropThrow is 45 bytes, PropKnock 33.
-- **Not yet:** in deathmatch only the host's own body pushes props by walking (guests' hands, throws, blows and shots still go through the host); VR hand shoves without a grab are the guest's own; containers' contents are props and follow as props, not as one.
+- **Walking into a prop** pushes it on the host in deathmatch as in co-op.
+- **VR hands:** a guest's open hand pushes props under 12 kg on the host (`Game::m_netReaches`, a small ball per hand chasing the last report; `VrHands.cpp`). The guest sees the prop move once the host has moved it. Tested with scripted hands, not with a headset.
+- **Not yet:** containers' contents are props and follow as props, not as one.
 - **VR:** main hands the solved `AvatarPose` to `Game::setNetAvatar` each frame in a match.
 
 ## Chat and voice (src/net/MatchChat.cpp, src/game/SettingsMenu.cpp, EosSession's voice section)

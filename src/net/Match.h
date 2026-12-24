@@ -9,6 +9,7 @@
 #include "NetTypes.h"
 #include "../audio/Sound.h"
 #include "../world/SkinbotWalker.h"
+#include <functional>
 #include <array>
 #include <cstdint>
 #include <deque>
@@ -19,11 +20,12 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-namespace retro { class Game; struct InputState; struct CustomCampaign; class World; struct Clutter; struct SoundEvent; }
+namespace retro { class Game; struct LabAccess; struct InputState; struct CustomCampaign; class World; struct Clutter; struct SoundEvent; }
 namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
-constexpr std::uint16_t ProtocolVersion=9;      // 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
+constexpr int BenchMark=254;                   // a Death that is nobody's: a late joiner sitting out the shift
+constexpr std::uint16_t ProtocolVersion=12;     // 12: a message brings its voice. 11: dents. 10: broken and burning doors, puddles. 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)
 constexpr int MaxSlots=16;
@@ -55,6 +57,7 @@ class Match{
 public:
  explicit Match(Game& game);
  ~Match();
+ std::string selfName()const;   // as everybody else reads it
  // Once a frame from Game::update, after the game's own frame: reads the packets, runs the host's rules or the
  // guest's side, sends what is due, and fills remotePlayers and matchView.
  void update(const InputState& input,float dt);
@@ -84,12 +87,13 @@ private:
  enum class Phase{Joining,Downloading,Playing,Ended};
  struct Sample{float t=0;NetPlayerState s;};
  struct Slot{
-  bool used=false,ready=false,spawned=false,host=false;
+  bool used=false,ready=false,spawned=false,host=false,bot=false;
   PeerId peer;std::string name;int character=0,frags=0,deaths=0,pingMs=-1;
   std::deque<Sample> history;            // host clock seconds; the newest last
   NetPlayerState latest;bool haveState=false;
   float health=100;bool alive=true;float respawnIn=-1,deathAt=-1;std::uint8_t life=0;
-  float acceptedAt=-1,correctCooldown=0,spawnGrace=0,lastShotAt=-99;std::uint8_t lastShots=0;
+  float acceptedAt=-1,correctCooldown=0,spawnGrace=0,lastShotAt=-99,oldHealth=0,oldHealthLeft=0;   // oldHealth: what they had before we gave them some (Match::give)
+  std::uint8_t lastShots=0;
   // Their feet as this machine hears them (remoteFootstep), from the drawn state: no packet per step.
   struct Feet{bool have=false,grounded=true;Point3 last{};float stride=0,air=0;unsigned take=0;std::uint8_t life=0;} feet;
   std::uint16_t seq=0;bool seqSeen=false;
@@ -121,6 +125,36 @@ private:
  int freeSlot(int hint)const;
  // MatchPlay.cpp
  void hostFrame(float dt);
+ // MatchBots.cpp: a deathmatch's computer players, the host's to think for.
+ struct Bot{
+  // Roam: nobody about. Shop: wants something off the floor. Fight: can see them. The rest is what it does about somebody
+  // it cannot see any more: Hunt goes after them, Hold keeps its gun on the corner, Flank comes round, Hide wants a minute.
+  // Told: somebody put a DECISION down here, and it picked one of the things there.
+  enum class Plan:unsigned char{Roam,Shop,Fight,Hunt,Hold,Flank,Hide,Told};
+  unsigned seed=1;Plan plan=Plan::Roam;
+  int gun=0,loaded=0,spare=0,target=-1,lastLevel=0,goalLevel=0,goalItem=-1,goalSpot=-1,hitBy=-1,crowd=0,burst=0;
+  bool goal=false,fetching=false,crouch=false,sprint=false;Point3 goalAt{},lastSeen{};Vec2 was{},lastVelocity{},pace{},way{};
+  struct Gate{Vec2 at{};float z=0,shut=0;};int noWay=0;
+  struct Held{bool have=false;int loaded=0,spare=0;};std::array<Held,5> guns{};   // the ones on its back; the one in its hands is loaded and spare
+  std::array<float,MaxSlots> noticed{};                                          // 0 to 1: how sure it is that it is looking at somebody
+  float nerve=-1,patience=.5f;                                                   // who it is, from its name: the same every night
+  float look=0,think=0,route=0,cool=0,reload=-1,swap=0,away=0,strafe=0,side=1,stuck=0,track=0,fall=0,heardAt=-99,seenAt=-99,hitAt=-99,health=100,until=0,hideAgain=0;
+  float aimYaw=0,aimPitch=0,turnYaw=0,turnPitch=0,offYaw=0,offPitch=0,shakeYaw=0,shakePitch=0,glance=0,glanceYaw=0,glanceFor=0,breath=1;
+  std::map<std::pair<int,int>,std::vector<Gate>> gates;   // where two maps are open to each other
+  std::map<std::pair<int,int>,float> shunUntil;           // things it could not get to, and when to try again
+  std::map<std::pair<int,int>,int> missed;                // how many times it could not
+  std::map<int,float> visited;                            // when it was last at each place it wanders to
+  int choice=-1,choiceLevel=0;bool choiceThere=false;std::map<std::pair<int,int>,float> pondered;   // what it picked, and when to think at each point again
+ };
+ void keepBots();
+ void driveBot(int slot,float dt);
+ bool botCover(int slot,Bot& bot,Point3 threat,Point3& spot);          // near enough to run to, and they cannot see it
+ bool botAngle(int slot,Bot& bot,Point3 on,int level,Point3& spot);    // sees `on`, from another side
+ void botHands(Bot& bot,int gun);
+ bool botSees(int level,Point3 from,Point3 to)const;
+ bool botWay(int slot,Bot& bot,int level,Point3 goal,Vec2& step);
+ static float botDice(Bot& bot);
+ std::map<int,Bot> m_bots;int m_botsWanted=0,m_botSkill=1;
  void guestFrame(float dt);
  void handleState(const Packet& p);
  void handleEvent(const Packet& p);
@@ -131,6 +165,9 @@ private:
  void damage(int victim,int attacker,float amount,int weapon);
  void registerDeath(int victim,int killer,int weapon);
  void respawn(int slot);
+ void crewMoved(int slot,int level,Point3 world);
+ void standUp(int level,Point3 world,float yaw,float health);
+ void watchCrew();bool m_watchFire=false;
  void applySpawn(int level,Point3 world,float yaw);
  void teleportLocal(int level,Point3 world);
  void placePlayer(int slot,int level,Point3 world);   // the host moves a player (a correction they cannot refuse)
@@ -147,6 +184,8 @@ private:
  bool settleSpawn(Spawn& spawn)const;
  void roundOver();
  void newRound();
+ void crewOrders();                 // what Operations.cpp wants done to somebody's body (co-op, downed=bleed)
+ void raise(int slot,float health);void give(int slot,float health); // on their feet where they lie, with what they were carrying
  void sendSnapshot();
  void sendGuestState();
  void sendCreatures();
@@ -156,12 +195,8 @@ private:
  void smoothSkinbots(float dt);
  void sendDoors();
  void trackPickups();
- // Deathmatch: what is taken from the map is back after PickupRespawn seconds, on the host's word.
+ // Deathmatch: what the map gave no respawn= of its own is back after this many seconds (Game::restockPickups).
  static constexpr float PickupRespawn=30.f;
- struct GonePickup{int level,index;float age;};
- std::vector<GonePickup> m_pickupGone;
- void markPickupGone(int level,int index);
- void pickupRespawns(float dt);
  void trackDoors(float dt);
  void smoothCreatures(float dt);
  void clearCreatures();
@@ -235,7 +270,7 @@ private:
  // MatchWorld.cpp: fires and what they leave, what the world sounds like, blasts, grenades, drones, men knocked about, what
  // is broken, push crates; and a guest's hands on the host's people.
  struct World_{
-  struct Level{int fireLast=0;std::uint64_t burntHash=0,mapHash=0;float burntAt=-99,mapAt=-99;};
+  struct Level{int fireLast=0;std::uint64_t burntHash=0,mapHash=0,spiltHash=0,dentHash=0;float dentAt=-99,burntAt=-99,mapAt=-99,spiltAt=-99;};
   struct Hold{std::size_t actor=0;int slot=0;float heard=0;};struct Later{std::size_t actor=0;float at=0;};
   struct Recent{Sound sound{};Vec2 world{};float t=0;int speech=-1;};struct Queued{float t=0;int level=0;SoundEvent event;};
   std::vector<Level> levels;float fireTimer=0,burntTimer=0,mapTimer=0,thrownTimer=0;int grenadeLast=0,droneLast=0;std::size_t soundBytes=0;
@@ -293,9 +328,15 @@ private:
  void sendBodyPoses();
  void sendBodyPose(const NetBodyPose& pose,int except);
  void readBodyPose(wire::Reader& reader,int sender);
- friend class retro::Game;
+ friend class retro::Game;friend struct retro::LabAccess;
  friend bool testMatch(std::ostream& report);
+ friend bool botsAlone(const std::filesystem::path&,int,int,const std::function<void(Game&)>&);
+ friend bool testBots(std::ostream&,const std::filesystem::path&,int,int,int);
+ static bool alone(const std::filesystem::path& map,int count,int seconds,const std::function<void(Game&)>& each);
+ static bool botMatch(std::ostream& report,const std::filesystem::path& map,int count,int seconds,int skill);
 };
 // --net-test: matches over a LoopbackHub, several Games in one process.
 bool testMatch(std::ostream& report);
+bool botsAlone(const std::filesystem::path& map,int count,int seconds,const std::function<void(Game&)>& each);   // computer players and nobody else
+bool testBots(std::ostream& report,const std::filesystem::path& map,int count,int seconds,int skill);
 }

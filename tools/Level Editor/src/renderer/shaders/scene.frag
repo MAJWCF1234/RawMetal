@@ -169,12 +169,7 @@ const float ProbeGain=3.1; // LightProbes.h ProbeGain
 #define LookC lampGrid.reflections[143]
 // The fill arriving at a surface at p facing n (unit), read half a cell out along n so a face never
 // reads the probes behind it; a<0 where no map's grid covers p.
-vec4 probeIrradiance(vec3 p,vec3 n){
- int count=int(lampGrid.probeInfo.x);
- for(int i=0;i<count;++i){
-  vec4 a=lampGrid.probeVolumes[2*i],b=lampGrid.probeVolumes[2*i+1];
-  vec3 local=p-a.xyz;
-  if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0||local.z<-2.0||local.z>b.y*a.w+2.0)continue;
+vec4 probeVolume(vec4 a,vec4 b,vec3 local,vec3 n){
   vec3 q=local+n*vec3(0.5,0.5,0.5*a.w);
   vec3 f=clamp(vec3(q.x-0.5,q.y-0.5,q.z/a.w-0.5),vec3(0.0),vec3(23.0,23.0,b.y-1.0))+0.5;
   vec3 base=vec3(f.x/144.0,(f.y+24.0*b.x)/192.0,f.z/48.0);
@@ -183,6 +178,23 @@ vec4 probeIrradiance(vec3 p,vec3 n){
   vec4 sy=texture(probeAtlas,base+vec3(n.y>=0.0?48.0/144.0:72.0/144.0,0.0,0.0));
   vec4 sz=texture(probeAtlas,base+vec3(n.z>=0.0?96.0/144.0:120.0/144.0,0.0,0.0));
   return sx*w.x+sy*w.y+sz*w.z;
+}
+vec4 probeIrradiance(vec3 p,vec3 n){
+ int count=int(lampGrid.probeInfo.x);
+ for(int i=0;i<count;++i){
+  vec4 a=lampGrid.probeVolumes[2*i],b=lampGrid.probeVolumes[2*i+1];
+  vec3 local=p-a.xyz;
+  if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0||local.z<-2.0||local.z>b.y*a.w+2.0)continue;
+  vec4 fill=probeVolume(a,b,local,n);
+  // In a doorway between two maps each has its own idea of the light, and the line showed on the floor. Half and half on
+  // the sill, each its own again a metre in. Everywhere else is a wall away from the edge and never gets here.
+  vec2 edge=min(local.xy,24.0-local.xy);
+  if(min(edge.x,edge.y)<1.0)for(int j=0;j<count;++j){if(j==i)continue;
+   vec4 c=lampGrid.probeVolumes[2*j],d=lampGrid.probeVolumes[2*j+1];vec3 other=p-c.xyz;
+   vec2 past=max(-other.xy,other.xy-24.0);float out_=max(past.x,past.y);
+   if(out_>=1.0||other.z<-2.0||other.z>d.y*c.w+2.0)continue;
+   vec4 theirs=probeVolume(c,d,other,n);if(theirs.w>=0.0&&fill.w>=0.0)fill=mix(fill,theirs,0.5*(1.0-max(out_,0.0)));break;}
+  return fill;
  }
  return vec4(-1.0);
 }
@@ -326,6 +338,9 @@ vec4 waveAt(vec2 p){
  if(lampGrid.water[0].y<0.5)return vec4(0.0);
  vec2 at=(p-lampGrid.water[1].xy)/(lampGrid.water[1].z*lampGrid.water[1].w);if(any(lessThan(at,vec2(0.0)))||any(greaterThan(at,vec2(1.0))))return vec4(0.0);
  return textureLod(waveMap,at,0.0)*vec4(0.25,2.0,2.0,1.0);}
+// The table is full, so the current rides in with the foam: foam plus four times a code, six bits each way, an eighth of a
+// metre a second a step (SoftwareRenderer.cpp flowCode). Sorry.
+vec2 waterRun(float packedFoam){float code=floor(packedFoam*0.25);return (vec2(mod(code,64.0),floor(code/64.0))-32.0)*0.125;}
 vec2 waterSlope(vec2 p,float waves,float away){
  float t=lampGrid.eye.w;
  vec2 a=texture(normalMap,p*0.31+vec2(t*0.019,-t*0.013)).xy;
@@ -751,12 +766,12 @@ void main(){
  // on top is post.frag's job: it gets the lean of the surface instead of a finish.
  if(WaterPart==2&&surface.z>=3.0&&surface.z<4.0&&lampGrid.water[0].w>0.5&&view.effects.w>0.5){
   int basin=waterAt(worldPos,0.2);
-  vec4 body=basin<0?vec4(worldPos.z,worldPos.z-0.5,1.0,1.0):WaterRow(basin,1),take=basin<0?vec4(0.5,0.2,0.15,9.0):WaterRow(basin,2),give=basin<0?vec4(0.03,0.09,0.1,0.0):WaterRow(basin,3);
+  vec4 body=basin<0?vec4(worldPos.z,worldPos.z-0.5,1.0,8321.0):WaterRow(basin,1),take=basin<0?vec4(0.5,0.2,0.15,9.0):WaterRow(basin,2),give=basin<0?vec4(0.03,0.09,0.1,0.0):WaterRow(basin,3);
   vec3 toWater=worldPos-view.eyeYaw.xyz;float away=length(toWater),flatDepth=max((toWater.x*view.eyeYaw.w+toWater.y*view.basis.x)*view.basis.y+toWater.z*view.basis.z,0.02);
   float stretch=away/flatDepth,t0=lampGrid.eye.w;bool below=toWater.z>0.0;
   vec2 size=vec2(textureSize(sceneDepth,0)),here=gl_FragCoord.xy/size;
   // The waves are honest and so are nearly invisible: a real ring is a millimetre high a second later. Lean on them.
-  vec4 wave=waveAt(worldPos.xy);vec2 lean=waterSlope(worldPos.xy,body.z,away)+wave.yz*2.4;
+  vec4 wave=waveAt(worldPos.xy);vec2 run=waterRun(body.w);body.w=mod(body.w,4.0);vec2 lean=waterSlope(worldPos.xy-run*t0,body.z,away)+wave.yz*2.4;
   // Straight through first: how deep it is here says how far the bed may slide. A shift that lands on something in front
   // of the water (a rail, a leg) is no use, so it is halved, then dropped.
   float behind=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).a;behind=behind>0.0?behind:1000.0;
@@ -817,6 +832,8 @@ void main(){
   smudge=mix(surfaceMapped?0.85:0.5,1.0,smoothstep(0.25,0.75,detailNoise(gp*3.3+vec2(9.1,4.7))));
   // And one at the size of a room: where a wall was scrubbed once and where nobody bothered.
   float broad=detailNoise(gp*0.43+vec2(5.3,8.9))*0.7+detailNoise(gp*1.1+vec2(1.9,6.1))*0.3;materialRoughness=clamp(materialRoughness*mix(0.72,1.22,smoothstep(0.25,0.75,broad)),0.02,1.0);}
+ // Black you can see through is a shadow. Shadows do not shine: on a wet road under a white sky they came out paler than the road.
+ if(color.a<0.99&&max(color.r,max(color.g,color.b))<=0.0)smudge=0.0;
  // Resonance crystal reads as mineral: the body's flat cyan pulled toward a deep cold grey-teal and
  // lit like polished stone; the glow is added below, concentrated in the cores.
  if(crystal){float l=dot(color.rgb,vec3(0.2126,0.7152,0.0722));color.rgb=mix(vec3(l),color.rgb,0.45)*vec3(0.5,0.7,0.8);}
@@ -1329,7 +1346,16 @@ void main(){
    // white. A few facets catch the eye and glint as it moves.
    vec3 Ng=normalize(cross(dx,dy)),V=normalize(view.eyeYaw.xyz-worldPos);if(dot(Ng,V)<0.0)Ng=-Ng;
    float NoV=max(dot(Ng,V),0.0),l=dot(glow,vec3(0.2126,0.7152,0.0722));
-   float core=NoV*NoV;glow=(mix(vec3(l),glow,0.85)*mix(0.1,1.0,core)+vec3(l*l*0.3)*core*core)*0.72*LookC.z;
+   // And it is a stone, not a lamp with a cyan shade: look into it and there are clouds and old breaks at different depths,
+   // each face passes on its own share, and the skin of it shows you the room.
+   vec3 into=refract(-V,Ng,0.64);float cloud=0.0,flaw=0.0;
+   for(int k=0;k<4;++k){vec3 q=worldPos+into*(0.03+0.07*float(k)+0.02*float(k*k));
+    float a=detailNoise(q.xy*2.7+q.z*vec2(1.9,2.6))*0.6+detailNoise(q.yz*6.1+q.x*vec2(2.7,1.3))*0.4;cloud+=a*0.25;
+    float crack=abs(detailNoise(q.xz*3.7+q.y*vec2(3.1,1.7)+float(k)*5.3)-0.5);flaw+=smoothstep(0.035,0.0,crack)*(1.0-0.2*float(k));}
+   vec3 face=floor(Ng*9.0+0.5);float share=0.45+0.75*fract(sin(dot(face,vec3(12.9898,78.233,37.719)))*43758.5453);
+   float core=NoV*NoV,inner=mix(0.08,1.15,smoothstep(0.34,0.66,cloud))*share;
+   glow=(mix(vec3(l),glow,0.85)*mix(0.1,1.0,core)*inner+vec3(l*l*0.3)*core*core*inner+vec3(0.30,0.72,0.86)*l*flaw*0.22*NoV)*0.72*LookC.z;
+   {float sky;vec4 room=probeReflection(worldPos,reflect(-V,Ng),0.10,sky);if(room.a>0.0)result+=room.rgb*room.a*(0.05+0.95*pow(1.0-NoV,5.0));}
    float rim=pow(1.0-NoV,3.0);result+=vec3(0.16,0.42,0.56)*rim*(0.12+0.5*l);
    vec2 cell=floor(sampleUV*vec2(textureSize(colorMap,0))/6.0);float glint=fract(sin(dot(cell,vec2(12.9898,78.233))+floor(dot(V,vec3(7.1,5.3,3.7))*3.0))*43758.5453);
    result+=vec3(0.75,0.95,1.0)*smoothstep(0.985,1.0,glint)*(0.4+l)*NoV;

@@ -72,7 +72,7 @@ void SoftwareRenderer::updateBodyGrab(const Game& game){
   view.snagged=gap.x*gap.x+gap.y*gap.y+gap.z*gap.z>1.3f*1.3f&&!coming?view.snagged+dt:0.f;if(view.snagged>.6f)report.status=Game::GrabSnagged;
   game.reportBodyGrab(report);
  }else{view.tail-=dt;if(body->asleep())view.tail=0;}
- {std::vector<Carcass::Solid> solids;corpseSolids(game,view.level,body->centre(),body->radius(),-1,solids);body->solids(std::move(solids));}
+ {std::vector<Carcass::Solid> solids;corpseSolids(game,view.level,body->centre(),body->radius(),-1,solids);body->solids(std::move(solids));corpseLands(game,view.level,body->centre(),body->radius(),*body);}
  view.owed=std::clamp(view.owed,body->age(),body->age()+.1f)+dt;advanceCorpse(*body,w,view.owed,true);
  // Seen or not, it stays this body: drawing it is what keeps it otherwise.
  if(!view.creature){const auto it=m_corpses.find(view.slot);if(it!=m_corpses.end())it->second.seen=now;}

@@ -169,10 +169,11 @@ static int dialogueVoiceClip(const DialogueNode& node){
  return -1;
 }
 // Play a recorded line from a spot in this map. Silently does nothing if the line isn't baked.
-void Game::speakLine(std::string_view line,Point3 at){
+float Game::speakLine(std::string_view line,Point3 at){
  for(size_t clip=0;clip<NpcVoiceClips.size();++clip)if(line==NpcVoiceClips[clip].line){
   std::erase_if(m_sounds,[&](const auto&event){return event.speech>=0&&event.speaker==100000;});
-  m_sounds.push_back({Sound::WorkerDying,{at.x,at.y},.95f,1,true,22,at.z,int(clip),100000,3});return;}
+  m_sounds.push_back({Sound::WorkerDying,{at.x,at.y},.95f,1,true,22,at.z,int(clip),100000,3});return NpcVoiceClips[clip].seconds;}
+ return 0;
 }
 // The ally in front of you that you can talk to, or -1.
 int Game::nearbyTalkingCreature()const{

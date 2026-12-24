@@ -565,10 +565,10 @@ ZONE|0|1|4.8|22.9|8.8|FIELD MEASUREMENT / GALLERY|-1000|1000
 ZONE|0|0|0|24|24|FIELD MEASUREMENT|-1000|1000
 TERMINAL|0|3.3|4.4|0|0|FIELD KIT / SIGN-OUT|01:50 LAB 4: R-47 ON LOAN FOR THE BENCH TEST. 1 HAND LAMP. IN HER HAND: BACK BY THREE.|02:05 DUNNE: 2 METERS, 1 RECORDER, CHASE RIG KEY. NOTHING SIGNED BACK IN.||0||3.1415927|2||0.9
 TERMINAL|0|1.02|3.75|1.4499998|0|BODY SURVEY / THIS WEEK|LAB 4 (ENERGY DIAG.): MON 0.03, WED 0.04, FRI 0.06 CELL EQ. TIER 2 STOPS AT 0.05. SCREENING DUE.|PER I.I. FORMAT: ALL STAFF FIELDS IN CELL EQUIVALENTS. NAMES ON THE COPY THAT GOES UP ONLY.||0||1.5707964|2|1
-TERMINAL|0|20.08|2.35|0|0|SURVEY / MIRROR TO I.I.|EVERY READING COPIED TO INTERNAL INVESTIGATIONS AS TAKEN. 214 STAFF ON FILE.|03:02 FILE CALLED UP IN FULL BY I.I. 03:02 LOCAL COPY DELETED.||0||3.1415927|desk=1
+TERMINAL|0|20.08|2.35|0|0|SURVEY / MIRROR TO I.I.|EVERY READING COPIED TO INTERNAL INVESTIGATIONS AS TAKEN. 214 STAFF ON FILE.|03:02 FILE CALLED UP IN FULL BY I.I. 03:02 LOCAL COPY DELETED.||0||3.1415927
 TERMINAL|0|19.3|1.02|1.4499998|0|PAN MAP / 01:50|R-46 TURNS TO A LIGHT BEFORE THE METERS DO. ONLY A LIGHT THAT MOVES. THE PLANT'S OWN LAMPS IT IGNORES.|WE STOPPED CALIBRATING THE METERS. WE CALIBRATE THE DOG.||0||0|2|1
 TERMINAL|0|15.2|8.78|1.4499998|0|PAN ENTRY / 02:10|DUNNE WENT IN FOR HIS SECOND METER WITH THE TORCH IN HIS TEETH. R-46 IS OUT OF ITS PEN.|NOBODY GOES IN. IF YOU HAVE TO, GO DARK AND GO SLOW. IT HEARS BOOTS.||0||3.1415927|2|1
-TERMINAL|0|8.98|7.6|0|0|FIELD RECORDER / TAPE 46-11|02:02 / DUNNE. LAST TAPE IN THE MACHINE.|E / PLAY.|anl_fm_tape|0||3.1415927|desk=1
+TERMINAL|0|8.98|7.6|0|0|FIELD RECORDER / TAPE 46-11|02:02 / DUNNE. LAST TAPE IN THE MACHINE.|E / PLAY.|anl_fm_tape|0||3.1415927
 TERMINAL|0|13.4|5.55|0|0|FIELD LAMPS / WEST WALK|CHASE RIG, STAKES 1-4. THE LIGHT WALKS THE WEST SIDE OF THE PAN AND STARTS AGAIN.|E / RUN. E AGAIN / STOP.|anl_fm_west|1||3.1415927|desk=1
 TERMINAL|0|10.35|17.45|0|0|FIELD BOOK / LAB 4|light that moves draws the big ones. still light does nothing. dark does nothing. they don't see us, only what we carry.|so the plant's lamps are safe and our torches aren't. lamps that walk would move them without a hand on them. ask dunne for stakes.||0||3.1415927|1||1.43
 TERMINAL|0|17.78|21.6|1.3999996|0|PEN / R-46|PAN DOG. TETHER ON THE WALL RING UNLESS A SURVEY IS RUNNING. NO HAND LAMPS PAST THE GATE.|IT HAS NEVER TRIED THE BARS. IT SITS WHERE THE LAST LIGHT WAS AND WAITS FOR THE NEXT. -DUNNE||0||-1.5707964|2|1
@@ -591,7 +591,7 @@ AMBIENT|0|light_buzz|15.9|5.03|-999|0.26|5|0|8|8
 AMBIENT|0|mechanical|20.3|19.2|-999|0.45|11|0|8|8
 AMBIENT|0|metal_moan|14.5|13.5|-999|0.3|16|1|52|60
 TIMED_SEQUENCE|0|anl_fm_clock|anl_fm_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|anl_fm_tape|anl_fm_desk|0|0|0|0|-100|100|37500|18800|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|anl_fm_tape|anl_fm_desk|0|0|0|0|-100|100|39200|19700|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|anl_fm_hum|anl_fm_hum_done|5.4|11.4|14.6|20.8|-12|-9.5|3600000|3600000|10000|3000000|49|0.5|1|0
 ACTOR|0|anl_fm_clock|14|1.7|0|0|0
 ACTOR_KEY|0|0|0|4.5|20.9|-11.38|0.3|4|1|-1
@@ -599,18 +599,18 @@ ACTOR_KEY|0|0|1000|4.5|20.9|-11.38|0.3|4|1|-1
 SEQUENCE_CUE|0|anl_fm_tape|100|70|9.6|7.8|0.5|1||-11
 SEQUENCE_CUE|0|anl_fm_tape|300|96|9.6|7.8|0.16|1||-11
 SEQUENCE_CUE|0|anl_fm_tape|10300|96|9.6|7.8|0.16|1||-11
-SEQUENCE_CUE|0|anl_fm_tape|20300|96|9.6|7.8|0.16|1||-11
-SEQUENCE_CUE|0|anl_fm_tape|30300|96|9.6|7.8|0.16|1||-11
+SEQUENCE_CUE|0|anl_fm_tape|21200|96|9.6|7.8|0.16|1||-11
+SEQUENCE_CUE|0|anl_fm_tape|32000|96|9.6|7.8|0.16|1||-11
 SEQUENCE_CUE|0|anl_fm_tape|400|96|9.6|7.8|0|1|TAPE 46-11. 02:02. DUNNE, FIELD MEASUREMENT. R-46 IN THE PAN. R-47 IS UP IN LAB 4 FOR HER TEST.|-11
-SEQUENCE_CUE|0|anl_fm_tape|5800|26|9.6|7.8|0.9|1|DUNNE (TAPE): West lamps walking.|-11|anl_tape_1
-SEQUENCE_CUE|0|anl_fm_tape|8600|26|9.6|7.8|0.9|1|DUNNE (TAPE): It's up. It's going with them. Like a dog after a ball.|-11|anl_tape_2
-SEQUENCE_CUE|0|anl_fm_tape|13200|26|9.6|7.8|0.9|1|DUNNE (TAPE): Lamps off. It stops where the light stopped. It doesn't look for me.|-11|anl_tape_3
-SEQUENCE_CUE|0|anl_fm_tape|18200|26|9.6|7.8|0.9|1|DUNNE (TAPE): Hand lamp on. Two seconds, for the log.|-11|anl_tape_4
-SEQUENCE_CUE|0|anl_fm_tape|21400|26|9.6|7.8|0.9|1|DUNNE (TAPE): Off. Off.|-11|anl_tape_5
-SEQUENCE_CUE|0|anl_fm_tape|23800|110|9.6|7.8|0.3|1||-11
-SEQUENCE_CUE|0|anl_fm_tape|24600|26|9.6|7.8|0.9|1|DUNNE (TAPE): It came to the glass. It's sitting where my hand was.|-11|anl_tape_6
-SEQUENCE_CUE|0|anl_fm_tape|29400|26|9.6|7.8|0.9|1|DUNNE (TAPE): Note for Lab 4. Her rule holds. It doesn't see us. It sees what we carry.|-11|anl_tape_7
-SEQUENCE_CUE|0|anl_fm_tape|36400|70|9.6|7.8|0.5|1|TAPE 46-11: END.|-11
+SEQUENCE_CUE|0|anl_fm_tape|5800|26|9.6|7.8|0.9|1|DUNNE (TAPE): I'm moving the lights along the west wall.|-11|anl_tape_1
+SEQUENCE_CUE|0|anl_fm_tape|8600|26|9.6|7.8|0.9|1|DUNNE (TAPE): It's up. It's following them. Like a dog chasing a ball.|-11|anl_tape_2
+SEQUENCE_CUE|0|anl_fm_tape|13200|26|9.6|7.8|0.9|1|DUNNE (TAPE): Lights off. It stopped, right where the light was. It isn't looking for me at all.|-11|anl_tape_3
+SEQUENCE_CUE|0|anl_fm_tape|19100|26|9.6|7.8|0.9|1|DUNNE (TAPE): Now my own lamp. Two seconds, just for the record.|-11|anl_tape_4
+SEQUENCE_CUE|0|anl_fm_tape|23100|26|9.6|7.8|0.9|1|DUNNE (TAPE): Turn it off. Off, off!|-11|anl_tape_5
+SEQUENCE_CUE|0|anl_fm_tape|25500|110|9.6|7.8|0.3|1||-11
+SEQUENCE_CUE|0|anl_fm_tape|26300|26|9.6|7.8|0.9|1|DUNNE (TAPE): It came straight to the glass. It's sitting right where my hand was.|-11|anl_tape_6
+SEQUENCE_CUE|0|anl_fm_tape|31100|26|9.6|7.8|0.9|1|DUNNE (TAPE): This is for Lab 4. You were right. It can't see us. It only sees the lights we carry.|-11|anl_tape_7
+SEQUENCE_CUE|0|anl_fm_tape|38100|70|9.6|7.8|0.5|1|TAPE 46-11: END.|-11
 HAZARD|0|7|5.6|11.6|14.4|20.6|-12.3|-9.8|3
 HAZARD|0|0|22.6|18.45|22.86|19.15|-10.55|-10.1|0|anl_fm_bus|||11|0.35
 EMITTER|0|20.5|11.5|-9.04|0|0|0|0.5|0.008|0|1|6

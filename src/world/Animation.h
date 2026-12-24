@@ -21,8 +21,13 @@ namespace retro {
 //   shake  strength: the player's view is jolted as the clock passes
 //   view   pull 0..1: how hard the player's view is drawn to the body (never in VR)
 //   size   width, height, depth factors                               models
-enum class AnimChannel {Root,Head,ArmL,ArmR,LegL,LegR,Clip,Sound,State,Shake,View,Size,Count};
-inline constexpr const char* AnimChannelNames[int(AnimChannel::Count)]={"root","head","armL","armR","legL","legR","clip","sound","state","shake","view","size"};
+//   chest waist shoulderL shoulderR elbowL elbowR hipL hipR kneeL kneeR footL footR   (and head)
+//          turn, lift, lean (degrees), on top of whatever the clip has it doing. Lift is the way the joint goes when it is
+//          used: an arm or a leg forward and up, an elbow or a knee shut. Lean is outward for a limb, to its right for a
+//          body.                                                       people, and creatures built like them
+enum class AnimChannel {Root,Head,ArmL,ArmR,LegL,LegR,Clip,Sound,State,Shake,View,Size,Chest,Waist,ShoulderL,ShoulderR,ElbowL,ElbowR,HipL,HipR,KneeL,KneeR,FootL,FootR,Count};
+inline constexpr int AnimJoints=int(AnimChannel::Count)-int(AnimChannel::Chest);
+inline constexpr const char* AnimChannelNames[int(AnimChannel::Count)]={"root","head","armL","armR","legL","legR","clip","sound","state","shake","view","size","chest","waist","shoulderL","shoulderR","elbowL","elbowR","hipL","hipR","kneeL","kneeR","footL","footR"};
 inline int animChannel(std::string_view word){for(int i=0;i<int(AnimChannel::Count);++i)if(word==AnimChannelNames[i])return i;return -1;}
 
 struct AnimKey {float time=0;AnimChannel channel=AnimChannel::Root;bool ease=false;std::array<float,6> v{};std::string text;};
@@ -66,6 +71,7 @@ struct AnimPose {
  std::array<std::array<float,3>,4> limb{};
  int clip=0;float phase=0;
  float view=0;std::array<float,3> size{1,1,1};
+ std::array<std::array<float,3>,size_t(AnimJoints)> joint{};bool jointed=false;   // people's joints, radians; jointed: some key moves one
 };
 
 // One channel at time t: straight (or eased) between its keys, held before the first and after the last.
@@ -89,6 +95,8 @@ inline AnimPose sampleAnim(const AnimClip& c,float time){
  if(sampleAnimChannel(c,AnimChannel::Root,t,v)){p.offset={v[0],v[1],v[2]};p.yaw=v[3]*Rad;p.pitch=v[4]*Rad;p.roll=v[5]*Rad;}
  if(sampleAnimChannel(c,AnimChannel::Head,t,v))p.head={v[0]*Rad,v[1]*Rad,v[2]*Rad};
  for(int i=0;i<4;++i)if(sampleAnimChannel(c,AnimChannel(int(AnimChannel::ArmL)+i),t,v))p.limb[size_t(i)]={v[0],v[1],v[2]};
+ for(int i=0;i<AnimJoints;++i)if(sampleAnimChannel(c,AnimChannel(int(AnimChannel::Chest)+i),t,v)){p.joint[size_t(i)]={v[0]*Rad,v[1]*Rad,v[2]*Rad};p.jointed=true;}
+ if(c.rig==AnimRig::Person||c.rig==AnimRig::Creature)p.jointed|=p.head[0]!=0||p.head[1]!=0||p.head[2]!=0;
  if(sampleAnimChannel(c,AnimChannel::View,t,v))p.view=std::clamp(v[0],0.f,1.f);
  if(sampleAnimChannel(c,AnimChannel::Size,t,v))p.size={std::max(.01f,v[0]),std::max(.01f,v[1]),std::max(.01f,v[2])};
  // A clip does not blend: the last key passed names it, and its phase runs toward the next key of the same clip.

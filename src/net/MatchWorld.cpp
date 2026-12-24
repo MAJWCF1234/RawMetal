@@ -36,7 +36,7 @@ float far2(Vec2 a,Vec2 b){return std::hypot(a.x-b.x,a.y-b.y);}
 }
 
 void Match::clearWorld(){
- Game& g=m_game;g.m_netHands.clear();g.m_netHeard.clear();g.m_netBlasts.clear();g.m_netShoves.clear();g.m_netUpsets.clear();g.m_netArcs.clear();
+ Game& g=m_game;g.m_netReaches.clear();g.m_netHands.clear();g.m_netHeard.clear();g.m_netBlasts.clear();g.m_netShoves.clear();g.m_netUpsets.clear();g.m_netArcs.clear();
  g.m_netGrenades.clear();g.m_netDrones.clear();g.m_netSlot=0;m_world={};
 }
 std::vector<int> Match::watchers(int level)const{std::vector<int> to;for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))to.push_back(i);return to;}
@@ -75,9 +75,24 @@ void Match::hostWorld(float dt){
    for(size_t k=0;k<told.props.size()&&k<4000;++k){const auto& p=told.props[k];w.u8(unsigned((p.id>>16)-1)&255u).u16(p.id&0xFFFFu).u8(small(p.over,.125f)).unit8(p.burnt).u8((p.alight?1u:0u)|(p.live?2u:0u)|(p.wet?4u:0u));}
    w.u16(unsigned(std::min<size_t>(told.skins.size(),4000)));for(size_t k=0;k<told.skins.size()&&k<4000;++k){const auto& p=told.skins[k];w.u8(unsigned(p.kind)).u16(unsigned(p.index)).unit8(p.burnt).u8(p.alight?1:0);}
    w.u8(unsigned(std::min<size_t>(told.rags.size(),64)));for(size_t k=0;k<told.rags.size()&&k<64;++k){const auto& c=told.rags[k];w.u16(unsigned(c.index)).u16(unsigned(c.burnt.size()));for(float b:c.burnt)w.unit8(b);}
+   w.u8(unsigned(std::min<size_t>(told.doors.size(),255)));for(size_t k=0;k<told.doors.size()&&k<255;++k){const auto& d=told.doors[k];w.u8(unsigned(d.index)).unit8(d.burnt).u8((d.alight?1u:0u)|(d.gone?2u:0u));}
    std::uint64_t h=hashOf(w.b);for(int i:to)h=(h^std::uint64_t(i+1))*0x100000001B3ull;
-   const bool nothing=told.props.empty()&&told.skins.empty()&&told.rags.empty();if(h==s.burntHash&&(nothing||m_clock-s.burntAt<BurntAgain))continue;
-   s.burntHash=h;s.burntAt=m_clock;for(int i:to)send(m_slots[size_t(i)].peer,Events,w,true);}}
+   const bool nothing=told.props.empty()&&told.skins.empty()&&told.rags.empty()&&told.doors.empty();if(h==s.burntHash&&(nothing||m_clock-s.burntAt<BurntAgain))continue;
+   s.burntHash=h;s.burntAt=m_clock;for(int i:to)send(m_slots[size_t(i)].peer,Events,w,true);}
+   // What has been bent.
+   for(int l=0;l<maps;++l){auto& s=W.levels[size_t(l)];if(!g.chunkResident(l))continue;const auto to=watchers(l);if(to.empty())continue;const auto told=g.dentsTold(l);if(told.empty()&&!s.dentHash)continue;
+    wire::Writer w;w.u8(Dents).u8(unsigned(l)).u8(unsigned(std::min<size_t>(told.size(),255)));
+    for(size_t k=0;k<told.size()&&k<255;++k){const auto& t=told[k];w.u8(t.door?1:0).u32(t.id).u8(unsigned(t.dents.size()));for(const auto& d:t.dents)w.q16(d.at.x,1024).q16(d.at.y,1024).q16(d.at.z,1024).q8(d.in.x,127).q8(d.in.y,127).q8(d.in.z,127).u8(unsigned(std::clamp(d.depth*1000+.5f,0.f,255.f))).u8(unsigned(std::clamp(d.radius*256+.5f,0.f,255.f)));}
+    std::uint64_t h=hashOf(w.b);for(int i:to)h=(h^std::uint64_t(i+1))*0x100000001B3ull;if(h==s.dentHash&&m_clock-s.dentAt<BurntAgain*5)continue;
+    s.dentHash=h;s.dentAt=m_clock;for(int i:to)send(m_slots[size_t(i)].peer,Events,w,true);}
+   // And what is spilt. (A burning puddle shrinks every tick on both machines: that much is not news.)
+   for(int l=0;l<maps;++l){auto& s=W.levels[size_t(l)];if(!g.chunkResident(l))continue;const auto to=watchers(l);if(to.empty())continue;
+    wire::Writer w,known;w.u8(Puddles).u8(unsigned(l));const size_t at=w.b.size();w.u8(0);unsigned n=0;
+    for(const auto& p:g.m_puddles)if(p.level==l&&n<255){++n;w.u8(unsigned(p.kind)).q16(p.at.x,512).q16(p.at.y,512).f32(p.at.z).f32(p.volume);
+     known.u8(unsigned(p.kind)).u8(p.alight>0?1:0).q16(p.at.x,16).q16(p.at.y,16);if(p.alight<=0)known.f32(p.volume);}
+    w.b[at]=std::uint8_t(n);std::uint64_t h=hashOf(known.b);for(int i:to)h=(h^std::uint64_t(i+1))*0x100000001B3ull;
+    if(!n&&!s.spiltHash)continue;if(h==s.spiltHash&&(!n||m_clock-s.spiltAt<BurntAgain))continue;
+    s.spiltHash=h;s.spiltAt=m_clock;for(int i:to)send(m_slots[size_t(i)].peer,Events,w,true);}}
  // What is broken, and where the crates are.
  if((W.mapTimer-=dt)<=0){W.mapTimer=MapInterval;
   for(int l=0;l<maps;++l){auto& s=W.levels[size_t(l)];if(!g.chunkResident(l))continue;const auto to=watchers(l);if(to.empty())continue;const World& world=g.chunkWorld(l);
@@ -139,6 +154,19 @@ void Match::hostHands(){
 void Match::workHand(int slot,const NetHand& h){
  Game& g=m_game;auto& W=m_world;const auto& s=m_slots[size_t(slot)];if(!s.used||!s.alive||!s.haveState||m_mode!=Mode::Coop)return;
  const Vec2 at{s.latest.world.x,s.latest.world.y};using K=NetHand::Kind;
+ if(h.kind==K::Mend){   // a medkit: on a teammate, or (where that rule is off) on themselves
+  if(g.crewRule())g.crewMendBy(slot,h.actor,h.node,h.reply!=0);else if(h.actor==slot){auto& me=m_slots[size_t(slot)];give(slot,std::min(100.f,me.health+35));}
+  return;}
+ if(h.kind==K::Buy){const auto* map=h.level==s.latest.level&&g.chunkResident(h.level)?g.chunkWorld(h.level).mapData():nullptr;
+  if(map&&h.actor>=0&&size_t(h.actor)<map->stations.size()&&far2(map->stations[size_t(h.actor)].position+origin(h.level),at)<=9)g.buy(slot,h.level,h.actor);
+  return;}
+ if(h.kind==K::Use){g.consume(slot,h.node,h.reply!=0);return;}
+ if(h.kind==K::Owe){g.numbs(slot,float(std::clamp(h.reply,0,255)));return;}
+ if(h.kind==K::Drag){
+  if(h.reply){g.crewGrab(slot,-1);return;}
+  if(h.actor<0||h.actor>=MaxSlots||h.actor==slot)return;const auto& him=m_slots[size_t(h.actor)];
+  if(him.used&&!him.alive&&him.latest.level==s.latest.level&&far2({him.latest.world.x,him.latest.world.y},at)<=9)g.crewGrab(slot,h.actor);
+  return;}
  if(h.kind==K::Reply){
   const DialogueNode* node=nullptr;
   if(h.creature){if(h.level<0||h.level>=g.chunkCount()||!g.chunkResident(h.level))return;const auto& list=g.chunkEnemies(h.level);if(h.actor<0||size_t(h.actor)>=list.size())return;const auto& e=list[size_t(h.actor)];
@@ -215,7 +243,7 @@ bool Match::handleWorldState(int slot,unsigned type,wire::Reader& r){
   const size_t actor=r.u16();const int level=int(r.u8());const bool drag=r.u8()!=0;const Point3 at=at16(r);const float yaw=r.angle();
   if(r.bad||slot<0||actor>=g.m_friendlyActors.size()||m_mode!=Mode::Coop)return true;auto& npc=g.m_friendlyActors[actor];const auto& s=m_slots[size_t(slot)];
   if(npc.level!=level||!s.alive||far2(Vec2{at.x,at.y}+origin(level),{s.latest.world.x,s.latest.world.y})>4)return true;
-  if(drag){if(!g.npcIncapacitated(actor)||g.npcHeld(actor)||npc.pose.clip!=4||g.m_draggedNpc==int(actor))return true;npc.pose.phase=1;}
+  if(drag){if(!g.npcIncapacitated(actor)||g.npcHeld(actor)||npc.pose.clip!=4||g.m_draggedNpc==int(actor))return true;npc.pose.phase=1;g.keepDown(actor);}
   else{bool his=false;for(auto& h:W.holds)if(h.actor==actor&&h.slot==slot){h.heard=m_clock;his=true;}if(!his)return true;npc.pose.clip=0;npc.pose.phase=0;}
   npc.pose.position={at.x,at.y};npc.pose.z=at.z;npc.pose.yaw=yaw;g.saveRestrainedPose(actor);
   return true;}
@@ -226,7 +254,7 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
  Game& g=m_game;auto& W=m_world;
  if(m_host){
   if(type==Hand){NetHand h;const unsigned kind=r.u8();h.creature=r.u8()!=0;h.level=int(r.u8());h.actor=int(r.u16());h.node=r.u32();h.reply=int(r.u16());
-   if(!r.bad&&slot>=0&&kind<=unsigned(NetHand::Kind::Reply)){h.kind=NetHand::Kind(kind);workHand(slot,h);}return true;}
+   if(!r.bad&&slot>=0&&kind<=unsigned(NetHand::Kind::Owe)){h.kind=NetHand::Kind(kind);workHand(slot,h);}return true;}
   if(type==CrateShove){const int level=int(r.u8());const size_t crate=r.u8();const Vec2 way{float(r.i8()),float(r.i8())};
    if(r.bad||slot<0||level>=g.chunkCount()||!g.chunkResident(level)||std::fabs(way.x)+std::fabs(way.y)!=1)return true;
    const auto& s=m_slots[size_t(slot)];const auto& crates=g.chunkWorld(level).pushCrates();if(!s.alive||crate>=crates.size()||far2(crates[crate].position+origin(level),{s.latest.world.x,s.latest.world.y})>crates[crate].size*.5f+1.6f)return true;
@@ -245,7 +273,18 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
   for(int n=int(r.u16());n>0&&!r.bad;--n){heat::Told::Prop p;const unsigned on=r.u8();p.id=(std::uint32_t(on+1)<<16)|r.u16();p.over=float(r.u8())*8;p.burnt=r.unit8();const unsigned f=r.u8();p.alight=f&1;p.live=f&2;p.wet=f&4;if(!r.bad)told.props.push_back(p);}
   for(int n=int(r.u16());n>0&&!r.bad;--n){heat::Told::Skin p;p.kind=int(r.u8());p.index=int(r.u16());p.burnt=r.unit8();p.alight=r.u8()!=0;if(!r.bad&&p.kind<=2)told.skins.push_back(p);}
   for(int n=int(r.u8());n>0&&!r.bad;--n){heat::Told::Rag c;c.index=int(r.u16());const int beads=int(r.u16());for(int b=0;b<beads&&!r.bad;++b)c.burnt.push_back(r.unit8());if(!r.bad)told.rags.push_back(std::move(c));}
+  for(int n=int(r.u8());n>0&&!r.bad;--n){heat::Told::Door d;d.index=int(r.u8());d.burnt=r.unit8();const unsigned f=r.u8();d.alight=f&1;d.gone=f&2;if(!r.bad)told.doors.push_back(d);}
   if(!r.bad)g.hearHeat(level,told);return true;}
+ case Dents:{
+  const int level=int(r.u8());const int n=int(r.u8());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return true;
+  for(int k=0;k<n&&!r.bad;++k){DentsTold t;t.door=r.u8()!=0;t.id=r.u32();const int many=int(r.u8());for(int i=0;i<many&&!r.bad;++i){Dent d;d.at.x=r.q16(1024);d.at.y=r.q16(1024);d.at.z=r.q16(1024);d.in.x=r.q8(127);d.in.y=r.q8(127);d.in.z=r.q8(127);d.depth=float(r.u8())/1000;d.radius=float(r.u8())/256;t.dents.push_back(d);}
+   if(!r.bad&&t.dents.size()<=dents::Most*2&&(!t.door||t.id<4096))g.hearDents(level,t);}
+  return true;}
+ case Puddles:{
+  const int level=int(r.u8());const int n=int(r.u8());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return true;std::vector<Game::Puddle> told;
+  for(int k=0;k<n&&!r.bad;++k){Game::Puddle p;const unsigned kind=r.u8();p.at.x=r.q16(512);p.at.y=r.q16(512);p.at.z=r.f32();p.volume=r.f32();
+   if(!r.bad&&kind<3&&std::isfinite(p.at.z)&&p.volume>0&&p.volume<1){p.kind=liquid::Kind(kind);told.push_back(p);}}
+  if(!r.bad)g.hearPuddles(level,told);return true;}
  case Heard:{
   const float t=float(r.u32())/1000.f;const int n=int(r.u8());
   for(int k=0;k<n;++k){const int level=int(r.u8());const unsigned f=r.u8();const int sound=int(r.u16());SoundEvent e{Sound(sound)};e.position.x=r.q16(256);e.position.y=r.q16(256);const float z=r.q16(256);e.gain=float(r.u8())/100;e.pitch=float(r.u8())/80;e.radius=float(r.u8())/4;
@@ -263,8 +302,8 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
   if(fall){if(g.m_friendlyActors[actor].pose.clip!=4||!g.npcIncapacitated(actor))balance::floor(g,actor,push);}else g.upset(actor,at,push,hurt);return true;}
  case MapState:{
   const int level=int(r.u8());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return true;World& w=level==g.m_level?g.m_world:g.m_chunks[size_t(level)].world;
-  for(int n=int(r.u16());n>0&&!r.bad;--n){const int i=int(r.u16());if(!r.bad&&size_t(i)<w.breakables().size()&&w.breakableIntact(i))w.removeBreakable(i);}
-  for(int n=int(r.u16());n>0&&!r.bad;--n){const int x=int(r.u8()),y=int(r.u8());if(!r.bad)w.destroyTile(x,y);}
+  for(int n=int(r.u16());n>0&&!r.bad;--n){const int i=int(r.u16());if(!r.bad&&size_t(i)<w.breakables().size()&&w.breakableIntact(i)){const auto b=w.breakables()[size_t(i)];w.removeBreakable(i);g.rouseBodies(level,{b.x1,b.y1,b.bottom},{b.x2,b.y2,b.top});}}
+  for(int n=int(r.u16());n>0&&!r.bad;--n){const int x=int(r.u8()),y=int(r.u8());if(!r.bad&&w.destroyTile(x,y)){const float z=w.floorHeight(x+.5f,y+.5f);g.rouseBodies(level,{float(x),float(y),z},{x+1.f,y+1.f,z+1.2f});}}
   std::vector<Vec2> at;for(int n=int(r.u8());n>0&&!r.bad;--n){Vec2 p;p.x=r.q16(1024);p.y=r.q16(1024);if(!r.bad)at.push_back(p);}
   if(!r.bad)W.crates[level]=std::move(at);return true;}
  case Grenades:{

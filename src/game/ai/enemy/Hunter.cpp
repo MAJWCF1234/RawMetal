@@ -128,13 +128,14 @@ bool Game::hunterFlight(Enemy& e,Vec2& goal,float& goalZ,float dt){
    const float z=groundHeight(p,e.z+step+1.2f,e.radius());if(std::fabs(z-e.z)>1.3f||!hullFits(p,z,e.hull(),e.radius(),false,false))return;
    const Vec2 from=e.pos-P.pos,run=p-e.pos;const float spread=length(p-P.pos);
    float score=spread+bonus;
-   if(!m_world.rayClear(P.pos,P.z+P.eye,p,z+.6f))score+=6.f;
+   if(!m_world.rayClear(P.pos,P.z+P.eye,p,z+.6f)||propScreens(P.pos,P.z+P.eye,p,z+.6f))score+=6.f;
    if(m_world.rayClear(e.pos,e.z+.5f,p,z+.5f))score+=2.f;
    // Never back past the player to get there.
    if(length(run)>.1f&&length(from)>.1f&&dot(normalized(run),normalized(from))<-.3f&&away<7.f)score-=12.f;
    if(score>bestScore){bestScore=score;best=p;bestZ=z;}};
   if(length(e.home-P.pos)>5.f)consider(e.home,9.f);
   for(int i=0;i<16;++i){const float a=float(i)*kPi/8;for(float r:{4.f,7.f})consider(e.pos+Vec2{std::cos(a),std::sin(a)}*r,0);}
+  {std::vector<Vec2> spots;behindProps(e,P.pos,8,spots);for(Vec2 p:spots)consider(p,1.5f);}
   e.hideAt=best;e.hideSet=true;e.stalkTimer=1.2f;e.lastKnownZ=bestZ;
  }
  goal=e.hideAt;goalZ=e.lastKnownZ;return false;

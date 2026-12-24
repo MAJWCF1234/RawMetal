@@ -57,7 +57,11 @@ ACTOR_WEAPON|map|actor|weapon|aimMs|recoveryMs|attackRange|attackDamage
 ACTOR_FACTION|map|actor|faction|squad
 ACTOR_TACTICS|map|actor|suppress|grenades
 ACTOR_ROLE|map|actor|role
+ACTOR_RISE|map|actor|seconds
 ```
+
+`ACTOR_RISE` is how long he lies after he is knocked over before he gets up: 0 never, up to 120. Left out, 3 to 8
+seconds, longer the harder he went down. Choked out or shot, he stays where he is (`game/GetUp.cpp`).
 
 `ACTOR_GUARD` is optional: defaults are an 11 m sight range, a 0.65 sight-cone dot
 threshold, 600 ms recognition delay and 4000 ms search duration. An empty alert

@@ -16,6 +16,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include "net/Match.h"
 // Features still being polished in the main tree: reached only when present.
 #if __has_include("renderer/Particles.h")
 #include "renderer/Particles.h"
@@ -38,6 +39,27 @@ struct LabAccess {
  static void setSkybox(Game& g,std::string id){g.m_world.setSkybox(std::move(id));}
  // ---- Game ----
  static Player& player(Game& g){return g.m_player;}
+ static int& medkits(Game& g){return g.m_medkits;}
+ static float& crewClock(Game& g,int id){return g.m_crewClock[size_t(id)];}
+ static void unlockAll(Game& g,bool on){g.m_unlockAll=on;}
+ static void customMaps(Game& g,std::wstring folder,std::shared_ptr<const CustomCampaign> c){g.m_customMapDirectory=std::move(folder);g.m_customCampaigns.push_back(std::move(c));}
+ static int seat(const Game& g){return g.m_netSlot;}
+ static std::vector<net::RemotePlayer>& crewDrawn(Game& g){return g.m_crewDrawn;}
+ static int inReach(const Game& g){return g.nearbyClutter();}
+ static void hurtSeat(Game& host,int seat,float amount){host.m_match->damage(seat,-1,amount,0);}
+ static void placeSeat(Game& host,int seat,int level,Point3 world){host.m_match->placePlayer(seat,level,world);}
+ static bool propsClear(const Game& g,Vec2 p,float feet,float height){return g.hullFits(p,feet,height,.20f,false,true);}
+ static void setAir(Game& g,float air){g.m_air=air;}
+ static bool hurtPlayer(Game& g,float amount){return g.receiveDamage(amount,g.m_player.pos,false,false);}
+ static void dentProp(Game& g,size_t i,Point3 at,Point3 way,float joules){g.dentProp(g.m_level,i,at,way,joules);}
+ static void dentDoor(Game& g,Point3 at,Point3 way,float joules){g.dentDoor(g.m_level,at,way,joules);}
+ static void blast(Game& g,Point3 at){g.blastProps(at,false);}
+ static ShotHit shootAt(Game& g,Point3 from,Point3 to){const HitscanDef gun{};const Point3 v=to-from;const float l=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);const Point3 d=v*(1/l);const auto hit=g.traceShot(from,d,40,-1,false,&gun);g.resolveShot(hit,from,d,gun,true);return hit;}
+ static bool lensFits(const Game& g,Point3 p){return g.lensFits(p);}
+ static bool screened(const Game& g,Vec2 a,float az,Vec2 b,float bz){return g.propScreens(a,az,b,bz);}
+ static void setState(Game& g,StateId id,int value){g.setState(id,value);}
+ static void guestAt(Game& g,int id,Vec2 at,float z){Game::RemoteBody b;b.id=id;b.level=g.m_level;b.body.pos=at;b.body.z=z;b.body.health=100;g.m_remoteBodies={b};}
+ static float guestHurt(Game& g){float all=0;for(const auto& h:g.m_netHurts)all+=h.amount;return all;}
  static void setCamera(Game& g,Vec2 pos,float z,float yaw,float pitch){g.m_inspectionCamera=true;g.m_player.pos=pos;g.m_player.angle=yaw;g.m_player.pitch=pitch;
   g.m_player.z=z>-998?z:(g.m_world.hasTerrain()?g.groundHeight(pos,float(World::TerrainMaxZ+1)):g.m_world.floorHeight(pos.x,pos.y));}
  static size_t sparkBursts(const Game& g){return g.m_sparkBursts.size();}
@@ -49,6 +71,8 @@ struct LabAccess {
  static std::vector<Game::LiquidDrop>& liquidDrops(Game& g){return g.m_liquidDrops;}
  static void crossChunk(Game& g){g.crossChunkBoundary();g.updateStreaming(0);}
  static World& world(Game& g){return g.m_world;}
+ // Hands somebody a thing from the cupboard and has them drink it on the spot.
+ static void takeGood(Game& g,StateId id){g.giveQuestItem(id);g.useGood(id);}
  static std::vector<Enemy>& enemies(Game& g){return g.m_enemies;}
  static void stepProps(Game& g,float dt,const InputState& input={}){g.updateClutter(input,dt);}
  static auto& friendlies(Game& g){return g.m_friendlyActors;}
@@ -62,12 +86,17 @@ struct LabAccess {
  static void loadLevel(Game& g,int level){g.loadLevel(level,false);g.updateStreaming(0);}
  // A man killed where he stands (the damage a hit from `from` does), as play kills him.
  static void killNpc(Game& g,size_t actor,Vec2 from){g.damageFriendly(actor,1e4f,from);}
+ static int actorField(const Game& g,size_t actor,std::string_view field){return g.state(g.friendlyKey(actor,field));}
  // His head taken, as a biting creature's kill takes it.
  static void behead(Game& g,size_t actor){g.setState(g.friendlyKey(actor,"headless"),1);g.setState(g.friendlyKey(actor,"headless_at"),int(g.m_elapsed*1000.f));}
  static bool decodeSave(Game& g,const std::string& data){return g.decodeSave(data);}
  static std::string encodeSave(const Game& g){return g.encodeSave();}
  static std::string legacySaveText(Game& g,int version){return g.legacySaveText(version);}
  static std::shared_ptr<const CustomCampaign> campaignOf(const Game& g){return g.m_customCampaign;}
+ static const World& chunkWorld(const Game& g,int level){return g.chunkWorld(level);}
+ static const World& worldAt(const Game& g,Vec2& at){return g.worldAt(at);}
+ static bool resident(const Game& g,int level){return g.chunkResident(level);}
+ static bool hullFits(const Game& g,Vec2 at,float feet,bool creatures,bool props){return g.hullFits(at,feet,1.72f,.22f,creatures,props);}
  static int scriptState(const Game &game, StateId id) { return game.state(id); }
  static bool scriptDoorLocked(const Game &game, const Door& door) { return game.doorLocked(door); }
  static float scriptLampPower(const Game &game, const WorldLight& lamp) { return game.lampPower(lamp); }
@@ -78,6 +107,8 @@ struct LabAccess {
  // Why the player cannot go on to `next`: 0 he can; 1 the ground is more than a step up; 2 blocked by the world; 3 by a prop.
  static int moveBlock(const Game& g,Vec2 next){const auto& p=g.m_player;float feet=p.z;const float ground=g.groundHeight(next);if(ground>feet+.215f)return 1;if(ground>feet)feet=ground;
   if(!g.hullFits(next,feet,p.hullHeight(),.2f,false,false))return 2;if(!g.hullFits(next,feet,p.hullHeight()))return 3;return 0;}
+ // What a player who will not walk is busy with instead.
+ static std::string busyWith(const Game& g){const auto& p=g.m_player;std::ostringstream o;o<<"v "<<g.m_velocity.x<<' '<<g.m_velocity.y<<" ground "<<p.grounded<<" crouch "<<p.crouched<<" prone "<<p.prone<<" climb "<<g.m_climbing<<" swim "<<g.m_swimming<<" haul "<<g.m_haul.on<<" hand "<<g.m_doorHand<<" talk "<<g.talking()<<" grabbed "<<g.m_grabbed<<" stuck "<<g.m_stuckTime;return o.str();}
  static bool damageEnemy(Game& g,Enemy& e,float amount){return g.applyEnemyDamage(e,amount,false,false);}
  static void equip(Game& g,WeaponId id){if(id==WeaponId::Handgun)g.grantHandgun(15);if(id==WeaponId::MachinePistol)g.grantMachinePistol(64);g.equipWeapon(id);}
  // The full-auto state and the spent cases (Casings.cpp).
@@ -116,6 +147,7 @@ struct LabAccess {
  // Loose parts lying about that belong to a body (CLUTTER part=), not carried off.
  static int looseParts(const Game& g){int n=0;for(const auto& c:g.m_clutter)if(c.traits&&!c.traits->part.empty()&&!c.broken)++n;return n;}
  static int backpackPointer(const Game& g){return g.m_inv.lastX*1000+g.m_inv.lastY;}
+ static void emptyPockets(Game& g){g.m_questItems.clear();}
  static void setGod(Game& g,bool on){g.m_god=on;if(on)g.m_player.health=std::max(g.m_player.health,100.f);}
  // A shotgun round from the player's eye at a point, as the player's own shot lands (trace, then resolve).
  static ShotKind fireAt(Game& g,Point3 at,ShotHit* traced=nullptr){const Player& p=g.m_player;const Point3 o{p.pos.x,p.pos.y,p.z+p.stanceEye()};Point3 d{at.x-o.x,at.y-o.y,at.z-o.z};

@@ -1,6 +1,8 @@
 #include "Wetness.h"
 #include "world/ModelIds.h"
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <atomic>
 #include <cmath>
 
@@ -239,6 +241,19 @@ WeatherMasks bakeWeather(const World& w,float originZ,float span){
    for(int c=0;c<6;++c)if(!on[size_t(c)].empty())for(size_t i=0;i<bank;++i)out.walls[(c>3?bank:0)+i]|=byte(on[size_t(c)][i])<<(c%4*8);
    out.flags|=more?6:2;}}
  return out;
+}
+double& livePaintTime(){static double v=-1;return v;}
+double livePaintClock(){if(livePaintTime()>=0)return livePaintTime();return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
+bool growToward(std::vector<std::uint32_t>& shown,const std::vector<std::uint32_t>& target,float dt){
+ if(shown.size()<target.size())shown.resize(target.size(),0u);if(dt<=0)return shown!=target;bool moved=false;
+ // Eight paces are enough to look like no two spots agree. An exp() a texel is not.
+ std::array<int,8> up{},down{};for(int i=0;i<8;++i){const float pace=.55f+.13f*float(i);up[size_t(i)]=int(65536*(1-std::exp(-2.1f*pace*dt)));down[size_t(i)]=int(65536*(1-std::exp(-7.f*pace*dt)));}
+ for(size_t i=0;i<shown.size();++i){const std::uint32_t to=i<target.size()?target[i]:0u,from=shown[i];if(from==to)continue;moved=true;
+  const size_t pace=size_t((std::uint32_t(i)*2654435761u)>>29);std::uint32_t out=0;
+  for(int s=0;s<32;s+=8){const int a=int(from>>s&255u),b=int(to>>s&255u),d=b-a;
+   const int k=d>0?std::min(d,std::max(1,(d*up[pace]+65535)>>16)):-std::min(-d,std::max(1,(-d*down[pace]+65535)>>16));out|=std::uint32_t(a+k)<<s;}
+  shown[i]=out;}
+ return moved;
 }
 GroundMasks bakeGround(const World& w,float originZ,float span){
  // The stamp is how the renderer knows these from the last ones.

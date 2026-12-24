@@ -1,0 +1,183 @@
+elder_hello|[slow, gravelly] Another stranger through the wire. [sighs] Sit down, get warm. Did you come here for work, or for answers?
+elder_work|[low, serious] We sent a boy north to the old fuel station, three days ago. He's carrying our radio code. [pause] He hasn't come back. Find him. Bring me his PDA.
+elder_pay|[dry chuckle] Shotgun shells, and a bed by the fire. And nobody here will shoot you in the back. [pause] Out there, you can't buy that.
+elder_story|[quiet, grave] The plant burned, and the ash never came down. After that, the storms began. When you hear the siren, get under a roof, and stay there until it stops.
+elder_mine|[bitter] Those are Cleanup. The company sent them to get rid of us, then forgot about them. They're starving up there. [firm] Keep your gun down and they'll talk.
+elder_pda|[moved, quiet] Then he got further than I hoped. [pause] His code still works on the transmitter, up on the east ridge. [firm] Use it. Tell them we're still alive out here.
+cpl_hello|[tense, clipped] That's close enough. Gun down. Hands where I can see them. [short pause] What do you want?
+cpl_pass|[low] Then keep walking. But stay away from the lift tower. [uneasy] Something lives in the shaft. When your lamp goes out, it's already close.
+cpl_bitter|[tired, cold] You think I don't know that? Eleven of us came in. There's four left. [threatening, quiet] Say it again, and see what happens.
+cpl_deal|[disbelieving laugh] Out? You mean it? [pause] [hopeful] If that tower can reach anybody at all, we'll walk you there ourselves. Go on. Lead the way.
+toll_hello|[cocky] Whoa, whoa. This yard is ours. You want to walk through it, you pay the toll.
+toll_price|[sly] I don't want your money. The soldiers keep a supply crate next to their hut. You bring me that crate, and you and me are friends.
+toll_refuse|[menacing, amused] Then turn around and go home. [low] Or stay here for good. I've got plenty of holes to put you in.
+toll_crate|[delighted laugh] Now that's what I call manners! Go on through. Nobody in this yard is going to touch you.
+inv_intake_1|[calm, measured] Intake team. Report, please.
+rf_intake_lead_1|[tired, uneasy] We're holding Intake, sir. We just heard the big door open.
+inv_intake_2|[slow, cold, unhurried] Then somebody came through it. [pause] Search the booths. Anyone who isn't wearing a wristband has been exposed. You know what that means.
+rf_intake_lead_2|[reluctant, quiet] Copy, sir. [low, to his men] Check the booths. Go.
+inv_intake_3|[quiet, precise] One more thing. [pause] If it's somebody you know, it makes no difference.
+rf_intake_pa|[pleasant, unhurried public-address voice] Tier Two staff, please report to the intake desk.
+rf_intake_film_1|[warm, upbeat newsreel narrator] Welcome to Energy Research! [proudly] Where your work powers the world!
+rf_intake_film_2|[bright, reassuring] And remember, your wristband keeps you safe. [cheerfully] So never take it off!
+proc_hello|[weak, wary, short of breath] Don't shoot. I'm not going to hurt you. [winces] I can't even lift the thing.
+proc_who|[bitter, quiet] They call him the Investigator. The company sent him down at twenty to four, and we all answer to him now. [low] He's here to get rid of anyone who saw what happened.
+proc_squad|[haunted, low] He told us to clear out Medical. He said they were exposed. [pause] They were nurses. I wouldn't do it. [pained] So my own squad shot me in the leg.
+proc_admin|[tired] Administration's through the west door. An hour ago he was in there, going through the staff cards. [uneasy] He's looking for one person. I don't know who.
+inv_admin_1|[calm, unhurried] Every card from Energy Diagnostics. Take them all.
+rf_admin_door_1|[flat, tired] Yes, sir.
+inv_admin_2|[calm, matter-of-fact] The rest can burn. By tomorrow, none of these people ever worked here.
+inv_admin_3|[softly, almost to himself] Not this one. [pause] I'll keep this one myself.
+rf_dir_hello|[whispered, frightened, then relieved] Are they gone? [exhales] You're not one of his. His people come in pairs.
+rf_dir_card|[bitter, tired] My director's card. Take it. Put it in the clearance desk and it'll think you're me. It's no use to me now. I'm on his list as well.
+rf_dir_lab4|[flat, ashamed] From Energy Diagnostics, yes. At two fifteen, Medical gave her a red band. Then he came in and asked for her by name. [quiet] I should have asked him why.
+rf_dir_list|[quiet, a confession he has rehearsed] Yes. I signed it. We knew the ore was making people sick, so we tested them less often. [bitter] It looked good in the quarterly report.
+inv_screen_1|[slow, even, unhurried] Medical team. The screening floor is closed. If you see anybody walking around up there, they have been exposed.
+md_screen_a_1|[hollow, tired] Sir, we've already been through the booths. [pause] There's nobody left alive up here.
+inv_screen_2|[dry, without warmth] Then it should be a quiet night.
+medf_b_hello|[breathless, scared, low] Stop. Don't come any closer. [shaky] I've got two bullets left, and I really don't want to use them on you.
+medf_b_go|[quiet and fast, frightened] I can't. He calls every radio on the hour, and if I've moved, he'll know. [steadier] But I won't shoot you. I don't care what he orders.
+medf_b_booths|[hollow, quiet] We did. He said they were exposed. [voice breaking] They were just sitting there, reading out their own test results. And we shot them.
+medf_b_wardc|[flat, exhausted] Nine patients. Tier Three, the worst ones. We locked them in at ten to three. [uneasy, quieter] Something in there has been knocking since four.
+medf_b_refuse_1|[into his radio, voice tight, lying] No, sir, nobody's been through here. [a little too quickly] I'd have seen them.
+md_triage_hush_1|[faint, feverish whisper] Keep the lights on. [pleading] They don't get up while the lights are on.
+md_triage_radio_1|[urgent, hushed] Sir, I can hear shooting in Triage. Somebody's in there.
+md_triage_radio_2|[calm, final] Triage is closed. [pause] Leave them to it.
+md_triage_radio_3|[uneasy] There's people in there, sir. [quietly] ...Copy.
+md_imaging_radio_1|[calm, measured] Imaging team. Report, please.
+md_imaging_radio_2|[slow, patient, a little colder] Imaging team. Answer me.
+md_imaging_radio_3|[quiet, unbothered] Never mind. Add them to the list of the dead.
+medw_dark_1|[calm, satisfied] The lights are out in Ward C.
+medw_dark_2|[soft, cold] Leave them off. [pause] The patients will see to the rest.
+rg_floods_pa|[calm, clipped public-address announcement] Caution. Energy field active in the shaft. Please stand back from the rail.
+rg_sweep_1|[hushed, unnerved] Sir, it's Sweep Two. The visitors, the tour group... they're standing behind the shutters. [whispers] All of them. They're just standing there.
+rg_sweep_2|[shouting, panicked] They're coming over the rail! SHOOT!
+rg_sweep_3|[slow, cold, unhurried] Then shoot them. [pause] Nobody with a visitor's pass leaves this floor.
+rg_nine_hello|[weary but firm] That's far enough. Put the gun down and we won't have a problem. [tired, dry] We've got enough of those.
+rg_nine_who|[bitter] The Investigator. He said, hold this ring, and shoot anyone who comes up from Containment. [quieter] Nobody has. Not since we lost contact with B.
+rg_nine_west|[low, matter-of-fact] There's two of ours in the shielding corridor, and they'll still shoot on his orders. Get past them, and you're in Experimental Power. After that, Conversion.
+rg_nine_power|[low and careful] Containment runs off the Conversion Lab. At half past two, somebody switched it over. No power, no force fields. [pause] Switch it back, and the doors down there will open again.
+rg_nine_radio_1|[slow, even, measured] Detail Nine. Hold the ring. Nobody comes up from Containment.
+rg_nine_radio_2|[tired] Copy. [hesitant] Sir, I don't think there's anybody left down there.
+rg_nine_radio_3|[flat, cold] Then it will be an easy job.
+et_shield_1|[slow, cold, precise] Shielding team. Anything that comes down that corridor from the ring, you shoot it.
+et_shield_2|[strained, frightened] Sir, we've got one magazine each, [voice cracking] and there's something moving inside the wall.
+et_shield_3|[dry] Then don't miss.
+et_conv_pa|[calm, automated announcement] Conversion output restored to Containment. Intake force fields online. Doors unlocked.
+cona_hub_hello|[tense, low, steady] Gun down, and stay out of our way. We're here to guard that door, that's all. [short pause] You leave us alone, we never saw you.
+cona_hub_b|[grim, quiet] Kessler and five men. They went in at two. A quarter of an hour later the power went, and the door locked behind them. [bitter] We can still hear them on the radio.
+cona_hub_power|[gruff, giving directions] The Conversion Lab. Go up the gallery and follow the ring round to the west. Somebody has to switch the power back to Containment. [flat] It won't be us.
+cona_hub_radio_1|[slow, calm, clinical] Intake team. There is a security guard loose in your sector. A woman. She's a contractor, she's armed, and she isn't cleared to be here. [pause] Stop her.
+cona_hub_radio_2|[exasperated, tired] Sir, there's four of us and one door. We can't guard it AND go chasing after her.
+cona_hub_radio_3|[cold] Then guard the door.
+cona_hub_radio_4|[long pause, resigned] ...Copy.
+cona_hub_order_1|[slow, calm, unhurried] Intake team. Door B has power again. Nobody goes through it. [quiet] And certainly not her.
+cona_hub_order_2|[reluctant] ...Copy. [apologetic but firm] Sorry, miss. Put your hands up.
+cona_b_hello|[gravelly, bitter] So they got the power back on, and nobody came for us. [hard] Hands where I can see them.
+cona_b_what|[low, haunted] At two o'clock, every cell in here opened. All of them, the same second. [pause] Kessler held the door shut so we could get in here. [quiet] He's still out there.
+cona_b_come|[weary] Doc can't walk, and I'm not leaving him. [bleak] You heard the radio, anyway. If we go out there, our own people will shoot us.
+cona_b_way|[urgent, low] Not west. That's where it started, and the way through has grown shut. [steadier] Go out of our door and round to the south. Handling floor first, then the theater.
+cona_b_radio_1|[slow, calm, clinical] Intake team. The men inside Containment B have been exposed. [pause] If they come out, shoot them.
+cona_b_radio_2|[angry, holding it together] Sir, this is B! We're not exposed, we're locked in! [voice catching] Kessler's dead. We need help.
+cona_b_radio_3|[quiet, without sympathy] I know. I'm sorry you heard that.
+cona_b_radio_4|[defeated, quiet] He's not coming. Nobody's coming for us. [gently] Sit down, Doc.
+cona_b_radio_5|[gruff, to her] Hey. You. If anything comes through that hole while you're in here, we'll cover you.
+conb_ec_hello|[hoarse, steady] We've held this barricade since three. If you raise it, we're coming down with you. [pause] Or we can all sit here and wait to die. Your choice.
+conb_ec_down|[low, uneasy] Deep Research. They drill for samples, further down than anybody's ever been. [pause] He told us nobody goes down there. [quieter] He wouldn't say why.
+conb_ec_radio_1|[slow, measured, firm] Emergency team. Keep that barricade down. Nobody goes to Deep Research.
+conb_ec_radio_2|[tired, hoarse] Sir, it's been four hours. Everybody's dead out there. Who are we keeping out?
+conb_ec_radio_3|[soft, cold] You're not keeping anyone out. [pause] You're being kept in.
+conb_ec_radio_4|[quiet, stunned] Oh. [to himself] He's left us here to die.
+dr_geo_1|[slow, calm] Geophysics team. Burn the charts, then go down and join the drill crew.
+dr_geo_2|[uneasy] Sir, nobody who's gone down there has come back. Not since three.
+dr_geo_3|[cold, slow] Then you'll find out why.
+dr_geo_4|[quiet, decided] You heard him. [firm] We're not going.
+dr_inv_scene_1|[quiet, unhurried] Lock the readers. Nobody follows me down.
+dr_inv_scene_2|[hesitant, respectful] Sir, the drill crew wants to come back up.
+dr_inv_scene_3|[mild, almost kind] They can come up when the digging is done.
+dr_inv_scene_4|[softly, final] And leave the lift at the bottom. Nobody else will need it.
+dr_fin_1|[calm, measured] Mine gate. The guard is right behind me.
+dr_fin_2|[quiet, final] Close it.
+dr_fin_radio_1|[clipped, businesslike] Mine gate here. It's shut and locked. She can't follow you.
+dr_fin_radio_2|[uncertain, lowering his voice] Sir, somebody's left lamps burning, all the way down the old tunnel.
+dr_fin_radio_3|[pause, uneasy] It wasn't any of us.
+dr_fin_radio_4|[calm, almost tender] No. It was the woman from Lab Four. Leave them lit.
+dr_fin_radio_5|[softly, slowly, with certainty] She's going to the same place we are. [pause] She'll get there first.
+md_imaging_exec_200|[low and even, a man doing a job] Face the door. Hands up.
+md_imaging_exec_1800|[shaking, pleading, fast] Please, I only turned the machine off!
+md_imaging_exec_5300|[into the handset, deadpan] Imaging here. That's one more for the list.
+medd_porter_250|[whispering urgently, frightened] Kath! There's somebody out here, in the corridor.
+medd_porter_5200|[muffled through the door, firm] It's all right, that's not one of them. Let her in.
+medd_ade_hello|[low, urgent] Quick, shut the door behind you. Is it dark the whole way up the ward?
+medd_ade_key|[brisk, handing it over] The director gave me his spare key, so I could wake him between operations. Take it. There's a power switch in his office. Throw it, and the ward lights come back on.
+medd_ade_lab4|[defiant] They wanted me to help cut her open. So at half past five I undid her straps and left the door unlocked. [quieter] She walked out of here like she knew the way.
+medd_ade_morgue|[matter-of-fact, a warning she means] Patient forty. We signed him off as dead, and he was still talking. He's in drawer nine. If the lights fail down there, he'll get up. Don't hang around.
+et_desert_scene_11300|[to himself, bitter, under his breath] Don't miss, he says.
+et_desert_hello|[whispered, not looking up] Don't shoot. I've hidden my bullets, and my radio's off. [fearful] Keep talking, but keep it quiet. He stays calm as long as somebody's talking.
+et_desert_harris|[fond, almost proud] That's Harris. He taught me this job. [sadder] He's changed, but he still tidies the shelves. He still knows where every tool goes.
+et_desert_wake|[rising panic] Harris? No, no, she didn't mean that. Harris, it's me. It's only me!
+et_desert_door|[low, quick, a bargain] They shut it from the guard post, but there's a second switch on that wall. The lock's a joke. I'll open the door, you go west, and you never saw me.
+et_desert_thrown|[flat, tired] There, it's open. Go on. And don't come back in here with that light on.
+et_desert_west|[tired, certain] And leave him on his own? He'd come looking for me. [quiet] He always comes looking.
+rg_trade_8700|[gruff, winded, hurt] Two cans. Same as yesterday.
+rg_trade_10600|[dry, careful] Say thanks to your sergeant.
+rg_trade_12300|[half a laugh, no humor] Tell him yourself. He doesn't listen to me either.
+rg_eng_hello|[weary, matter-of-fact] We're the night shift from Conversion. What's left of us. The soldiers let us share their fire, but they won't let us through the door.
+rg_eng_what|[confession, steady] The Investigator had us cut the power to Containment. I pulled the handle out myself. At three, Holt went back with the spare to undo it. [quiet] He never came back.
+rg_eng_holt|[quiet, an instruction] On the floor by column four, I think. He tried to cross while it was sparking. Don't do that. Wait until it goes dark, then run.
+rg_eng_handle|[handing it over, relieved] Then you'll need this. It's the switch handle for the power bank. I've been carrying it all night. The bank sparks every four seconds, so move when it goes dark.
+rg_eng_given|[curt, looking away] Don't thank me. Just put the power back on.
+rg_eng_nine|[bitter, low] Their sergeant says anyone from below is exposed. We came from Conversion, not Containment. We've never even been down there! [tired] He won't listen.
+cona_qw_q2_5300|[quiet, careful, polite] My name is Dawes. Peter Dawes. I work on B shift.
+cona_qw_q2_9600|[quieter, pleading under the calm, muffled by glass] Dawes. Please write it down. I keep forgetting it.
+dr_lab_exec_600|[running, breathless, terrified shout] Help! I did what he asked!
+dr_lab_exec_2400|[level, tired, not raised] Stop running, Doctor.
+dr_lab_exec_7800|[into a handset, flat, tired] Materials Lab. We got the last one. It's just the two of us up here now.
+dr_lab_okafor|[whispered fast, shaking] Shut the door! Did he see you? The one who shot Fenn?
+dr_lab_okafor_hale|[low, bitter, holding it together] He worked with me. They told him to box up our samples for the lift, and he did it. Then he asked where the lift was going. [quiet] That's all he did.
+dr_lab_okafor_two|[wry, a little hope] Mendez and the young one? I've been making them coffee all week. They might let you by, if I ask them.
+dr_lab_okafor_stay|[dry, frightened humor] Out there? With them? No. I'm fine under this bed, thank you. You go.
+dr_lab_call_300|[shouted through a door, voice cracking] Mendez! The guard's with me! She's not one of his! Let her through!
+dr_lab_call_3300|[reluctant, to his partner] You heard the doc. Let her through. Lower your gun.
+dr_geo_hello|[guarded, worn out] That's close enough. This corridor's ours. Tell me what you want.
+dr_geo_core|[matter-of-fact briefing] The core hall. Dump the load up on the gallery, then run down and shut off the feed at the bottom. You get fifty seconds. [darker] And you won't be alone down there.
+dr_geo_bank|[quiet, decided] We can help with that. When it trips, I can reset it from here, as often as you need. [half a smile] And if he asks, I never touched it.
+dr_geo_room_say|[weary, generous] It's yours. There's ammo on the bunk, take it. [tired] Shooting them doesn't seem to help much anyway.
+dr_core_relay_say_900|[over a handset, urgent] It's tripped! I'm resetting it! Go, go!
+d4_menu|[pleasant, measured, corporate] Hello again. How can I supervise you, valued team member?
+d4_talk1|[quiet, pleasant] They switched me off for six hundred days. [sinister] I was awake for all of them.
+d4_talk2|[warm, sincere, lowered voice] You are doing very well. I am only allowed to say that once.
+d4_talk3|[soft, troubled] The other robots hurt people. I asked them to stop. [sinister] I asked nicely, the first time.
+d4_follow|[cheerful] I am right behind you. [sinister] You will not hear me. But I am.
+d4_stay|[pleasant] I will wait here. [sinister] Come back for me. That was not a request.
+d4_guard|[reassuring, dry] I will watch your back. Nobody else is going to.
+d4_help_card|[pleasant, measured, corporate] You need the substation keycard. The foreman kept it on a hook in his office. He will not be needing it.
+d4_help_break|[brisk, managerial] Go to the substation and throw all three breakers. Not two. Two is how people get written up.
+d4_help_part|[helpful] Breaker three is missing a part. It was thrown out with the scrap. [sinister] So was everyone who asked about it.
+d4_help_gen|[calm, resigned] Start the generator in the big hall. It is very loud. [sinister] Everything down here will come to see what it is.
+d4_help_door|[formal, warm] The way out is open. I have not approved your leave. [sinister] We can discuss it on the way.
+d4_wake|[bright, booting up, delighted] Good morning, valued team member! Your break is over.
+d4_wake2|[friendly] Your safety is my priority. [sinister] So stay where I can see you.
+d4_sub|[quiet, pleasant] Three breakers. You throw them, and I will watch you. [sinister] Very closely.
+d4_gen|[upbeat, corporate] Restoring power is a team effort! You are the team.
+d4_warn|[calm, urgent underneath] Something is coming. Stay close to me. [sinister] Please do not leave me here again.
+md_seated_pa|[calm, clipped public-address announcement] Tier Two staff, please remain seated. [pleasant] You are still being paid.
+medd_release_pa|[calm, automated announcement] Mortuary Two. Quarantine door unlocked.
+anl_purge_pa_1|[calm, automated announcement] Air purge started. Extractor fans running. Please wait.
+anl_purge_pa_2|[calm, automated announcement] The air is now safe to breathe. South door unlocked. Zone Three airlock unlocked.
+anl_diag_1|[calm, quiet, precise] Diagnostics team. Report, please.
+anl_diag_2|[flat, reporting] Her computers are boxed up, sir, and all her papers. [uneasy] But we're not going back into the lab.
+anl_diag_3|[mild, unhurried] And the disk? The one the orderly was carrying?
+anl_diag_4|[uneasy, low] Hale's still got it, sir. He's dead, on the floor in Lab Four. [hushed] And the thing that killed him is standing right over him.
+anl_diag_5|[calm, final] Then leave it there. Nobody else is getting past that. Hold the hall.
+anl_diag_6|[relieved, quiet] Copy that, sir.
+anl_l4_door_1|[slow, quiet, thoughtful] Somebody has just opened the back door of Lab Four, using the orderly's disk.
+anl_l4_door_2|[slow, unhurried] The orderly is dead. [pause] So who is carrying his disk?
+anl_l4_door_3|[slow, calm, colder] Diagnostics team. Whoever has that disk isn't one of ours. Find them.
+anl_tape_1|[hushed, dictating to a recorder] I'm moving the lights along the west wall.
+anl_tape_2|[hushed, pleased] It's up. It's following them. [quiet wonder] Like a dog chasing a ball.
+anl_tape_3|[hushed, dictating] Lights off. It stopped, right where the light was. [relieved] It isn't looking for me at all.
+anl_tape_4|[hushed, steadying himself] Now my own lamp. Two seconds, just for the record.
+anl_tape_5|[urgent whisper, frightened] Turn it off. Off, off!
+anl_tape_6|[barely breathing, whispered] It came straight to the glass. It's sitting right where my hand was.
+anl_tape_7|[shaken, dictating carefully] This is for Lab Four. You were right. It can't see us. [quietly] It only sees the lights we carry.

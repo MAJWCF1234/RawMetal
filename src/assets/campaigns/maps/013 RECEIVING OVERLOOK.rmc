@@ -333,18 +333,18 @@ ACTOR_KEY|0|2|13000|17.8|19|-24.5|0|0|0|-1
 ACTOR_KEY|0|2|15500|22|22|-22.7|0|0|0|-1
 ACTOR_KEY|0|2|18000|25|23|-22.7|0|0|0|-1
 SEQUENCE_SIGHT|0|0|0|30
-SEQUENCE_CUE|0|receiving_worker_encounter_ms|6100|18|16|15|1.2|1|WORKER: GET BACK!
-SEQUENCE_CUE|0|receiving_worker_encounter_ms|6200|41|16.2|16|1.5|1||-23.81
+SEQUENCE_CUE|0|receiving_worker_encounter_ms|6100|18|16|15|1.2|1|WORKER: GET BACK! GET BACK!|-23.8|rcv_worker_1
 SEQUENCE_CUE|0|receiving_worker_encounter_ms|6900|30|16.2|16|1|1|
 SEQUENCE_CUE|0|receiving_worker_encounter_ms|7040|2|14.6|16.4|1|1||-24.96
-SEQUENCE_CUE|0|receiving_worker_encounter_ms|9150|13|16.2|17.5|0|1|WORKER: NO! GET OFF ME!
+SEQUENCE_CUE|0|receiving_worker_encounter_ms|9150|26|16.2|17.5|1|1|WORKER: NO! GET OFF ME!|-23.8|rcv_worker_2
 SEQUENCE_CUE|0|receiving_worker_encounter_ms|9750|30|17.2|17.5|1|1|
 SEQUENCE_CUE|0|receiving_worker_encounter_ms|10100|18|16.8|17.5|1|1|
 SEQUENCE_CUE|0|receiving_worker_encounter_ms|10700|30|16.8|17.6|1|1|
 SEQUENCE_CUE|0|receiving_worker_encounter_ms|10900|19|15.6|19|1|1|
-SEQUENCE_CUE|0|receiving_worker_encounter_ms|11400|13|17.8|19|0|1|WORKER: SOMEBODY...
+SEQUENCE_CUE|0|receiving_worker_encounter_ms|11400|26|17.8|19|1|1|WORKER: SOMEBODY... HELP ME...|-23.8|rcv_worker_3
 STAIR|0|3|9|6|18|-25|-19|32|1|0|1||1
 PICKUP|0|0|6|21.8|-25
+PICKUP|0|10|19.45|2.21|-18.220|item=detta_beer
 CLUTTER|0|3|10|9.5|-25|0
 CLUTTER|0|1|5.5|15|-25|0
 CLUTTER|0|3|9|20|-25|0

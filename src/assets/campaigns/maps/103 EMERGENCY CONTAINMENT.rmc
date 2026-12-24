@@ -286,7 +286,7 @@ AMBIENT|0|monster_groan|12.5|14.5|-999|0.42|18|1|58|70
 AMBIENT|0|glass_bang|20.5|19.5|-999|0.44|14|1|41|50
 TIMED_SEQUENCE|0|conb_ec_clock|conb_ec_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|conb_ec_r117_in|conb_ec_r117_out|-9|-9|-8|-8|-100|100|8000|3000|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|conb_ec_radio|conb_ec_radio_done|8|16|17|23|-100|100|22000|20000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|conb_ec_radio|conb_ec_radio_done|8|16|17|23|-100|100|22800|20800|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|conb_ec_charge|conb_ec_pressure|-9|-9|-8|-8|-100|100|12500|12000|1500|11000|35|0.5|0.62|0|1.52|20.9|-14.4
 TIMED_SEQUENCE|0|conb_ec_ram|conb_ec_ram_up|-9|-9|-8|-8|-100|100|9000|8000|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|conb_ec_ram_held|conb_ec_ram_held_end|0|0|24|24|-100|100|3600000|3600000|0|0|2|0.5|0.65|0
@@ -354,10 +354,10 @@ ACTOR_KEY|0|9|9000|12|22.16|-11.7|0|0|0|-1
 SEQUENCE_CUE|0|conb_ec_r117_in|0|107|20.35|6.4|1|1||-13.4
 SEQUENCE_CUE|0|conb_ec_r117_in|900|108|18.6|7.1|0.85|1||-14.5
 SEQUENCE_CUE|0|conb_ec_r117_in|2300|117|16.9|7.2|1|1||-14.2
-SEQUENCE_CUE|0|conb_ec_radio|900|26|12|19.6|0.9|1|INVESTIGATOR (RADIO): Emergency detail. Hold the barricade. Nothing goes down to Deep Research.|-13.5|conb_ec_radio_1
-SEQUENCE_CUE|0|conb_ec_radio|7000|26|12|19.6|0.9|1|RADIO: Sir, we've held it four hours. There's nobody left out there to keep out.|-13.5|conb_ec_radio_2
-SEQUENCE_CUE|0|conb_ec_radio|13000|26|12|19.6|0.9|1|INVESTIGATOR (RADIO): Then you are keeping something in.|-13.5|conb_ec_radio_3
-SEQUENCE_CUE|0|conb_ec_radio|18000|26|12|19.6|0.9|1|EMERGENCY DETAIL: Oh. He means us.|-13.5|conb_ec_radio_4
+SEQUENCE_CUE|0|conb_ec_radio|900|26|12|19.6|0.9|1|INVESTIGATOR (RADIO): Emergency team. Keep that barricade down. Nobody goes to Deep Research.|-13.5|conb_ec_radio_1
+SEQUENCE_CUE|0|conb_ec_radio|7250|26|12|19.6|0.9|1|RADIO: Sir, it's been four hours. Everybody's dead out there. Who are we keeping out?|-13.5|conb_ec_radio_2
+SEQUENCE_CUE|0|conb_ec_radio|13800|26|12|19.6|0.9|1|INVESTIGATOR (RADIO): You're not keeping anyone out. You're being kept in.|-13.5|conb_ec_radio_3
+SEQUENCE_CUE|0|conb_ec_radio|18800|26|12|19.6|0.9|1|EMERGENCY DETAIL: Oh. He's left us here to die.|-13.5|conb_ec_radio_4
 SEQUENCE_CUE|0|conb_ec_charge|0|105|1.5|20.9|0.7|1||-14.2
 SEQUENCE_CUE|0|conb_ec_charge|400|24|1.5|20.9|0.8|1||-14.4
 SEQUENCE_CUE|0|conb_ec_charge|6200|107|1.16|21|0.5|1||-12
@@ -366,11 +366,11 @@ SEQUENCE_CUE|0|conb_ec_ram|200|35|12|21.6|0.8|1||-13
 SEQUENCE_CUE|0|conb_ec_ram|700|105|12|21.6|0.7|1||-13
 SEQUENCE_CUE|0|conb_ec_ram|4600|107|12|21.6|0.9|1||-13
 SEQUENCE_CUE|0|conb_ec_ram|6200|107|12|21.6|1|1||-13
-DIALOGUE|0|conb_ec_hello|EMERGENCY DETAIL|We've been on this door since three. Raise it and we go down with you, or ahead of you. Your choice.|conb_ec_hello
+DIALOGUE|0|conb_ec_hello|EMERGENCY DETAIL|We've held this barricade since three. If you raise it, we're coming down with you. Or we can all sit here and wait to die. Your choice.|conb_ec_hello
 DIALOGUE_REPLY|0|conb_ec_hello|Cover the north. I'll raise it.|||1||conb_ec_allied=1|3
 DIALOGUE_REPLY|0|conb_ec_hello|What's down there?|conb_ec_down||1|||
 DIALOGUE_REPLY|0|conb_ec_hello|Stay here.|||1|||
-DIALOGUE|0|conb_ec_down|EMERGENCY DETAIL|Deep research. Bore samples. Whatever they were digging toward. He says nothing goes down. He didn't say why.|conb_ec_down
+DIALOGUE|0|conb_ec_down|EMERGENCY DETAIL|Deep Research. They drill for samples, further down than anybody's ever been. He told us nobody goes down there. He wouldn't say why.|conb_ec_down
 DIALOGUE_REPLY|0|conb_ec_down|Back.|conb_ec_hello||1|||
 EMITTER|0|12|16.220001|-14.65|0.32|0.32|2.55|0.083333336|0.013|0.004|24|4|0.6
 PICKUP|0|1|21.6|22.2|-15

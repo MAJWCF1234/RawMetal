@@ -86,7 +86,27 @@ std::vector<int> anLanes() const {
   for (auto &k : anKeys(anClip))
     if (std::find(lanes.begin(), lanes.end(), k.channel) == lanes.end())
       lanes.push_back(k.channel);
+  // The joint being posed has a lane before it has a key.
+  if (anJointed(rig) && (anChannel == int(C::Head) || anChannel >= int(C::Chest)) && std::find(lanes.begin(), lanes.end(), anChannel) == lanes.end())
+    lanes.push_back(anChannel);
   return lanes;
+}
+static bool anJointed(const std::string &rig) { return rig.rfind("creature:", 0) == 0 || rig.rfind("person:", 0) == 0; }
+// What the list offers: the lanes, and every joint a body has. Twelve empty lanes would push the ones in use off the bottom.
+std::vector<int> anOffers() const {
+  using C = retro::AnimChannel;
+  auto offers = anLanes();
+  if (anJointed(anRigNow())) {
+    offers.erase(std::remove_if(offers.begin(), offers.end(), [](int c) { return c == int(C::Head) || c >= int(C::Chest); }), offers.end());
+    for (C c : {C::Head, C::Chest, C::Waist, C::ShoulderL, C::ElbowL, C::ShoulderR, C::ElbowR, C::HipL, C::KneeL, C::FootL, C::HipR, C::KneeR, C::FootR})
+      offers.push_back(int(c));
+  }
+  return offers;
+}
+static std::wstring anWord(int channel) {
+  static constexpr const wchar_t *joints[] = {L"chest", L"waist", L"left shoulder", L"right shoulder", L"left elbow", L"right elbow", L"left hip", L"right hip", L"left knee", L"right knee", L"left foot", L"right foot"};
+  const int joint = channel - int(retro::AnimChannel::Chest);
+  return joint >= 0 && joint < retro::AnimJoints ? joints[joint] : wide(retro::AnimChannelNames[channel]);
 }
 static std::array<const wchar_t *, 6> anValueNames(int channel) {
   using C = retro::AnimChannel;
@@ -100,6 +120,10 @@ static std::array<const wchar_t *, 6> anValueNames(int channel) {
   case C::Shake: return {L"Strength", L"", L"", L"", L"", L""};
   case C::View: return {L"Pull 0-1", L"", L"", L"", L"", L""};
   case C::Size: return {L"Width", L"Height", L"Depth", L"", L"", L""};
+  case C::ElbowL: case C::ElbowR: case C::KneeL: case C::KneeR: return {L"Twist", L"Bend", L"Out", L"", L"", L""};
+  case C::Chest: case C::Waist: return {L"Turn", L"Lean back", L"Lean right", L"", L"", L""};
+  case C::ShoulderL: case C::ShoulderR: case C::HipL: case C::HipR: return {L"Twist", L"Raise", L"Out", L"", L"", L""};
+  case C::FootL: case C::FootR: return {L"Twist", L"Toes up", L"Out", L"", L"", L""};
   default: return {L"", L"", L"", L"", L"", L""};
   }
 }
@@ -171,13 +195,13 @@ void anRefresh() {
     anPut(AnName, anClip), anPut(AnRig, anField(f, 3)), anPut(AnSeconds, anField(f, 4));
     anCheck(AnLoop, number(anField(f, 5), 0) != 0);
   }
-  const auto lanes = anLanes();
+  const auto lanes = anOffers();
   if (std::find(lanes.begin(), lanes.end(), anChannel) == lanes.end())
     anChannel = lanes.front();
   HWND channels = GetDlgItem(an, AnChannelList);
   SendMessageW(channels, CB_RESETCONTENT, 0, 0);
   for (size_t i = 0; i < lanes.size(); ++i) {
-    SendMessageW(channels, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(retro::AnimChannelNames[lanes[i]]).c_str()));
+    SendMessageW(channels, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(anWord(lanes[i]).c_str()));
     if (lanes[i] == anChannel)
       SendMessageW(channels, CB_SETCURSEL, i, 0);
   }
@@ -313,7 +337,7 @@ void anSetKey() {
     doc.add(f);
   publish();
   anRefresh();
-  anSay(L"Keyed " + wide(retro::AnimChannelNames[anChannel]) + L" at " + wide(f[4]) + L" s.");
+  anSay(L"Keyed " + anWord(anChannel) + L" at " + wide(f[4]) + L" s.");
 }
 void anDeleteKey() {
   auto here = anKeyHere();
@@ -476,7 +500,7 @@ void anShowNumber() {
     SendMessageW(GetDlgItem(an, AnNumberValue), EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(wide(std::string("usually ") + AnUsual[pick]).c_str()));
 }
 // ---- The timeline: a lane a channel, a diamond a key; click or drag to scrub, click a key to pick it ----
-static constexpr int AnGutter = 70, AnRuler = 22, AnLane = 20;
+static constexpr int AnGutter = 96, AnRuler = 22, AnLane = 20;
 float anX(float t, int width) const { return AnGutter + t / anSeconds() * float(std::max(1, width - AnGutter - 10)); }
 void anPaintLine(HDC target) {
   RECT rc{};
@@ -498,7 +522,7 @@ void anPaintLine(HDC target) {
     const int y = AnRuler + int(i) * AnLane;
     fill({0, y, rc.right, y + AnLane - 1}, lanes[i] == anChannel ? RGB(58, 66, 80) : RGB(42, 45, 51));
     SetTextColor(dc, RGB(220, 222, 226));
-    const auto label = wide(retro::AnimChannelNames[lanes[i]]);
+    const auto label = anWord(lanes[i]);
     TextOutW(dc, 6, y + 2, label.c_str(), int(label.size()));
   }
   for (float t = 0; t <= seconds + .001f; t += step) {
@@ -537,7 +561,7 @@ void anScrub(int x, int y, bool pick) {
     for (auto &k : anKeys(anClip))
       if (k.channel == anChannel && std::fabs(anX(k.time, rc.right) - float(x)) <= 7)
         t = k.time;
-    SendMessageW(GetDlgItem(an, AnChannelList), CB_SETCURSEL, std::find(lanes.begin(), lanes.end(), anChannel) - lanes.begin(), 0);
+    SendMessageW(GetDlgItem(an, AnChannelList), CB_SETCURSEL, [&] { const auto offers = anOffers(); return std::find(offers.begin(), offers.end(), anChannel) - offers.begin(); }(), 0);
   }
   anTime = t;
   anPlaying = false;
@@ -579,7 +603,7 @@ void anCommand(int id, int code) {
     break;
   case AnChannelList:
     if (code == CBN_SELCHANGE) {
-      const auto lanes = anLanes();
+      const auto lanes = anOffers();
       const auto at = SendMessageW(GetDlgItem(an, AnChannelList), CB_GETCURSEL, 0, 0);
       if (at >= 0 && size_t(at) < lanes.size())
         anChannel = lanes[size_t(at)];
@@ -880,6 +904,18 @@ void verifyAnimator(const fs::path &folder, const fs::path &project) {
   GetClientRect(anLine, &line);
   anScrub(int(anX(.8f, line.right)), AnRuler + AnLane * 2 + 8, true);
   require(anChannel == int(C::ArmL) && std::fabs(anTime - .8f) < .03f && anKeyHere().has_value(), "a click on a diamond did not pick its key");
+  // Somebody waves, one joint at a time: a person offers joints, and no blades.
+  anPut(AnRig, "person:0");
+  press(AnNew);
+  anPut(AnName, "wave");
+  press(AnApply);
+  const auto offered = anOffers();
+  const auto offers = [&](C c) { return std::find(offered.begin(), offered.end(), int(c)) != offered.end(); };
+  require(offers(C::ElbowR) && offers(C::FootL) && offers(C::Clip) && !offers(C::ArmL), "a person's channels are not a person's");
+  key(C::ShoulderR, 0, {0, 0, 0});
+  key(C::ShoulderR, .4f, {0, 20, 85});
+  key(C::ElbowR, .4f, {0, 90, 0});
+  require(doc.text().find("ANIM_KEY|0|wave|elbowR|0.4") != std::string::npos, "the elbow was not keyed");
   require(validateDocument(true), "the engine refused the animated map");
   const auto file = folder / L"animator-test.rmc";
   {

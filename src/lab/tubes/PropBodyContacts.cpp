@@ -44,7 +44,8 @@ bool checkWalkingBody(std::ostream& report,bool guard,bool approaching){
  // The prop advances only 3.3 mm on this tick, short of the initial 10 mm
  // gap. Walking must not kick it backwards before the two hulls meet.
  constexpr float dt=1.f/240;
- LabAccess::stepProps(game,dt);
+ // The core takes steps of its own size, so a tick this short may only be saved up. Until it moves, then: two at the most.
+ int first=0;while(first<3&&LabAccess::clutter(game).front().pos.x==monitor.pos.x){LabAccess::stepProps(game,dt);++first;}
  const auto& after=LabAccess::clutter(game).front();
  const bool approaches=after.pos.x>monitor.pos.x&&after.velocity.x>0;
  const char* body=guard?"guard":"creature";
@@ -54,7 +55,7 @@ bool checkWalkingBody(std::ostream& report,bool guard,bool approaching){
 
  // Advance only the ordinary prop phase so patrol locomotion cannot itself
  // produce the measured x-displacement. The walk pose stays active each tick.
- for(int tick=1;tick<24;++tick)LabAccess::stepProps(game,dt);
+ for(int tick=first;tick<24;++tick)LabAccess::stepProps(game,dt);
  const float x=guard?LabAccess::friendlies(game).front().pose.position.x:LabAccess::enemies(game).front().pos.x;
  const bool displaced=x>start.x+.001f;
  report<<(displaced?"PASS ":"FAIL ")<<"monitor contact displaces a "<<body

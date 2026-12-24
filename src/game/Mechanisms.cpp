@@ -1,8 +1,10 @@
 #include "Game.h"
 #include <algorithm>
 #include <bit>
+#include <climits>
 #include <cmath>
 #include <fstream>
+#include <unordered_map>
 namespace retro {
 namespace {
 constexpr float TerminalVoiceRadius=1.5f;
@@ -165,11 +167,20 @@ bool Game::terminalConversationActive(int terminal)const{
   if(!cue.caption.empty()&&length(cue.position-at)<TerminalVoiceRadius&&age>0&&age<=cue.timeMs+3000)return true;}
  return false;
 }
+// How long a cue's words stay up: 2.5 s, or for as long as the recording is still talking.
+// (It was 2.5 s flat. The Investigator needs nine. Half of Chapter 2 was read by nobody.)
+static int captionHoldMs(const std::string& voice){
+ if(voice.empty())return 2500;
+ static const auto lengths=[]{std::unordered_map<std::string_view,int> m;for(const auto& clip:NpcVoiceClips)if(*clip.line)m.try_emplace(clip.line,int(clip.seconds*1000)+400);return m;}();
+ const auto it=lengths.find(voice);return it==lengths.end()?2500:std::max(2500,it->second);
+}
 std::string_view Game::actorCaption()const{
  // Held by a guard: what is being said over the prisoner (LockerCapture.cpp).
- if(captured()&&m_capture.caption&&m_capture.captionAge<3.f)return m_capture.caption;
+ if(captured()&&m_capture.caption&&m_capture.captionAge<m_capture.captionHold)return m_capture.caption;
  for(int level=0;level<chunkCount();++level){if(!chunkResident(level))continue;const auto& world=level==m_level?m_world:m_chunks[level].world;
-  for(const auto& cue:world.sequenceCues()){int clock=sequenceClock(world,cue.timerState),age=clock-cue.timeMs;if(!cue.caption.empty()&&clock>0&&age>=0&&age<2500)return cue.caption;} // A timer at 0 has not started.
+  std::string_view said;int newest=INT_MAX;
+  for(const auto& cue:world.sequenceCues()){int clock=sequenceClock(world,cue.timerState),age=clock-cue.timeMs;if(!cue.caption.empty()&&clock>0&&age>=0&&age<newest&&age<captionHoldMs(cue.voice)){newest=age;said=cue.caption;}} // A timer at 0 has not started.
+  if(!said.empty())return said;   // the last thing said wins: a man who is interrupted stops being captioned
  }return {};
 }
 float Game::alarmPulse()const{

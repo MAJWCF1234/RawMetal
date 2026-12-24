@@ -38,7 +38,7 @@
       << paintTurn << ' ' << spawnTurn << ' ' << spawnTeam;
     for (HWND list : {primList, clutterList, creatureList, pickupList, hazardList, soundList, roleList, behaviourList, connectKindList, doorToolList})
       k << ' ' << (list ? SendMessageW(list, CB_GETCURSEL, 0, 0) : -1);
-    for (const auto &group : {glazingControls(), breachControls(), clothControls()})
+    for (const auto &group : {glazingControls(), breachControls(), clothControls(), crewControls(), decisionControls()})
       for (HWND list : group)
         k << ' ' << (list ? SendMessageW(list, CB_GETCURSEL, 0, 0) : -1);
     return k.str();
@@ -141,7 +141,7 @@
   }
   // A cave=1 record stands on the floor of the cave under it (World::settleExclusionFacilityOnTerrain),
   // not the land on top: its box measured from there.
-  static bool caveKind(const std::string &k) { return k == "FIXTURE" || k == "CLUTTER" || k == "CREATURE" || k == "PICKUP" || k == "LIGHT" || k == "EMITTER" || k == "SIGN" || k == "HUNG_SUIT" || k == "TERMINAL"; }
+  static bool caveKind(const std::string &k) { return k == "FIXTURE" || k == "CLUTTER" || k == "CREATURE" || k == "PICKUP" || k == "LIGHT" || k == "EMITTER" || k == "SIGN" || k == "HUNG_SUIT" || k == "TERMINAL" || k == "STATION"; }
   std::optional<creation::Box> worldBoxLine(const std::string &line) const {
     auto f = NativeDocument::fields(line);
     auto box = worldBox(f);
@@ -220,6 +220,25 @@
     if (!viewRect && !(drag && !objectDrag && !brushing)) { previewHeld = false; return; }
     previewGesture(previewWanted[0], previewWanted[1], previewWanted[2], previewWanted[3]);
   }
+  // Hold still over the 3D view with something in hand and the outline becomes the thing itself, standing there
+  // unbought. It goes as soon as the pointer does. Same scratch copy as a held drag, so it cannot lie about the result.
+  std::string restKey;
+  ULONGLONG restSince = 0;
+  bool restShown = false;
+  void restGhost() {
+    if (viewRect || drag) { restShown = false; return; } // a press took it over
+    const bool can = viewGhostOn && !playing && !ghostHold && ghostTool() && toolInfo[size_t(tool)].shape == 'p' && !ghostLines.empty();
+    const auto now = GetTickCount64();
+    if (!can || ghostKey != restKey) {
+      restKey = can ? ghostKey : std::string(), restSince = now;
+      if (restShown) restShown = false, dropGhost();
+      return;
+    }
+    if (restShown || now - restSince < 220) return;
+    previewGesture(viewGhostX, viewGhostY, viewGhostX, viewGhostY);
+    previewHeld = false;
+    restShown = ghostShown;
+  }
   // Where a ray from the 3D view meets the floor of a cave under the land (the camera in a cave,
   // or looking into its mouth). False: no cave there.
   bool caveRay(float ox, float oy, float oz, float dx, float dy, float dz, float &x, float &y) const {
@@ -274,6 +293,11 @@
     bool drawn = false;
     for (const auto &line : ghostLines) {
       auto f = NativeDocument::fields(line);
+      if (decisionKind(f[0])) { // NativeDecisionTool.inc
+        drawDecision(dc, int(ox), int(oy), cell, f, size_t(-1), colour, true);
+        drawn = true;
+        continue;
+      }
       if (f[0] == "SPAWN") { // a dashed figure facing the way it will (NativeMultiplayer.inc)
         drawSpawnFigure(dc, ox, oy, cell, f, colour, true);
         drawn = true;

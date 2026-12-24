@@ -124,20 +124,35 @@ const std::vector<std::string_view>& knownNamedKeys(){
   "hand","rails","thick",
   // Underground (CaveField.h): stands on the carved floor under it, read by World::settleExclusionFacilityOnTerrain.
   "cave",
+  // A plant that broke the slab it stands in.
+  "rooted",
   // How near a burning LIGHT a skin stealer will come, read by the LIGHT parser (CustomCampaign.cpp).
   "shun","lure",
   // The AI and Entity Manager (the Builder): the AI a SCRIPT_EVENT is a rule of, and the rule a wait step belongs to.
-  "graph","step",
+  "graph","step","learns",
   // A MAP's own sun, what its sky brings and how much grade it takes, and what a TERMINAL says using it does (CustomCampaign.cpp).
   "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","grade","prompt","desk",
   // How far the player's eyes take over in the dark, on a MAP or in one DARK box; and what a CREATURE's throw back at a torch.
-  "dark_vision","eyeshine",
+  "dark_vision","eyeshine","throws",
+  // Bent metal: a CLUTTER prop's and a DOOR's.
+  "bends","battered",
   // WATER: how it looks (CustomCampaign.cpp).
-  "clarity","colour","waves","foam",
+  "clarity","colour","waves","foam","current","heading",
+  // ZONE: is there anything to breathe in it.
+  "air","airwhen",
+  // A film camera the player is shown (SHOT).
+  "when","zoom","zoomto","bars",
   // LIFT (Elevator.cpp).
   "stops","sides","start","speed","floors","needs","locked","wait","tall","shaft","gates","lamp",
   // What lies past the edge (Horizon.h): a HORIZON's own, and horizon= on the MAP that wants it.
-  "horizon","set","floor","ground","rough","roof","roof_material","towers","tower_size","tower_material","lights","model_size","gap"};
+  "horizon","set","floor","ground","rough","roof","roof_material","towers","tower_size","tower_material","lights","model_size","gap",
+  // Operations (Operations.cpp): a prop's group, worth and charge; what a STATION takes, sets and needs; the SHIFT and the crew rule.
+  "group","worth","charge","sets","takes","seconds","radius","begins","again","character","counts","quota","warnings","lost","called",
+  // The company store (Store.cpp): what a shelf sells and asks, what an item does, and where running wears you out.
+  "sells","price","credit","item","verb","numb","mends","stamina",
+  // DECISION and CHOICE (Decisions.cpp).
+  "who","chance","only",
+  "respawn"}; // PICKUP: seconds until it is back (CustomCampaign.cpp)
  return keys;
 }
 std::string recordFieldKey(std::string_view tag,std::string_view parent,int ordinal){
@@ -166,6 +181,7 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="soft")t.soft=flag(f);
   else if(k=="anchored")t.anchored=flag(f);
   else if(k=="solid")t.solid=flag(f);
+  else if(k=="rooted"){if(tag!="FIXTURE")bad(f,"only a FIXTURE has roots");t.rooted=flag(f)>0;}
   else if(k=="cave"){if(f.value!="0"&&f.value!="1")bad(f,"use 1 (on the cave floor under it) or 0");}
   else if(k=="material"){constexpr const char* names[]={"paper","cardboard","plastic","wood","metal","glass","ceramic","electronic","cloth","organic"};
    const auto v=lower(decodeValue(f.value));t.material=-1;for(int i=0;i<int(PropMaterial::Count);++i)if(v==names[i])t.material=i;
@@ -184,6 +200,12 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="role"){GuardSquadRole r{};if(!parseRoleWord(decodeValue(f.value),r))bad(f,"use default, assault, engineer, sharpshooter, heavy, medic or rusher");t.role=int(r);}
   else if(k=="body"){constexpr const char* names[]={"distilled","hollowed","receiver"};const auto v=lower(decodeValue(f.value));
    if(creature){for(int i=0;i<TransformedBodies;++i)if(v==names[i])t.model=i;if(t.model<0)bad(f,"use distilled, hollowed or receiver");}}
+  else if(k=="bends")t.bends=flag(f);
+  else if(k=="group"&&tag=="CLUTTER"){const auto v=decodeValue(f.value);if(!validEntityName(v))bad(f,"a group is a letter, then letters, digits, _ or -");t.group=stateId(v);}
+  else if(k=="worth"&&tag=="CLUTTER"){t.worth=int(number(f,1,100000));}
+  else if(k=="charge"&&tag=="CLUTTER"){t.charge=number(f,1,36000);}
+  else if(k=="battered"){const auto v=decodeValue(f.value);if(v!="0"&&v!="1"&&v!="2")bad(f,"use 0 as new, 1 knocked about or 2 a wreck");t.battered=v[0]-'0';}
+  else if(k=="throws"){if(!creature)bad(f,"only a CREATURE throws things");const auto v=lower(decodeValue(f.value));if(v=="no")t.throws=0;else if(v=="yes")t.throws=1;else if(v=="often")t.throws=2;else bad(f,"use no, yes or often");}
   else if(k=="eyeshine"){if(!creature)bad(f,"only a CREATURE's eyes shine");const auto v=lower(decodeValue(f.value));if(v.empty())bad(f,"use RRGGBB, or off");
    if(v=="off"||v=="0")t.eyeshine=-2;
    else{const std::string hex=v.substr(v[0]=='#');unsigned rgb=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),rgb,16);

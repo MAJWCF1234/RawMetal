@@ -227,6 +227,13 @@ void expandPrimitive(const Primitive& p,std::vector<Structure>& out){
   part(-hw,-hw+stringer,-hd,hd,z-.25f,z-deck);part(hw-stringer,hw,-hd,hd,z-.25f,z-deck);
   if(p.rails&1)box(hw-.05f,hw,-hd,hd,z,z+h,p.material,p.solid,true);
   if(p.rails&2)box(-hw,-hw+.05f,-hd,hd,z,z+h,p.material,p.solid,true);
+ }else if(k=="ladder"){
+  // Two rails and a rung every 0.3 m. None of it is solid: she is hung on it by World::ladders, not by bumping into it.
+  // The rails come first and stand the full height, because that is where World measures the climb from.
+  if(!p.rails){box(-hw,hw,-hd,hd,z,z+h,CollisionProxyMaterial,false);return;}
+  const float rail=std::min(.05f,w*.15f);
+  box(-hw,-hw+rail,-hd,hd,z,z+h,p.material,false);box(hw-rail,hw,-hd,hd,z,z+h,p.material,false);
+  const int rungs=std::max(1,int((h-.1f)/.3f));for(int i=0;i<rungs;++i){const float at=z+.22f+i*.3f;if(at+.03f>z+h)break;box(-hw+rail,hw-rail,-.018f,.018f,at,at+.03f,p.material,false);}
  }
 }
 
@@ -335,6 +342,8 @@ bool testPrimitives(){
   {const auto parts=make("catwalk");const auto w=walk(parts,line({0,-2.5f},{0,2.5f}));bool rails=true;int railCount=0;
    for(const auto& s:parts)if(s.rail){++railCount;rails&=s.top>=GuardHeight-1e-4f;}
    check(w.through&&w.top<1e-4f&&railCount==2&&rails,"catwalk: a grating deck walked at z between two 1.1 m guard rails");}
+  {const auto parts=make("ladder");bool open=true;for(const auto& s:parts)open&=!s.solid;Primitive bare{"ladder",0,0,0,0,0,0,0,40};bare.rails=0;std::vector<Structure> none;expandPrimitive(bare,none);
+   check(open&&parts.size()==11&&std::fabs(parts[0].top-3)<1e-4f&&none.size()==1&&none[0].material==CollisionProxyMaterial,"ladder: two 3 m rails and nine rungs, none of them solid; rails=none leaves only the climb");}
   check(walk(make("wedge"),line({-2,0},{0,0})).through==false&&walk(make("pyramid"),line({-2.5f,0},{0,0})).through==false&&
         walk(make("cone"),line({-1.5f,0},{0,0})).through==false&&walk(make("buttress"),line({0,1.5f},{0,-.5f})).through==false,
         "roof wedge, pyramid, spire and buttress: too steep to climb at their defaults");

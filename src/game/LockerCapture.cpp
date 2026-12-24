@@ -31,21 +31,21 @@ constexpr float StruggleGain=.072f,StruggleDrain=.16f;    // a press, and what a
 constexpr float FirstBite=.6f,BiteEvery=1.15f,BiteCost=.06f,ThrownOff=2.2f;
 constexpr float GripGain=.058f,GripDrain=.13f;             // a guard's hold is a little harder to break
 constexpr float PinSeconds=1.2f,MarchSpeed=1.25f,Behind=.62f,MarchLimit=9.f;
-constexpr float KneelSeconds=30.f,VerdictSeconds=1.8f,TalkEvery=3.2f;
-// What is said over the prisoner. The men's recorded lines are short barks, so
-// each is captioned with what it means here: the captor alone until someone
-// answers his call, then the two of them.
-struct Said {int who;NpcVoiceCue cue;const char* caption;}; // who: 0 the captor, 1 whoever came
+constexpr float KneelSeconds=30.f,VerdictSeconds=2.5f,TalkEvery=3.2f;
+// What is said over the prisoner: the captor alone until someone answers his call, then
+// the two of them. Every kind of Cleanup man has recorded all of it (held_*). A voice that
+// has not (the zone's soldiers) barks the cue instead and lets the caption do the work.
+struct Said {int who;NpcVoiceCue cue;const char* line;const char* caption;}; // who: 0 the captor, 1 whoever came
 constexpr Said Alone[]={
- {0,NpcVoiceCue::Found,"CONTROL, I HAVE THE GUARD. LOCKER ROW. SEND WHO YOU HAVE."},
- {0,NpcVoiceCue::Warn,"STAY DOWN. THEY ARE COMING."},
- {0,NpcVoiceCue::Witness,"EVERYBODY PICKS A LOCKER. I DO NOT KNOW WHY."}};
+ {0,NpcVoiceCue::Found,"held_a0","CONTROL, I'VE GOT THE GUARD. SHE WAS HIDING IN A LOCKER. SEND SOMEBODY DOWN."},
+ {0,NpcVoiceCue::Warn,"held_a1","STAY ON YOUR KNEES. THEY'RE ON THEIR WAY."},
+ {0,NpcVoiceCue::Witness,"held_a2","WHY DOES EVERYBODY HIDE IN THE LOCKERS? IT'S THE FIRST PLACE WE LOOK."}};
 constexpr Said Together[]={
- {1,NpcVoiceCue::Witness,"THIS IS THE ONE OFF THE LIST?"},
- {0,NpcVoiceCue::Found,"BADGE SAYS SECURITY. THE LIST SAYS NOBODY."},
- {1,NpcVoiceCue::Alert,"THEN WHY IS SHE STILL BREATHING?"},
- {0,NpcVoiceCue::Warn,"I WANTED SOMEBODY TO SEE IT DONE RIGHT."}};
-constexpr const char* VerdictSaid="ALL RIGHT. LOOK AT THE FLOOR.";
+ {1,NpcVoiceCue::Witness,"held_t0","IS THAT HER? THE GUARD ON THE LIST?"},
+ {0,NpcVoiceCue::Found,"held_t1","THAT'S HER. CONTRACT SECURITY. SHE WAS NEVER MEANT TO BE DOWN HERE."},
+ {1,NpcVoiceCue::Alert,"held_t2","THEN WHY IS SHE STILL BREATHING?"},
+ {0,NpcVoiceCue::Warn,"held_t3","BECAUSE I'M NOT DOING THIS ONE ON MY OWN."}};
+constexpr const char* VerdictSaid="ALL RIGHT. EYES ON THE FLOOR.";
 Vec2 outOf(const Fixture& f){return {std::cos(f.yaw),-std::sin(f.yaw)};}
 Vec2 mouthOf(const Fixture& f,float ahead){return f.position+outOf(f)*(f.width*.5f+ahead);}
 bool hidingLocker(const Fixture& f){return f.model==model::psx_locker&&f.solid&&f.visible;}
@@ -255,7 +255,8 @@ bool Game::updateCapture(const InputState& input,float dt){
    std::vector<size_t> circle{size_t(c.who)};
    for(size_t a=0;a<m_friendlyActors.size();++a){const auto&other=m_friendlyActors[a];if(int(a)==c.who||other.track().ai.mode!=ActorAiMode::Guard||!chunkResident(other.level)||npcIncapacitated(a)||other.pose.clip==4||!guardHostileToPlayer(a))continue;
     const Vec2 at=other.pose.position+chunkOffset(other.level)-chunkOffset(m_level);if(length(at-m_player.pos)<5.f&&std::fabs(other.pose.z-m_player.z)<1.2f)circle.push_back(a);}
-   auto say=[&](size_t speaker,const Said& said){npcVoice(speaker,said.cue);c.caption=said.caption;c.captionAge=0;c.talk=TalkEvery;};
+   auto say=[&](size_t speaker,const Said& said){const float spoken=npcLine(speaker,said.line);if(spoken<=0)npcVoice(speaker,said.cue);
+    c.caption=said.caption;c.captionAge=0;c.captionHold=spoken>0?spoken+.5f:3.f;c.talk=spoken>0?spoken+.7f:TalkEvery;};
    c.talk-=dt;
    if(c.talk<=0){
     if(circle.size()>1&&size_t(c.teamLine)<std::size(Together)){const auto&said=Together[size_t(c.teamLine)];say(said.who?circle[1+size_t(c.teamLine/2)%(circle.size()-1)]:circle[0],said);++c.teamLine;++c.line;}
@@ -263,7 +264,7 @@ bool Game::updateCapture(const InputState& input,float dt){
     else if(size_t(c.teamLine)>=std::size(Together))c.team=1; // said what they came to say
    }
   }
-  if(c.team>0||c.stageAge>=KneelSeconds){c.stage=LockerCapture::Stage::Verdict;c.stageAge=0;npcVoice(size_t(c.who),NpcVoiceCue::Alert);c.caption=VerdictSaid;c.captionAge=0;m_sounds.push_back({Sound::Pump,his,.8f,1.f,true,12,npc.pose.z+1.2f});}
+  if(c.team>0||c.stageAge>=KneelSeconds){c.stage=LockerCapture::Stage::Verdict;c.stageAge=0;if(npcLine(size_t(c.who),"held_v")<=0)npcVoice(size_t(c.who),NpcVoiceCue::Alert);c.caption=VerdictSaid;c.captionAge=0;c.captionHold=3;m_sounds.push_back({Sound::Pump,his,.8f,1.f,true,12,npc.pose.z+1.2f});}
   break;
  case LockerCapture::Stage::Verdict:
   m_player.eye+=(Player::CrouchedEye-m_player.eye)*std::min(1.f,dt*7.f);

@@ -1,3 +1,4 @@
+#include "../../GetUp.h"
 #include "../../../core/FrameProfile.h"
 #include "../../Game.h"
 #include "../Navigation.h"
@@ -22,6 +23,11 @@ void Game::damageFriendly(size_t actor,float amount,Vec2 source,AiTargetRef atta
   npcVoice(actor,NpcVoiceCue::Down);
   setState(friendlyKey(actor,"killed_by_player"),attacker.kind==ShotKind::Player?1:0);
   if(npcIncapacitated(actor)&&!npcHeld(actor)){setState(friendlyKey(actor,"death_ms"),state(friendlyKey(actor,"restraint_ms")));setState(friendlyKey(actor,"death_fraction"),state(friendlyKey(actor,"restraint_fraction")));}
+  // Killed half way up: he goes down from as high as he had got.
+  if(const int up=state(friendlyKey(actor,"rise_ms"));up>0){const bool face=state(friendlyKey(actor,"rise_down"))!=0;const int clip=getup::clip(track.visual,face);const float t=std::clamp(float(up)*.001f/std::max(.1f,getup::seconds(track.visual,face)),0.f,1.f);
+   const float a=cleanupPelvis(track.visual,clip,0).y,b=cleanupPelvis(track.visual,clip,1).y,lift=std::clamp((cleanupPelvis(track.visual,clip,t).y-a)/std::max(.01f,b-a),0.f,1.f);
+   setState(friendlyKey(actor,"death_ms"),int(std::lround(fallPhaseAtLift(track.visual,lift)*cleanupAnimationDuration(track.visual,4)*1000)));setState(friendlyKey(actor,"death_fraction"),0);setState(friendlyKey(actor,"rise_ms"),0);}
+  setState(friendlyKey(actor,"winded_ms"),0);
   // Where on the death clip he went: on his feet, or already down.
   setState(friendlyKey(actor,"death_from"),state(friendlyKey(actor,"death_ms")));
   int heldWeapon=state(friendlyKey(actor,"restraint_weapon"));if(npcHeld(actor)&&playerFirearm(WeaponId(std::clamp(heldWeapon,0,3)))&&ownsWeapon(WeaponId(heldWeapon)))equipWeapon(WeaponId(heldWeapon));
@@ -95,6 +101,7 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
   if(sourceDuration>0&&(get("death_fraction")<0||get("death_fraction")>=1000))throw std::runtime_error("Invalid saved NPC death clock");
   int age=std::clamp(get("death_ms"),0,duration);if(dt>0)age=std::min(duration,age+(sourceDuration>0?npcMilliseconds(actor,dt,"death_fraction"):std::max(1,int(std::round(dt*1000)))));put("death_ms",age);pose.phase=float(age)/duration;return pose;
  }
+ if(updateRise(actor,pose,dt))return pose;
  if(npcIncapacitated(actor)){
   // Restraint is a living state. Stop every pending action without spending
   // ammunition, support charges or death events, and keep the placed body.

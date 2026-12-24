@@ -401,13 +401,13 @@ AMBIENT|0|debris|17.5|20.5|-999|0.4|12|1|42|50
 AMBIENT|0|distant_yell|12.5|15.5|-999|0.34|24|1|85|90
 REVERB|0|0.3|2
 TIMED_SEQUENCE|0|dr_core_dump|dr_core_dump_trip|-2|-2|-1|-1|-100|100|50200|50000|1000|50000|3|0.35|1.3|0|21.6|1.62|-14
-TIMED_SEQUENCE|0|dr_core_relay_say|dr_core_relay_said|-2|-2|-1|-1|-100|100|4000|3000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|dr_core_relay_say|dr_core_relay_said|-2|-2|-1|-1|-100|100|4310|4010|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|dr_core_clock|dr_core_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|dr_core_r117_in|dr_core_r117_out|-2|-2|-1|-1|-100|100|8000|3400|0|0|2|0.5|0.65|0
 ACTOR|0|dr_core_clock|10|1.7|0|0|0
 ACTOR_KEY|0|0|0|16|4|-15|1.2|4|1|-1
 ACTOR_KEY|0|0|1000|16|4|-15|1.2|4|1|-1
-SEQUENCE_CUE|0|dr_core_relay_say|900|26|21.6|1.62|0.75|1|GEOPHYSICS (HANDSET): Bank's tripped. Throwing it back. Go.|-14|dr_core_relay_say_900
+SEQUENCE_CUE|0|dr_core_relay_say|900|26|21.6|1.62|0.75|1|GEOPHYSICS (HANDSET): It's tripped! I'm resetting it! Go, go!|-14|dr_core_relay_say_900
 SEQUENCE_CUE|0|dr_core_r117_in|0|107|12|16.2|1|1||-19.5
 SEQUENCE_CUE|0|dr_core_r117_in|1100|108|11.4|17.6|0.9|1||-23.8
 SEQUENCE_CUE|0|dr_core_r117_in|2300|108|9.6|7.2|0.8|1||-24.4

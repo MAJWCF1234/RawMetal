@@ -343,6 +343,7 @@ void Game::updateEnemies(float dt){
  perf::Scope frameProfile(perf::Enemies);
  // A co-op guest: the host's creatures think; here they are only posed from its snapshots (Match).
  if(m_netCreaturesRemote){for(auto&e:m_enemies){if(e.rise>0&&e.rise<HollowedRise)e.rise=std::max(0.f,e.rise-dt);advanceCreatureAnimation(e,m_elapsed,dt);}return;}
+ updateThrownProps();
  // Nobody left alive to hunt (single player: the player is dead): the creatures stand.
  if(m_won)return;
  {bool anyone=false;for(const auto& p:players())anyone|=p.alive();if(!anyone)return;}
@@ -476,7 +477,8 @@ void Game::updateEnemies(float dt){
    float dz=stimulus.z-e.z-.7f;float planar=lengthSq(stimulus.source-e.pos);if(planar+dz*dz>=radius*radius||planar<1.f)continue;
    float strength=aiSoundStrength(e.pos,e.z+.7f,stimulus.source,stimulus.z,radius,stimulus.gain,stimulus.loud,hearingRayClear(e.pos,e.z+.7f,stimulus.source,stimulus.z));
    if(strength>strongest&&leashed(stimulus.source)){strongest=strength;heard=&stimulus;}}
-  if(visible){e.lastKnown=target;e.lastKnownZ=targetFeet;e.awareness=std::max(e.awareness,traits.rushSpeed>0?12.f:6.f);e.state=Enemy::State::Chase;}
+  if(visible||heard){e.hunches=0;e.hunchWait=0;e.hunchTried={-1,-1};e.hunchLocker=-1;}
+  if(visible){if(atPlayer)if(const Vec2 going=playerVelocity(prey);length(going)>.5f)e.hunchTrail=going;e.lastKnown=target;e.lastKnownZ=targetFeet;e.awareness=std::max(e.awareness,traits.rushSpeed>0?12.f:6.f);e.state=Enemy::State::Chase;}
   // It has seen something there: it goes to look, as it would at a noise.
   else if(glimpsed){e.lastKnown=target;e.lastKnownZ=targetFeet;e.awareness=std::max(e.awareness,5.f);e.state=Enemy::State::Investigate;}
   else if(heard){e.lastKnown=heard->source;auto local=heard->source;const auto&sourceWorld=worldAt(local);e.lastKnownZ=sourceWorld.supportBelow(local.x,local.y,heard->z);e.awareness=std::max(e.awareness,5.f);e.state=Enemy::State::Investigate;
@@ -485,7 +487,9 @@ void Game::updateEnemies(float dt){
    if(byLight){if(length(e.lureAt-heard->source)>.2f){standNear(e,heard->source);e.lureClock=0;}
     e.lure=(heard->categories&ai::SoundWeapon)!=0;e.lureAt=heard->source;e.lastKnown=e.lureStand;e.lastKnownZ=e.lureStandZ;}}
   else if(Vec2 at;byLight&&lightLure(e,at,e.lastKnownZ,dt)){e.lastKnown=at;e.lure=true;e.awareness=std::max(e.awareness,5.f);if(length(at-e.pos)>.35f)e.state=Enemy::State::Investigate;else e.state=Enemy::State::Search;}
-  else {e.awareness=std::max(0.f,e.awareness-dt);if(e.awareness==0)e.state=Enemy::State::Idle;else if(length(e.lastKnown-e.pos)<.6f)e.state=Enemy::State::Search;}
+  else {const bool there=length(e.lastKnown-e.pos)<.6f,thinking=e.awareness>0;e.awareness=std::max(0.f,e.awareness-dt);if(e.awareness==0)e.state=Enemy::State::Idle;else if(there)e.state=Enemy::State::Search;
+   // Nobody here. Give it a second to look stupid, then let it think.
+   if(there&&thinking&&huntsPlayer&&e.prey<0&&((e.hunchWait+=dt)>.9f||e.awareness==0)){e.hunchWait=0;creatureHunch(e);}}
   // A recurring hunter goes by ear between sightings: to the player's last
   // loud noise, however far, each time there is a new one.
   if(e.hunter&&huntsPlayer&&!visible&&!glimpsed&&!heard&&e.stalkMode!=Enemy::StalkMode::Retreat&&m_playerNoise.time>e.earTime){e.earTime=m_playerNoise.time;e.lastKnown=m_playerNoise.pos;e.lastKnownZ=m_playerNoise.z;e.awareness=std::max(e.awareness,6.f);e.state=Enemy::State::Investigate;e.repathTimer=0;}
@@ -515,6 +519,7 @@ void Game::updateEnemies(float dt){
    }
   }
   e.voiceTimer-=dt;e.idleTimer-=dt;
+  if(e.roundLeft>0)e.voiceTimer=std::max(e.voiceTimer,.5f);   // the one you do not hear
   if(e.awareness>0&&e.voiceTimer<=0){enemySound(e,0,e.kind==Enemy::Kind::Warden?.28f:.65f);e.voiceTimer=(e.kind==Enemy::Kind::Warden?11.f:6.f)+float(int(e.home.x)%4);}
   // Unaware, it is still heard: its idle sound at an uneven spacing (.75-1.25
   // of its period), to the player's ears only, on its own clock so the call
@@ -538,6 +543,7 @@ void Game::updateEnemies(float dt){
   bool canMelee=!fleeing&&visible&&sameLevel&&dist<(e.kind==Enemy::Kind::Snatcher?2.8f*e.scale:e.kind==Enemy::Kind::Transformed?3.2f*e.scale:range)&&e.attackCooldown<=0&&e.strike<=0;
   bool heardCue=heard!=nullptr;
   bool hurt=e.painFlash>(stalker?.85f:.65f);
+  creaturePonders(e,dt);
   Vec2 goal=e.awareness>0?e.lastKnown:e.home;
   // Going home means its own floor, not the one it last saw the player on.
   float goalZ=e.awareness>0||e.homeZ<=-999?e.lastKnownZ:e.homeZ;
@@ -545,6 +551,9 @@ void Game::updateEnemies(float dt){
   if(traits.dormant&&e.awareness<=0)machineAttraction(e,goal,goalZ);
   if(huntedFlight&&hunterFlight(e,goal,goalZ,dt))continue; // out of sight and away: gone
   if(fleeing&&!huntedFlight){goal=fleeGoal;goalZ=fleeZ;}
+  if(fleeing)e.liftProp=-1;
+  else{const bool guest=atPlayer&&!prey.local;if(creatureThrows(e,target,targetFeet,targetHull,atPlayer?(guest?playerVelocity(prey):m_velocity):Vec2{},visible,sameLevel,goal,goalZ,dt))continue;}
+  creatureClears(e,dt);
   bool wantsMove=fleeing||e.state!=Enemy::State::Search&&!(e.windup>0||e.strike>0)&&!canMelee&&length(goal-e.pos)>=.3f&&!(!stalker&&visible&&dist<range*.82f);
   int ms=std::max(1,int(std::round(dt*1000)));
   runCreatureSchedule(e,ms,visible,heardCue,canMelee||e.windup>0||e.strike>0,hurt,wantsMove);
@@ -645,6 +654,8 @@ void Game::updateEnemies(float dt){
     bool seen=m_world.rayClear(P.pos,P.z+P.eye,c,z+.9f);
     float score=(seen?10.f:0.f)-lengthSq(c-P.pos)*.05f;
     if(score<bestScore){bestScore=score;best=c;}}
+   // Or behind the furniture, which it would rather: the thing you know is behind that locker is worse than the one that left.
+   std::vector<Vec2> spots;behindProps(e,P.pos,6,spots);for(Vec2 c:spots){float z=0;if(!standable(c,z)||!propScreens(P.pos,P.z+P.eye,c,z+.9f))continue;const float score=-4-lengthSq(c-P.pos)*.05f+length(c-e.pos)*.3f;if(score<bestScore){bestScore=score;best=c;}}
    return best;};
   // A point beside the player on the side it is least likely to be looking at.
   auto flankPoint=[&](float out,float across,Vec2 fallback){
@@ -856,6 +867,7 @@ void Game::updateEnemies(float dt){
    }
   }
   stalkProfile.stop();
+  if(huntsPlayer&&!fleeing&&!watching&&(!stalker||(!visible&&!snatcher))&&goRound(e,goal,goalZ,visible&&dist<3.f,dt)&&e.state==Enemy::State::Search)e.state=Enemy::State::Investigate;
   if(e.state==Enemy::State::Search){e.heading+=dt*1.4f;continue;}
   auto look=visible&&!fleeing?to:goal-e.pos;
    if(lengthSq(look)>.01f&&(!scheduleMove||watching||canMelee))e.heading+=wrapAngle(std::atan2(look.y,look.x)-e.heading)*std::min(1.f,dt*(e.kind==Enemy::Kind::Brute?3.5f:14.f));

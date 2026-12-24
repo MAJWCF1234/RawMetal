@@ -93,11 +93,11 @@ const bool tube=add({
   auto pauseRow=[&](const Image& im,int row,bool match,auto test){const int y=PauseMenuLayout::rowY(row,match);return test(im,S(PauseMenuLayout::X),S(y),S(PauseMenuLayout::X+PauseMenuLayout::Width),S(y+PauseMenuLayout::RowHeight));};
   auto lit=[&](const Image& im,int x0,int y0,int x1,int y1){return light(im,x0,y0,x1,y1,90)+amberish(im,x0,y0,x1,y1);};
   auto amber=[&](const Image& im,int x0,int y0,int x1,int y1){return amberish(im,x0,y0,x1,y1);};
-  {const Image im=shot(menu,"PAUSE");int drawn=0;for(int row=0;row<6;++row)drawn+=pauseRow(im,row,false,lit)>=10;
+  {const Image im=shot(menu,"PAUSE");int drawn=0;for(int row=0;row<7;++row)drawn+=pauseRow(im,row,false,lit)>=10;
    s.board["pause.drawn"]=drawn;s.board["pause.chosen_lit"]=pauseRow(im,0,false,amber);s.board["pause.other_lit"]=pauseRow(im,1,false,amber);}
   {Game armed=menu;LabAccess::menuArm(armed,PauseQuit);shot(armed,"PAUSE: QUIT TO TITLE asks again");}
   {Game inMatch=g;LabAccess::pause(inMatch,true);const Image im=shot(inMatch,"PAUSE in a match: the join code, LEAVE MATCH");int drawn=0;
-   for(int row=0;row<4;++row)drawn+=pauseRow(im,row,true,lit)>=10;
+   for(int row=0;row<5;++row)drawn+=pauseRow(im,row,true,lit)>=10;
    s.board["pause_match.drawn"]=drawn;}
   // Every SETTINGS page; COMMUNICATION on its sensitivity row (the meter), then its muted list.
   static const char* keys[]={"audio","video","controls","controller","gameplay","communication","vr"};
@@ -131,8 +131,8 @@ const bool tube=add({
   r.check("... and not the quiet",b("board.quiet4")<3,fixed(b("board.quiet4")));
   r.check("the muted player says Muted in red",b("board.muted")>15,fixed(b("board.muted"))+" red pixels");
   r.check("the speaking player's name tag carries the bars",b("tag.seen")>0&&b("tag.amber")>=6,fixed(b("tag.amber"))+" amber pixels");
-  r.check("PAUSE draws its six rows, RESUME lit",b("pause.drawn")==6&&b("pause.chosen_lit")>4*b("pause.other_lit")+20,fixed(b("pause.drawn"))+" rows, "+fixed(b("pause.chosen_lit"))+" amber vs "+fixed(b("pause.other_lit")));
-  r.check("PAUSE in a match draws its four rows",b("pause_match.drawn")==4);
+  r.check("PAUSE draws its seven rows, RESUME lit",b("pause.drawn")==7&&b("pause.chosen_lit")>4*b("pause.other_lit")+20,fixed(b("pause.drawn"))+" rows, "+fixed(b("pause.chosen_lit"))+" amber vs "+fixed(b("pause.other_lit")));
+  r.check("PAUSE in a match draws its five rows",b("pause_match.drawn")==5);
   for(const char* page:{"audio","video","controls","controller","gameplay","communication","vr","muted","reset"}){const std::string k=std::string("settings.")+page;
    r.check(std::string("SETTINGS ")+page+": every tab and row has its words",b(k+".items")>0&&b(k+".drawn")==b(k+".items"),fixed(b(k+".drawn"))+" of "+fixed(b(k+".items")));
    r.check(std::string("SETTINGS ")+page+": every value is drawn",b(k+".valued")==b(k+".values"),fixed(b(k+".valued"))+" of "+fixed(b(k+".values")));

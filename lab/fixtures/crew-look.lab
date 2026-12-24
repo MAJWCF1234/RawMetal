@@ -1,0 +1,8 @@
+# Operations as the player sees it (src/lab/tubes/CrewLook.cpp): flat on your back in the Claim while a collection unit comes and
+# drags you to the bed, the GAME OVER card, a plant that broke the floor and one that did not, and Kit seen from outside.
+world custom "custom maps/Starter Map.rmc"
+map-name Starter Map / The Claim
+camera 9 10 -999 90 0
+size 1600 900
+frames 820
+hud on

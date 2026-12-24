@@ -524,8 +524,10 @@ stops taking him for .25 s he goes back to stepping himself, so a paused room or
 - **Sleep.** They wake each other by touch and sleep as one island.
 - **Made again.** A body a loose prop has pushed cannot be worked out from his death again, so when the renderer has thrown
   him out he is laid from the pose book, as after a load (`Carcass::metProps`).
-- Not yet: a body by a chunk's edge does not see the next chunk's props; a prop broken from under a sleeping body does not
-  wake him.
+- **Over a seam.** By a map's edge he meets what is on the map joined there: its props, creatures and people
+  (`SoftwareRenderer::corpseSolids`) and its floor and walls (`Carcass::lands`, `corpseLands`), so he can be dragged across and
+  lie half on each. He stays a body of the map he died on. A prop of the other map moves him and is not itself slowed by him.
+- **What he lies on breaks**: `Game::rouseBodies` wakes whoever sleeps by it (a prop, a pane, a crate tile, a blast, a drum).
 - Tubes: `body-push` (numbers), `body-push-film` (strips).
 
 ### Heat, fire and current
@@ -544,7 +546,11 @@ live); each material says what it does with it in `PropMaterialTraits` (`soaks s
   from what burns beside them. Machines and miners don't burn; a CREATURE's `burns=` says otherwise. Saves keep it.
 - **Curtains and straps** burn bead by bead, up faster than across. A burnt bead lets go of its neighbours, so what hung from it
   falls, still alight. A cable doesn't burn. CLOTH `burns=0|1`, `alight=1`. Saves keep the holes.
-- Not done: doors, the player's own body, and oil puddles alight in a save.
+- **Doors** that swing and are made of wood (DOOR `leaf` 3) catch, burn 75 s from the foot up, and are gone: a doorway, with
+  a black strip on the hinges. Water puts them out. `burns=0|1`, `alight=1`. Every other door is steel. `Game::doorHeat`.
+- **The player** catches after about a second and a half in strong flames (`heat.playerCatch`), burns 4 s after he is out of them
+  (`heat.playerPanic`) and loses about 24 health to it (`heat.playerBurn`, 3 each half second). Water puts him out at once; so do
+  dying and loading a save. His flames stay below his eyes.
 - **Current** starts at a torn live lead, or an active electric floor, and goes through every conducting prop that touches,
   and through puddles and pools. A live floor only counts for props that were moved into it or say `conducts=1`: what the map's author stood there was
   tried as it stands. A man or the player touching any of it is shocked.
@@ -553,17 +559,17 @@ live); each material says what it does with it in `PropMaterialTraits` (`soaks s
   32 frame film (`assets/effects/fire.png`), and a few loose tongues over them. The film is a small fluid simulation of our own:
   `tools/library/make_fire_flipbook.py` burns it again in three seconds. It is heat in grey; `makeGlow` decides its colours.
 - **Nothing hot, nothing done**: a hundred cold props cost 0.0000 ms, forty burning 0.005 to 0.009 ms a frame.
-- Saved with the props. Puddles, and so burning oil, are not (they never were). Doors and the player do not burn.
+- Saved with the props. Doors are in the same section; puddles, and whether they burn, have their own. The player is not kept alight.
   A match's guests are sent the fires and what they burnt (docs/Systems/multiplayer.md).
-- Tubes: `heat`, `heat-film`.
+- Tubes: `heat`, `heat-film`, `burn-doors` (doors, the player, puddles).
 
 ### Keeping his feet
 
 `game/Balance.h`, `Balance.cpp`: a living man is an upside-down pendulum on two feet, stepped at 120 Hz only while something has upset him.
 His weight goes on past his feet, he puts a foot where it will be when the foot lands, and then another; hands go out, a
 wall in reach is leant on, a hand goes to a wound. Up to about 1.7 m/s he saves himself; from 2 he goes over, or at less if his
-heel finds a crate. Then `balance::floor` hands him to the ragdoll from the pose and at the speed he fell, knocked out as
-a man knocked down always was.
+heel finds a crate. Then `balance::floor` hands him to the ragdoll from the pose and at the speed he fell, winded: after a
+few seconds (`ACTOR_RISE`) he gets up from the way he fell (`game/GetUp.cpp`), if there is room to.
 
 - **Upset by** `Game::upset`: a prop's knock (RigidClutter.cpp), a round or a blow (`damageFriendly`), a shock, a burn.
 - **Drawn** by `renderer/Limber.h`: the ragdoll's own part labels bend the clip's pose at waist, hips, knees, shoulders and
@@ -737,6 +743,25 @@ A/B tubes (`rigid-ab`, `rigid`, `rigid-legacy`, `vectra-emergence`). Vectra's ow
   side planks, two ends), packing_crate (lid, floor, two sides, two ends), glass_bottle (neck, four shards),
   crt_monitor (stand, casing, a screen cracked in three).
 
+### Bent metal (src/world/Dents.h, src/game/Dents.cpp; tubes `dents`, `dents-film`)
+
+- A dent is a place, a direction, a depth and a radius in the thing's own frame; at most eight on one thing. A blow on or
+  beside an old dent deepens that one. Depth goes with the square root of the blow's energy, less on heavily built things
+  (`Clutter::sheet`, mass over surface), and stops at a fifth of the thing's smallest side, or 7.5 cm on a door leaf.
+- Every blow comes through `dentProp` or `dentDoor`: solver contacts over 1.6 m/s, fists and throws (`knockClutter`),
+  rounds, grenades and barrels (`blastProps`, `blastDoors`), a creature at a door (`batterDoor`).
+- It is only drawn. The collision shape, the balance and what fits through a doorway stay as they were made. The ground does
+  not bend either: a crater would change where people and creatures can walk.
+- Metal props larger than about 12 x 24 x 30 cm dent by themselves; `bends=` overrules that. Doors: steel leaves and
+  bulkheads, not wood or bars.
+
+### Creatures and props (src/game/ai/enemy/PropUse.cpp; tubes `prop-use`, `prop-use-film`)
+
+- A creature that cannot reach its prey picks up a loose prop within 6 m that it can lift (Brute 45 kg, Warden 60, Chimera
+  90, Miner 35, Mutant and Transformed 26, times its scale squared), holds it for 0.9 s as a warning, and throws it. A hit
+  does no more than nine tenths of that creature's own blow.
+- It shoves heavy props out of its way, and one that flees or hides uses props it can stand behind.
+
 ### Liquid in bottles (Liquids.h, Liquids.cpp; tube `liquids`)
 
 - A vessel (glass bottle, specimen jar, pill bottle) holds a level of water, oil or a green chemical (glowing).
@@ -754,8 +779,8 @@ A/B tubes (`rigid-ab`, `rigid`, `rigid-legacy`, `vectra-emergence`). Vectra's ow
   they pool (`Game::puddles`, merged by kind, drawn as films). The baked wetness mask is not touched.
 - Its mass is in `Clutter::mass` (a full glass bottle weighs 1.6 kg, empty 0.5), and a bottle holding liquid
   displaces its outer shape in water: an empty one floats, a full one sinks.
-- Saves keep each bottle's kind, level, surface and hole (the `liquids` section, save-format.md). Drops and
-  puddles are not saved.
+- Saves keep each bottle's kind, level, surface and hole (the `liquids` section, save-format.md), and the puddles
+  (`puddles`); drops in the air are saved as lying where they would land.
 
 ### The Starter Map
 

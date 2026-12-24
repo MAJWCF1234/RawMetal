@@ -109,6 +109,11 @@ const bool tube=add({
   LabAccess::holdScoreboard(g,false);
   LabAccess::matchView(g).respawnIn=2.4f;r.render(g);s.shoot("down: the respawn count");LabAccess::matchView(g).respawnIn=-1;
   LabAccess::pause(g,true);r.render(g);s.shoot("pause menu in a match: LEAVE MATCH, the join code");LabAccess::pause(g,false);
+  // Ash looks over a shoulder: the feet have to come too.
+  // (On a copy: three seconds of somebody shuffling round must not be three seconds in everybody else's picture.)
+  {auto turning=std::make_unique<Game>(g);auto& h=*turning;auto one=cast();one.resize(1);one[0].weapon=0;one[0].slot=9;auto draw=[&]{LabAccess::remotePlayers(h)=one;tickUpdate(h,{},1.f/60);LabAccess::remotePlayers(h)=one;r.render(h);for(const auto& x:r.remoteBodyReports())if(x.slot==9)return x.lower;return -1;};
+   for(int i=0;i<20;++i)draw();const float from=one[0].angle;int stepping=0,after=0;one[0].angle=from+100*Deg;for(int i=0;i<150;++i){const int clip=draw();stepping+=clip>=28&&clip<=31;after=clip;if(i==24)s.shoot("Ash, turning on the spot: stepping round");}
+   s.board["mp.turn.stepping"]=stepping;s.board["mp.turn.after"]=after;}
   // The title and its multiplayer pages, on a copy of the game (no match), over a loopback hub with five games open.
   net::LoopbackHub hub;std::vector<std::unique_ptr<net::LoopbackSession>> hosts;
   struct Open{const char* who;const char* name;const char* map;net::Mode mode;int players,max,ping;bool priv;};
@@ -154,7 +159,7 @@ const bool tube=add({
   shot(title,"CHARACTER: Leon selected");
   Game host=title;host.setNetSession(hostSession.get());host.openTitlePage(Game::TitlePage::Host);
   rows(s,"host",shot(host,"HOST A GAME"),host);
-  {LabAccess::titleSelection(host)=5;InputState accept{};accept.menuAccept=true;tickUpdate(host,accept,1.f/60);tickUpdate(host,{},1.f/60);tickUpdate(host,{},1.f/60);}
+  {LabAccess::titleSelection(host)=7;InputState accept{};accept.menuAccept=true;tickUpdate(host,accept,1.f/60);tickUpdate(host,{},1.f/60);tickUpdate(host,{},1.f/60);}
   // A host who has the map goes straight down into it (the Match starts at once); the lobby page is the waiting
   // room of a guest whose welcome (and perhaps the map) has not arrived yet.
   s.board["mp.page.host.dropped_in"]=hostSession->state()==net::SessionState::InLobby&&!host.titleScreen();
@@ -186,6 +191,7 @@ const bool tube=add({
   r.check("the scoreboard draws its rows, yours lit",b("mp.scoreboard.words")>400&&b("mp.scoreboard.self_red")>40,fixed(b("mp.scoreboard.words"),0)+" lit pixels, "+fixed(b("mp.scoreboard.self_red"),0)+" amber in your row");
   r.check("the CHARACTER page offers four bodies (Claire, the Limitator, Leon, Kit) and BACK, the selection stepping onto LEON",b("mp.character.leon")>0);
   r.check("the title draws all six rows",b("mp.title.drawn")==6,fixed(b("mp.title.drawn"),0)+" of 6");
+  r.check("a player turning on the spot steps round, and then stands",b("mp.turn.stepping")>=40&&b("mp.turn.after")==0,fixed(b("mp.turn.stepping"),0)+" frames of stepping");
   r.check("the title's chosen row (MULTIPLAYER) is lit, the others not",b("mp.title.chosen_red")>2*b("mp.title.other_red")+20,fixed(b("mp.title.chosen_red"),0)+" lit pixels vs "+fixed(b("mp.title.other_red"),0));
   r.check("accepting MULTIPLAYER opens its page",b("mp.page.multiplayer.open")>0);
   for(const char* page:{"multiplayer","offline","browse","join","character","host","lobby"}){const std::string k=std::string("mp.page.")+page;

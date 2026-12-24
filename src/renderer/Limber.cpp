@@ -78,6 +78,19 @@ Bend bendAt(const Skin& skin,const std::vector<MeshTriangle>& posed,const balanc
  auto inside=[&](Point3 p){const float up=(p.z-at.z)/(1-drop);const float dx=p.x-at.x-lean.x*up,dy=p.y-at.y-lean.y*up;return Point3{(dx*c-dy*s)/scale,up/scale,(dx*s+dy*c)/scale};};
  const Vec2 f=pose.fold;const float fold=length(f);const Point3 axis=fold>1e-4f?cross({0,1,0},Point3{(f.x*c-f.y*s)/fold,0,(f.x*s+f.y*c)/fold}):Point3{1,0,0};
  return bend(skin,posed,pose,{inside(pose.foot[0]),inside(pose.foot[1])},{inside(pose.hand[0]),inside(pose.hand[1])},axis,fold,pose.drop/scale,pose.hole*(1/scale),guns);}
+Bend posed(const Skin& s,const std::vector<MeshTriangle>& faces,const std::array<float,3>& head,const std::array<std::array<float,3>,12>& J,float left){
+ Bend b;b.turn.fill(Still);std::array<Point3,16> joint{};
+ for(int p=1;p<Parts;++p){Point3 m{};const auto& seam=s.seam[size_t(p)];for(int i:seam)m=m+faces[size_t(i/3)].v[i%3].p;joint[size_t(p)]=m*(1.f/float(std::max<size_t>(1,seam.size())));}
+ joint[Pelvis]=(joint[ThighL]+joint[ThighR])*.5f;b.from[Pelvis]=b.to[Pelvis]=joint[Pelvis];
+ // lean is to its right for the trunk and outward for a limb, which is the other way round on the other side of him.
+ const auto bent=[&](const std::array<float,3>& a,float out,bool shutsBack){return after(about({0,1,0},-a[0]*left),after(about({0,0,1},a[2]*out*left),about({1,0,0},shutsBack?a[1]:-a[1])));};
+ const auto hang=[&](int p,int up,const Turn& own){b.from[size_t(p)]=joint[size_t(p)];b.to[size_t(p)]=b.carry(up,joint[size_t(p)]);b.turn[size_t(p)]=after(b.turn[size_t(up)],own);};
+ hang(Belly,Pelvis,bent(J[1],1,false));hang(Chest,Belly,bent(J[0],1,false));hang(Head,Chest,bent(head,1,false));
+ for(int side=0;side<2;++side){   // 0 its left
+  const size_t k=(left>0)==(side==0)?1:0;const float out=side?-1.f:1.f;const int A=s.arm[k],L=s.leg[k];const auto of=[&](int first){return J[size_t(first+side)];};
+  hang(UpperArmL+A,Chest,bent(of(2),out,false));hang(ForearmL+A,UpperArmL+A,bent(of(4),out,false));
+  hang(ThighL+L,Pelvis,bent(of(6),out,false));hang(ShinL+L,ThighL+L,bent(of(8),out,true));hang(FootL+L,ShinL+L,bent(of(10),out,false));}
+ return b;}
 void apply(const Skin& s,const Bend& b,const std::vector<MeshTriangle>& posed,std::vector<MeshTriangle>& out){
  out=posed;for(size_t t=0;t<out.size();++t)for(int k=0;k<3;++k){const auto& P=s.points[size_t(s.corner[t*3+size_t(k)])];const Point3 p=out[t].v[k].p;Point3 q=b.carry(P.part[0],p)*P.weight[0];for(int j=1;j<3;++j)if(P.weight[size_t(j)]>0)q=q+b.carry(P.part[size_t(j)],p)*P.weight[size_t(j)];out[t].v[k].p=q;}}
 }

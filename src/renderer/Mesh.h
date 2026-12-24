@@ -114,6 +114,11 @@ private:
  mutable std::vector<Point3> m_creaturePoseScratch;
  mutable std::vector<Point3> m_creaturePoseScratchB;
  void sampleCreatureClip(int clip,float phase,std::vector<Point3>& out)const;
+ // Kit's nails. They came an inch long and went straight through the grip of everything she picked up.
+ struct Nail {std::vector<uint32_t> root,tip,all;};
+ std::vector<Nail> m_nails;
+ template<class At> void findNails(size_t corners,At&& at);
+ template<class At> void trimNails(At&& at)const;
  CreatureLayerPose sampleCreatureLayerPose(int clip,float phase)const;
  void sampleCreatureAnchors(int clip,float phase);
  void publishCreatureVertices();

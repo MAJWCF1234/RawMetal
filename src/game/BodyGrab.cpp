@@ -61,6 +61,7 @@ void Game::receiveBodyPose(BodyPoseNet pose){
  if(m_bodyGrab.active&&m_bodyGrab.held&&m_bodyGrab.creature==pose.creature&&m_bodyGrab.slot==pose.slot)return;
  // A knocked-out man another player has taken hold of is limp here too (this machine took no hold of him itself).
  if(!pose.creature&&(pose.slot&0xF000000000000000ull)==OwnManSlot){const size_t actor=size_t(pose.slot&0x0FFFFFFFFFFFFFFFull);
+  if(actor<m_friendlyActors.size()&&!m_netCreaturesRemote)keepDown(actor);
   if(actor<m_friendlyActors.size()&&!npcDeath(actor).dead&&!npcLimp(actor))m_limpNpcs.push_back(int(actor));}
  pose.serial=++m_bodyPoseSerial;if(!pose.creature)moveBody(pose.slot,pose.centre);
  const auto key=std::make_pair(pose.creature,pose.slot);m_bodyPosesIn[key]=std::move(pose);

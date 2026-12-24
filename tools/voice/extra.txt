@@ -1,0 +1,35 @@
+rcv_worker_1|10|bIHbv24MWmeRgasZH58o|[terrified shout] Get back! Get BACK!
+rcv_worker_2|10|bIHbv24MWmeRgasZH58o|[screaming in panic] No! Get off me!
+rcv_worker_3|10|bIHbv24MWmeRgasZH58o|[weak, crying] Somebody... help me...
+aid_last_1|10|JBFqnCBsd6RMkjVDRZzb|[weak, startled, then relieved] You're not Cleanup. [exhales] Oh, thank God.
+aid_last_2|10|JBFqnCBsd6RMkjVDRZzb|[tired, bitter] They came at four. They knocked three times, like we'd agreed. We opened the door.
+aid_last_3|10|JBFqnCBsd6RMkjVDRZzb|[grieving, quiet] Marsh ran to bar the shutter. He never got there.
+aid_last_4|10|JBFqnCBsd6RMkjVDRZzb|[weak, urgent] Get out through Operations. And don't let Cleanup find you. They're not here to rescue us.
+decon_radio_1|1|CwhRBWXzGAHq8TQ4Fs17|[alert, hushed] Decon One's running. Somebody's in there.
+decon_radio_2|1|EkK5I93UQWFDigLMpZcX|[calm, low] Let it finish. They'll come to you.
+decon_radio_3|1|EkK5I93UQWFDigLMpZcX|[cold, decided] Nobody on the roster should be in there. Be ready at the door.
+shift_start_1|14|YMMNvweRQDxdO49d23hj|[pleasant, measured, corporate] Good morning, valued team members. The clock is running. [sinister] So should you be.
+shift_start_2|14|YMMNvweRQDxdO49d23hj|[cheerful, managerial] A new shift! I have forgiven you for the last one. [sinister] I have not forgotten it.
+shift_start_3|14|YMMNvweRQDxdO49d23hj|[quiet, sincerely surprised] You came back. [short pause] [warm] Nobody comes back. I have put the kettle on.
+shift_quota_1|14|YMMNvweRQDxdO49d23hj|[delighted, surprised] That is the quota. You may stop now. [sinister] You may also not.
+shift_minute_1|14|YMMNvweRQDxdO49d23hj|[brisk, managerial] One minute remaining. Please walk faster. [sinister] I am being polite.
+shift_met_1|14|YMMNvweRQDxdO49d23hj|[warm, sincere, lowered voice] You made the quota. I told them you would. [short pause] They laughed at me.
+shift_met_2|14|YMMNvweRQDxdO49d23hj|[upbeat, corporate] Excellent work! Your credit is at the company store. [softly, caring] Please eat something.
+shift_missed_1|14|YMMNvweRQDxdO49d23hj|[calm, disappointed] The quota was missed. I have written it down. [sinister] In pen.
+shift_missed_2|14|YMMNvweRQDxdO49d23hj|[soft, troubled] Again. I asked them to give you one more chance. [sinister] I will not ask twice.
+shift_down_1|14|YMMNvweRQDxdO49d23hj|[calm, urgent underneath] A team member is on the floor. That is not an approved break. [warm] Go and get them.
+shift_fetch_1|14|YMMNvweRQDxdO49d23hj|[soothing, measured] Nobody is standing. Stay where you are. I am sending somebody to carry you.
+shift_lost_1|14|YMMNvweRQDxdO49d23hj|[quiet, sad, resigned] That was the last warning. I am so sorry. [sinister] Run.
+shift_outlast_1|14|YMMNvweRQDxdO49d23hj|[astonished, hushed] You are still alive. [short pause] [warm, conspiratorial] I will tell them I missed.
+shift_over_1|14|YMMNvweRQDxdO49d23hj|[gentle, flat, tired] You are all dismissed. The next crew starts at six. [sinister] They always look like you.
+shift_spend_1|14|YMMNvweRQDxdO49d23hj|[pleasant, measured, corporate] You have credit at the company store. You earned it. [sinister] You cannot spend it anywhere else.
+shift_spend_2|14|YMMNvweRQDxdO49d23hj|[helpful, managerial] Your credit is still at the company store. So are the bandages. [sinister] I would buy the bandages.
+shift_store_1|14|YMMNvweRQDxdO49d23hj|[bright, corporate] Welcome to the company store! Please spend your money. [sinister] It was ours first.
+shift_store_2|14|YMMNvweRQDxdO49d23hj|[warm, sincere] Take your time. Buy something nice for yourself. [softly, caring] And something for whoever gets hurt.
+shift_bought_1|14|YMMNvweRQDxdO49d23hj|[pleased, corporate] Thank you for shopping with your employer. [sinister] There are no refunds.
+shift_bought_beer|14|YMMNvweRQDxdO49d23hj|[formal, lowered voice] One beer. I did not see that. [short pause] [sinister] I see everything.
+shift_bought_meal|14|YMMNvweRQDxdO49d23hj|[warm, relieved] You are eating. Good. [short pause] [softly] I was worried.
+shift_bought_bandage|14|YMMNvweRQDxdO49d23hj|[pleasant, curious] Bandages. [short pause] [sinister] You know something I do not.
+shift_bought_mine|14|YMMNvweRQDxdO49d23hj|[delighted] A volt mine! Please stand well back. [sinister] Further than that.
+shift_short_1|14|YMMNvweRQDxdO49d23hj|[apologetic, managerial] That costs more than you have. [short pause] [sinister] Dig faster.
+shift_closed_1|14|YMMNvweRQDxdO49d23hj|[polite, firm] The store is closed. You are at work. [sinister] So am I.

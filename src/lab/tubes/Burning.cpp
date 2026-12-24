@@ -133,6 +133,58 @@ bool bodies(){
  {std::vector<Vec2> men;for(int i=0;i<10;++i)men.push_back({5.f+1.5f*float(i),12});Room s(men);s.run(.3f);for(int i=0;i<10;++i)s.g->igniteFlesh(Flesh::Person,0,i);using Clock=std::chrono::steady_clock;double ms=0;for(int i=0;i<120;++i){const auto t=Clock::now();LabAccess::heatStep(*s.g,s.dt);ms+=std::chrono::duration<double,std::milli>(Clock::now()-t).count();}
   o<<"COST: ten men alight "<<num(ms/120,4)<<" ms a frame\n";check(ms/120<.5,"ten men on fire cost under half a millisecond a frame");}
  return ok;}
+// A wall with doors in it, the player who will not keep his feet out of the fire, and what is spilt on the floor.
+bool leaves(){
+ std::ofstream o("doors-burn.txt");bool ok=true;auto check=[&](bool pass,const std::string& what){o<<(pass?"PASS ":"FAIL ")<<what<<'\n';o.flush();ok&=pass;};
+ using heat::Flesh;
+ // Doors side by side in one wall: 0 wood, 1 the enamel leaf, 2 enamel told to burn, 3 wood told not to.
+ auto scene=[](float hz=60,int alight=-1){auto s=std::make_unique<Room>(std::vector<Vec2>{},hz);auto m=regression::room();m->definition.playerStart={3,3};m->definition.ambient=.12f;m->lights.clear();
+  for(Vec2 at:{Vec2{7,9},Vec2{13,9},Vec2{9,15}})m->lights.push_back({at,3.1f,WorldLightMount::Ceiling,0,.8f,9});float x=0;
+  for(int i=0;i<4;++i){const float left=5+3.5f*float(i);m->structures.push_back({x,11.9f,left,12.1f,0,3.2f});m->structures.push_back({left,11.9f,left+1,12.1f,2.4f,3.2f});x=left+1;
+   Door d;d.left=left;d.right=left+1;d.y=12;d.swinging=true;d.leaf=i==0||i==3?3:0;if(i==2)d.burns=1;if(i==3)d.burns=0;d.alight=i==alight;m->doors.push_back(d);}
+  m->structures.push_back({x,11.9f,24,12.1f,0,3.2f});s->g=std::make_unique<Game>(regression::campaign(m));auto& g=*s->g;LabAccess::player(g).pos={3,3};LabAccess::setGod(g,true);LabAccess::bareHands(g);LabAccess::clutter(g).clear();return s;};
+ auto beside=[](Room& s){for(int i=0;i<4;++i)s.props().push_back(lump(PropMaterial::Wood,{5.5f+3.5f*float(i),11.62f},0,{.45f,.45f,.45f},7));for(size_t i=0;i<4;++i)s.g->igniteClutter(0,i);};
+ auto through=[](const Game& g,int i){const float x=5.5f+3.5f*float(i);return !g.world().doorBlocks(x,12,0,1.7f);};
+ {auto s=scene();beside(*s);auto& g=*s->g;float caught=-1,gone=-1;for(int i=0;i<60*150&&gone<0;++i){s->tick();const auto* h=g.doorHeat(0,0);if(caught<0&&h&&h->alight)caught=float(i)/60;if(g.world().doors()[0].burntOut)gone=float(i)/60;}
+  o<<"A CRATE BURNING AGAINST A WOODEN DOOR: it catches at "<<num(caught,1)<<" s and is through at "<<num(gone,1)<<" s\n";
+  check(caught>1&&caught<30,"a wooden door catches from what burns against it, in its own time");check(gone>caught+50&&gone<caught+100,"and burns through in a minute or so");
+  const auto& d=g.world().doors();check(d[0].broken&&through(g,0)&&g.world().nearbyDoor({5.5f,11.4f},{0,1})!=0,"and is a doorway: nothing in the way, and no door to open");
+  check(!d[1].broken&&!through(g,1)&&!(g.doorHeat(0,1)&&g.doorHeat(0,1)->alight),"the enamel door beside a fire just the same stands");
+  s->run(3);check(d[2].burntOut&&!d[3].broken,"told to burn it does, and told not to it does not");
+  const auto kept=LabAccess::encodeSave(g);auto back=scene();const bool loaded=LabAccess::decodeSave(*back->g,kept);check(loaded&&back->g->world().doors()[0].burntOut&&through(*back->g,0)&&!back->g->world().doors()[1].broken,"a save remembers which doors there were");back->run(1);check(back->g->world().doors()[0].burntOut,"and goes on remembering");
+  s->run(45);check(g.fires().empty(),"and when the crates have gone too there is no fire");}
+ {auto a=scene(60),b=scene(144);for(auto* s:{&a,&b}){(*s)->g->igniteDoor(0,0);(*s)->run(30);}const auto *x=a->g->doorHeat(0,0),*y=b->g->doorHeat(0,0);check(x&&y&&x->alight&&y->alight&&std::fabs(x->burnt-y->burnt)<.01f,"60 and 144 frames a second burn a door alike");
+  const auto kept=LabAccess::encodeSave(*a->g);auto back=scene();const bool loaded=LabAccess::decodeSave(*back->g,kept);const auto* z=back->g->doorHeat(0,0);check(loaded&&z&&z->alight&&std::fabs(z->burnt-x->burnt)<.001f&&z->over==x->over,"saved half burnt, loaded half burnt and burning");
+  for(int k=0;k<3;++k){auto w=bottle({5.5f+.12f*float(k-1),11.8f},liquid::Kind::Water,1.5f-.3f*float(k));w.velocity={0,1.2f};a->props().push_back(w);LabAccess::breakClutter(*a->g,a->props().size()-1,{0,1,0});a->run(.8f);}
+  const auto* wet=a->g->doorHeat(0,0);check(wet&&!wet->alight&&!a->g->world().doors()[0].broken,"three bottles of water over it put it out");const float left=wet?wet->burnt:0;a->run(10);check(a->g->doorHeat(0,0)&&!a->g->doorHeat(0,0)->alight&&a->g->doorHeat(0,0)->burnt==left,"and out it stays, black as it is");}
+ {auto s=scene(60,0);s->run(.5f);check(s->g->doorHeat(0,0)&&s->g->doorHeat(0,0)->alight&&s->g->fires().size()>=1,"a door the map says is alight is");auto n=scene();n->run(1);check(!n->g->doorHeat(0,0)&&n->g->fires().empty(),"and one it does not say so of is left in peace");}
+ // The player.
+ auto stand=[](float hz=60){auto s=std::make_unique<Room>(std::vector<Vec2>{},hz);LabAccess::setGod(*s->g,false);s->props()={lump(PropMaterial::Wood,{12,12},0,{.5f,.5f,.5f},9)};s->g->igniteClutter(0,0);s->run(4);return s;};
+ {auto s=stand();auto& g=*s->g;auto& p=LabAccess::player(g);const float whole=p.health;p.pos={12,11.55f};float caught=-1;for(int i=0;i<60*6&&caught<0;++i){p.pos={12,11.55f};s->tick();if(g.fleshAlight(Flesh::Player,0,0))caught=float(i)/60;}const float at=p.health;
+  float out=-1;for(int i=0;i<60*8;++i){p.pos={5,5};s->tick();if(out<0&&!g.fleshAlight(Flesh::Player,0,0))out=float(i)/60;}
+  o<<"THE PLAYER IN A FIRE: catches at "<<num(caught,1)<<" s with "<<num(at,0)<<" of "<<num(whole,0)<<" health, is out "<<num(out,1)<<" s after he left it with "<<num(p.health,0)<<"\n";
+  check(caught>.7f&&caught<4&&at>whole*.4f,"standing in a fire he catches, with time to think better of it");check(out>3&&out<5,"it goes with him, and goes out");check(at-p.health>12&&at-p.health<32,"and costs him ("+num(at-p.health,0)+")");}
+ {auto s=stand();auto& g=*s->g;auto& p=LabAccess::player(g);float brushed=p.health;for(int i=0;i<30;++i){p.pos={12,11.55f};s->tick();}for(int i=0;i<60*3;++i){p.pos={5,5};s->tick();}check(!g.fleshAlight(Flesh::Player,0,0)&&brushed>p.health,"half a second in it burns him and does not light him");}
+ {auto s=stand();auto& g=*s->g;auto& p=LabAccess::player(g);p.pos={5,5};check(g.igniteFlesh(Flesh::Player,0,0),"(lit by hand)");s->run(.5f);const auto kept=LabAccess::encodeSave(g);bool low=false;for(const auto& f:g.fires())if(length(Vec2{f.at.x,f.at.y}-p.pos)<.1f)low=f.at.z+f.tall<p.z+.75f*p.hullHeight();check(low,"his flames keep below his eyes");
+  s->props().push_back(bottle(p.pos,liquid::Kind::Water,1.5f));LabAccess::breakClutter(g,s->props().size()-1,{0,0,-1});s->run(1);check(!g.fleshAlight(Flesh::Player,0,0),"a bottle of water over him puts him out");
+  g.igniteFlesh(Flesh::Player,0,0);s->run(.2f);check(LabAccess::decodeSave(g,kept)&&!g.fleshAlight(Flesh::Player,0,0),"and so does loading a save");
+  g.igniteFlesh(Flesh::Player,0,0);s->run(.2f);LabAccess::player(g).health=0;LabAccess::heatStep(g,.2f);check(!g.fleshAlight(Flesh::Player,0,0),"the dead do not take it with them");}
+ // Puddles.
+ {Room s;auto& g=*s.g;for(auto [x,kind]:{std::pair{8.f,liquid::Kind::Oil},{12.f,liquid::Kind::Water},{16.f,liquid::Kind::Oil}}){s.props().push_back(bottle({x,12},kind,.4f));LabAccess::breakClutter(g,s.props().size()-1,{0,0,-1});}s.run(1.5f);g.igniteOil(0,{8,12,0},.8f);s.run(1);
+  const auto was=g.puddles();const auto kept=LabAccess::encodeSave(g);Room back;const bool loaded=LabAccess::decodeSave(*back.g,kept);const auto& is=back.g->puddles();bool same=loaded&&was.size()==is.size()&&!was.empty();int lit=0,dry=0;
+  for(size_t i=0;same&&i<is.size();++i){same&=is[i].kind==was[i].kind&&is[i].volume==was[i].volume&&is[i].at.x==was[i].at.x&&std::fabs(is[i].radius-was[i].radius)<.01f&&is[i].level==was[i].level&&(is[i].alight>0)==(was[i].alight>0);lit+=is[i].alight>0;dry+=is[i].alight<=0;}
+  check(same&&lit>0&&dry>0,"what is spilt is saved where it lies, burning or not ("+std::to_string(was.size())+" puddles, "+std::to_string(lit)+" alight)");back.run(.5f);check(!back.g->fires().empty(),"and the fire is there when he comes back");
+  // Mid-pour: what is in the air when he saves is on the floor when he loads.
+  Room p;p.props().push_back(bottle({12,12},liquid::Kind::Water,1.6f));LabAccess::breakClutter(*p.g,p.props().size()-1,{0,0,0});p.tick();const size_t flying=p.g->liquidDrops().size();float held=0;for(const auto& d:p.g->liquidDrops())held+=d.volume;for(const auto& q:p.g->puddles())held+=q.volume;
+  const auto mid=LabAccess::encodeSave(*p.g);Room q;const bool ok2=LabAccess::decodeSave(*q.g,mid);float found=0;for(const auto& r:q.g->puddles())found+=r.volume;check(ok2&&flying>5&&std::fabs(found-held)<held*.05f,"a bottle broken as he saves is not saved as nothing ("+num(held*1000)+" l, "+num(found*1000)+" l)");}
+ // What it looks like.
+ if(auto storage=std::make_unique<SoftwareRenderer>(640,360);storage->enableHardware()){auto& r=*storage;r.setEnvironmentInspection(false);
+  auto s=scene();s->run(.2f);s->film(r,60*9);s->lookAt={5.7f,12};s->from={.5f,-3.3f};s->eye=1.6f;s->tick();s->g->igniteDoor(0,0);s->run(85);s->save("door",5);
+  auto close=scene();close->run(.2f);close->film(r,20);close->lookAt={5.5f,12};close->from={.5f,-1.9f};close->eye=1.6f;close->run(1);LabAccess::world(*close->g).setDoor(0,.5f,false);close->run(.7f);close->save("door-leaf",3);
+  auto mine=stand();mine->g->igniteFlesh(Flesh::Player,0,0);mine->run(1.2f);auto& p=LabAccess::player(*mine->g);LabAccess::resetRenderer(r);std::vector<Image> eyes;for(float pitch:{-30.f,-110.f}){p.pitch=pitch;r.render(*mine->g);eyes.push_back(scaled(Image::of(r.pixels(),r.width(),r.height()),640,360));}
+  Image both(1280,360,0);for(int k=0;k<2;++k)for(int y=0;y<360;++y)for(int x=0;x<640;++x)both.at(k*640+x,y)=eyes[size_t(k)].pixels[size_t(y)*640+x];savePng("heat-player.png",both);}
+ return ok;}
+const bool leafTube=add({.name="burn-doors",.summary="wooden doors catch, burn through and are saved; the player on fire; burning puddles in saves; doors-burn.txt, heat-door.png, heat-player.png",.standalone=leaves});
 const bool burnTube=add({.name="burn-bodies",.summary="people alive and dead, a curtain and a strap on fire: catching, spreading, water, saves, cost; burn.txt and burn-*.png",.needsGpu=true,.standalone=bodies});
 const bool heatTube=add({.name="heat",.summary="fire, heat and current by material: what catches, what conducts, water, oil, a torn lead, saves, 60 and 144 frames a second, cost",.standalone=numbers});
 const bool filmTube=add({.name="heat-film",.summary="things burning and live steel as strips for judging (heat-*.png)",.needsGpu=true,.standalone=film});

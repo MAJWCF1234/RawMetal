@@ -1,0 +1,5 @@
+# The wall over a lifting door (tube door-heads builds its own rooms).
+world room
+size 960 540
+frames 2
+hud off

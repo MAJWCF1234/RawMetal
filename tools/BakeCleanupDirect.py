@@ -21,6 +21,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--roles', nargs='+', default=['assault', 'engineer', 'sharpshooter', 'heavy', 'medic', 'rusher'])
 # Worktrees carry only the tracked manifests; the raw FBXs live in the main checkout.
 parser.add_argument('--source-root', type=Path, default=ROOT)
+# Adds the two get-ups (from his back, from his face) after the clips a role has. What is there keeps its bytes.
+parser.add_argument('--append-getup', action='store_true')
 args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
 
 
@@ -73,6 +75,13 @@ def investigator(library):
 
 
 def selected(role, library):
+    if args.append_getup:
+        # Not walked on the spot like the rest: the floor stays still, and he ends with his feet under the origin.
+        # (Nobody downloaded the engineer's or the sharpshooter's. They turn their joints as the medic and the assault man do.)
+        lent = library / 'special/getting-up-getting-up-from-back.fbx'
+        lender = library if lent.is_file() else library.parent / {'engineer': 'medic-direct', 'sharpshooter': 'assault-direct'}[role]
+        return [dict(path=lender / 'special' / f'getting-up-getting-up-from-{side}.fbx', loop=False, stays=True, rate=12, borrowed=lender if lender != library else None, seconds=cut)
+                for side, cut in (('back', (2.4, 6.0)), ('stomach', (1.5, 6.1)))]   # (the rest is a man lying still, then a man standing still)
     if role == 'investigator':
         return investigator(library)
     pistol = role in ('engineer', 'medic')
@@ -226,8 +235,12 @@ def bake(role):
     all_frames, all_layers, evidence = [], [], []
     for clip, spec in enumerate(specs):
         path = spec['path']
-        relative_path = path.relative_to(library).as_posix()
-        assert sha(path) == file_hashes[relative_path], path
+        if spec.get('borrowed'):
+            theirs = json.loads((spec['borrowed'] / 'manifest.json').read_text())
+            hashes = {f['file']: f['sha256'] for g in theirs['packs'] for f in g['files']}
+            assert sha(path) == hashes[path.relative_to(spec['borrowed']).as_posix()], path
+        else:
+            assert sha(path) == file_hashes[path.relative_to(library).as_posix()], path
         existing_objects, existing_actions = set(bpy.data.objects), set(bpy.data.actions)
         bpy.ops.import_scene.fbx(filepath=str(path))
         imported = set(bpy.data.objects) - existing_objects
@@ -249,7 +262,7 @@ def bake(role):
         # Per-role density is decided after importing all selected timelines.
         evidence.append(dict(clip=clip, file=path.relative_to(args.source_root).as_posix(), sha256=sha(path), source_fps=fps,
                              source_first_frame=first, source_last_frame=last, duration_seconds=duration, loop=spec['loop']))
-        samples = max(2, math.ceil(duration * 24 - 1e-6) + 1)
+        samples = max(2, math.ceil(duration * spec.get('rate', 24) - 1e-6) + 1)
         # First inspect clocks, then evaluate every published sample at the
         # common role stride. Do not reinterpret legacy pack clocks.
         spec.update(first=first, last=last, fps=fps, duration=duration, samples=samples)
@@ -271,7 +284,8 @@ def bake(role):
         frames, layers = [], []
         max_error, finger_motion, finger_temporal = 0., 0., 0.
         first_fingers = None
-        for sample in range(samples):
+        ends = None
+        for sample in ([samples - 1] if spec.get('stays') else []) + list(range(samples)):
             phase = sample / (samples - 1)
             frame = spec['first'] + phase * (spec['last'] - spec['first'])
             bpy.context.scene.frame_set(int(frame), subframe=frame - int(frame))
@@ -281,8 +295,10 @@ def bake(role):
             for b in rig.pose.bones:
                 kwargs = dict(parent_matrix=desired[b.parent.name], parent_matrix_local=b.parent.bone.matrix_local) if b.parent else {}
                 b.matrix_basis = b.bone.convert_local_to_pose(desired[b.name], b.bone.matrix_local, invert=True, **kwargs)
+                if spec.get('borrowed') and b.parent:
+                    b.matrix_basis = b.matrix_basis.to_quaternion().to_matrix().to_4x4()
             bpy.context.view_layer.update()
-            error = max(abs(v) for b in rig.pose.bones for row in (b.matrix - desired[b.name]) for v in row)
+            error = 0. if spec.get('borrowed') else max(abs(v) for b in rig.pose.bones for row in (b.matrix - desired[b.name]) for v in row)
             max_error = max(max_error, error)
             assert error < .001, (role, clip, sample, error)
             graph = bpy.context.evaluated_depsgraph_get()
@@ -290,6 +306,11 @@ def bake(role):
             world = [raw_world[i] for i in representatives]
             root = normalized((rig.matrix_world @ rig.pose.bones['mixamorig:Hips'].matrix).to_translation())
             drift = Vector((root.x, 0, root.z))
+            if spec.get('stays'):
+                if ends is None:
+                    ends = drift
+                    continue
+                drift = ends
             posed = [normalized(p) - drift for p in world]
             ground = min(p.y for p in posed)
             ground_offset = Vector((0, ground, 0))
@@ -375,10 +396,50 @@ def bake(role):
 report_path = ASSETS / 'direct-motion.json'
 report = json.loads(report_path.read_text()) if report_path.exists() else dict(version=1, method='evaluated-skin', roles=[])
 pending = {}
-for role in args.roles:
+for role in ([] if args.append_getup else args.roles):
     result, outputs = bake(role)
     pending.update(outputs)
     report['roles'] = [r for r in report['roles'] if r['role'] != role] + [result]
+if args.append_getup:
+    pending = {}
+    for role in args.roles:
+        was = (ASSETS / (role + '-animation.bin')).read_bytes()
+        result, made = bake(role)
+        new = bytes(made[role + '-animation.bin'])
+        assert made[role + '.obj'].replace(b'\r', b'') == (ASSETS / (role + '.obj')).read_bytes().replace(b'\r', b''), role + ': not the same mesh'
+
+        def split(b):
+            corners, total, clips, points = struct.unpack_from('<4I', b, 4)
+            at = 20
+            remap = b[at:at + corners * 2]; at += corners * 2
+            counts = b[at:at + clips * 4]; at += clips * 4
+            frames = b[at:at + total * points * 6]; at += total * points * 6
+            assert b[at:at + 4] == b'RML1'; at += 20
+            layers = b[at:at + total * 120]; at += total * 120
+            assert b[at:at + 4] == b'RMD1'; at += 8
+            assert at + clips * 4 == len(b), 'something else is in the bank'
+            return corners, points, remap, counts, frames, layers, b[at:]
+        a, b = split(was), split(new)
+        assert a[:3] == b[:3], role + ': not the same vertices'
+        clips, total = (len(a[3]) + len(b[3])) // 4, (len(a[5]) + len(b[5])) // 120
+        assert not any(c['file'].find('getting-up') >= 0 for r in report['roles'] if r['role'] == role for c in r['clips']), role + ' has them already'
+        pending[role + '-animation.bin'] = (b'RMA3' + struct.pack('<4I', a[0], total, clips, a[1]) + a[2] + a[3] + b[3] + a[4] + b[4]
+                                            + b'RML1' + struct.pack('<4I', 2, total, clips, 120) + a[5] + b[5] + b'RMD1' + struct.pack('<I', clips) + a[6] + b[6])
+        if role == 'medic':
+            pending['medic-treatment-anchors.bin'] = (ASSETS / 'medic-treatment-anchors.bin').read_bytes() + bytes(made['medic-treatment-anchors.bin'])
+        row = next(r for r in report['roles'] if r['role'] == role)
+        for c in result['clips']:
+            c['clip'] += len(a[3]) // 4
+        row['clips'] += result['clips']
+        row['total_samples'] = total
+        for name in [n for n in pending if n.startswith(role)]:
+            row['output_sha256'][name] = hashlib.sha256(pending[name]).hexdigest()
+        for k in range(len(b[3]) // 4):
+            counts = struct.unpack('<%dI' % (len(b[3]) // 4), b[3])
+            first = sum(counts[:k])
+            for s in (first, first + counts[k] - 1):
+                v = struct.unpack_from('<30f', b[5], s * 120)
+                print('GETUP', role, k, 'hips', [round(x, 3) for x in v[:3]], 'chest', [round(x, 3) for x in v[3:6]], 'hands', [round(x, 2) for x in v[12:15] + v[24:27]], flush=True)
 pending['direct-motion.json'] = (json.dumps(report, indent=2) + '\n').encode()
 # Finish all selected roles before publishing any of their resources. A
 # missing source or failed pose leaves the previously complete bank intact.

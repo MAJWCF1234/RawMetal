@@ -961,7 +961,7 @@ AMBIENT|0|metal_creak|2.5|2.5|-999|0.3|16|1|44|50
 TIMED_SEQUENCE|0|md_imaging_clock|md_imaging_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|md_imaging_count|md_imaging_wake|-9|-9|-8|-8|-100|100|8000|3000|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|md_imaging_radio|md_imaging_radio_done|-9|-9|-8|-8|-100|100|14000|12000|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|md_imaging_exec|md_imaging_exec_done|10.05|10.6|13.95|14.6|-100|100|8000|6200|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|md_imaging_exec|md_imaging_exec_done|10.05|10.6|13.95|14.6|-100|100|8600|6200|0|0|2|0.5|0.65|0
 ACTOR|0|md_imaging_clock|4|1.7|0|0|0
 ACTOR_KEY|0|0|0|4.9|18.1|-12|2.5|4|1|-1
 ACTOR_KEY|0|0|1000|4.9|18.1|-12|2.5|4|1|-1
@@ -1004,17 +1004,17 @@ SEQUENCE_CUE|0|md_imaging_count|3130|77|6.38|20.25|0.7|1||-11.05
 SEQUENCE_CUE|0|md_imaging_count|3000|31|2.6|21|0.9|1||-11.4
 SEQUENCE_CUE|0|md_imaging_count|3300|41|2.6|21|0.8|1||-10.8
 SEQUENCE_CUE|0|md_imaging_radio|0|78|5.55|17.55|0.8|1||-11.9
-SEQUENCE_CUE|0|md_imaging_radio|500|26|5.55|17.55|0.9|1|INVESTIGATOR (RADIO): Imaging detail. Report.|-11.9|md_imaging_radio_1
+SEQUENCE_CUE|0|md_imaging_radio|500|26|5.55|17.55|0.9|1|INVESTIGATOR (RADIO): Imaging team. Report, please.|-11.9|md_imaging_radio_1
 SEQUENCE_CUE|0|md_imaging_radio|4600|78|5.55|17.55|0.8|1||-11.9
-SEQUENCE_CUE|0|md_imaging_radio|5000|26|5.55|17.55|0.9|1|INVESTIGATOR (RADIO): Imaging detail.|-11.9|md_imaging_radio_2
+SEQUENCE_CUE|0|md_imaging_radio|5000|26|5.55|17.55|0.9|1|INVESTIGATOR (RADIO): Imaging team. Answer me.|-11.9|md_imaging_radio_2
 SEQUENCE_CUE|0|md_imaging_radio|9000|78|5.55|17.55|0.8|1||-11.9
-SEQUENCE_CUE|0|md_imaging_radio|9400|26|5.55|17.55|0.9|1|INVESTIGATOR (RADIO): Log them with the tier threes.|-11.9|md_imaging_radio_3
-SEQUENCE_CUE|0|md_imaging_exec|200|26|5.8|13.05|0.8|1|CLEANUP: Face the door. Hands on your head.|-10.45|md_imaging_exec_200
-SEQUENCE_CUE|0|md_imaging_exec|1800|26|7.3|13.55|0.8|1|RADIOGRAPHER: I switched the tube off. That's all I did.|-10.95|md_imaging_exec_1800
+SEQUENCE_CUE|0|md_imaging_radio|9400|26|5.55|17.55|0.9|1|INVESTIGATOR (RADIO): Never mind. Add them to the list of the dead.|-11.9|md_imaging_radio_3
+SEQUENCE_CUE|0|md_imaging_exec|200|26|5.8|13.05|0.8|1|CLEANUP: Face the door. Hands up.|-10.45|md_imaging_exec_200
+SEQUENCE_CUE|0|md_imaging_exec|1800|26|7.3|13.55|0.8|1|RADIOGRAPHER: Please, I only turned the machine off!|-10.95|md_imaging_exec_1800
 SEQUENCE_CUE|0|md_imaging_exec|3400|0|6.45|13.4|1|1||-10.7||-1
 SEQUENCE_CUE|0|md_imaging_exec|4500|11|7.3|13.55|0.55|1||-11.8
 SEQUENCE_CUE|0|md_imaging_exec|5000|78|5.8|13.05|0.7|1||-10.7
-SEQUENCE_CUE|0|md_imaging_exec|5300|26|5.8|13.05|0.8|1|CLEANUP (RADIO): Imaging. One more for the tier threes.|-10.6|md_imaging_exec_5300
+SEQUENCE_CUE|0|md_imaging_exec|5300|26|5.8|13.05|0.8|1|CLEANUP (RADIO): Imaging here. That's one more for the list.|-10.6|md_imaging_exec_5300
 EMITTER|0|1.625|10.08|-10.8282|0.7|0|-0.35|0.13030165|0.01|0|22|3|0.95
 CREATURE|0|7|2.6|21|-999|||md_imaging_wake|body=distilled
 PICKUP|0|0|21.5|22.7|-11.1

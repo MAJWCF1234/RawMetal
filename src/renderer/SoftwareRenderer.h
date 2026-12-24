@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <chrono>
+#include "Shares.h"
 #include "../core/FrameProfile.h"
 #include "../game/Game.h"
 #include "../game/Avatar.h"
@@ -14,6 +15,7 @@
 #include "ClaireOutside.h"
 #include "LightProbes.h"
 #include <future>
+#include <thread>
 #include <functional>
 namespace retro::signart{struct Design;}
 namespace retro::cull{struct CullIndex;}
@@ -74,6 +76,10 @@ public:
     void saveVrEye(const char* path);
     void renderVrEye(const Game& game,int eye);
     void setEnvironmentInspection(bool enabled){m_environmentInspection=enabled;}
+    // Paint and plants arrive while you watch, and the light catches up afterwards instead of being waited for. The Builder's
+    // own picture turns this on; the map only ever keeps how it ends.
+    void setLivePainting(bool on);
+    bool livePaintingMoving()const;
     void setEditorMapDiagnostics(bool enabled){m_editorMapDiagnostics=enabled;}
     void prepareMapDiagnostics(const Game& game);
     const std::uint32_t* pixels() const { return m_pixels.data(); }
@@ -189,7 +195,7 @@ public:
     // last one had, with the same epoch, and must not inherit its buffers.
     // The culling stats are kept per world drawn, by address: a new scene starts them afresh, so an old
     // scene's worlds (or one reused at the same address) are not counted into its totals.
-    void forgetScene(){m_lightingGame=0;m_cullStats.clear();}
+    void forgetScene();
     // Lamp shadow faces drawn so far (Vulkan); 0 on the software path.
     std::uint64_t shadowFacesDrawn()const;
     std::array<double,3> frameStages()const{return {m_sceneMs,m_submitMs,m_presentMs};}
@@ -202,7 +208,7 @@ private:
     std::unique_ptr<GpuRenderer> m_gpu;
     std::array<double,perf::Count> m_finishCosts{};
     double m_finishMs=0;   // the frame's assembly, timed on the worker
-    std::unique_ptr<FrameWorker> m_animationWorker;
+    std::unique_ptr<FrameWorker> m_animationWorker;std::unique_ptr<FrameWorker> m_discWorkers[2];   // the second pair draws the minimap's ends
     std::string m_gpuName;
     bool m_gpuFrame=false;
     bool m_gpuActorPreparation=true;
@@ -267,7 +273,7 @@ private:
     // render scales 1, 0.9, 0.8 and 0.7, ms a frame (the scene built, drawn and read back), into the report.
     static bool benchVrEye(std::ostream& report);
  private:
-    bool m_environmentInspection=false;
+    bool m_environmentInspection=false,m_livePainting=false;
     bool m_editorMapDiagnostics=false;
     std::uint64_t m_diagnosticsGame=0;
     unsigned m_diagnosticsRevision=0;
@@ -405,7 +411,9 @@ private:
     struct Corpse {std::uint64_t signature=0,warmFrame=0;float seen=0,base=0,rayClock=-1e30f,lastSeen=0,published=-1;bool live=false,publishedAsleep=false;std::array<float,4> laid{};std::vector<int> faces;Carcass carcass;
      // Its map; moved: taken hold of (here or by another player), so it is never made again from where he now is
      // reckoned to lie; owed: the clock a body running with the frame has been asked up to.
-     int level=-1;bool moved=false;float owed=0;};
+     int level=-1;bool moved=false;float owed=0;int downs=0;};
+    // Getting up (game/GetUp.cpp): the last a ragdoll was seen of, which the clip starts from.
+    struct Rising {std::vector<std::array<Point3,3>> from;float seen=0;};std::unordered_map<std::uint64_t,Rising> m_risings;void retireRisen(const Game& game);
     // A body's pose into the game's book (what a save keeps), when it has moved since; and back out of it after a load.
     static void publishPose(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,const Carcass& carcass,float& published,bool& publishedAsleep,const std::array<float,4>& laid={});
     static bool restoreSaved(const Game& game,bool creature,int level,std::uint64_t slot,std::uint64_t signature,Carcass& carcass);
@@ -432,6 +440,7 @@ private:
     Corpse* humanCorpse(const Game& game,const World& w,int level,const ActorTrack& track,const ActorPose& pose,int actor,std::uint64_t slot,bool eager=true);
     // What a body on `level` near `centre` can lie on or be shoved by that the world does not hold: the
     // level's props, and the player, creatures and men moving about (not `selfActor`, the man himself).
+    void corpseLands(const Game& game,int level,Point3 centre,float radius,Carcass& body);
     void corpseSolids(const Game& game,int level,Point3 centre,float radius,int selfActor,std::vector<Carcass::Solid>& out);
     // Where each mover was last seen (player 0, creatures 1<<32|i, men 2<<32|i), for its velocity.
     struct Mover {Point3 at{},velocity{};float time=-1;};std::unordered_map<std::uint64_t,Mover> m_movers;
@@ -460,6 +469,7 @@ private:
     std::vector<MeshTriangle> m_creaturePose;
     struct CreatureStance {Point3 range{};float scale=1;};
     // A creature's mesh in level space as it stands now, or (corpse) as it stood when it died.
+    const struct AnimPose* m_heldPose=nullptr;   // an authored animation's joints, while its creature or person is posed
     CreatureStance poseCreatureMesh(const Enemy& e,float elapsed,bool corpse,std::vector<MeshTriangle>& out);
     std::array<Texture,size_t(CreatureKindCount)> m_bloodVariants;
     Mesh m_pumpMesh{140},m_compressorMesh{142},m_pipeMesh{144},m_gateMesh{146};
@@ -701,7 +711,8 @@ private:
         Mesh{7212},Mesh{7214},Mesh{7215},
         Mesh{7216},Mesh{7218},Mesh{7220},
         Mesh{7222},
-        Mesh{7225}};
+        Mesh{7225},
+        Mesh{7293},Mesh{7295}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
     static std::string signKey(const AuthoredSign& sign);
     std::future<std::vector<std::pair<std::string,Texture>>> m_signJob;
@@ -746,6 +757,7 @@ private:
     AheadBuild* m_ahead=nullptr; // set while drawScene builds a map ahead: it bakes a slice and draws nothing
     std::unique_ptr<World> m_aheadWorld;int m_aheadLevel=-1;std::uint64_t m_aheadStamp=0;
     std::map<int,AheadDone> m_aheadDone;
+    std::map<int,int> m_stageCells;   // and how far into that unit it had got, when it stopped half way through one
     std::map<int,std::pair<std::uint64_t,int>> m_stages; // part-built cache slot: its key and the next unit to bake
     void drawViewModel(const Game& game);
     void prepareViewModel(const Game& game);
@@ -812,6 +824,7 @@ private:
     void rect(int x,int y,int w,int h,std::uint32_t c);
     void drawVrStatus(const Game& game);
     void drawTerminal(const Game& game);
+    void drawOperations(const Game& game);
     void prepareVrDisplays(const Game& game);
     void drawComputer(const Game& game,int terminal);
     void drawHud(const Game& game);
@@ -863,6 +876,7 @@ private:
     void label(int x,int y,const char* s,std::uint32_t c,int scale=1);
     void blend(int x,int y,std::uint32_t c,float alpha);
     void fill(int x,int y,int w,int h,std::uint32_t c,float alpha);
+    void drawCameraCard(const Game& game);
     void gradient(int x,int y,int w,int h,std::uint32_t c,float from,float to,bool horizontal);
     void frame(int x,int y,int w,int h,std::uint32_t c,float alpha);
     void uiPanel(int x,int y,int w,int h);
@@ -939,7 +953,7 @@ private:
     // The HUD canvas. Layouts keep their 640 x 360 numbers (m_width, m_height); where a GPU presents the frame the
     // overlay is drawn onto a canvas the size of the window (m_pw x m_ph, up to 1920 wide) at m_ui canvas pixels per
     // layout pixel, so type is set at the screen's own size instead of being blown up from 640. 1 means no canvas.
-    float m_ui=1;int m_pw=0,m_ph=0;std::vector<std::uint32_t> m_hud;bool m_uiCapture=false;int m_hudW=0,m_hudH=0;
+    float m_ui=1;int m_pw=0,m_ph=0;std::vector<std::uint32_t> m_hud;std::vector<std::uint8_t> m_hudInk;bool m_uiCapture=false;int m_hudW=0,m_hudH=0;
     int canvasW()const{return m_ui==1.f?m_width:m_pw;}
     int canvasH()const{return m_ui==1.f?m_height:m_ph;}
     int cx(int x)const{return m_ui==1.f?x:int(std::floor(float(x)*m_ui+.5f));}   // layout x to canvas x
@@ -959,10 +973,14 @@ private:
     bool m_cacheFixedServices=true;
     std::shared_ptr<class LightVisibility> m_lampVisibility;
     int m_shadowBudgetLimit=2200;
-    std::array<std::unordered_map<std::uint64_t,float>,Game::MaxChunks> m_chunkLighting;
-    std::array<std::unordered_map<std::uint64_t,NormalLighting>,Game::MaxChunks> m_chunkNormalLighting;
+    std::array<Shares<float>,Game::MaxChunks> m_chunkLighting;
+    std::array<Shares<NormalLighting>,Game::MaxChunks> m_chunkNormalLighting;
     // What can see what. The walls don't move, so we only need to ask once. We used to ask 35,000 times a frame.
-    std::array<std::unordered_map<std::uint64_t,bool>,Game::MaxChunks> m_chunkSight;
+    std::array<Shares<bool>,Game::MaxChunks> m_chunkSight;
+    std::vector<std::future<void>> m_rubbish;   // old caches on their way out (dropLighting)
+    std::jthread m_fontWarmer;float m_fontsAt=0;   // the interface's lettering, drawn before anybody has to read it (warmFonts)
+    void warmFonts();
+    void dropLighting(int level,bool lightOnly=false);   // lightOnly: what a lamp can see has not changed, only how bright it is
     std::array<std::vector<std::vector<size_t>>,Game::MaxChunks> m_chunkLightCells;
     std::array<size_t,Game::MaxChunks> m_chunkLightCounts{};
     std::array<std::uint64_t,Game::MaxChunks> m_chunkLightSourceKeys{};
@@ -975,7 +993,9 @@ private:
     // the geometry; a map is never left without probes while its next bake runs.
     struct ChunkProbes {std::shared_ptr<const ProbeBake> bake;std::uint64_t key=0,pendingKey=0;std::shared_future<std::shared_ptr<const ProbeBake>> pending;
      // The floor's own marks, baked apart: they are quick and the light is not (chunkProbes).
-     std::shared_ptr<const GroundMasks> ground;std::uint64_t groundKey=0,groundPendingKey=0;std::shared_future<std::shared_ptr<const GroundMasks>> groundPending;};
+     std::shared_ptr<const GroundMasks> ground;std::uint64_t groundKey=0,groundPendingKey=0;std::shared_future<std::shared_ptr<const GroundMasks>> groundPending;
+     // Which was asked for first: the two bakes race.
+     unsigned asked=0,pendingAsked=0,lightAsked=0,groundPendingAsked=0,groundAsked=0;};
     std::array<ChunkProbes,Game::MaxChunks> m_chunkProbes;
     // Bakes taken in (each one changes the light), and whether render is already settling an
     // inspection frame (render, SoftwareRenderer.cpp).

@@ -103,7 +103,7 @@ void Game::saveRestrainedPose(size_t actor){
 void Game::seizeNpc(size_t actor,bool held,int player){
  auto&npc=m_friendlyActors[actor];clearGuardSchedule(actor);
  setState(friendlyKey(actor,"restraint_by"),held?player:0);setState(friendlyKey(actor,"restraint"),held?2:1);setState(friendlyKey(actor,"restraint_ms"),0);setState(friendlyKey(actor,"restraint_fraction"),0);
- for(const char*field:{"weapon_aim","weapon_recovery","weapon_bash","weapon_bash_pose","grenade_windup","support_ms","drone_windup","drone_busy","engineer_pad_stage","engineer_pad_ms","guard_seen","guard_slot"})setState(friendlyKey(actor,field),0);
+ for(const char*field:{"weapon_aim","weapon_recovery","weapon_bash","weapon_bash_pose","grenade_windup","support_ms","drone_windup","drone_busy","engineer_pad_stage","engineer_pad_ms","guard_seen","guard_slot","winded_ms","rise_ms"})setState(friendlyKey(actor,field),0);
  npc.pose.lookAtActor=-1;npc.pose.clip=0;npc.pose.phase=0;saveRestrainedPose(actor);updateGuardFlags();
 }
 void Game::restrainNpc(size_t actor,bool held){

@@ -49,6 +49,7 @@
     SendMessageW(window,WM_COMMAND,Undo,0);SendMessageW(window,WM_COMMAND,Redo,0);
     require(doc.text()==secondText&&path==secondPath&&!dirty,"Undo or Redo restored another project under the new project's path");
     remember();doc.addOnLayer({"FIXTURE","0","6","8","8","0","1","1","1","0","1"},0);publish();selectRecord(int(doc.records("FIXTURE",0).back()));
+    require(stepWords("A|1\nLIGHT|0\n","A|1\nLIGHT|0\nLIGHT|0\n").starts_with(L"Added ")&&stepWords("A|1\nLIGHT|0\nB|2\n","A|1\nB|2\n").starts_with(L"Took away ")&&stepWords("A|1\nLIGHT|0|3\n","A|1\nLIGHT|0|4\n").starts_with(L"Changed ")&&stepWords("A|1\n","A|1\n")==L"A small change","The History list tells a step wrongly");
     scrubTo(0);require(doc.text()==secondText&&record==-1&&selectedRecords.empty(),"History slider retained object indices from a different document revision");
     auto unchangedCount=changeCount;auto unchangedDirty=dirty;scrubTo(0);require(changeCount==unchangedCount&&dirty==unchangedDirty,"Unmoved history slider created an edit");
     NativeDocument imported;imported.newCampaign("Imported project");imported.addRoom("Imported room");adoptDocument(std::move(imported),{},true);

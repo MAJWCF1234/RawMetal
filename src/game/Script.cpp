@@ -122,8 +122,9 @@ void Game::executeScriptAction(const ScriptAction& action){
    const PlayerView* who=playerById(m_scriptPlayer);const Player& p=who&&who->body?*who->body:m_player;
    const float d=action.index==0?-3.5f:4.5f;Vec2 at=p.pos+Vec2{std::cos(p.angle),std::sin(p.angle)}*d;float z=p.z;
    // 2 where the AI last heard someone, 3 where it hears them most: a monster that hears it goes to look there and
-   // finds them, or not, with its own eyes and ears. With nothing remembered yet, no sound.
-   if(action.index>=2&&!aiRemembered(action.index==3,at,z))break;
+   // finds them, or not, with its own eyes and ears. 4 the corner they hide in most, 5 whoever is furthest from the rest.
+   // With nothing remembered yet, no sound.
+   if(action.index>=2&&!aiRemembered(action.index,at,z))break;
    SoundEvent e{action.sound,at,action.amount,1,true,22,z+1.2f};e.aiRadius=action.value>0?float(action.value):-1.f;m_sounds.push_back(e);break;}
   case ScriptAction::Type::Later:setState(action.id,action.value);break;   // outside an event (no count to keep), at once
   case ScriptAction::Type::Seal:{   // a lockdown: the state, then every leaf that waits on it and is locked swings shut with a slam
@@ -140,12 +141,17 @@ void Game::executeScriptAction(const ScriptAction& action){
     else text+=action.text[i++];
    }
    {ScriptAction shown=action;shown.text=text;m_scriptFx.push_back({-1,std::move(shown)});}
-   // A line recorded for the body the caption names ("D4: ...") is spoken from where it stands.
-   if(!action.voice.empty()){Point3 at{m_player.pos.x,m_player.pos.y,m_player.z+1.6f};const auto colon=text.find(':');
-    if(colon!=std::string::npos)speakerHead(std::string_view(text).substr(0,colon),at);speakLine(action.voice,at);}
-   m_pickupNotice=std::move(text);m_pickupNoticeTime=action.amount;break;
+   showMessage(std::move(text),action.amount,action.voice);break;
   }
  }
+}
+void Game::showMessage(std::string text,float seconds,std::string_view voice){
+ // A line recorded for the body the caption names ("D4: ...") is spoken from where it stands.
+ float spoken=0;
+ if(!voice.empty()){Point3 at{m_player.pos.x,m_player.pos.y,m_player.z+1.6f};const auto colon=text.find(':');
+  if(colon!=std::string::npos)speakerHead(std::string_view(text).substr(0,colon),at);spoken=speakLine(voice,at);}
+ // The words stay up while they are still being said.
+ m_pickupNotice=std::move(text);m_pickupNoticeTime=std::max(seconds,spoken>0?spoken+.4f:0.f);
 }
 // A squad of the event map's own actors, counted for the @squad_ conditions.
 int Game::squadCount(int home,StateId squad,ScriptCondition::Source what)const{
@@ -183,6 +189,8 @@ int Game::scriptValue(const ScriptEvent& event,const ScriptCondition& c,const Pl
   case S::Remaining:return hostilesRemaining(event.level);
   case S::Health:return int(std::ceil(player.body->health));
   case S::Map:return player.level;
+  case S::Props:case S::Worth:return propTally(event,c.id,c.source==S::Worth);
+  case S::Players:case S::PlayersHere:case S::CrewUp:case S::CrewHurt:case S::CrewDown:return peopleTally(event,c.source);
   case S::SquadKilled:case S::SquadAlive:case S::SquadAway:return squadCount(event.level,c.id,c.source);
  }
  return 0;
@@ -200,6 +208,8 @@ bool Game::scriptEventReadyFor(const ScriptEvent& event,const PlayerView& player
  if(tested&&!(event.matchAny?any:all))return false;
  if(event.requireEnemiesClear&&hostilesRemaining(event.level)>0)return false;
  if(event.scope!=S::Box)return true;
+ // A box that counts what is in it is a scale, not a doorway: nobody has to stand on it.
+ for(const auto&c:event.conditions)if(c.counts())return true;
  // The box is in its own map's frame; a body is in the active chunk's.
  Vec2 at=player.body->pos;if(player.level!=m_level)at=at+chunkOffset(m_level)-chunkOffset(player.level);
  const float z=player.body->z;
@@ -208,7 +218,9 @@ bool Game::scriptEventReadyFor(const ScriptEvent& event,const PlayerView& player
 // Over the players: the first it is ready for (players=any), or every one of them (players=all).
 bool Game::scriptEventReady(const ScriptEvent& event,int* who)const{
  bool any=false,all=true;int first=-1;
- for(const auto& p:players()){const bool ok=scriptEventReadyFor(event,p);if(ok&&first<0)first=p.id;any|=ok;all&=ok;
+ const auto& all_=players();
+ for(const auto& p:all_){if(!p.alive()&&all_.size()>1)continue;   // the dead open no doors
+  const bool ok=scriptEventReadyFor(event,p);if(ok&&first<0)first=p.id;any|=ok;all&=ok;
   if(event.allPlayers?!all:any)break;}
  if(who)*who=first<0?0:first;
  return event.allPlayers?all&&first>=0:any;
@@ -278,7 +290,7 @@ void Game::updateHazards(float dt){
    if(height<c.bed+.3f&&item.z<c.bed+.35f){m_sounds.push_back({Sound::JunkMetal,item.pos,.4f,.7f,true,17,item.z+item.height()*.5f});if(item.model>=0&&item.authored)breakClutter(m_level,size_t(i),{0,0,-1});else{m_clutter.erase(m_clutter.begin()+i);if(m_heldClutter>i)--m_heldClutter;}}
   }
  }
- if(damage<=0||m_god)return;m_player.health=std::max(0.f,m_player.health-damage);m_damageFlash=std::max(m_damageFlash,.35f);
+ if(damage<=0||m_god)return;if(!numbs(m_netSlot,damage))m_player.health=std::max(0.f,m_player.health-damage);m_damageFlash=std::max(m_damageFlash,.35f);
  if(m_hazardSoundTimer<=0){sound(loudest==Hazard::Kind::Crusher||loudest==Hazard::Kind::FallingDebris?Sound::JunkMetal:Sound::Hurt,.55f,loudest==Hazard::Kind::Anomaly?.72f:1.f);m_hazardSoundTimer=.35f;}
 }
 

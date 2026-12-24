@@ -25,7 +25,7 @@
       // The furthest field (counted from the map field as field 1) the loader reads, per record kind with an optional tail.
       static const std::map<std::string, int> loaderReach = {
           {"ACTOR", 8}, {"LIGHT", 26}, {"TERMINAL", 16}, {"HAZARD", 15}, {"TIMED_SEQUENCE", 20}, {"SCRIPT_TRIGGER", 6},
-          {"BREAKABLE", 14}, {"COMPACTOR", 9}, {"LIFT", 5}, {"DOOR", 24}, {"FIXTURE", 15}, {"SIGN", 14}, {"AMBIENT", 12}, {"EMITTER", 19},
+          {"BREAKABLE", 14}, {"COMPACTOR", 9}, {"LIFT", 5}, {"STATION", 6}, {"DECISION", 5}, {"CHOICE", 7}, {"DOOR", 24}, {"FIXTURE", 15}, {"SIGN", 14}, {"AMBIENT", 12}, {"EMITTER", 19},
           {"CREATURE", 10}, {"STAIR", 13}, {"WATER", 8}, {"ZONE", 13}, {"DARK", 11}, {"PICKUP", 5}, {"MAP", 27},
           {"CRATE", 5}, {"CRATE_PLATE", 4}, {"CRATE_RESET", 2}, {"NAV_HINT", 5}, {"HUNG_SUIT", 5}, {"CHAIN", 10}, {"LEAD", 20}};
       for (const auto &[kindName, reach] : loaderReach) {
@@ -50,7 +50,7 @@
         return n;
       };
       auto listed = [&](HWND list) { return int(SendMessageW(list, CB_GETCOUNT, 0, 0)); };
-      require(listed(pickupList) == enumCount("WorldDefinition.h", "enum class PickupKind \\{([^}]*)\\}"), "the pickup list is not as long as the engine's pickup kinds");
+      require(listed(pickupList) == enumCount("WorldDefinition.h", "enum class PickupKind \\{([^}]*)\\}") - 1 + int(stockGoods().size()), "the pickup list is not as long as the engine's pickup kinds");
       require(listed(creatureList) == enumCount("WorldDefinition.h", "enum class CreatureKind \\{([^}]*)\\}"), "the creature list is not as long as the engine's creature kinds");
       require(listed(hazardList) == enumCount("World.h", "enum class Kind \\{(Electricity[^}]*)\\}"), "the hazard list is not as long as the engine's hazard kinds");
       require(listed(clutterList) == 8, "the loose prop list is not the loader's 8 kinds");

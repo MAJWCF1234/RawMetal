@@ -26,7 +26,7 @@ bool Game::testZonePeople(){
         "Arriving at the camp: the sentries allied, the mine and the yard on a truce, the toll unpaid");
   // 2. The elder gives the work.
   int elder=actorNear(g,{19.5f,12.8f});check(elder>=0,"The camp elder stands by the fire");
-  if(elder>=0){check(talkTo(g,elder)&&g.dialogueView()->line.rfind("Another one through the wire",0)==0,"E on the elder opens his conversation");
+  if(elder>=0){check(talkTo(g,elder)&&g.dialogueView()->line.rfind("Another stranger through the wire",0)==0,"E on the elder opens his conversation");
    check(g.dialogueView()->replies.size()==3,"He offers work, the story and leave; the mine and the PDA wait their turn");
    choose(g,1);check(g.dialogueNode()&&g.dialogueNode()->id==stateId("elder_work"),"Asking for work, he tells of the courier");
    choose(g,1);check(!g.talking()&&g.state(stateId("zone_briefed"))==1,"Taking the job sets the briefing");

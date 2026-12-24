@@ -38,7 +38,7 @@ inline bool nativeFlag(const std::vector<std::string> &f, size_t i) {
 // it shows: 0 none, 1 keycard reader, 2 key, 3 power release.
 struct NativeDoor {
   float left = 0, right = 1, line = .5f, swing = 1, maxOpen = 1, open = 0, strength = 0;
-  int lock = 0;
+  int lock = 0, leaf = 0;   // leaf (18): what it is made of; 0 enamel or the bulkhead, 1 grille, 2 panel, 3 wood
   bool alongY = false, hingeRight = false, swinging = false, seam = false, opening = false;
   bool breakable() const { return swinging && strength > 0 && !seam; }
   std::pair<float, float> world(float along, float across) const {
@@ -72,7 +72,7 @@ inline std::optional<NativeDoor> nativeDoor(const std::vector<std::string> &f) {
   d.swing = num(14, 1), d.maxOpen = num(15, 1);
   d.alongY = nativeFlag(f, 21), d.hingeRight = nativeFlag(f, 22);
   d.swinging = nativeFlag(f, 8), d.seam = nativeFlag(f, 6) || nativeFlag(f, 7);
-  d.open = num(16, 0), d.opening = nativeFlag(f, 17), d.strength = num(23, 0), d.lock = int(num(24, 0));
+  d.open = num(16, 0), d.opening = nativeFlag(f, 17), d.strength = num(23, 0), d.lock = int(num(24, 0)), d.leaf = int(num(18, 0));
   return d;
 }
 inline std::string nativeNumber(float value);
@@ -117,7 +117,7 @@ inline void storeNativeDoor(std::vector<std::string> &f, const NativeDoor &d) {
         put(i, "");
       }
   };
-  optional(14, d.swing, 1), optional(16, d.open, 0), optional(23, d.strength, 0), optional(24, float(d.lock), 0);
+  optional(14, d.swing, 1), optional(16, d.open, 0), optional(23, d.strength, 0), optional(24, float(d.lock), 0), optional(18, float(d.leaf), 0);
   flag(8, d.swinging), flag(17, d.opening), flag(21, d.alongY), flag(22, d.hingeRight);
   if (!d.seam)
     flag(6, false), flag(7, false);

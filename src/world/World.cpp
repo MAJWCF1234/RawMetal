@@ -2,6 +2,7 @@
 #include "World.h"
 #include "ModelIds.h"
 #include "WalkShapes.h"
+#include "PrimitiveKinds.h"
 #include "CollisionQueryBatch.h"
 #include "TerrainSurfaceCache.h"
 #include "../core/Ray.h"
@@ -174,6 +175,10 @@ bool insideFixture(const Fixture&fixture,float x,float y,float margin=0){
  return std::fabs(dx*c-dy*s)<fixture.width*fixture.core*.5f+margin&&std::fabs(dx*s+dy*c)<fixture.depth*fixture.core*.5f+margin;
 }
 constexpr float ShelfTiers[]={.17f,.54f,.92f};
+// Shelf tops and thickness as parts of the height, read off the meshes.
+struct OpenRack {int model;float tiers[4],thick;};
+constexpr OpenRack openRacks[]={{model::mine_shelving,{.1151f,.4103f,.7055f,1.f},.025f},{model::store_shelf_metal,{.1667f,.4444f,.7222f,1.f},.011f}};
+const OpenRack* openRack(int model){for(const auto& r:openRacks)if(r.model==model)return &r;return nullptr;}
 bool benchTerminal(const World& world,const Terminal& terminal){
  if(terminal.paper())return terminal.paperOnBench();
  // An authored height means the CRT sits on existing furniture or a built island —
@@ -290,6 +295,7 @@ void World::settleExclusionFacilityOnTerrain(){
  // Like hazards, a shelter's height band is measured from the ground at its centre.
  for(auto&s:data->shelters){float z=ground((s.x1+s.x2)*.5f,(s.y1+s.y2)*.5f);s.bottom+=z;s.top+=z;}
  for(auto&hint:data->navHints)hint.z+=ground(hint.position.x,hint.position.y);
+ for(auto& d:data->decisions)d.z+=ground(d.position.x,d.position.y);for(auto& c:data->choices)c.z+=ground(c.position.x,c.position.y);
  for(size_t i=0;i<m_lights.size();++i){auto& light=m_lights[i];light.z+=groundOf("LIGHT",i,light.position.x,light.position.y);}
  for(auto&sequence:data->timedSequences)if(sequence.x1>=0&&sequence.y1>=0&&sequence.x2<=Width&&sequence.y2<=Height){
   float low=1000,high=-1000;for(float y=sequence.y1;y<=sequence.y2;y+=.5f)for(float x=sequence.x1;x<=sequence.x2;x+=.5f){float z=ground(x,y);low=std::min(low,z);high=std::max(high,z);}
@@ -309,6 +315,18 @@ void World::settleExclusionFacilityOnTerrain(){
    if(x>=0&&x<Width&&y>=0&&y<Height)m_structureCells[size_t(y*Width+x)].push_back(static_cast<uint16_t>(index));}
  m_fixtureRotation.clear();
  m_collisionCells={};m_collisionAll={};
+}
+StationLook stationLook(const Station& s){
+ using K=Station::Kind;StationLook look{-1,0,0,0};
+ switch(s.kind){case K::MedBay:look={model::med_ward_bed,2.f,.9f,.8f};break;case K::Socket:look={model::mine_portable_generator,.9f,1.f,.8f};break;
+  case K::Charger:look={model::pwr_control_cabinet,.8f,.4f,1.6f};break;case K::DropOff:look={model::mine_ore_cart,1.8f,1.3f,1.5f};break;case K::Store:look={-1,.16f,.16f,.24f};break;default:break;}
+ if(s.look==-1)look.model=-1;else if(s.look>=0)look.model=s.look;
+ return look;
+}
+// On top of the generator; at the foot of the charging cabinet, which is too tall to reach over.
+Point3 stationSeat(const Station& s){
+ if(s.kind==Station::Kind::Charger&&s.look==-2)return {s.position.x+std::sin(s.yaw)*.38f,s.position.y+std::cos(s.yaw)*.38f,s.z+.02f};
+ return {s.position.x,s.position.y,s.z+(s.look==-1?.02f:stationLook(s).height+.01f)};
 }
 void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  // Which map this is, taken from the authored record: the played copy is ours alone and may be swapped under us.
@@ -408,6 +426,8 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  // fixture indices other records hold do not move.
  for(auto&f:m_fixtures)if((f.model==model::office_chair||f.model==model::wooden_chair||f.model==model::lab_boardroom_chair)&&f.visible&&!f.anchored&&f.base<.05f){
   m_clutterSpawns.push_back({ClutterModelKind,f.position,-999,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=f.traits;f.visible=false;f.solid=false;}
+ // The crew's stations stand there like any other furniture, on the end so nobody's fixture numbers move.
+ for(const auto& s:m_mapData->stations)if(const auto look=stationLook(s);look.model>=0)m_fixtures.push_back({look.model,s.position,s.z,look.width,look.depth,look.height,s.yaw,s.kind!=Station::Kind::Store});   // (what is for sale stands on something solid; it is not solid itself)
  m_waterVolumes=m_mapData->waterVolumes;m_hazards=m_mapData->hazards;m_particleEmitters=m_mapData->emitters;m_compactors=m_mapData->compactors;m_structures=m_mapData->structures;
  // An open shipping container is a room you walk into: its one solid box gives way to unseen walls in the
  // model's own shape (two sides, the back, the roof and a low floor), its mouth left open. Only a container
@@ -531,8 +551,8 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
   if(walkShapesOff||!f.solid||!f.visible||f.core<1||fixtureHasParts(i))continue;
   if(f.model>=0&&f.model<int(std::size(model::soft))&&model::soft[f.model][1]>0)continue;
   // The models fixtureSurface shapes by hand (shelves, bookcases, desks, chairs, carts, cells) keep that.
-  static constexpr int handMade[]={model::anl_cell_cap,model::anl_cell_charged,model::anl_cell_spent,model::bookcase,model::desk,model::desk_corner,model::lab_boardroom_chair,model::lab_field_meter,
-   model::med_crash_cart,model::med_wheelchair,model::metal_shelf,model::office_bookcase,model::office_chair,model::office_file_cabinet_open,model::platform_chair,model::wooden_chair,model::wooden_table};
+  static constexpr int handMade[]={model::anl_cell_cap,model::anl_cell_charged,model::anl_cell_spent,model::bookcase,model::desk,model::desk_corner,model::fur_dining_table,model::lab_boardroom_chair,model::lab_field_meter,
+   model::med_crash_cart,model::med_wheelchair,model::metal_shelf,model::mine_shelving,model::office_bookcase,model::office_chair,model::office_file_cabinet_open,model::store_shelf_metal,model::platform_chair,model::wooden_chair,model::wooden_table};
   if(std::find(std::begin(handMade),std::end(handMade),f.model)!=std::end(handMade))continue;
   const auto* e=walkshapes::find(f.model);if(!e)continue;
   // Set down smaller than a body's way through (a cabinet made a bench), it is furniture again: its box holds what stands on it.
@@ -598,6 +618,14 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  }
  const bool footed=!m_mapData->footings.empty();if(footed)buildFootings();
  if(splitFinishes()||footed)indexStructureCells();
+ // After the land has had its say about how high things stand.
+ m_ladders.clear();for(const auto& p:m_mapData->primitives)if(p.kind=="ladder"&&p.count&&p.first<m_structures.size()){
+  const auto size=prim::resolve(p.kind,p.w,p.d,p.h);const auto [fx,fy]=prim::forward(p.facing);const auto& rail=m_structures[p.first];
+  m_ladders.push_back({{p.x,p.y},{fx,fy},size.w*.5f,size.d,rail.bottom,rail.top});}
+}
+const AuthoredZone* World::airlessZone(float x,float y,float z)const{
+ if(m_mapData)for(const auto& a:m_mapData->zones)if(a.airless&&x>=a.x1&&x<a.x2&&y>=a.y1&&y<a.y2&&z>=a.bottom&&z<a.top)return &a;
+ return nullptr;
 }
 
 World::World(int level,WorldId id):m_worldId(id) {
@@ -980,6 +1008,7 @@ float World::terrainSurfaceAbove(float x,float y,float feet)const{
 ImpactMaterial World::impactMaterial(Point3 point,Point3 normal)const{
  using M=ImpactMaterial;
  auto finish=[](int surface,M legacy){switch(surface){case SurfaceConcrete:case SurfaceBrick:return M::Concrete;case SurfacePressure:case SurfaceLabPanel:case SurfaceCorrugated:return M::Metal;case SurfaceClinicTile:return M::Tile;case SurfaceRock:case SurfaceStone:return M::Rock;case SurfaceMineTimber:return M::Wood;case SurfaceOfficePlaster:case SurfacePaintedTeal:case SurfacePaintedGreen:case SurfacePaintedMaroon:return M::Plaster;default:return legacy;}};
+ for(const auto& d:m_doors)if(d.leaf==3&&!d.broken){const Vec2 c=d.centre();if(std::fabs(normal.z)<.5f&&d.onLeaf(point,floorHeight(c.x,c.y)+d.z,d.open))return M::Wood;}
  // The smallest built thing the point lies on.
  const Structure* struck=nullptr;float least=1e30f;const float skin=.035f;
  for(const auto&s:m_structures){if(point.x<s.x1-skin||point.x>s.x2+skin||point.y<s.y1-skin||point.y>s.y2+skin||point.z<s.bottom-skin||point.z>s.top+skin)continue;float volume=(s.x2-s.x1)*(s.y2-s.y1)*(s.top-s.bottom);if(volume<least){least=volume;struck=&s;}}
@@ -1000,11 +1029,35 @@ ImpactMaterial World::impactMaterial(Point3 point,Point3 normal)const{
  if(normal.z<-.5f)return finish(ceilingSurface(),M::Concrete);
  return finish(wallSurface(),M::Concrete);
 }
+namespace {
+// How far to the nearest bank along one edge, when other water comes up to that edge for part of its length.
+float openEdge(float off,float t,float lo,float hi,const std::vector<std::pair<float,float>>& open){
+ float left=t,right=t;bool in=false;
+ for(const auto& [a,b]:open)if(a<=t&&b>=t){in=true;left=std::min(left,a);right=std::max(right,b);}
+ if(!in)return off;
+ for(bool grew=true;grew;){grew=false;for(const auto& [a,b]:open)if(a<=right+1e-3f&&b>=left-1e-3f&&(a<left||b>right)){left=std::min(left,a);right=std::max(right,b);grew=true;}}
+ float along=1e9f;if(left>lo+1e-3f)along=t-left;if(right<hi-1e-3f)along=std::min(along,right-t);
+ return along>1e8f?1e9f:std::sqrt(off*off+along*along);
+}
+}
+float World::shoreOf(const WaterVolume& w,float x,float y)const{
+ float nearest=1e9f;
+ for(int side=0;side<4;++side){const bool across=side<2;const float edge=side==0?w.x1:side==1?w.x2:side==2?w.y1:w.y2,off=std::fabs((across?x:y)-edge);if(off>=.85f)continue;
+  std::vector<std::pair<float,float>> open;
+  for(const auto& o:m_waterVolumes){if(&o==&w||std::fabs(o.surface-w.surface)>.05f)continue;const float a=across?o.x1:o.y1,b=across?o.x2:o.y2;
+   if(edge<a-.02f||edge>b+.02f||(side%2?b<edge+.05f:a>edge-.05f))continue;   // it has to carry on past the edge
+   open.push_back({across?o.y1:o.x1,across?o.y2:o.x2});}
+  nearest=std::min(nearest,openEdge(off,across?y:x,across?w.y1:w.x1,across?w.y2:w.x2,open));}
+ return nearest;
+}
 float World::floorHeight(float x,float y)const{
  if(!m_footingAreas.empty())if(const auto* a=footingAreaAt(x,y))return a->surface; // a footing's floor (Footing.h)
  if(outdoors())return hasTerrain()?terrainSurfaceBelow(x,y,float(TerrainMaxZ+1)):(m_layers.empty()?0.f:m_layers.front().elevation);
  for(const auto& water:m_waterVolumes)if(x>=water.x1&&x<water.x2&&y>=water.y1&&y<water.y2){
   float shore=std::min({x-water.x1,water.x2-x,y-water.y1,water.y2-y});
+  // Where the water goes on into the next box of it there is no shore, only the box's edge. Without this a river has
+  // a weir up to the bank at every bend, and everything that floats down it stops there for good.
+  if(shore<.85f&&m_waterVolumes.size()>1)shore=shoreOf(water,x,y);
   float bank=m_layers.empty()?-9.f:m_layers.front().elevation;
   return bank+(water.bed-bank)*std::clamp(shore/.85f,0.f,1.f);
  }
@@ -1239,7 +1292,9 @@ bool World::doorBlocks(float x,float y,float feet,float height,bool sight)const{
    const float width=door.width();
    const Vec2 hinge=door.hinge(),axis=door.leafAxis(open);
    Vec2 delta=Vec2{x,y}-hinge;
-   float along=std::clamp(dot(delta,axis),0.f,width);
+   // The round end starts at the pin, not around it. Around it, it stuck out of the far side of the
+   // wall by a hand's width, and anyone sliding along that wall past an open door stopped dead on nothing.
+   float along=std::clamp(dot(delta,axis),std::min(.15f,width*.5f),width);
    Vec2 nearest=hinge+axis*along;
    if(lengthSq(Vec2{x,y}-nearest)<.15f*.15f){const Vec2 c=door.centre();float base=floorHeight(c.x,c.y)+door.z;
     if(feet+height>base+.015f&&feet<base+Door::SwingHeight)return true;
@@ -1268,6 +1323,48 @@ float World::clearanceHeight(float x,float y,float feet)const{
  float height=ceilingHeight(x,y);for(auto&door:m_doors)if(door.spans({x,y})&&std::fabs(door.across({x,y})-door.y)<.62f){
   const Vec2 c=door.centre();float header=floorHeight(c.x,c.y)+door.z+2.5f;if(feet<header-.05f)height=std::min(height,header);}
  return height;
+}
+World::DoorHead World::doorHead(const Door& door)const{
+ DoorHead head;if(door.swinging)return head;
+ const Vec2 c=door.centre();const float base=floorHeight(c.x,c.y)+door.z,roof=ceilingHeight(c.x,c.y),foot=std::min(base+3.f,roof);
+ head.bottom=head.top=foot;if(roof<=foot+.05f)return head;
+ constexpr float Step=.05f,Half=.5f;
+ const auto solid=[&](float along,float across,float z){const Vec2 p=door.world(along,door.y+across);return !fits(p.x,p.y,z,.01f,false);};
+ float tops[2]{},front=-Half,back=Half;
+ for(int side=0;side<2;++side){
+  // The wall beside this jamb, just over the frame: the solid nearest the leaf's line, out to the frame's own depth.
+  float along=0,at=9;for(float reach:{.1f,.3f}){along=side?door.right+reach:door.left-reach;
+   for(float d=0;d<Half&&at>1;d+=.04f)for(float across:{d,-d})if(at>1&&solid(along,across,foot+.04f))at=across;
+   if(at<1)break;}
+  if(at>1){head.why=side?DoorHead::NoWallRight:DoorHead::NoWallLeft;return head;}   // a door standing free, or at the end of its wall: the frame is all there is
+  float lo=at,hi=at;
+  const Vec2 p=door.world(along,door.y+at);int owner=-1;
+  for(auto i:structureIndices(p.x,p.y)){const auto& s=m_structures[i];if(s.solid&&p.x>=s.x1&&p.x<s.x2&&p.y>=s.y1&&p.y<s.y2&&foot+.04f<s.top&&foot+.05f>s.bottom){owner=int(i);if(s.material!=CollisionProxyMaterial)break;}}
+  if(owner>=0){const auto& s=m_structures[size_t(owner)];const float a=door.across({s.x1,s.y1})-door.y,b=door.across({s.x2,s.y2})-door.y;lo=std::min(a,b);hi=std::max(a,b);
+   if(head.structure<0&&s.material!=CollisionProxyMaterial&&s.shape==ShapeBox)head.structure=owner;}
+  else{while(lo>-Half&&solid(along,lo-.01f,foot+.04f))lo-=.01f;while(hi<Half&&solid(along,hi+.01f,foot+.04f))hi+=.01f;}
+  front=std::max(front,lo);back=std::min(back,hi);
+  float z=foot+.04f;while(z<roof-.02f&&solid(along,at,z))z+=Step;
+  if(z<roof-.02f){float open=z,shut=z-Step;for(int i=0;i<6;++i){const float mid=(open+shut)*.5f;(solid(along,at,mid)?shut:open)=mid;}z=shut;}else z=roof;
+  tops[side]=z;
+ }
+ if(back-front<.02f){head.why=DoorHead::Askew;return head;}   // the two sides are different walls that only pass by each other
+ if(front<.04f-Half)front=-Half;if(back>Half-.04f)back=Half;
+ // Whatever the mapmaker already built over the door stays theirs, if it fills the wall's whole thickness. A thin
+ // panel in a thick wall left a niche over the door: the head goes round it. Fill only what is still open.
+ const float top=std::min(tops[0],tops[1]),mid=(door.left+door.right)*.5f,inset=std::min(.04f,(back-front)*.4f);
+ const auto filled=[&](float z){return solid(mid,front+inset,z)&&solid(mid,back-inset,z);};
+ float z=foot;while(z<top-.02f&&filled(z+.02f))z+=Step;
+ if(z>=top-.02f){head.why=DoorHead::Built;return head;}
+ float end=z;while(end<top-.02f&&!filled(end+.02f))end+=Step;
+ head.bottom=z>foot?std::max(foot,z-Step):foot;head.top=std::min(end,top);if(head.top>top-.06f)head.top=top;
+ head.front=front;head.back=back;head.toRoof=head.top>=roof-.02f;
+ return head;
+}
+// How high the wall over a door stops light and shot: as high as it is drawn, no higher.
+float World::doorHeadTop(const Door& door)const{
+ const Vec2 c=door.centre();const float roof=ceilingHeight(c.x,c.y);if(door.swinging)return roof;
+ const DoorHead head=doorHead(door);return head?head.top:std::min(roof,floorHeight(c.x,c.y)+door.z+3.f);
 }
 void World::buildLightOcclusion()const{
  m_lightSolids.clear();m_lightNodes.clear();
@@ -1307,6 +1404,8 @@ void World::buildLightOcclusion()const{
  for(const auto&f:m_fixtures)if(f.solid){float base=floorHeight(f.position.x,f.position.y)+f.base;
   if(f.model==7){for(float tier:ShelfTiers){float top=base+f.height*tier;oriented(f.position,f.width,f.depth,top-.045f,top,f.yaw);}
    float c=std::cos(f.yaw),s=std::sin(f.yaw);for(float x:{-f.width*.5f+.02f,f.width*.5f-.02f})for(float y:{-f.depth*.5f+.02f,f.depth*.5f-.02f})oriented({f.position.x+x*c+y*s,f.position.y-x*s+y*c},.04f,.04f,base,base+f.height,f.yaw);
+  }else if(const auto* rack=openRack(f.model)){for(float t:rack->tiers)oriented(f.position,f.width,f.depth,base+f.height*(t-rack->thick),base+f.height*t,f.yaw);
+   const float c=std::cos(f.yaw),s=std::sin(f.yaw);for(float x:{-f.width*.5f+.02f,f.width*.5f-.02f})for(float y:{-f.depth*.5f+.02f,f.depth*.5f-.02f})oriented({f.position.x+x*c+y*s,f.position.y-x*s+y*c},.04f,.04f,base,base+f.height,f.yaw);
   }else if(f.model==19||f.model==18){
    float c=std::cos(f.yaw),s=std::sin(f.yaw),top=f.model==19?base+f.height:base+f.height*.48f;
    oriented(f.position,f.width,f.depth,top-.05f,top,f.yaw);
@@ -1320,7 +1419,7 @@ void World::buildLightOcclusion()const{
   else if(benchTerminal(*this,t)){box(t.position.x-.48f,t.position.y-.36f,t.position.x+.42f,t.position.y+.36f,base+.74f,base+.815f);oriented(t.position,.386509f,.53235f,base+.815f,base+1.32005f,t.yaw);}
   else oriented(t.position,.54f,.36f,base,base+.95f,t.yaw);
  }
- for(const auto&d:m_doors){const Vec2 c=d.centre();Vec2 lo,hi;d.box(d.left,d.right,d.y-.10f,d.y+.10f,lo,hi);float base=floorHeight(c.x,c.y)+d.z;box(lo.x,lo.y,hi.x,hi.y,base+2.5f,ceilingHeight(c.x,c.y));}
+ for(const auto&d:m_doors){const Vec2 c=d.centre();Vec2 lo,hi;d.box(d.left,d.right,d.y-.10f,d.y+.10f,lo,hi);float base=floorHeight(c.x,c.y)+d.z;box(lo.x,lo.y,hi.x,hi.y,base+2.5f,doorHeadTop(d));}
  auto bounds=[](const LightSolid&s){float hx=std::fabs(s.cosine)*s.half.x+std::fabs(s.sine)*s.half.y,hy=std::fabs(s.sine)*s.half.x+std::fabs(s.cosine)*s.half.y;return std::pair{s.center-Point3{hx,hy,s.half.z},s.center+Point3{hx,hy,s.half.z}};};
  auto build=[&](auto&&self,int begin,int end)->int{int index=int(m_lightNodes.size());LightNode node;node.begin=begin;node.end=end;node.minimum={10000,10000,10000};node.maximum={-10000,-10000,-10000};
   for(int i=begin;i<end;++i){auto [lo,hi]=bounds(m_lightSolids[i]);node.minimum={std::min(node.minimum.x,lo.x),std::min(node.minimum.y,lo.y),std::min(node.minimum.z,lo.z)};node.maximum={std::max(node.maximum.x,hi.x),std::max(node.maximum.y,hi.y),std::max(node.maximum.z,hi.z)};}
@@ -1436,7 +1535,7 @@ bool World::openDoor(int index){if(index<0||size_t(index)>=m_doors.size()||(m_do
 bool World::toggleDoor(int index){if(index<0||size_t(index)>=m_doors.size())return false;m_doors[index].opening=!m_doors[index].opening;m_doors[index].rest=-1;return true;}
 int World::nearbyDoor(Vec2 position,Vec2 forward,float feet)const{
  int best=-1;float distance=2.f;
- for(size_t i=0;i<m_doors.size();++i){auto&d=m_doors[i];Vec2 closest=d.nearestOnLine(position,.2f);auto delta=closest-position;float lengthTo=length(delta);
+ for(size_t i=0;i<m_doors.size();++i){auto&d=m_doors[i];if(d.burntOut)continue;Vec2 closest=d.nearestOnLine(position,.2f);auto delta=closest-position;float lengthTo=length(delta);
   const Vec2 c=d.centre();if(std::fabs(feet-floorHeight(c.x,c.y)-d.z)>1.25f)continue;
   if(lengthTo<distance&&dot(delta,forward)>-.15f){best=int(i);distance=lengthTo;}
  }return best;
@@ -1790,6 +1889,18 @@ float World::structureSupportBelow(float x,float y,float radius,float feet)const
  for(int cy=y0;cy<=y1;++cy)for(int cx=x0;cx<=x1;++cx)for(auto index:m_structureCells[cy*Width+cx])support(m_structures[index]);
  return top;
 }
+bool World::railPerch(float x,float y,float radius,float feet,Vec2& across,float& side)const{
+ if(planFloor(x,y,feet)>feet-.1f&&!hasTerrain()&&floorHeight(x,y)>feet-.1f)return false;
+ bool perched=false;
+ const int x0=std::max(0,int(std::floor(x-radius))),x1=std::min(Width-1,int(std::floor(x+radius))),y0=std::max(0,int(std::floor(y-radius))),y1=std::min(Height-1,int(std::floor(y+radius)));
+ if(m_structureCells.empty())return false;
+ for(int cy=y0;cy<=y1;++cy)for(int cx=x0;cx<=x1;++cx)for(auto index:m_structureCells[size_t(cy*Width+cx)]){const auto& s=m_structures[index];
+  if(!s.solid||s.top>feet+.03f||s.top<feet-.1f||x+radius<=s.x1||x-radius>=s.x2||y+radius<=s.y1||y-radius>=s.y2)continue;
+  const float w=s.x2-s.x1,d=s.y2-s.y1;if(std::min(w,d)>(s.rail?.12f:.075f)||s.top-s.bottom<.3f&&!s.rail)return false;   // something here is wide enough to stand on after all
+  if(!perched||std::min(w,d)<.075f){across=w<d?Vec2{1,0}:Vec2{0,1};side=w<d?x-(s.x1+s.x2)*.5f:y-(s.y1+s.y2)*.5f;}
+  perched=true;}
+ return perched;
+}
 float World::clearanceAbove(float x,float y,float feet,bool cavities)const{
  if(cavities){float top=hasTerrain()?std::min(clearanceHeight(x,y,feet),terrainSurfaceAbove(x,y,feet)):clearanceHeight(x,y,feet);for(auto index:collisionCandidates(0,x,y)){const auto&f=m_fixtures[index];if(f.solid&&insideFixtureCandidate(index,x,y))top=std::min(top,fixtureSurface(f,x,y,feet,true));}for(auto index:structureIndices(x,y)){const auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.bottom>feet+.025f)top=std::min(top,s.bottom);}return top;}
  auto result=clearanceAboveIndexed(x,y,feet);if(collisionVerify())verifyCollision(2,sameFloat(result,clearanceAboveReference(x,y,feet)));return result;
@@ -1973,9 +2084,11 @@ float World::fixtureSurface(const Fixture&f,float x,float y,float feet,bool ceil
  float base=floorHeight(f.position.x,f.position.y)+f.base,result=ceiling?1000.f:-100.f;
  float dx=x-f.position.x,dy=y-f.position.y,c=std::cos(f.yaw),s=std::sin(f.yaw),u=std::fabs(dx*c-dy*s),v=std::fabs(dx*s+dy*c);
  auto slab=[&](float lo,float hi){lo+=base;hi+=base;if(ceiling){if(hi>feet+.025f)result=std::min(result,std::max(feet,lo));}else if(lo<=feet+.025f)result=std::max(result,hi);};
- bool table=f.model==model::desk||f.model==model::desk_corner||f.model==model::wooden_table;
+ bool table=f.model==model::desk||f.model==model::desk_corner||f.model==model::wooden_table||f.model==model::fur_dining_table;
  bool chair=f.model==model::platform_chair||f.model==model::office_chair||f.model==model::wooden_chair||f.model==model::lab_boardroom_chair||f.model==model::med_wheelchair;
  if(f.model==model::metal_shelf){for(float t:ShelfTiers)slab(f.height*t-.045f,f.height*t);if(u>f.width*.5f-.04f&&v>f.depth*.5f-.04f)slab(0,f.height);}
+ // Racks with open shelves. They were solid bricks once, and everything on them stood inside the brick.
+ else if(const auto* rack=openRack(f.model)){for(float t:rack->tiers)slab(f.height*(t-rack->thick),f.height*t);if(u>f.width*.5f-.04f&&v>f.depth*.5f-.04f)slab(0,f.height);}
  else if(f.model==model::bookcase){for(float t:{.013196f,.208428f,.405952f,.60448f,.804564f,1.f})slab(f.height*(t-.009f),f.height*t);if(u>f.width*.5f-.025f||dy*c+dx*s>f.depth*.5f-.025f)slab(0,f.height);}
  else if(f.model==model::office_bookcase){for(float t:{.012f,.2624f,.534f,.7668f,1.f})slab(f.height*t-.03f,f.height*t);if(u>f.width*.5f-.025f||dy*c+dx*s>f.depth*.5f-.025f)slab(0,f.height);}
  else if(table){slab(f.height-.065f,f.height);if(u>f.width*.5f-.07f&&v>f.depth*.5f-.07f)slab(0,f.height);}

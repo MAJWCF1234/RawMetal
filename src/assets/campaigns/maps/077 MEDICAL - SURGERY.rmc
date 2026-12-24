@@ -713,7 +713,7 @@ AMBIENT|0|mechanical|16.06|4.85|-999|0.45|11|0|8|8
 AMBIENT|0|metal_creak|16.5|12.5|-999|0.3|16|1|44|50
 AMBIENT|0|metal_tapping|21.5|21.5|-999|0.32|10|0|8|8
 TIMED_SEQUENCE|0|medd_release_t|medd_release_heard|-9|-9|-8|-8|-100|100|9000|8000|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|medd_porter|medd_porter_in|-9|-9|-8|-8|-100|100|7000|3500|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|medd_porter|medd_porter_in|-9|-9|-8|-8|-100|100|8900|3500|0|0|2|0.5|0.65|0
 ACTOR|0|medd_porter|0|1.7|0|0|0
 ACTOR_KEY|0|0|0|21.5|16.75|-12|-1.5707964|0|0|-1
 ACTOR_KEY|0|0|700|21.5|16.75|-12|-1.5707964|0|0.3|-1
@@ -730,23 +730,23 @@ ACTOR_TALK|0|1|medd_ade_hello
 ACTOR_KEY|0|1|0|21.6|21.15|-12|-2.72|0|0|-1
 ACTOR_KEY|0|1|7000|21.6|21.15|-12|-2.72|0|1|-1
 SEQUENCE_CUE|0|medd_release_t|400|24|16.75|5|0.7|1||-10.5
-SEQUENCE_CUE|0|medd_release_t|900|26|16.75|5|0.8|1|MORTUARY 2: QUARANTINE DOOR RELEASED.|-10.5|medd_release_pa
+SEQUENCE_CUE|0|medd_release_t|900|26|16.75|5|0.8|1|MORTUARY 2: MORTUARY TWO. QUARANTINE DOOR UNLOCKED.|-10.5|medd_release_pa
 SEQUENCE_CUE|0|medd_release_t|4600|3|16.75|5|0.35|1||-10.5
 SEQUENCE_CUE|0|medd_release_t|5050|3|16.75|5|0.35|1||-10.5
 SEQUENCE_CUE|0|medd_release_t|5500|3|16.75|5|0.35|1||-10.5
-SEQUENCE_CUE|0|medd_porter|250|26|21.5|16.75|0.8|1|PORTER: Kath. Kath, there's someone in the corridor.|-10.5|medd_porter_250
+SEQUENCE_CUE|0|medd_porter|250|26|21.5|16.75|0.8|1|PORTER: Kath! There's somebody out here, in the corridor.|-10.5|medd_porter_250
 SEQUENCE_CUE|0|medd_porter|3600|108|20.6|18.7|0.85|1||-11.4
-SEQUENCE_CUE|0|medd_porter|5200|26|21.6|21.2|0.8|1|ADEYEMI (BEHIND THE DOOR): Leave it. That's not one of theirs. Let her in.|-10.6|medd_porter_5200
-DIALOGUE|0|medd_ade_hello|K. ADEYEMI, SCRUB NURSE|Shut it behind you. Is it dark all the way up the ward?|
+SEQUENCE_CUE|0|medd_porter|5200|26|21.6|21.2|0.8|1|ADEYEMI (BEHIND THE DOOR): It's all right, that's not one of them. Let her in.|-10.6|medd_porter_5200
+DIALOGUE|0|medd_ade_hello|K. ADEYEMI, SCRUB NURSE|Quick, shut the door behind you. Is it dark the whole way up the ward?|
 DIALOGUE_REPLY|0|medd_ade_hello|The director's office. I need the transfer.|medd_ade_key||1|medd_office_open||
 DIALOGUE_REPLY|0|medd_ade_hello|LAB 4. She was on your list.|medd_ade_lab4||1|medd_ade_heard_lab4||
 DIALOGUE_REPLY|0|medd_ade_hello|What did they take down to the morgue?|medd_ade_morgue||1|medd_ade_heard_morgue||
 DIALOGUE_REPLY|0|medd_ade_hello|Stay here. Keep the door shut.|||1|||
-DIALOGUE|0|medd_ade_key|K. ADEYEMI, SCRUB NURSE|He gave me the spare so I could fetch him between cases. Take it. Throw the transfer and the ward lights come back.|
+DIALOGUE|0|medd_ade_key|K. ADEYEMI, SCRUB NURSE|The director gave me his spare key, so I could wake him between operations. Take it. There's a power switch in his office. Throw it, and the ward lights come back on.|
 DIALOGUE_REPLY|0|medd_ade_key|Thanks.|||1||medd_office_open=1|
-DIALOGUE|0|medd_ade_lab4|K. ADEYEMI, SCRUB NURSE|I cut her straps at half five and left OBS 6 open. I wasn't scrubbing for her. She walked out like she knew the way.|
+DIALOGUE|0|medd_ade_lab4|K. ADEYEMI, SCRUB NURSE|They wanted me to help cut her open. So at half past five I undid her straps and left the door unlocked. She walked out of here like she knew the way.|
 DIALOGUE_REPLY|0|medd_ade_lab4|Back.|medd_ade_hello||1||medd_ade_heard_lab4=1|
-DIALOGUE|0|medd_ade_morgue|K. ADEYEMI, SCRUB NURSE|Forty. Certified on the table, still talking. Drawer nine. If the store's tubes go, he's up. Don't stop in the west aisle.|
+DIALOGUE|0|medd_ade_morgue|K. ADEYEMI, SCRUB NURSE|Patient forty. We signed him off as dead, and he was still talking. He's in drawer nine. If the lights fail down there, he'll get up. Don't hang around.|
 DIALOGUE_REPLY|0|medd_ade_morgue|Back.|medd_ade_hello||1||medd_ade_heard_morgue=1|
 EMITTER|0|18.95|1.051|-10.31666|0.7|0|-0.35|0.14213774|0.01|0|25|3|0.95
 EMITTER|0|11.65|11.9|-8.57|0|0|0|0.5|0.008|0|2|6
@@ -757,6 +757,7 @@ PICKUP|0|0|21.3|13.95|-12
 PICKUP|0|1|18.9|19.25|-11.22
 PICKUP|0|2|19.95|4.55|-11.22
 PICKUP|0|2|2.55|2.05|-12
+PICKUP|0|10|4.28|6.72|-11.220|item=bandage
 CLUTTER|0|7|3.85|9.12|-12|-0.3|59|0.35|0.35|0.6|0|0|#0
 CLUTTER|0|7|1.55|13.4|-12|-1.7707964|239|0.5302|0.99|0.8657|0|0|#0
 CLUTTER|0|7|4.7810297|11.320378|-12|-4.6574287|338|0.297|0.21|0.02|0|0|#0

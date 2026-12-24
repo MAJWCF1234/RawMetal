@@ -11,6 +11,8 @@
 #include "../src/world/PrefabTransform.h" // a placed kit's pieces where the game puts them (NativeKitMethods.inc)
 #include "../src/world/CampaignFieldRanges.h" // the loader's limits on a field, in one table (apply, authorKind, NativeAuditRegression.inc)
 #include "../src/world/MadeMaterial.h" // the paint the engine and the preview ball share
+#include "../src/world/ShiftSays.h" // the supervisor's stock lines (NativeCrewTool.inc)
+#include "../src/audio/NpcVoiceCatalog.h"
 #include "NativeCommands.h"
 #include "NativeDocument.h"
 #include "NativeObjects.h"
@@ -271,6 +273,8 @@ inline COLORREF kindColor(const std::string &k) {
     return Door;
   if (k == "STRUCT" || k == "PRIM" || k == "STAIR" || k == "BREAKABLE" || k == "LIFT")
     return Wall;
+  if (k == "STATION" || k == "DECISION" || k == "CHOICE")
+    return People;
   if (k == "DARK")
     return Darkness;
   if (k == "GROUND")
@@ -649,8 +653,13 @@ static std::wstring plainKind(const std::string &kind) {
                              {"MULTIPLAYER", L"Multiplayer"},
                              {"COMPACTOR", L"Crusher"},
                              {"LIFT", L"Lift"},
+                             {"STATION", L"Crew kit"},
+                             {"DECISION", L"Place to decide"},
+                             {"CHOICE", L"Something to do"},
+                             {"SHIFT", L"Shift"},
+                             {"SHIFT_SAY", L"Supervisor's line"},
                              {"BREAKABLE", L"Glass"},
-                             {"PICKUP", L"Health or ammo"},
+                             {"PICKUP", L"Something to pick up"},
                              {"ACTOR_KEY", L"Person"},
                              {"ACTOR_AI", L"Person"},
                              {"ACTOR_PATROL", L"Guard post"},
@@ -784,6 +793,7 @@ enum {
   PlayStart,
   HazardList,
   PickupList,
+  PickupBackList,
   CreatureList,
   TileList,
   PrimList,
@@ -818,13 +828,13 @@ enum {
   ToolBase = 300,
   MapNorth=580,MapSouth,MapWest,MapEast,MapPassage,UpperFloorTiles,
   DockToolsTab=29000,DockMapTab,DockLayoutMenu,DockStrip0,DockStrip1,DockFloat0,DockFloat1,DockTuck0,DockTuck1,DockShut0,DockShut1,
-  DockShow0,DockShow1,DockSwapSides,DockSwapViews,DockReset,DockGuide,DockThings,DockSounds,DockWindows,DockMaterials,DockMenu0,DockTheme0=DockMenu0+5,
+  DockShow0,DockShow1,DockSwapSides,DockSwapViews,DockReset,DockGuide,DockThings,DockSounds,DockSteps,DockWindows,DockMaterials,DockMenu0,DockTheme0=DockMenu0+5,
   InspectorTab=520,LayerTab,LayerStack,LayerPreview,LayerMenu,LayerVisible,LayerLock,
   LayerName,LayerElevationField,LayerThicknessField,LayerOpacity,LayerGroupField,LayerCommit,LayerReferences,
   LayerNew,LayerFromVisible,LayerNewGroup,LayerDuplicate,LayerMerge,LayerDelete,LayerRaise,LayerLower,
   LayerMaskArea,LayerMaskInvert,LayerMaskClear,LayerOpaque,LayerHalf,LayerGhost,LayerRotate,LayerFlipX,LayerFlipY,LayerHeight,LayerFootprint,
-  SoundList=640,PreyList,HunterList,CreatureBodyList,
-  DoorToolList=660,DoorKindList,DoorAxisList,DoorSwingList,DoorHingeList,DoorLockList,DoorStrengthList,DoorOpenSlider,
+  SoundList=640,PreyList,HunterList,CreatureBodyList,GuardRiseList,
+  DoorToolList=660,DoorKindList,DoorAxisList,DoorSwingList,DoorHingeList,DoorLockList,DoorMadeList,DoorStrengthList,DoorOpenSlider,
   EmitterPresetList=690,EmitterKindList,EmitterRestyleList,EmitterHeadingSlider,EmitterStrengthSlider,
   LightViewButton=700,ThirdPersonToggle,FilmWrite,FilmRender,FilmMaker,
   MapSkyList=705,LightMenuBase=710,
@@ -855,6 +865,11 @@ enum {
   TurnList=2660,TurnFineBox,
   // The Multiplayer page and the Spawn tool (NativeMultiplayer.inc).
   MultiplayerTab=2670,SpawnTeamList,MpDeathmatch,MpCoop,MpMapList,MpPlayersList,MpFragList,MpTimeList,MpFriendlyFire,MpPlaceSpawns,
+  // The Crew kit tool (NativeCrewTool.inc).
+  CrewKindList=2910,CrewHowList,MpDownedList,MpBleedList,ShiftLengthList,ShiftQuotaList,ShiftWarningList,ShiftChaseList,MpTireList,MpBotList,MpAimList,
+  ShiftSayList,ShiftWhenList,ShiftWordsBox,ShiftItemList,ShiftVoiceList, // (the last one: the window sends everything from MpDownedList to here to the page)
+  // The What next tool (NativeDecisionTool.inc).
+  DecisionDoList=2696,DecisionHowList,
   PastTheEdge=2690, // ... +4: woods, cavern, towers, another world, nothing (applyHorizon)
   TriggerAllPlayers=2680, AiManager, AnimatorButton=2899, HangModeList=2890,
   ToolCard=2900, PickedCard // the inspector's two cards (NativeCozy.inc)
@@ -899,8 +914,8 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Window", L"▥", L"Drag across a wall to cut an opening.", 0, "", 'w'},
     {L"Place name", L"⊞", L"Drag an area. Its name shows when you walk in.", 3, "ZONE", 'r'},
     {L"Trigger", L"✚", L"Drag an area. Something happens when you step in.", 3, "SCRIPT_EVENT", 'r'},
-    {L"Health & ammo", L"✚", L"Click to leave health or ammo. Pick which on the right.", 2, "PICKUP", 'p'},
-    {L"Cable", L"∿", L"Drag from one end of the cable to the other.", 1, "LEAD", 'l'},
+    {L"Health & ammo", L"✚", L"Click to leave health, ammo, or something to eat or drink. Pick which on the right.", 2, "PICKUP", 'p'},
+    {L"Cable", L"∿", L"Drag from one end of the cable to the other. From a cell socket to a lamp, a door or a lift, and it is wired.", 1, "LEAD", 'l'},
     {L"Emitter", L"♨", L"Pick a preset on the right, then click where it comes from: steam, smoke, sparks, dust, drips, spray, fire, gas or the glow round live current. R points a picked one.", 1, "EMITTER", 'p'},
     {L"Darkness", L"●", L"Drag an area of true darkness.", 1, "DARK", 'r'},
     {L"Crusher", L"⊡", L"Drag an area under a crushing ceiling.", 3, "COMPACTOR", 'r'},
@@ -925,13 +940,15 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Spawn", L"⚑", L"Click where a player starts in a multiplayer match. R turns the way they face. Pick one to turn it, give it a team or nudge it. The Multiplayer page has the rest.", 2, "SPAWN", 'p'},
     {L"Lift", L"⇅", L"Drag out a lift on the lowest floor it serves. It finds the floors beside it and opens its own gates and shaft. Look (cage, mine, freight, passenger, platform), speed, stops and floor names on the right.", 0, "LIFT", 'r'},
     {L"Weathering", L"☔", L"Paint dirt, cracks, damp, rust, worn paths and oil on floors, walls and ceilings, in the 3D view or on the plan. Pick a picture on the right, then brush. Clean (or Alt) wipes it off. Ctrl+Z takes a stroke back.", 1, "", 'W'},
+    {L"Crew kit", L"⚒", L"Pick what on the right, then click: a med bay, medkits, power cells and sockets, a drop-off cart, ore, the shift lever. R turns a picked one. The Multiplayer page has the shift itself.", 2, "STATION", 'p'},
+    {L"What next", L"⑂", L"Let them make up their own minds. Click where a computer player, a guard or a creature stops to think, then click the things it can do from there.", 2, "DECISION", 'p'},
 };
 static constexpr int ToolCount = int(std::size(toolInfo)), LampTool = 6, WindowTool = 27,
                      CrateTool = 36, CreatureTool = 37, PaintTool = 38, ShapeDrawTool = 39, CorridorTool = 40,
                      HeightTool = 41, SoundTool = 42, DoorTool = 21, EmitterTool = 32, FilmTool = 43,
                      TerrainTool = 44, NatureTool = 45, WaterTool = 11, FlooringTool = 46,
                                           GlassTool = 35, GlazingTool = 47, BreachTool = 48, GrowthTool = 49, ConnectTool = 50, CaveTool = 51, ClothTool = 52,
-                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55;
+                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55, CrewTool = 56, DecisionTool = 57;
 static constexpr const wchar_t *groupNames[] = {L"Build", L"Decor", L"People", L"Logic", L"World"};
 // The few fields a person ever needs, in plain words. Everything else waits behind Advanced.
 struct Friendly {
@@ -941,6 +958,12 @@ struct Friendly {
 static constexpr Friendly friendlyFields[] = {
     {"CAMPAIGN", "name", L"Campaign name"},
     {"SPAWN", "turn", L"Faces (degrees: 0 east, 90 south)"},
+    {"DECISION", "z", L"Floor height (m)"},
+    {"DECISION", "radius", L"How near (m)"},
+    {"DECISION", "again", L"Thinks again after (seconds)"},
+    {"CHOICE", "do", L"Does: walk / run / wait / hide / look / leave"},
+    {"CHOICE", "yaw", L"Faces (radians: 0 east, 1.57 south)"},
+    {"CHOICE", "z", L"Floor height (m)"},
     {"SPAWN", "team", L"Team (0 anyone, 1 to 4)"},
     {"SPAWN", "z", L"Floor height (m)"},
     {"MAP", "name", L"Map name"},
@@ -986,7 +1009,7 @@ static constexpr Friendly friendlyFields[] = {
     {"SCRIPT_TRIGGER", "players", L"All players (co-op)"},
     {"DOOR", "state", L"Opens when switch..."},
     {"DOOR", "value", L"...is set to"},
-    {"DOOR", "leaf", L"Leaf (0 standard, 1 grille, 2 panel)"},
+    {"DOOR", "leaf", L"Made of (0 steel, 1 bars, 2 panel, 3 wood)"},
     {"DOOR", "label", L"Name in the prompt (GATE)"},
     {"DOOR", "locked", L"Says when locked"},
     {"DOOR", "maxOpen", L"Opens this far (0-1)"},
@@ -1146,25 +1169,60 @@ struct Editor {
   std::map<std::string, std::string> namedLabels;
   // The rows the inspector shows under a record's own fields: the named fields it has, then the ones its kind is
   // known for, empty until filled in. An artist should not have to know a key to find the sun.
+  // How long a pickup stays gone, in words: the tool's list and the picked pickup's row both read this.
+  static const std::vector<std::pair<std::string, std::wstring>> &pickupWaits() {
+    static const std::vector<std::pair<std::string, std::wstring>> waits{
+        {"", L"Never"}, {"30", L"After half a minute"}, {"60", L"After a minute"}, {"300", L"After 5 minutes"},
+        {"600", L"After 10 minutes"}, {"1800", L"After half an hour"}};
+    return waits;
+  }
+  // Things that grow out of the ground. A pot plant brought its own.
+  static bool plantModel(int slot) {
+    using namespace retro::model;
+    for (int m : {dead_tree_a, dead_tree_b, fern_a, fern_big, grass_a, grass_b, grass_c, mushrooms, oak_a, oak_b, oak_c, pine_a, pine_b, sapling, wheat, tall_grass_l, tall_grass_m,
+                  grass_l, goldenrod, aster, bracken, sumac, dogbane, clover_patch, bush_a, bush_b, bush_c, bush_d, grass_patch, grass_bush, leafy_a})
+      if (slot == m) return true;
+    return false;
+  }
   static std::vector<std::pair<std::string, std::string>> namedRows(const std::string &line) {
     auto rows = NativeDocument::named(line);
     const auto f = NativeDocument::fields(line);
     std::vector<const char *> offered;
     if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt", "desk"};
+    if (f.size() > 5 && f[0] == "FIXTURE" && plantModel(int(std::strtol(f[2].c_str(), nullptr, 10)))) offered = {"rooted"};
     if (!f.empty() && f[0] == "LIFT") offered = {"look", "floors", "stops", "sides", "speed", "wait", "start", "shaft", "wall", "tall", "gates", "lamp", "needs", "locked", "name"};
     if (!f.empty() && f[0] == "SURFACE") offered = {"skirting", "skirtheight"};
-    if (!f.empty() && f[0] == "WATER") offered = {"clarity", "colour", "waves", "foam"};
-    if (f.size() > 6 && f[0] == "CLUTTER") offered = {"alight", "burns", "conducts"};
+    if (!f.empty() && f[0] == "WATER") offered = {"clarity", "colour", "waves", "foam", "current", "heading"};
+    if (!f.empty() && f[0] == "ZONE") offered = {"air", "airwhen"};
+    if (f.size() > 2 && f[0] == "PRIM" && (f[2] == "ladder" || f[2] == "catwalk")) offered = {"rails"};
+    if (f.size() > 6 && f[0] == "CLUTTER") offered = {"battered", "alight", "burns", "conducts", "worth", "group", "charge"};
+    if (!f.empty() && f[0] == "DECISION") offered = {"who", "radius", "again", "name"};
+    if (!f.empty() && f[0] == "CHOICE") offered = {"chance", "seconds", "only", "when", "sets"};
+    if (f.size() > 2 && f[0] == "STATION") {
+      if (f[2] == "medbay") offered = {"seconds", "radius", "when", "look", "name"};
+      if (f[2] == "socket") offered = {"sets", "takes", "when", "look", "name"};
+      if (f[2] == "charger") offered = {"seconds", "sets", "takes", "when", "look", "name"};
+      if (f[2] == "dropoff") offered = {"sets", "takes", "radius", "when", "look", "name"};
+      if (f[2] == "store") offered = {"sells", "price", "when", "look", "name"};
+      if (f[2] == "teammate") offered = {"display", "character", "begins", "again"};
+    }
     if (!f.empty() && f[0] == "CLOTH") offered = {"alight", "burns"};
+    if (f.size() > 8 && f[0] == "DOOR" && f[8] == "1") offered = {"battered", "alight", "burns"};
+    else if (!f.empty() && f[0] == "DOOR") offered = {"battered"};
+    // A film camera with a state is also something the player is shown (Photo.cpp).
+    if (!f.empty() && f[0] == "# EDITOR_FILM") offered = {"when", "zoom", "zoomto", "bars"};
     if (f.size() > 8 && f[0] == "MAP") {
       if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife"};
       offered.push_back("music");
       offered.push_back("grade");
       offered.push_back("dark_vision");
+      offered.push_back("stamina");
       offered.push_back("horizon");
     }
     if (!f.empty() && f[0] == "DARK") offered = {"dark_vision"};
-    if (!f.empty() && f[0] == "CREATURE") offered = {"eyeshine"};
+    if (!f.empty() && f[0] == "CREATURE") offered = {"throws", "eyeshine"};
+    if (!f.empty() && f[0] == "AI") offered = {"learns", "pressure", "calm", "peak"};
+    if (!f.empty() && f[0] == "PICKUP") offered = {"respawn"};
     if (!f.empty() && f[0] == "HORIZON")
       offered = {"ground", "floor", "rough", "roof", "roof_material", "model_size", "towers", "tower_size", "tower_material", "lights", "gap"};
     for (const char *key : offered)
@@ -1234,10 +1292,11 @@ struct Editor {
   struct BankRow { std::string name; std::wstring label; bool loop; std::string gain, radius; };
   std::vector<BankRow> bankSounds;
   HWND soundList = nullptr;
+  HWND guardRiseList = nullptr;    // a picked guard: what he does after being knocked over (ACTOR_RISE)
   HWND creatureBodyList = nullptr; // a picked Transformed: whose body it wears (CREATURE body=)
   HWND preyList = nullptr, hunterList = nullptr; // a picked creature's quarry and hunter name (NativeCreatureMethods.inc)
   int soundPick = -1; // tests: the bank row to place, instead of the list's
-  HWND hazardList = nullptr, pickupList = nullptr, creatureList = nullptr,
+  HWND hazardList = nullptr, pickupList = nullptr, pickupBackList = nullptr, creatureList = nullptr,
        tileList = nullptr, primList = nullptr, brushList = nullptr,
        behaviourList = nullptr, actionList = nullptr, clutterList = nullptr, linkList = nullptr,
        tooltip = nullptr;
@@ -1294,6 +1353,8 @@ struct Editor {
 #include "NativeGlazingRegression.inc"
 #include "NativeBreachTool.inc"
 #include "NativeClothTool.inc"
+#include "NativeCrewTool.inc"
+#include "NativeDecisionTool.inc"
 #include "NativeBreachRegression.inc"
 #include "NativeConnectTool.inc"
 #include "NativeConnectRegression.inc"
@@ -1847,6 +1908,37 @@ struct Editor {
     publish();
     message(std::wstring(timeNames[stop]) + L". The light and haze follow the dial.");
   }
+  // What was picked, kept through an undo. It used to be dropped, so taking back one nudge emptied the inspector
+  // and you had to go and find your desk again. Lines before and after the change keep their places; a changed line
+  // is still the same thing if it is the same kind of record.
+  struct KeptPick {
+    std::vector<std::string> was;
+    std::vector<int> picks;
+    int main = -1;
+  };
+  KeptPick keepPick() const { return {doc.lines, selectedRecords, record}; }
+  void restorePick(const KeptPick &kept) {
+    const auto &was = kept.was, &now = doc.lines;
+    const size_t most = std::min(was.size(), now.size());
+    size_t head = 0, tail = 0;
+    while (head < most && was[head] == now[head]) ++head;
+    while (tail < most - head && was[was.size() - 1 - tail] == now[now.size() - 1 - tail]) ++tail;
+    const auto place = [&](int i) {
+      if (i < 0 || size_t(i) >= was.size()) return -1;
+      if (size_t(i) < head) return i;
+      if (size_t(i) >= was.size() - tail) return i + int(now.size()) - int(was.size());
+      const auto tag = [](const std::string &line) { return line.substr(0, line.find('|')); };
+      return was.size() == now.size() && tag(was[size_t(i)]) == tag(now[size_t(i)]) ? i : -1;
+    };
+    const int main = place(kept.main);
+    if (main < 0) return;
+    selectRecord(main);
+    if (kept.picks.size() < 2) return;
+    selectedRecords.clear();
+    for (const int i : kept.picks)
+      if (const int at = place(i); at >= 0) selectedRecords.push_back(at);
+    selectRecord(main, true);
+  }
   // ---- History: every step back and forth on one slider.
   void scrubTo(int target) {
     if (scrubbing)
@@ -1854,6 +1946,7 @@ struct Editor {
     target = std::clamp(target, 0, int(history.size() + future.size()));
     if(target==int(history.size()))return;
     scrubbing = true;
+    const auto kept = keepPick();
     while (int(history.size()) > target) {
       future.push_back(doc.text());
       doc.loadText(history.back());
@@ -1867,7 +1960,10 @@ struct Editor {
     selectedRecords.clear();record=-1;
     publish(true,false);
     refresh();
+    restorePick(kept);
     scrubbing = false;
+    if (stepsOpen())
+      SendMessageW(::GetDlgItem(stepsWindow, 2), LB_SETCURSEL, history.size(), 0);
     message(L"Step " + std::to_wstring(history.size()) + L" of " + std::to_wstring(history.size() + future.size()) +
             L". Carry on building from here, or slide on.");
   }
@@ -2809,6 +2905,8 @@ struct Editor {
     if (historySlider && !scrubbing) {
       SendMessageW(historySlider, TBM_SETRANGE, TRUE, MAKELPARAM(0, int(history.size() + future.size())));
       SendMessageW(historySlider, TBM_SETPOS, TRUE, LPARAM(history.size()));
+      if (stepsOpen())
+        fillSteps();
     }
     if (!window)
       return;
@@ -3234,6 +3332,8 @@ struct Editor {
         }
         // The key in brackets is for people reading the guide; they have Advanced on.
         std::wstring said = namedLabel(key);
+        // The same word means different things to different records ("again" is for getting hurt, mostly).
+        if (const auto *own = friendlyLabel(s.kind, key)) said = std::wstring(own) + L"  (" + wide(key) + L")";
         if (const auto tail = said.rfind(L"  ("); !advanced && tail != std::wstring::npos && namedLabels.count(key))
           said.resize(tail);
         dials.push_back(key == "+" ? Dial{} : dialFor(s.kind, -1, key, key, decoded(value), said));
@@ -4512,6 +4612,8 @@ struct Editor {
   // Builds one record of this kind from a gesture. Box kinds take the dragged
   // corners, line kinds the two ends, point kinds the release point.
   int authorKind(const std::string &kindName, float ax, float ay, float bx, float by) {
+    if (kindName == "STATION") return authorCrew(bx, by); // NativeCrewTool.inc
+    if (kindName == "DECISION") return authorDecision(bx, by); // NativeDecisionTool.inc
     // Glass dragged along a solid wall is a window cut into it (NativeGlazingTool.inc).
     if (kindName == "BREAKABLE" && glassIntoWall(ax, ay, bx, by)) {
       glassWindow = true;
@@ -4610,7 +4712,7 @@ struct Editor {
     } else if (k == "CREATURE") {
       set("kind", std::to_string(listIndex(creatureList))), set("z", n(floorZ));
     } else if (k == "PICKUP") {
-      set("kind", std::to_string(listIndex(pickupList)));
+      set("kind", std::to_string(std::min(listIndex(pickupList), 10)));   // 10 and up: something to use, item= says which
       // On an upper floor it rests on that floor (the record's own height, absolute); on the ground floor
       // it is left empty and settles on whatever is underfoot, as before.
       if (layerElevation() > .01f)
@@ -4684,10 +4786,23 @@ struct Editor {
       doc.ensureFormat2();
       f.push_back("look=cage");
     }
+    if (k == "PICKUP" && listIndex(pickupList) >= 10) {
+      doc.ensureFormat2();
+      f.push_back(std::string("item=") + utf8(stockGoods()[size_t(std::min(listIndex(pickupList) - 10, int(stockGoods().size()) - 1))].value));
+    }
+    if (k == "PICKUP" && listIndex(pickupBackList) > 0) {
+      doc.ensureFormat2();
+      f.push_back("respawn=" + pickupWaits()[size_t(listIndex(pickupBackList))].first);
+    }
     // Clicked on the floor of a cave in 3D: measured from it, not the land over it (NativeGhost.inc).
     if (placeInCave && caveKind(k) && onTerrain() && layer == 0) {
       doc.ensureFormat2();
       f.push_back("cave=1");
+    }
+    // A plant put on a floor has come up through it. "Broke the floor" on the right turns that off.
+    if (k == "FIXTURE" && f.size() > 5 && plantModel(int(number(f[2], -1))) && std::abs(number(f[5], 0)) < .25f && !(onTerrain() && layer == 0)) {
+      doc.ensureFormat2();
+      f.push_back("rooted=1");
     }
     addAuthored(f);
     if (k == "BREAKABLE" && !glassHeader.empty())
@@ -4922,10 +5037,11 @@ struct Editor {
       int added = authorKind(info.kind, ax, ay, bx, by);
       if (smartSnap && added >= 0 && std::string(info.kind) == "FIXTURE")
         added=snapToWall(added);
+      const auto wired = added >= 0 && std::string(info.kind) == "LEAD" ? runCable(ax, ay, bx, by) : tool == DecisionTool ? decisionPlaced(added) : std::wstring(); // NativeCrewTool.inc, NativeDecisionTool.inc
       record = added;
       publish();
       selectRecord(record);
-      message(std::wstring(info.name) + L" placed. Drag it to move, or change it on the right.");
+      message(!wired.empty() ? wired : std::wstring(info.name) + L" placed. Drag it to move, or change it on the right.");
       return;
     }
     }
@@ -5451,6 +5567,10 @@ struct Editor {
       int field=GetDlgCtrlID(msg.hwnd);
       if(msg.wParam==VK_RETURN&&(field==LayerName||field==LayerElevationField||field==LayerThicknessField)){handleLayerCommand(LayerCommit,0);return true;}
       // Enter in a field keeps the change at once.
+      if (msg.wParam == VK_RETURN && field == ShiftWordsBox) {
+        storeSayWords();
+        return true;
+      }
       if (msg.wParam == VK_RETURN && field == TurnFineBox) {
         applyFineTurn();
         return true;
@@ -5658,7 +5778,8 @@ struct Editor {
         // keeps what it had when a non-number is typed (`1d`) and keeps a number the loader would refuse in range.
         if (sizedModel && field >= modelWidth && field < modelWidth + 3) {
           const float oldSize = number(before[field], .01f);
-          const float minimum = std::isfinite(oldSize) && oldSize > 0.f ? std::min(.01f, oldSize) : .01f;
+          // (A sheet of paper is four millimetres in this place. It is damp.)
+          const float minimum = std::isfinite(oldSize) && oldSize > 0.f ? std::min(.001f, oldSize) : .001f;
           const FieldRange dimensions{s.kind.c_str(), int(field), nullptr, minimum,
                                       nativeModelLimit(before), false, false, nullptr};
           text = guardedNumber(text.empty() ? decoded(before[field]) : text, decoded(before[field]), &dimensions, fieldInputs[i]);
@@ -5901,6 +6022,11 @@ struct Editor {
     case 3: f = {"SCRIPT_ACTION", mi, id, "ADD", "counter", "1"}; break;
     case 4: f = {"SCRIPT_ACTION", mi, id, "TAKE", "item", "1"}; break;
     case 5: f = {"SCRIPT_REQUIRE", mi, id, "switch_1", "=", "1"}; break;
+    // What is in the area, counted by the game (Operations.cpp). @props:ore counts only the things whose group is ore.
+    case 10: f = {"SCRIPT_REQUIRE", mi, id, "@props", ">=", "3"}; break;
+    case 11: f = {"SCRIPT_REQUIRE", mi, id, "@worth", ">=", "50"}; break;
+    case 12: f = {"SCRIPT_REQUIRE", mi, id, "@players_here", ">=", "2"}; break;
+    case 13: f = {"SCRIPT_REQUIRE", mi, id, "@crew_down", ">=", "1"}; break;
     case 6: case 7: case 8: case 9: {
       static constexpr const char *where[] = {"box", "map", "campaign"};
       auto existing = std::find_if(doc.lines.begin(), doc.lines.end(), [&](const std::string &line) {
@@ -6039,8 +6165,8 @@ struct Editor {
     for(HWND c:{layerStack,layerPreview,layerName,layerElevationInput,layerThicknessInput,layerOpacity,layerGroupList})if(c)ShowWindow(c,SW_HIDE);
     for(int id:{LayerMenu,LayerVisible,LayerLock,LayerCommit,LayerReferences})ShowWindow(GetDlgItem(window,id),SW_HIDE);
     for (HWND list : {upperFloorTiles, finishPartList, modelSearch, modelList, materialList, roleList, behaviourList, groundList, heightList,
-                      surfaceList, hazardList, soundList, preyList, hunterList, creatureBodyList, doorToolList, doorKindList, doorAxisList,
-                      doorSwingList, doorHingeList, doorLockList, doorStrengthList, doorOpenSlider, pickupList, creatureList, tileList, primList, brushList,
+                      surfaceList, hazardList, soundList, preyList, hunterList, creatureBodyList, guardRiseList, doorToolList, doorKindList, doorAxisList,
+                      doorSwingList, doorHingeList, doorLockList, doorMadeList, doorStrengthList, doorOpenSlider, pickupList, pickupBackList, creatureList, tileList, primList, brushList,
                       clutterList, actionList, linkList, kindList, recordList, emitterPresetList, emitterKindList, emitterRestyleList,
                       emitterHeadingSlider, emitterStrengthSlider, GetDlgItem(window, FilmWrite), GetDlgItem(window, FilmRender),
                       GetDlgItem(window, FilmMaker), terrainModeList, terrainSizeList, terrainStrengthList, terrainHeightBox,
@@ -6057,6 +6183,15 @@ struct Editor {
       if (list)
         ShowWindow(list, SW_HIDE);
     for (HWND list : clothControls())
+      if (list)
+        ShowWindow(list, SW_HIDE);
+    for (HWND list : crewControls())
+      if (list)
+        ShowWindow(list, SW_HIDE);
+    for (HWND list : decisionControls())
+      if (list)
+        ShowWindow(list, SW_HIDE);
+    for (HWND list : shiftControls())
       if (list)
         ShowWindow(list, SW_HIDE);
     for (HWND list : connectControls())
@@ -6203,7 +6338,7 @@ struct Editor {
     if (tool == 13)
       row(behaviourList, L"Does");
     if (tool == 30)
-      row(pickupList, L"Leave");
+      row(pickupList, L"Leave"), row(pickupBackList, L"Comes back");
     if (tool == 22)
       row(hazardList, L"Hurts with");
     if (tool == SoundTool)
@@ -6246,6 +6381,10 @@ struct Editor {
       breachRows(row);
     if (tool == ClothTool)
       clothRows(row);
+    if (tool == CrewTool)
+      crewRows(row);
+    if (tool == DecisionTool)
+      decisionRows(row);
     if (tool == ConnectTool)
       connectRows(row);
     if (tool == GrowthTool)
@@ -6359,6 +6498,10 @@ struct Editor {
       caption(rx, y + 20, 312, glow);
       y += 46;
     }
+    if (showPick && guardRiseList && guardPicked()) {
+      syncGuardRise();
+      row(guardRiseList, L"Knocked over");
+    }
     if (showPick && creaturePicked() && preyList && hunterList) {
       syncCreatureControls();
       if (creatureField(2) == "7")
@@ -6372,6 +6515,7 @@ struct Editor {
     if (showPick && doorPicked() && doorKindList) {
       syncDoorControls();
       row(doorKindList, L"Opens by");
+      row(doorMadeList, L"Made of");
       row(doorAxisList, L"Stands");
       bool swings = nativeFlag(NativeDocument::fields(doc.lines[size_t(record)]), 8);
       if (swings)
@@ -7670,7 +7814,7 @@ struct Editor {
             {"LIGHT", 6}, {"SIGN", 7}, {"FIXTURE", 8}, {"PRIM", 9}, {"PIPE", 10}, {"WATER", 11}, {"STAIR", 12},
             {"CLUTTER", 14}, {"TERMINAL", 15}, {"STRUCT", 20}, {"DOOR", 21}, {"HAZARD", 22}, {"ZONE", 28},
             {"SCRIPT_EVENT", 29}, {"PICKUP", 30}, {"LEAD", 31}, {"EMITTER", 32}, {"DARK", 33}, {"COMPACTOR", 34},
-            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}, {"LIFT", LiftTool}};
+            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}, {"LIFT", LiftTool}, {"STATION", CrewTool}, {"DECISION", DecisionTool}, {"CHOICE", DecisionTool}};
         if (auto it = tools.find(k); it != tools.end())
           t = it->second;
         if (k == "ACTOR") {
@@ -7762,7 +7906,13 @@ struct Editor {
         if (k == "CREATURE")
           choose(creatureList, CreatureList, std::clamp(std::stoi(f[2]), 0, int(SendMessageW(creatureList, CB_GETCOUNT, 0, 0)) - 1));
         if (k == "PICKUP")
-          choose(pickupList, PickupList, std::clamp(std::stoi(f[2]), 0, 8));   // the list ends at ".308 rifle rounds" (8)
+          {
+            int row = std::clamp(std::stoi(f[2]), 0, 10);
+            if (row == 10)
+              for (int g = 0; g < int(stockGoods().size()); ++g)
+                if (utf8(stockGoods()[size_t(g)].value) == namedValue(doc.lines[size_t(record)], "item")) row = 10 + g;
+            choose(pickupList, PickupList, row);
+          }
         if (k == "SURFACE") {
           ++tally.gestures;
           chooseData(surfaceList, SurfaceList, std::stoi(f[2]));
@@ -7917,9 +8067,12 @@ struct Editor {
       if (f.size() > 1 && !f[0].empty() && std::all_of(f[0].begin(), f[0].end(), [](unsigned char c) { return isupper(c) || c == '_'; }))
         starterKinds.insert(f[0]);
     }
+    // FORMAT is the file's own header. The rest are made by windows and tools that have a test each, with more in it than a copy of
+    // the Starter Map would show: --cave-test, --breach-test, --glazing-test, --kit-test, --connect-test, --multiplayer-test, --audit-test.
+    static const std::set<std::string> elsewhere{"FORMAT", "CAVE", "BREACH", "GLAZING", "PREFAB", "PREFAB_PLACE", "JOINT", "AMBIENT", "MULTIPLAYER", "SHIFT", "SHIFT_SAY", "STATION", "SPAWN", "DECISION", "CHOICE"};
     std::string missing;
     for (auto &name : starterKinds)
-      if (!covered.count(name))
+      if (!covered.count(name) && !elsewhere.count(name))
         missing += " " + name;
     auto output = root / L".build" / L"remake";
     fs::create_directories(output);
@@ -9782,7 +9935,7 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
     int hw = int(std::max(4.f, object.width * cell * .5f)),
         hd = int(std::max(4.f, object.depth * cell * .5f));
     // Emitters and film cameras draw their own glyphs (drawEmitterGlyphs, drawFilmCameras).
-    if (f[0] == "EMITTER" || f[0] == "# EDITOR_FILM" || f[0] == "SPAWN")
+    if (f[0] == "EMITTER" || f[0] == "# EDITOR_FILM" || f[0] == "SPAWN" || Editor::decisionKind(f[0]))
       continue;
     // Plants from the nature pack are drawn as their canopy, green, so a wood reads as a wood
     // (a neighbour's collision copy of a tree is only its dotted trunk ring).
@@ -9844,6 +9997,7 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
   // The air's emitters and the film cameras (NativeEmitterTool.inc, NativeFilmTool.inc).
   e->drawEmitterGlyphs(dc, ox, oy, cell);
   e->drawFilmCameras(dc, ox, oy, cell);
+  e->drawDecisionMarkers(dc, ox, oy, cell); // where they think, and what they can do from there (NativeDecisionTool.inc)
   e->drawSpawnMarkers(dc, ox, oy, cell); // match spawns: a figure and its facing (NativeMultiplayer.inc)
   for (auto index : e->doc.records("DOOR", e->map)) {
     if(!e->visibleFloorRecord(index))continue;
@@ -10830,7 +10984,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
           }
         }
         if (state == "READY")
-          e->catchUpPreview();
+          e->catchUpPreview(), e->restGhost();
         if (state == "ERROR") {
           std::string error = rest, line;
           while (std::getline(in, line))
@@ -11050,7 +11204,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
       }
       if(id>=InspectorTab&&id<=LayerFootprint){e->handleLayerCommand(id,notification);return 0;}
-      if(id>=MultiplayerTab&&id<=MpPlaceSpawns){e->multiplayerCommand(id,notification);return 0;} // NativeMultiplayer.inc
+      if((id>=MultiplayerTab&&id<=MpPlaceSpawns)||(id>=MpDownedList&&id<=ShiftVoiceList)){e->multiplayerCommand(id,notification);return 0;} // NativeMultiplayer.inc
       if (id == LayerList && notification == CBN_SELCHANGE) {
         e->cancelPlacement();
         auto n = SendMessageW(e->layerList, CB_GETCURSEL, 0, 0);
@@ -11129,7 +11283,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
           InvalidateRect(tab, nullptr, FALSE);
         return 0;
       }
-      if ((id == HazardList || id == PickupList || id == CreatureList || id == TileList || id == PrimList ||
+      if ((id == HazardList || id == PickupList || id == PickupBackList || id == CreatureList || id == TileList || id == PrimList ||
            id == BrushList || id == BehaviourList || id == ClutterList) && notification == CBN_SELCHANGE) {
         if (id == BrushList)
           e->brush = e->listIndex(e->brushList);
@@ -11144,7 +11298,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SendMessageW(e->actionList, CB_SETCURSEL, 0, 0);
         return 0;
       }
-      if (id == PreyList || id == HunterList || id == CreatureBodyList) {
+      if (id == PreyList || id == HunterList || id == CreatureBodyList || id == GuardRiseList) {
         e->creatureControlChanged(id, notification);
         return 0;
       }
@@ -11166,6 +11320,14 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       }
       if (id >= BreachShapeList && id <= BreachRubbleList) {
         e->breachControlChanged(id, notification);
+        return 0;
+      }
+      if (id == DecisionDoList || id == DecisionHowList) {
+        e->decisionControlChanged(id, notification);
+        return 0;
+      }
+      if (id == CrewKindList || id == CrewHowList) {
+        e->crewControlChanged(id, notification);
         return 0;
       }
       if (id >= ClothKindList && id <= ClothDropList) {
@@ -11346,11 +11508,13 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (!e->history.empty() && !e->quiet())
           sfx::play(sfx::Back, .8f);
         if (!e->history.empty()) {
+          const auto kept = e->keepPick();
           e->future.push_back(e->doc.text());
           e->doc.loadText(e->history.back());
           e->history.pop_back();e->selectedRecords.clear();e->record=-1;
           e->publish(true, false);
           e->refresh();
+          e->restorePick(kept);
         }
         break;
       case Redo:
@@ -11358,11 +11522,13 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (!e->future.empty() && !e->quiet())
           sfx::play(sfx::Redo, .8f);
         if (!e->future.empty()) {
+          const auto kept = e->keepPick();
           e->history.push_back(e->doc.text());
           e->doc.loadText(e->future.back());
           e->future.pop_back();e->selectedRecords.clear();e->record=-1;
           e->publish(true, false);
           e->refresh();
+          e->restorePick(kept);
         }
         break;
       case Walk:
@@ -11949,9 +12115,9 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
              {Redo, L"↷ Redo"},
              {Walk, L"▶ Play  F5"},
              {PlayStart, L"▶ From start"},
-             {PlanOnly, L"2D paint  F2"},
+             {PlanOnly, L"2D only  F2"},
              {Dual, L"2D + 3D  F3"},
-             {ViewOnly, L"3D edit  F4"},
+             {ViewOnly, L"3D only  F4"},
              {Starter, L"Example"},
              {Export, L"Save as..."},
              {FullGame, L"Play in game \u2197"},
@@ -12098,6 +12264,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     SendMessageW(e.soundList, CB_SETCURSEL, 0, 0);
     // A picked creature: who it comes out for (a person on its map) and its recurring-animal name.
     e.preyList = choices(PreyList, {});
+    e.guardRiseList = choices(GuardRiseList, {});
     e.creatureBodyList = choices(CreatureBodyList, {L"Work suit", L"Distilled: the ore's leavings", L"Hollowed: an empty suit, lies in wait", L"Receiver: calls for help, then for company"});
     e.hunterList = e.controlWindow(L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, HunterList);
     // The Door tool's kind of door, and a picked door's boxes (NativeDoorMethods.inc).
@@ -12107,6 +12274,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.doorSwingList = choices(DoorSwingList, {});
     e.doorHingeList = choices(DoorHingeList, {});
     e.doorLockList = choices(DoorLockList, {});
+    e.doorMadeList = choices(DoorMadeList, {});
     e.doorStrengthList = e.controlWindow(L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, DoorStrengthList);
     // The Emitter tool's presets, and a picked emitter's boxes and sliders (NativeEmitterTool.inc).
     e.emitterPresetList = choices(EmitterPresetList, {});
@@ -12139,6 +12307,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.makeGlazingControls(choices);
     e.makeBreachControls(choices);
     e.makeClothControls(choices);
+    e.makeCrewControls(choices);
+    e.makeDecisionControls(choices);
     e.makeConnectControls(choices);
     e.makeGrowthControls(choices);
     e.makeCaveControls(choices);
@@ -12150,7 +12320,11 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       *slider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, id);
       SendMessageW(*slider, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
     }
-    e.pickupList =choices(PickupList, {L"Health", L"Shotgun shells", L"Handgun bullets", L"MAC-11 bullets", L"MAC-11", L"Handgun", L"Shotgun", L"Sniper rifle", L".308 rifle rounds"});
+    e.pickupList =choices(PickupList, {L"Health", L"Shotgun shells", L"Handgun bullets", L"MAC-11 bullets", L"MAC-11", L"Handgun", L"Shotgun", L"Sniper rifle", L".308 rifle rounds", L"Medkit (for a teammate)", L"Volt Mine (energy drink)", L"Field meal", L"Bandage", L"Detta beer"});
+    e.pickupBackList = choices(PickupBackList, {}, 0);
+    for (const auto &wait : Editor::pickupWaits())
+      SendMessageW(e.pickupBackList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wait.second.c_str()));
+    SendMessageW(e.pickupBackList, CB_SETCURSEL, 0, 0);
     e.creatureList = choices(CreatureList, {L"Huntsman", L"Wasp", L"Brute", L"Warden", L"Mutant", L"Snatcher", L"Chimera", L"Transformed", L"Cursed equipment", L"Mining robot", L"Pointer"});
     e.upperFloorTiles=choices(UpperFloorTiles,{L"Floor",L"Open space"});
     e.tileList = choices(TileList, {L"Crate", L"Barrel (explodes)", L"Tank"});
@@ -12163,7 +12337,9 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.clutterList = choices(ClutterList, {L"Paper", L"Cardboard", L"Bottle", L"Electronics", L"More electronics", L"Plastic", L"Wood", L"A model (pick below)"});
     e.actionList = choices(ActionList, {L"Pick something to add...", L"Show a message", L"Turn a switch on", L"Count up", L"Take an item",
                                         L"Only if a switch is on", L"Fire when stepped in", L"Fire anywhere on this map",
-                                        L"Fire anywhere in the campaign", L"Fire again and again (on/off)"});
+                                        L"Fire anywhere in the campaign", L"Fire again and again (on/off)",
+                                        L"Only if things are left in it", L"Only if they are worth enough", L"Only if enough players stand in it",
+                                        L"Only if a teammate is down"});
     e.linkList = e.controlWindow(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER | LBS_NOINTEGRALHEIGHT, LinkList);
     e.recordList = e.controlWindow(
         L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER, RecordList);
@@ -12318,8 +12494,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
                {ExportChanges, L"Put every campaign level you changed in one file to send. Ctrl+Shift+E."},
                {Save, L"Keep your work. Ctrl+S does the same."}, {Undo, L"Take back the last change. Ctrl+Z."},
                {Redo, L"Put it back again. Ctrl+Y."}, {Walk, e.walkHint()},
-               {PlayStart, L"Play from where the player begins. Shift+F5."}, {PlanOnly, L"Paint on the map from above."},
-               {Dual, L"Paint from above and see it in 3D."}, {ViewOnly, L"Build straight in the 3D picture."},
+               {PlayStart, L"Play from where the player begins. Shift+F5."}, {PlanOnly, L"2D only: the map from above, the whole width. F2."},
+               {Dual, L"2D and 3D side by side: build in either. F3."}, {ViewOnly, L"3D only: build straight in the picture, the whole width. F4."},
                {Starter, L"Open the finished example to look around."}, {Export, L"Save under a new name."}, {FullGame, L"Leave the builder and play this map in the real game. The game's menu brings you back here."},
                {AddMap, L"Choose the edge to join a new map. Occupied edges are disabled."}, {AddFloor, L"Add a floor above this one."},
                {Furnish, L"Hang lamps over every open floor and sign each door."}, {Outdoors, L"Open the sky and grow land around this map."},
@@ -12447,8 +12623,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
           e.verifyHanging();
           report << "PASS: chains (free and on a creature), a hung suit and wet patches placed by the tools, engine-valid, one-step Undo";
         }else if(e.animatorTest){
-          e.verifyAnimator(folder, e.root / L"animator-room.rmc");
-          report << "PASS: Animator: new, rename, keys on four channels with a state key, undo, a place, a picked diamond, engine-valid save\n";
+          const auto own=e.root/L"animator-room.rmc";e.verifyAnimator(folder, fs::exists(own)?own:e.root/L".."/L".."/L"lab"/L"fixtures"/L"anim-room.rmc");
+          report << "PASS: Animator: new, rename, keys on four channels with a state key, undo, a place, a picked diamond, a person's joints, engine-valid save\n";
         }else if(e.aiLiveTest){
           e.verifyAiLive(folder);
           report << "PASS: Test it ran every Engineering rule group in the live engine\n";

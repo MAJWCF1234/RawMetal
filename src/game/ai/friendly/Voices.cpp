@@ -159,6 +159,17 @@ bool Game::npcVoice(size_t actor,NpcVoiceCue cue){
  const float pitch=cue==NpcVoiceCue::Hurt||deathCue(cue)?actorVoicePitch(actor):1.f;
  m_sounds.push_back({Sound::WorkerDying,position,.95f,pitch,true,22,npc.pose.z+track.scale*.85f,clip,actor+1,priority});return true;
 }
+// A written line rather than a bark: no cooldowns, no variants, he has been told to say it.
+float Game::npcLine(size_t actor,std::string_view line){
+ if(actor>=m_friendlyActors.size()||line.empty())return 0;const auto&npc=m_friendlyActors[actor];const auto&track=npc.track();
+ if(!chunkResident(npc.level)||state(track.deadState)||npcIncapacitated(actor))return 0;
+ const int role=voiceRole(track);const Vec2 at=npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level);
+ for(size_t i=0;i<NpcVoiceClips.size();++i){const auto&clip=NpcVoiceClips[i];if(clip.role!=role||line!=clip.line)continue;
+  const int ms=int(std::ceil(clip.seconds*1000))+180;setState(friendlyKey(actor,"voice_lock"),ms);setState(friendlyKey(actor,"voice_priority"),3);setState(stateId("npc_voice_busy"),ms+350);
+  std::erase_if(m_sounds,[&](const auto&event){return event.speech>=0&&event.speaker==actor+1;});
+  m_sounds.push_back({Sound::WorkerDying,at,.95f,1,true,22,npc.pose.z+track.scale*.85f,int(i),actor+1,3});return clip.seconds;}
+ return 0;
+}
 void Game::scriptedPersonCry(const ActorTrack& track,size_t index,Vec2 at,float feet,bool killed){
  const float z=feet+track.scale*.8f,pitch=actorVoicePitch(index+101);
  if(!killed){m_sounds.push_back({index%2?Sound::VoxGasp2:Sound::VoxGasp1,at,.8f,pitch,true,15,z});return;}

@@ -7,6 +7,7 @@ constexpr float Gravity=9.81f,BlastRadius=3.5f;
 StateId grenadeKey(int slot,std::string_view field){auto value="grenade/slot/"+std::to_string(slot)+"/"+std::string(field);StateId hash=2166136261u;for(unsigned char c:value)hash=(hash^c)*16777619u;return hash|0x80000000u;}
 float size3(Point3 p){return std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);}
 Point3 quant(Point3 p){return {std::round(p.x*1000)*.001f,std::round(p.y*1000)*.001f,std::round(p.z*1000)*.001f};}
+int mapOf(int saved,int otherwise){return saved>0?saved-1:otherwise;}
 struct Flight {Point3 p{},v{};};
 template<class Trace>void flightStep(Flight&flight,float dt,Trace trace){
  flight.v.z-=Gravity*dt;auto end=flight.p+flight.v*dt;auto hit=trace(flight.p,end);
@@ -21,7 +22,7 @@ template<class Trace>void flightStep(Flight&flight,float dt,Trace trace){
 ShotHit Game::tacticalGrenadeTrace(Point3 from,Point3 to)const{
  auto delta=to-from;float range=size3(delta);ShotHit hit;hit.kind=ShotKind::None;hit.distance=range;hit.point=to;auto active=chunkOffset(m_level);
  if(!std::isfinite(range)||range<=.000001f)return hit;
- for(int level=0;level<chunkCount();++level){auto shift=active-chunkOffset(level);Point3 a=from+Point3{shift.x,shift.y,0},b=to+Point3{shift.x,shift.y,0},normal;
+ for(int level=0;level<chunkCount();++level){auto shift=active-chunkOffset(level);if(level!=m_level&&lengthSq(shift)<1e-4f)continue;   /* another map on this one's origin: not here */Point3 a=from+Point3{shift.x,shift.y,0},b=to+Point3{shift.x,shift.y,0},normal;
   float edge=rayBoxFraction(a,delta,{0,0,-1000},{24,24,1000},&normal);if(edge>=1)continue;
   float t=chunkResident(level)?(level==m_level?m_world:m_chunks[level].world).shotFraction(a,b,normal):edge;
   if(t*range<hit.distance)hit={ShotKind::Solid,level,-1,t*range,t*range,from+delta*t,normal};
@@ -33,7 +34,7 @@ bool Game::spawnTacticalGrenade(Point3 origin,Point3 velocity,AiTargetRef attack
  if(attacker.level<0||attacker.level>=chunkCount()||attacker.index<0||attacker.index>65535)return false;
  auto global=chunkOffset(m_level);Point3 p=origin+Point3{global.x,global.y,0};int level=friendlyChunkAt({p.x,p.y},m_level);if(level<0||!chunkResident(level)||std::fabs(p.z)>1000)return false;
  int slot=-1;for(int i=0;i<GrenadeSlots;++i)if(!state(grenadeKey(i,"active"))){slot=i;break;}if(slot<0)return false;
- auto put=[&](std::string_view f,int v){setState(grenadeKey(slot,f),v);};put("active",1);put("fuse_us",fuseMs*1000);put("fraction",0);put("x",int(std::round(p.x*1000)));put("y",int(std::round(p.y*1000)));put("z",int(std::round(p.z*1000)));
+ auto put=[&](std::string_view f,int v){setState(grenadeKey(slot,f),v);};put("active",1);put("map",level+1);put("fuse_us",fuseMs*1000);put("fraction",0);put("x",int(std::round(p.x*1000)));put("y",int(std::round(p.y*1000)));put("z",int(std::round(p.z*1000)));
  put("vx",int(std::round(velocity.x*1000)));put("vy",int(std::round(velocity.y*1000)));put("vz",int(std::round(velocity.z*1000)));put("kind",int(attacker.kind));put("level",attacker.level+1);put("index",attacker.index+1);put("squad",int(squad));put("faction",int(faction));
  m_sounds.push_back({Sound::JunkMetal,{origin.x,origin.y},.45f,.9f,true,17,origin.z});return true;
 }
@@ -43,7 +44,7 @@ std::vector<TacticalGrenadePose> Game::tacticalGrenades(bool dangerOnly)const{
   // A fast outgoing throw is not yet a local explosion warning. Slow
   // projectiles and the final fuse second produce the bounded danger cue.
   if(dangerOnly&&state(grenadeKey(i,"fuse_us"))>1000000&&size3({state(grenadeKey(i,"vx"))*.001f,state(grenadeKey(i,"vy"))*.001f,state(grenadeKey(i,"vz"))*.001f})>2.f)continue;
-  Point3 global{state(grenadeKey(i,"x"))*.001f,state(grenadeKey(i,"y"))*.001f,state(grenadeKey(i,"z"))*.001f};int level=friendlyChunkAt({global.x,global.y},m_level);if(level<0)continue;auto offset=chunkOffset(level);poses.push_back({global-Point3{offset.x,offset.y,0},state(grenadeKey(i,"fuse_us"))*.000001f,level});}return poses;
+  Point3 global{state(grenadeKey(i,"x"))*.001f,state(grenadeKey(i,"y"))*.001f,state(grenadeKey(i,"z"))*.001f};int level=friendlyChunkAt({global.x,global.y},mapOf(state(grenadeKey(i,"map")),m_level));if(level<0)continue;auto offset=chunkOffset(level);poses.push_back({global-Point3{offset.x,offset.y,0},state(grenadeKey(i,"fuse_us"))*.000001f,level});}return poses;
 }
 void Game::explodeTacticalGrenade(int slot,Point3 globalPosition,AiTargetRef attacker){
  setState(grenadeKey(slot,"active"),0);auto active=chunkOffset(m_level);Point3 origin=globalPosition-Point3{active.x,active.y,0};int level=friendlyChunkAt({globalPosition.x,globalPosition.y},m_level);if(level<0)return;
@@ -61,12 +62,14 @@ void Game::explodeTacticalGrenade(int slot,Point3 globalPosition,AiTargetRef att
  m_barrelExplosions.push_back({{globalPosition.x-offset.x,globalPosition.y-offset.y},globalPosition.z,m_elapsed,level});if(m_barrelExplosions.size()>16)m_barrelExplosions.erase(m_barrelExplosions.begin());m_sounds.push_back({Sound::LiftCrash,{origin.x,origin.y},1,.9f,true,20,origin.z});
  m_guardShots.push_back({{globalPosition.x,globalPosition.y},globalPosition.z,20,1,true,attacker.kind==ShotKind::Npc?attacker.index:-1});
 }
+// The map it is on (0 in a save from before it was kept): maps may share an origin, and only one frame flies it.
 void Game::updateTacticalGrenades(float dt){
  if(!std::isfinite(dt)||dt<=0)return;dt=std::min(dt,.05f);
- auto active=chunkOffset(m_level);for(int slot=0;slot<GrenadeSlots;++slot){auto get=[&](std::string_view f){return state(grenadeKey(slot,f));};auto put=[&](std::string_view f,int v){setState(grenadeKey(slot,f),v);};if(!get("active"))continue;
+ auto active=chunkOffset(m_level);for(int slot=0;slot<GrenadeSlots;++slot){auto get=[&](std::string_view f){return state(grenadeKey(slot,f));};auto put=[&](std::string_view f,int v){setState(grenadeKey(slot,f),v);};if(!get("active")||frameFor(mapOf(get("map"),m_foreignFrame?m_foreignHome:m_level))!=m_level)continue;
   Flight flight{{get("x")*.001f-active.x,get("y")*.001f-active.y,get("z")*.001f},{get("vx")*.001f,get("vy")*.001f,get("vz")*.001f}};int pending=get("fraction")+int(std::round(dt*1000000)),fuse=get("fuse_us");
   while(pending>=StepUs&&fuse>0){flightStep(flight,StepUs*.000001f,[&](Point3 a,Point3 b){return tacticalGrenadeTrace(a,b);});pending-=StepUs;fuse=std::max(0,fuse-StepUs);}
   auto global=flight.p+Point3{active.x,active.y,0};put("x",int(std::round(global.x*1000)));put("y",int(std::round(global.y*1000)));put("z",int(std::round(global.z*1000)));put("vx",int(std::round(flight.v.x*1000)));put("vy",int(std::round(flight.v.y*1000)));put("vz",int(std::round(flight.v.z*1000)));put("fraction",pending);put("fuse_us",fuse);
+  if(const int now=friendlyChunkAt({global.x,global.y},mapOf(get("map"),m_level));now>=0)put("map",now+1);
   if(fuse==0)explodeTacticalGrenade(slot,global,{ShotKind(get("kind")),get("level")-1,get("index")-1});
  }
 }
@@ -88,7 +91,7 @@ void Game::tryGuardGrenade(size_t actor,float dt){
  // bounded arc query shares the existing four-search frame budget.
  if(ready&&(get("grenade_windup")==0||get("grenade_windup")+ms>=450)){if(m_npcNavBudget<=0)ready=false;else{--m_npcNavBudget;predicted.p=origin;for(int step=0;step<289;++step)flightStep(predicted,StepUs*.000001f,[&](Point3 a,Point3 b){return tacticalGrenadeTrace(a,b);});auto global=predicted.p+Point3{active.x,active.y,0};put("grenade_land_x",int(std::round(global.x*1000)));put("grenade_land_y",int(std::round(global.y*1000)));put("grenade_land_z",int(std::round(global.z*1000)));}}
  auto protectedBody=[&](Vec2 position,float feet,float height,AiFaction faction){if(faction!=AiFaction::Neutral&&factionsHostile(npcFaction(t),faction))return;Point3 center{position.x,position.y,feet+height*.5f};if(size3(center-predicted.p)<4.5f)ready=false;};
- if(ready){protectedBody(m_player.pos,m_player.z,m_player.hullHeight(),AiFaction::Player);for(size_t i=0;i<m_friendlyActors.size();++i){const auto&other=m_friendlyActors[i];const auto&track=other.track();if(!chunkResident(other.level)||!autonomousActor(track)||other.pose.clip==4||(track.deadState&&state(track.deadState)))continue;auto offset=chunkOffset(other.level)-chunkOffset(m_level);protectedBody(other.pose.position+offset,other.pose.z,track.scale,npcFaction(track));}
+ if(ready){for(const auto& p:players())protectedBody(p.body->pos,p.body->z,p.body->hullHeight(),AiFaction::Player);for(size_t i=0;i<m_friendlyActors.size();++i){const auto&other=m_friendlyActors[i];const auto&track=other.track();if(!chunkResident(other.level)||!autonomousActor(track)||other.pose.clip==4||(track.deadState&&state(track.deadState)))continue;auto offset=chunkOffset(other.level)-chunkOffset(m_level);protectedBody(other.pose.position+offset,other.pose.z,track.scale,npcFaction(track));}
   for(int level=0;level<chunkCount();++level)if(chunkResident(level)){const auto&world=friendlyWorld(level);auto offset=chunkOffset(level)-chunkOffset(m_level);for(size_t i=0;i<world.actorTracks().size();++i){const auto&track=world.actorTracks()[i];const auto&pose=world.actorPose(i);if(track.ai.mode==ActorAiMode::Scripted&&pose.clip!=4&&(!track.deadState||!state(track.deadState))&&(!track.ai.enableState||state(track.ai.enableState)))protectedBody(pose.position+offset,pose.z,track.scale,npcFaction(track));}}
  }
  if(ready)for(const auto&drone:engineerDrones()){auto offset=chunkOffset(drone.level)-chunkOffset(m_level);auto target=engineerDroneTarget(drone.slot,m_level);if(target.valid())protectedBody(Vec2{drone.position.x,drone.position.y}+offset,drone.position.z,EngineerDroneHeight,target.faction);}
@@ -102,6 +105,7 @@ void Game::remapGrenadeEnemyRefs(int level,const std::vector<AiTargetRef>& moved
 }
 void Game::validateTacticalGrenades()const{
  for(int slot=0;slot<GrenadeSlots;++slot){auto get=[&](std::string_view f){return state(grenadeKey(slot,f));};if(get("active")<0||get("active")>1)throw std::runtime_error("Invalid saved grenade active flag");if(!get("active"))continue;
+  if(get("map")<0||get("map")>chunkCount())throw std::runtime_error("Invalid saved grenade map");
   if(get("fuse_us")<=0||get("fuse_us")>6000000||get("fraction")<0||get("fraction")>=StepUs||get("faction")<0||get("faction")>5||get("squad")<0||get("squad")>0x7fffff||get("level")<=0||get("level")>chunkCount()||get("index")<=0||get("index")>65536)throw std::runtime_error("Invalid saved grenade clock or owner");
   int kind=get("kind");if(kind!=int(ShotKind::Player)&&kind!=int(ShotKind::Npc)&&kind!=int(ShotKind::Enemy)&&kind!=int(ShotKind::Actor))throw std::runtime_error("Invalid saved grenade attacker");
   int owner=get("index")-1,level=get("level")-1;if((kind==int(ShotKind::Player)&&owner!=0)||(kind==int(ShotKind::Npc)&&size_t(owner)>=m_friendlyActors.size())||(kind==int(ShotKind::Actor)&&size_t(owner)>=(level==m_level?m_world:m_chunks[level].world).actorTracks().size())||(kind==int(ShotKind::Enemy)&&size_t(owner)>=(level==m_level?m_enemies:m_chunks[level].enemies).size()))throw std::runtime_error("Saved grenade attacker is outside its entity collection");

@@ -61,9 +61,10 @@ const Shape& personShape(float radius,float height){static std::deque<std::pair<
 }
 
 void Game::stashClothPoses(int level){
- if(level<0||m_cloths.empty())return;
+ const auto shelf=m_clothShelf.find(level);const auto& cloths=level==m_clothLevel?m_cloths:shelf!=m_clothShelf.end()?shelf->second.cloths:m_cloths;
+ if(level<0||cloths.empty()||(&cloths==&m_cloths&&level!=m_clothLevel))return;
  m_clothPoses.erase(std::remove_if(m_clothPoses.begin(),m_clothPoses.end(),[&](const ClothPose& c){return c.level==level;}),m_clothPoses.end());
- for(size_t i=0;i<m_cloths.size();++i){const ClothRun& r=*m_cloths[i];ClothPose pose;pose.level=level;pose.index=int(i);pose.beads.resize(size_t(r.beads));
+ for(size_t i=0;i<cloths.size();++i){const ClothRun& r=*cloths[i];ClothPose pose;pose.level=level;pose.index=int(i);pose.beads.resize(size_t(r.beads));
   for(int b=0;b<r.beads;++b){const auto& body=r.space.bodies[size_t(b)];pose.beads[size_t(b)]={body.x.x,body.x.y,body.x.z,body.v.x,body.v.y,body.v.z};}
   m_clothPoses.push_back(std::move(pose));}}
 void Game::applyClothPoses(int level){
@@ -74,16 +75,32 @@ void Game::applyClothPoses(int level){
    body.x={p[0],p[1],p[2]};body.v={p[3],p[4],p[5]};body.sleeping=false;body.sleepTime=0;
    if(size_t(b)<r.safe.size())r.safe[size_t(b)]={p[0],p[1],p[2]};}}}
 // Hung afresh at the next step from what a load (or a restart) says of it: only fire takes pieces off one for good.
-void Game::clothAgain(){if(std::none_of(m_cloths.begin(),m_cloths.end(),[](const auto& r){return !r->gone.empty();}))return;m_cloths.clear();m_clothMap=nullptr;m_clothLevel=-1;}
+void Game::clothAgain(){m_clothShelf.clear();if(std::none_of(m_cloths.begin(),m_cloths.end(),[](const auto& r){return !r->gone.empty();}))return;m_cloths.clear();m_clothMap=nullptr;m_clothLevel=-1;}
+// Another map's cloth takes the stage; what was up goes on the shelf as it hangs.
+void Game::turnCloths(int level){
+ if(m_clothLevel==level)return;
+ if(m_clothLevel>=0)m_clothShelf[m_clothLevel]={std::move(m_cloths),m_clothMap,m_clothPlayerAt,m_clothPlayerSeen};
+ m_cloths.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;
+ if(const auto it=m_clothShelf.find(level);it!=m_clothShelf.end()){auto& h=it->second;m_cloths=std::move(h.cloths);m_clothMap=h.map;m_clothPlayerAt=h.playerAt;m_clothPlayerSeen=h.playerSeen;m_clothLevel=level;m_clothShelf.erase(it);}}
+const std::vector<std::shared_ptr<ClothRun>>* Game::clothsOn(int level)const{
+ const bool home=level==(m_foreignFrame?m_foreignHome:m_level),visited=level>=0&&size_t(level)<m_netForeign.size()&&m_netForeign[size_t(level)];
+ if(!home&&!visited)return nullptr;
+ if(level==m_clothLevel)return m_cloths.empty()?nullptr:&m_cloths;
+ const auto it=m_clothShelf.find(level);return it==m_clothShelf.end()||it->second.cloths.empty()?nullptr:&it->second.cloths;}
 void Game::stepCloth(float dt){
  const AuthoredMapData* data=m_world.mapData();
+ // Moved on: the map left is shelved if somebody is still on it, else only how its cloth hung is kept.
+ if(m_level!=m_clothLevel){turnCloths(m_level);
+  if(!m_foreignFrame)for(auto it=m_clothShelf.begin();it!=m_clothShelf.end();){stashClothPoses(it->first);if(clothsOn(it->first))++it;else it=m_clothShelf.erase(it);}}
  if(data!=m_clothMap||m_level!=m_clothLevel){
   if(m_clothLevel>=0&&!m_cloths.empty())stashClothPoses(m_clothLevel);
   m_cloths.clear();m_clothMap=data;m_clothLevel=m_level;m_clothPlayerSeen=false;for(const auto& c:m_world.cloths())m_cloths.push_back(buildCloth(c));
   applyClothPoses(m_level);}
  if(m_cloths.empty()||dt<=0)return;
  // The player's own velocity (as the frames move him), for what he walks through.
- const Point3 feet{m_player.pos.x,m_player.pos.y,m_player.z};Point3 moved{};
+ // (On another map it is his body in that map's frame, which matters only across a seam.)
+ const Player& self=m_foreignFrame?m_foreignLocal:m_player;const bool here=!m_foreignFrame||stitchedTo(m_foreignHome,m_level);
+ const Point3 feet{self.pos.x,self.pos.y,self.z};Point3 moved{};
  if(m_clothPlayerSeen&&dt>1e-5f)moved=(feet-m_clothPlayerAt)*(1/dt);m_clothPlayerAt=feet;m_clothPlayerSeen=true;
  if(std::sqrt(moved.x*moved.x+moved.y*moved.y+moved.z*moved.z)>15)moved={};   // (a teleport, not a walk)
  // Out under the sky the breeze the plants bend in (Foliage.cpp: turning and gusting, harder in the storm); none indoors.
@@ -104,8 +121,9 @@ void Game::stepCloth(float dt){
     if(!c.sleeping&&(lenSq(b.v)>1e-6f||lenSq(b.w)>1e-6f))stirring=true;else{b.v={};b.w={};}s.bodies.push_back(b);}
    auto person=[&](Vec2 at,float z,float radius,float height,V3 velocity,int id){if(!inReach({at.x,at.y,0},radius,z+height,z))return;Body b;b.shape=&personShape(radius,height);b.x={at.x,at.y,z+height*.5f};b.kinematic=true;b.setMass(1);b.v=velocity;b.group=0;b.id=id;b.user=-1;b.updateInertia();b.material={.12f,.08f,0,.002f};   // (cloth slides over clothes and skin: it parts round her, it is not carried along)
     s.bodies.push_back(b);if(lenSq(velocity)>1e-4f)stirring=true;};
-   person(m_player.pos,m_player.z,.28f,m_player.hullHeight(),{moved.x,moved.y,moved.z},200000);
-   for(const auto& p:m_remotePlayers)if(p.alive)person({p.position.x,p.position.y},p.position.z,.28f,p.prone?.6f:p.crouched?1.1f:1.8f,{p.velocity.x,p.velocity.y,0},200001+int(p.slot));
+   if(here)person(self.pos,self.z,.28f,self.hullHeight(),{moved.x,moved.y,moved.z},200000);
+   if(m_foreignFrame){for(const auto& p:m_remoteBodies)if(p.level==m_level&&!p.hidden)person(p.body.pos,p.body.z,.28f,p.body.hullHeight(),{p.velocity.x,p.velocity.y,0},200001+p.id);}
+   else for(const auto& p:m_remotePlayers)if(p.alive)person({p.position.x,p.position.y},p.position.z,.28f,p.prone?.6f:p.crouched?1.1f:1.8f,{p.velocity.x,p.velocity.y,0},200001+int(p.slot));
    for(int i=0;i<int(m_enemies.size());++i){const auto& e=m_enemies[size_t(i)];if(e.alive)person(e.pos,e.z,.35f,1.7f,{},300000+i);}
    // Asleep with nothing moving near and no wind: nothing to step.
    if(!stirring&&r.asleep()){s.bodies.resize(size_t(r.beads));continue;}

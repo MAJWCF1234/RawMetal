@@ -3,11 +3,16 @@
 #include "Loopback.h"
 #include "MatchProtocol.h"
 #include "Wire.h"
+#include "../game/Balance.h"
+#include "../game/GetUp.h"
 #include "../game/Game.h"
 #include "../game/physics/PropBodies.h"
 #include "../lab/LabAccess.h"
 #include "../world/CustomCampaign.h"
 #include "../world/CampaignExport.h"
+#include <cstdio>
+#include <tuple>
+#include <set>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -22,6 +27,49 @@ namespace retro::net {
 // shells. Deathmatch with a map download, interpolation, a kill, respawn, the frag limit and its restart, the
 // host's hand-over; co-op with creatures, pickups and the host leaving; and a lossy, slow hub.
 bool testMatch(std::ostream& report){return Match::selfTest(report);}
+bool testBots(std::ostream& report,const std::filesystem::path& map,int count,int seconds,int skill){return Match::botMatch(report,map,count,seconds,skill);}
+
+bool botsAlone(const std::filesystem::path& map,int count,int seconds,const std::function<void(Game&)>& each){return Match::alone(map,count,seconds,each);}
+bool Match::alone(const std::filesystem::path& map,int count,int seconds,const std::function<void(Game&)>& each){
+ LoopbackHub hub;auto session=hub.connect("Hana");auto g=std::make_unique<Game>(loadCustomCampaignFile(map));g->m_customMapDirectory=map.parent_path().wstring();g->setNetSession(session.get());g->m_hostDraft.bots=count;g->m_hostDraft.botSkill=1;const float dt=1.f/60;g->update({},dt);
+ HostOptions o;o.mode=Mode::Deathmatch;o.map=map.filename().string();o.mapHash=mapFileHash(map);o.maxPlayers=count+1;session->host(o);for(int i=0;i<10;++i)g->update({},dt);if(!g->m_match)return false;g->m_god=true;
+ for(int f=0;f<int(seconds/dt)&&g->m_match;++f){if(g->m_match->m_selfSlot>=0)g->m_match->m_slots[size_t(g->m_match->m_selfSlot)].spawned=false;g->update({},dt);each(*g);}
+ return g->m_match!=nullptr;
+}
+// Computer players on a map people play, with nobody else in: do they find guns, win and lose, live a while, use the whole
+// place, stay out of the walls, and cost nothing much? The numbers are the ones that give a bot away.
+bool Match::botMatch(std::ostream& report,const std::filesystem::path& map,int count,int seconds,int skill){
+ bool ok=true;auto check=[&](bool c,const std::string& what){report<<(c?"PASS ":"FAIL ")<<what<<'\n';report.flush();ok&=c;};
+ const auto n1=[](double v){char b[32];std::snprintf(b,sizeof b,"%.1f",v);return std::string(b);};
+ auto c=std::make_shared<CustomCampaign>(*loadCustomCampaignFile(map));c->multiplayer.fragLimit=0;c->multiplayer.timeLimitMinutes=0;
+ LoopbackHub hub;auto session=hub.connect("Hana");auto g=std::make_unique<Game>(std::shared_ptr<const CustomCampaign>(c));g->m_customMapDirectory=map.parent_path().wstring();g->setNetSession(session.get());
+ g->m_hostDraft.bots=count;g->m_hostDraft.botSkill=skill;const float dt=1.f/60;g->update({},dt);
+ HostOptions o;o.mode=Mode::Deathmatch;o.map=map.filename().string();o.mapHash=mapFileHash(map);o.maxPlayers=count+1;session->host(o);for(int i=0;i<10;++i)g->update({},dt);
+ if(!g->m_match){check(false,"the match started");return false;}
+ auto& m=*g->m_match;g->m_god=true;
+ struct Side{double alive=0,still=0,sight=0,moved=0,armed=0,crouched=0;int kills=0,deaths=0,shots=0,guns=0;std::set<std::tuple<int,int,int>> been;std::array<double,8> plans{};} q;
+ std::array<Vec2,MaxSlots> was{};std::array<int,MaxSlots> shots{};std::array<int,MaxSlots> held{};int inWall=0;double worst=0;
+ const auto t0=std::chrono::steady_clock::now();const int total=int(seconds/dt);
+ for(int f=0;f<total&&!m.m_over;++f){
+  if(m.m_selfSlot>=0)m.m_slots[size_t(m.m_selfSlot)].spawned=false;   // the host is not here
+  const auto f0=std::chrono::steady_clock::now();g->update({},dt);worst=std::max(worst,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-f0).count());
+  for(auto& [i,b]:m.m_bots){const auto& s=m.m_slots[size_t(i)];const auto& l=s.latest;if(!s.alive||!s.spawned){was[size_t(i)]={};held[size_t(i)]=0;continue;}
+   q.alive+=dt;q.still+=length(l.velocity)<.3f?dt:0;q.sight+=b.target>=0?dt:0;q.armed+=l.weapon>0?dt:0;q.crouched+=l.crouched?dt:0;q.plans[size_t(b.plan)]+=dt;
+   const Vec2 p{l.world.x,l.world.y};if(length(was[size_t(i)])>0&&length(p-was[size_t(i)])<1)q.moved+=length(p-was[size_t(i)]);was[size_t(i)]=p;q.been.insert({int(std::floor(p.x*.5f)),int(std::floor(p.y*.5f)),int(std::floor(l.world.z/2.5f))});
+   if(l.weapon!=held[size_t(i)]&&l.weapon)++q.guns;held[size_t(i)]=l.weapon;q.shots+=std::uint8_t(l.shots-shots[size_t(i)])<100?std::uint8_t(l.shots-shots[size_t(i)]):0;shots[size_t(i)]=l.shots;
+   if(f%6==0){const World* w=m.worldOf(l.level);const Vec2 z=m.origin(l.level);if(w&&!w->fits(p.x-z.x,p.y-z.y,l.world.z+.06f,.9f,false)){if(inWall++<12)report<<"  in a wall: "<<i<<" at "<<g->m_match->m_clock<<" map "<<l.level<<' '<<p.x-z.x<<','<<p.y-z.y<<','<<l.world.z<<" plan "<<int(b.plan)<<" fall "<<b.fall<<'\n';}}}}
+ const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count()/total;
+ for(auto& [i,b]:m.m_bots){q.kills+=m.m_slots[size_t(i)].frags;q.deaths+=m.m_slots[size_t(i)].deaths;}
+ static constexpr const char* plans[]={"roam","shop","fight","hunt","hold","flank","hide","told"};
+ {const double a=std::max(1.,q.alive);report<<"bots on "<<map.filename().string()<<": "<<q.kills<<" kills, "<<q.deaths<<" deaths, life "<<n1(a/std::max(1,q.deaths))<<" s, "<<n1(double(q.shots)/std::max(1,q.kills))<<" rounds a kill, moving "<<n1(q.moved/a)<<" m/s, still "<<n1(100*q.still/a)<<"%, crouched "<<n1(100*q.crouched/a)<<"%, armed "<<n1(100*q.armed/a)<<"%, sees somebody "<<n1(100*q.sight/a)<<"%, been to "<<q.been.size()<<" places, "<<q.guns<<" times a gun came up";
+  report<<"; doing:";for(size_t p=0;p<8;++p)report<<' '<<plans[p]<<' '<<n1(100*q.plans[p]/a)<<'%';report<<'\n';}
+ report<<"  a tick took "<<n1(ms*10)<<" tenths of a ms, the worst "<<n1(worst)<<" ms\n";
+ check(q.kills>=seconds/60,"they get on with it: "+std::to_string(q.kills)+" kills in "+std::to_string(seconds)+" s");
+ check(inWall==0,"never in a wall ("+std::to_string(inWall)+" times)");
+ double most=0,busy=0;for(double p:q.plans){busy+=p>q.alive*.01;most=std::max(most,p);}check(busy>=5,"they do different things about it ("+n1(busy)+" of 7)");
+ check(q.still<q.alive*.35,"they do not stand about ("+n1(100*q.still/std::max(1.,q.alive))+"%)");
+ return ok;
+}
 
 namespace {
 std::string arenaText(bool padded){
@@ -62,6 +110,7 @@ std::string mapsText(){
    t+="ROW|"+M+"|0|"+std::to_string(row)+"|"+r+"\n";}}
  t+="CLUTTER|0|7|12|8|-999|0|17|0.6|0.6|0.6|0|0|#0\nCLUTTER|0|7|15|15|-999|0|384|0.1|0.1|0.36|0|0|#0|p.liquid=water|p.fill=0.8\nCLUTTER|0|7|9|12|-999|0|17|0.3|0.3|0.3|0|0|#0\n";
  t+="CLUTTER|2|7|12|8|-999|0|17|0.6|0.6|0.6|0|0|#0\n";
+ for(const char* map:{"0","2"})t+="CLOTH|"+std::string(map)+"|curtain|11.4|8.3|2.2|12.6|8.3|2.2|drop=1.6\n";   // over the crates on West and the Annex, at the same coordinates
  t+="FIXTURE|2|"+std::to_string(skinbot::Model)+"|7|10|0|2.363|3.099|2.4|1.5708|0|skinbot.route=20,10;7,10\n";
  for(int k=0;k<50;++k)t+="CLUTTER|3|7|"+std::to_string(3.f+float(k%10)*1.8f)+"|"+std::to_string(5.f+float(k/10)*1.8f)+"|-999|0|17|0.4|0.4|0.4|0|0|#0\n";
  return t+"--- CUSTOM_CAMPAIGN_DATA_END ---\n";
@@ -315,9 +364,14 @@ bool Match::selfTest(std::ostream& report){
    const auto snap=host->m_match->lastSnapshotBytes();
    report<<"INFO measured snapshot with 3 players: "<<snap<<" bytes\n";
   }
+  // A gun taken 2 s before the host goes: the wait goes on under the new host, it does not start over (or never end).
+  for(auto* g:{host.get(),guest.get(),third.get()})g->m_pickups.assign(1,Pickup{{2.5f,2.5f},Pickup::Kind::Shotgun,true,-999,4});
+  frames(3);host->m_pickups[0].active=false;frames(int(2.f/dt));
   sh->leave();playing={guest.get(),third.get(),host.get()};frames(40);
   check(!host->m_match&&host->m_titleScreen,"the host who left is back at the title");
   check(guest->m_match&&guest->m_match->m_host&&guest->m_matchView.host&&third->m_match&&!third->m_match->m_host,"the lobby passed to the guest, whose match now hosts");
+  {const bool gone=!guest->m_pickups.empty()&&!guest->m_pickups[0].active&&!third->m_pickups[0].active;frames(int(2.f/dt));
+   check(gone&&guest->m_pickups[0].active&&third->m_pickups[0].active,"a gun taken before the host left comes back on time under the new host");}
   check(frags(*guest,"Gus")==1&&frags(*third,"Gus")==1&&frags(*guest,"Hana")==-99,"the scores carry over and the old host is gone from them");
   float worstThird=0;walk(*third,{0,-1},2.f,1.f,&worstThird,guest.get(),ts);frames(30);
   {const auto* v=remote(*guest,ts);check(v&&gap(v->position,here(*third))<.05f&&worstThird<.6f,"the new host follows the third player's moves (worst "+std::to_string(worstThird)+" m)");}
@@ -397,6 +451,29 @@ bool Match::selfTest(std::ostream& report){
   check(told(*host,"Tam left the game")&&told(*guest,"Tam left the game"),"a leave notice appears");
   playing.clear();
  }
+ // ===== Deathmatch: three computer players and one person who minds their own business =====
+ {
+  LoopbackHub hub;auto sh=hub.connect("Hana"),sg=hub.connect("Gus");auto host=makeHost(),guest=makeGuest(guestMaps,false);
+  host->setNetSession(sh.get());guest->setNetSession(sg.get());playing={host.get()};host->m_hostDraft.bots=3;host->m_hostDraft.botSkill=2;frames(1);
+  HostOptions o;o.mode=Mode::Deathmatch;o.map=arenaFile;o.mapHash=mapFileHash(hostMaps/arenaFile);o.maxPlayers=4;sh->host(o);frames(1);
+  {using K=Pickup::Kind;const K kinds[]={K::Shotgun,K::Handgun,K::MachinePistol,K::Shotgun};const Vec2 at[]={{20.5f,3.5f},{4.5f,20.5f},{20.5f,20.5f},{12.5f,9.5f}};for(int i=0;i<4;++i){Pickup p;p.pos=at[i];p.kind=kinds[i];p.respawn=6;host->m_pickups.push_back(p);}}
+  frames(10);auto& m=*host->m_match;int bots=0;for(const auto& s:m.m_slots)bots+=s.used&&s.bot;
+  check(bots==3&&sh->lobby().players==1,"three computer players come in, and the lobby still says one person ("+std::to_string(bots)+", "+std::to_string(sh->lobby().players)+")");
+  bool armed=false,inWall=false,bare=true;float walked=0,held=0,seen=0,lived=0;std::array<Vec2,MaxSlots> was{};host->m_god=true;
+  for(const auto& s:m.m_slots)if(s.used&&s.bot)bare&=s.latest.weapon==0;
+  const auto t0=std::chrono::steady_clock::now();
+  for(int f=0;f<int(75/dt);++f){frames(1);for(int i=0;i<MaxSlots;++i){const auto& s=m.m_slots[size_t(i)];if(!s.used||!s.bot||!s.alive)continue;const auto& l=s.latest;armed|=l.weapon>0;lived+=dt;held+=l.weapon>0?dt:0;if(const auto b=m.m_bots.find(i);b!=m.m_bots.end())seen+=b->second.target>=0?dt:0;
+    const Vec2 p{l.world.x,l.world.y};if(length(p-was[size_t(i)])<1)walked+=length(p-was[size_t(i)]);was[size_t(i)]=p;inWall|=!host->m_world.fits(p.x,p.y,l.world.z+.05f,1.2f,false);}}
+  const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count()/(75/dt);
+  int frags=0,deaths=0,shots=0;for(const auto& s:m.m_slots)if(s.used&&s.bot){shots+=s.latest.shots;frags+=s.frags;deaths+=s.deaths;}
+  check(bare&&armed,"they start with nothing and find a gun");check(walked>120&&!inWall,"they get about ("+std::to_string(int(walked))+" m between them in 75 s) and never through a wall");
+  check(frags>=2&&deaths>=2,"they shoot each other: "+std::to_string(frags)+" kills, "+std::to_string(deaths)+" deaths in 75 s");
+  report<<"  (a tick with three of them took "<<ms<<" ms; "<<shots<<" shots; of "<<lived<<" s alive, armed "<<held<<", in sight of somebody "<<seen<<")\n";
+  playing={host.get(),guest.get()};frames(1);sg->joinCode(sh->lobby().joinCode);until(240,[&]{return guest->m_match&&guest->m_match->started();});frames(60);
+  bots=0;for(const auto& s:m.m_slots)bots+=s.used&&s.bot;check(guest->m_match&&guest->m_match->started()&&bots==2,"somebody joins the full house and a computer player steps out ("+std::to_string(bots)+" left)");
+  check(guest->remotePlayers().size()>=2,"the guest sees them ("+std::to_string(guest->remotePlayers().size())+" others)");
+  playing.clear();
+ }
  // ===== Deathmatch: the sniper rifle (a head hit takes the head multiplier on a player too; a body hit leaves 5 of 100) =====
  {
   LoopbackHub hub;auto sh=hub.connect("Hana"),sg=hub.connect("Gus");
@@ -445,7 +522,13 @@ bool Match::selfTest(std::ostream& report){
   {host->m_god=false;host->m_player.pos={10.5f,17.5f};put(*host,*guest,{10.5f,20.5f});frames(20);aim(*guest,{host->m_player.pos.x,host->m_player.pos.y,host->m_player.z+1.f});guest->shoot();frames(20);
    host->m_god=true;check(host->m_player.health==100,"friendly fire off: the guest's round does not hurt the host");}
   {put(*host,*guest,{4.5f,19.5f});frames(20);
-   check(!host->m_pickups.empty()&&!host->m_pickups[0].active&&!guest->m_pickups[0].active,"a pickup the guest takes is gone on the host too");}
+   check(!host->m_pickups.empty()&&!host->m_pickups[0].active&&!guest->m_pickups[0].active,"a pickup the guest takes is gone on the host too");
+   // respawn= in co-op, with the host's inventory open: the world's clock does not wait for his pockets.
+   put(*host,*guest,{4.5f,16.5f});for(auto* g:{host.get(),guest.get()}){g->m_pickups[0].respawn=3;g->m_pickups[0].away=0;}host->m_inventoryOpen=true;
+   frames(int(2.5f/dt));const bool gone=!host->m_pickups[0].active&&!guest->m_pickups[0].active;frames(int(1.f/dt));
+   check(gone&&host->m_pickups[0].active&&guest->m_pickups[0].active,"a co-op pickup with respawn=3 is back on both machines after 3 s, the host's inventory open");
+   host->m_inventoryOpen=false;frames(3);put(*host,*guest,{4.5f,19.5f});frames(20);
+   check(!host->m_pickups[0].active&&!guest->m_pickups[0].active,"and can be taken again");for(auto* g:{host.get(),guest.get()})g->m_pickups[0].respawn=0;}
   // Footsteps in co-op: the guest walking is heard on the host with its floor-and-gait reach for the minds (they hear
   // it as the local player's step: Game::aiStimuli), and the host walking is heard on the guest (no minds there).
   {host->m_player.pos={3.5f,13.5f};put(*host,*guest,{3.5f,15.5f});frames(30);
@@ -610,6 +693,11 @@ bool Match::selfTest(std::ostream& report){
   {put(*host,*guest,{14.f,8.f});frames(5);const bool sent=host->deployEngineerDrone(2);frames(20);const auto hd=host->engineerDrones(),gd=guest->engineerDrones();
    check(sent&&hd.size()==1&&gd.size()==1&&gap(hd[0].position,gd[0].position)<.15f&&gd[0].owner==2,"an engineer's drone walks about on the guest's machine too");
    host->damageEngineerDrone(hd.empty()?0:hd[0].slot,1000);frames(int(1.2f/dt));check(guest->engineerDrones().empty(),"and is gone when it is gone ("+std::to_string(host->engineerDrones().size())+" / "+std::to_string(guest->engineerDrones().size())+")");
+  // --- Over, and up again ---
+  {const size_t man=2;auto& n=host->m_friendlyActors[man];const Vec2 was=n.pose.position;put(*host,*guest,{7.f,16.f});balance::floor(*host,man,{0,1.4f});frames(12);
+   const bool both=host->npcWinded(man)&&guest->npcIncapacitated(man)&&guest->m_friendlyActors[man].pose.clip==4;bool rose=false,saw=false;float off=0;
+   until(int(9.f/dt),[&]{const bool r=host->npcRising(man);rose|=r;const auto& gp=guest->m_friendlyActors[man].pose;if(r&&getup::rising(n.track().visual,gp.clip)){saw=true;off=std::max(off,length(gp.position-n.pose.position));}return rose&&!r;});frames(20);
+   check(both&&rose&&saw&&off<.2f&&!guest->npcIncapacitated(man)&&guest->m_friendlyActors[man].pose.clip!=4,"a man knocked over gets up again, and the guest sees him do it ("+std::to_string(both)+std::to_string(rose)+std::to_string(saw)+", "+std::to_string(off).substr(0,4)+" m apart)");(void)was;}
    host->clearGuardSchedule(2);for(const char* f:{"guard_mode","guard_memory","guard_confirmed","guard_recognition","guard_under_fire"})host->setState(host->friendlyKey(2,f),0);
    auto& p=host->m_friendlyActors[2].pose;p.position={20.5f,5.5f};p.yaw=kPi*.5f;put(*host,*guest,{19.6f,5.5f});guest->m_player.angle=0;guest->m_player.pitch=0;guest->equipWeapon(WeaponId::Fists);frames(12);
    press([](InputState& in){in.use=true;});frames(30);const bool had=guest->heldNpc()==2&&host->npcHeld(2);guest->m_suppressFire=false;press([](InputState& in){in.fire=true;});frames(40);
@@ -659,8 +747,66 @@ bool Match::selfTest(std::ostream& report){
   auto host=std::make_unique<Game>(loadCustomCampaignFile(hostMaps/worldFile));host->m_customMapDirectory=hostMaps.wstring();auto guest=makeGuest(guestMaps,false);guest->m_customCampaigns.push_back(loadCustomCampaignFile(guestMaps/worldFile));
   host->setNetSession(sh.get());guest->setNetSession(sg.get());playing={host.get(),guest.get()};frames(1);
   HostOptions o;o.mode=Mode::Deathmatch;o.map=worldFile;o.mapHash=mapFileHash(hostMaps/worldFile);sh->host(o);frames(1);sg->joinCode(sh->lobby().joinCode);until(240,[&]{return guest->m_match&&guest->m_match->started();});frames(30);
+  // A shoulder first: the guest walks into a loose crate, and it goes on the host as it does under the host's own feet.
+  {host->m_player.pos={3.5f,14.5f};put(*host,*guest,{10.6f,20.f});guest->m_player.angle=0;frames(int(4.f/dt));const Point3 was{host->m_clutter[2].pos.x,host->m_clutter[2].pos.y,host->m_clutter[2].z};
+   InputState lean{};lean.forward=true;for(int i=0;i<int(2.f/dt);++i){host->update(InputState{},dt);guest->update(lean,dt);}frames(int(1.f/dt));
+   const auto& h=host->m_clutter[2];const auto& c=guest->m_clutter[2];
+   check(host->m_remoteBodies.empty()&&h.pos.x-was.x>.25f&&length(h.pos-c.pos)<.05f,"in a deathmatch a guest walking into a crate pushes it on the host ("+std::to_string(h.pos.x-was.x).substr(0,4)+" m) and it is in the same place on both");}
   host->m_player.pos={3.5f,14.5f};put(*host,*guest,{14.f,10.f});frames(int(4.f/dt));host->igniteClutter(0,0);frames(int(3.f/dt));put(*host,*guest,{17.5f,10.f});const float before=guest->m_player.health;
   until(int(6.f/dt),[&]{return guest->m_player.health<before-1;});check(!guest->fires().empty()&&guest->m_player.health<before-1,"in a deathmatch too a guest sees the fire and is burnt by it ("+std::to_string(int(before))+" -> "+std::to_string(int(guest->m_player.health))+")");
+  sh->leave();frames(10);playing.clear();
+ }
+ // ===== The same room with the host on another map: what guards throw and send out, and what a guest's hands push =====
+ {
+  std::string text=worldText();const std::string end="--- CUSTOM_CAMPAIGN_DATA_END ---\n";text.erase(text.size()-end.size());
+  text+="CLUTTER|0|7|9|18.5|-999|0|17|0.3|0.3|0.3|0|0|#0\nMAP|1|Away|48|0|3.5|16.5|0|0|3.4|0.3|industrial_night|0|0|0|0|0\nLAYER|1|0|Floor|0|0\n";
+  for(int row=0;row<24;++row){std::string r(24,'.');r.front()=r.back()='#';if(row==0||row==23)r=std::string(24,'#');text+="ROW|1|0|"+std::to_string(row)+"|"+r+"\n";}
+  text+="DOOR|0|17|18|15.5|0|0|0|1|0|-1||||||||3\nDOOR|0|19|20.2|15.5|0|0|0|1|0|-1|||||||||||||120\n";text+=end;   // one of wood, and one a brute could have down
+  const std::string awayFile="Net Away.rmc";{std::ofstream(hostMaps/awayFile,std::ios::binary)<<text;std::ofstream(guestMaps/awayFile,std::ios::binary)<<text;}
+  LoopbackHub hub;auto sh=hub.connect("Hana"),sg=hub.connect("Gus");
+  auto host=std::make_unique<Game>(loadCustomCampaignFile(hostMaps/awayFile));host->m_customMapDirectory=hostMaps.wstring();auto guest=makeGuest(guestMaps,false);guest->m_customCampaigns.push_back(loadCustomCampaignFile(guestMaps/awayFile));
+  host->setNetSession(sh.get());guest->setNetSession(sg.get());playing={host.get(),guest.get()};frames(1);
+  HostOptions o;o.mode=Mode::Coop;o.map=awayFile;o.mapHash=mapFileHash(hostMaps/awayFile);sh->host(o);frames(1);sg->joinCode(sh->lobby().joinCode);until(240,[&]{return guest->m_match&&guest->m_match->started();});frames(30);
+  const int gs=slotOfGame(*guest);host->m_match->placePlayer(0,1,{60.f,12.f,0.f});host->m_match->placePlayer(gs,0,{4.f,13.f,0.f});frames(30);
+  const bool apart=host->m_level==1&&guest->m_level==0&&host->m_netForeign.size()>0&&host->m_netForeign[0]&&host->players().size()==1;
+  // A grenade: one frame flies it (two would halve its fuse), and it hurts the one it lands by.
+  {const float before=guest->m_player.health,hostBefore=host->m_player.health;const size_t booms=guest->barrelExplosions().size();{Game::ChunkFrame f(*host,0);host->spawnTacticalGrenade({5.f,13.f,.5f},{0,0,0},{ShotKind::Npc,0,0},0,AiFaction::Facility,2000);}
+   frames(int(1.5f/dt));const bool flying=host->tacticalGrenades(false).size()==1&&guest->tacticalGrenades(false).size()==1;frames(int(1.2f/dt));
+   check(apart&&flying&&guest->m_player.health<before-10&&host->m_player.health==hostBefore&&guest->barrelExplosions().size()==booms+1,"a grenade on a map the host is not on keeps its fuse and hurts the guest beside it ("+std::to_string(int(before))+" -> "+std::to_string(int(guest->m_player.health))+")");}
+  // An open hand: a light box gives way to it, on the host, and so for everyone.
+  {const size_t box=3;host->m_match->placePlayer(gs,0,{9.f,17.7f,0.f});frames(30);const auto& list=host->m_chunks[0].clutter;const Vec2 was=list[box].pos;const float mid=list[box].z+list[box].height()*.5f;
+   for(int i=0;i<int(1.5f/dt);++i){guest->m_vrInputActive=true;auto& a=guest->m_netAvatar;a.active=true;a.root={guest->m_player.pos.x,guest->m_player.pos.y,guest->m_player.z};a.head=a.root+Point3{0,0,1.4f};
+    a.hands[1].tracked=true;a.hands[1].forward={0,1,0};a.hands[1].wrist={was.x,18.05f+.6f*std::min(1.f,float(i)*dt),mid};frames(1);}
+   guest->m_vrInputActive=false;guest->m_netAvatar=AvatarPose{};frames(int(1.f/dt));
+   const float moved=list[box].pos.y-was.y,err=length(list[box].pos-guest->m_clutter[box].pos);
+   check(list[box].mass()<12&&moved>.15f&&moved<1.5f&&err<.05f&&host->m_netReaches.empty(),"a VR guest's open hand pushes a box on the host ("+std::to_string(moved).substr(0,4)+" m), the same place on both");}
+  // A crate carried into a man: he gives way on the host too.
+  {const size_t crate=2;auto& man=host->m_friendlyActors[1].pose;const Vec2 stood=man.position;host->m_match->placePlayer(gs,0,{stood.x+3.f,stood.y,0.f});guest->m_player.angle=kPi;guest->m_player.pitch=0;frames(20);
+   auto& c=guest->m_clutter[crate];c.pos=guest->m_player.pos+Vec2{-1.f,0};c.z=.6f;c.sleeping=false;guest->m_heldClutter=int(crate);guest->equipWeapon(WeaponId::Fists);frames(20);
+   InputState in{};in.forward=true;for(int i=0;i<int(1.6f/dt);++i){host->update(InputState{},dt);guest->update(in,dt);}frames(10);
+   const float gave=length(man.position-stood),off=length(man.position-guest->m_friendlyActors[1].pose.position);
+   check(host->m_chunks[0].clutter[crate].mass()>=8&&host->m_chunks[0].clutter[crate].netHolder==gs&&gave>.1f&&off<.2f,"a crate a guest carries into a man moves him on the host ("+std::to_string(gave).substr(0,4)+" m; "+std::to_string(off).substr(0,4)+" m apart)");guest->puntHeld({-1,0,.1f},.1f);frames(20);}
+  // An engineer who sees the guest sends his drone, and it fires on them: the host is 48 m off on another map.
+  {host->m_match->placePlayer(gs,0,{13.5f,9.f,0.f});guest->m_god=true;host->m_friendlyActors[2].pose.yaw=std::atan2(13.5f-20.5f,9.f-5.5f);bool out=false,fired=false,shown=false;
+   for(int i=0;i<int(25.f/dt)&&!(fired&&shown);++i){frames(1);for(const auto& d:host->engineerDrones()){out=true;fired|=d.flash>0;}shown|=!guest->engineerDrones().empty();}
+   check(apart&&out&&fired&&shown,"an engineer on a map the host is not on sends his drone out, and it fires on the guest (out "+std::to_string(out)+", fired "+std::to_string(fired)+", seen by the guest "+std::to_string(shown)+")");}
+  // Doors: burnt through, or battered off their hinges, they are gone for everybody.
+  {host->m_match->placePlayer(gs,0,{17.5f,18.f,0.f});guest->m_god=true;frames(20);host->igniteDoor(0,0);frames(int(2.f/dt));const auto* seen=guest->doorHeat(0,0);bool flames=false;for(const auto& f:guest->fires())flames|=f.level==0&&std::fabs(f.at.x-17.5f)<.4f&&std::fabs(f.at.y-15.5f)<.3f;const bool stood=guest->m_world.doorBlocks(17.5f,15.5f,0,1.7f);
+   if(auto* h=const_cast<heat::State*>(host->doorHeat(0,0)))h->burnt=.99f;frames(int(3.f/dt));
+   check(seen&&flames&&stood&&host->m_chunks[0].world.doors()[0].burntOut&&guest->m_world.doors()[0].burntOut&&!guest->m_world.doorBlocks(17.5f,15.5f,0,1.7f),"a wooden door burns on a guest's screen, and when it is through on the host he can walk through it");
+   // Bent: by the guest's own round, by a blow on the host, and a prop's the same.
+   {auto deep=[](const std::vector<Dent>& l){float d=0;for(const auto& x:l)d=std::max(d,x.depth);return d;};guest->dentDoor(0,{19.6f,15.5f,1.2f},{0,-1,0},200,.13f);frames(30);const float first=deep(host->doorDents(0,1)),mine=deep(guest->doorDents(0,1));
+    host->dentDoor(0,{19.4f,15.5f,.8f},{0,1,0},1200);auto& c=host->m_chunks[0].clutter[2];auto t=std::make_shared<EntityTraits>();if(c.traits)*t=*c.traits;t->bends=1;c.traits=t;host->dentProp(0,2,{c.pos.x+c.size()[0]*.5f,c.pos.y,c.z+c.height()*.5f},{-1,0,0},900);frames(int(1.f/dt));
+    const float was=deep(c.dents),there=deep(guest->m_clutter[2].dents);
+    check(first>.006f&&std::fabs(first-mine)<.002f&&guest->doorDents(0,1).size()==host->doorDents(0,1).size()&&host->doorDents(0,1).size()==2&&was>.01f&&std::fabs(was-there)<.002f,"dents: a guest's round marks a door on the host, and what is bent on the host is bent for the guest ("+std::to_string(first*100).substr(0,4)+" cm, "+std::to_string(mine*100).substr(0,4)+"; a prop "+std::to_string(was*100).substr(0,4)+", "+std::to_string(there*100).substr(0,4)+")");}
+   host->m_chunks[0].world.batterDoor(1,500,true);frames(20);check(host->m_chunks[0].world.doors()[1].broken&&guest->m_world.doors()[1].broken&&!guest->m_world.doors()[1].burntOut,"a door battered down on the host is down for a guest");}
+  // What is spilt: there for him if it is there for the host, and not otherwise.
+  {const Point3 at{15.f,18.f,0.f};host->m_puddles.push_back({at,liquid::Kind::Oil,2e-4f,Game::puddleRadius(liquid::Kind::Oil,2e-4f),0});frames(int(1.f/dt));auto lies=[&](const Game& g){for(const auto& p:g.puddles())if(p.level==0&&p.kind==liquid::Kind::Oil&&length(Vec2{p.at.x-at.x,p.at.y-at.y})<.05f)return p.radius;return 0.f;};
+   const float there=lies(*guest);std::erase_if(host->m_puddles,[](const auto& p){return p.kind==liquid::Kind::Oil;});frames(int(1.f/dt));check(there>.05f&&std::fabs(there-Game::puddleRadius(liquid::Kind::Oil,2e-4f))<.01f&&lies(*guest)==0,"oil on the host's floor is on a guest's, and is gone when it is gone");}
+  // A guest on fire: it hurts him, he sees it, it goes where he goes, and it goes out.
+  {guest->m_god=false;until(int(12.f/dt),[&]{for(const auto& b:host->m_remoteBodies)if(b.id==gs)return b.body.health>60;return false;});host->m_match->placePlayer(gs,0,{15.f,20.f,0.f});frames(20);const float before=guest->m_player.health;const bool lit=host->igniteFlesh(heat::Flesh::Player,0,gs);frames(int(1.f/dt));bool about=false;for(const auto& f:guest->fires())about|=f.level==0&&length(Vec2{f.at.x,f.at.y}-guest->m_player.pos)<.02f;
+   frames(int(5.f/dt));const float after=guest->m_player.health;bool still=false;for(const auto& f:guest->fires())still|=f.kind==heat::Kind::Flame&&length(Vec2{f.at.x,f.at.y}-guest->m_player.pos)<.02f;
+   check(lit&&about&&after<before-8&&after>before-45&&!still&&!host->fleshAlight(heat::Flesh::Player,0,gs),"a guest on fire sees his own flames at his feet, is hurt by them and is out again ("+std::to_string(int(before))+" -> "+std::to_string(int(after))+", lit "+std::to_string(lit)+", about him "+std::to_string(about)+", still "+std::to_string(still)+")");}
   sh->leave();frames(10);playing.clear();
  }
  // ===== Co-op on several maps at once, and props from the host =====
@@ -794,6 +940,13 @@ bool Match::selfTest(std::ostream& report){
    host->m_chunks[2].enemies.clear();host->m_enemies.clear();frames(5);
    {guest.m_god=true;host->igniteClutter(2,0);frames(int(2.f/dt));int hf=0,gf=0;for(const auto& f:host->fires())hf+=f.level==2&&f.kind==heat::Kind::Flame;for(const auto& f:guest.fires())gf+=f.level==2&&f.kind==heat::Kind::Flame;
     check(hf>0&&gf==hf,"a fire on the guest's map burns for the guest with the host on another ("+std::to_string(gf)+" of "+std::to_string(hf)+" flames)");
+    // The curtain over that crate, on a map the host cannot see. West's hangs at the same coordinates and must not notice.
+    auto ash=[](const std::vector<float>* b){float n=0;if(b)for(float v:*b)n+=v;return b&&!b->empty()?n/float(b->size()):0.f;};
+    {auto& crate=host->m_chunks[2].clutter[0];crate.pos={12,8};crate.z=0;crate.velocity={};crate.heat={};frames(5);host->igniteClutter(2,0);}   // (it has been thrown about since)
+    until(int(12.f/dt),[&]{return ash(guest.clothBurnt(0))>.3f;});frames(int(.6f/dt));
+    const auto* on=host->clothsOn(2);const float there=ash(guest.clothBurnt(0));int fallen=0,holes=0;if(on)for(int b=0;b<on->front()->beads;++b)fallen+=on->front()->isGone(b);if(guest.clothRun(0))for(int b=0;b<guest.clothRun(0)->beads;++b)holes+=guest.clothRun(0)->isGone(b);
+    check(there>.3f&&holes>0&&fallen>0&&std::abs(holes-fallen)<=8,"a curtain over it, on a map the host is not on, catches and burns through on both machines ("+std::to_string(int(there*100))+"% gone, "+std::to_string(holes)+" / "+std::to_string(fallen)+" holes)");
+    check(host->clothCount()==1&&host->m_clothLevel==0&&ash(host->clothBurnt(0))==0,"the host's own curtain, at the same place on his map, does not");
     for(auto& c:host->m_chunks[2].clutter)c.heat={};frames(30);guest.m_god=false;}
    // --- A guest leaves a map alone: over the seam onto South, nobody pulled ---
    host->m_match->placePlayer(gs,0,{12.f,22.f,0.f});frames(20);
@@ -803,6 +956,21 @@ bool Match::selfTest(std::ostream& report){
    check(guest.m_player.pos.y>1.f&&guest.m_player.pos.y<9.f&&guest.hullFits(guest.m_player.pos,guest.m_player.z,guest.m_player.hullHeight()),"a second later the guest is where it walked to, in the open (not pulled back, not in a wall): "+std::to_string(guest.m_player.pos.x).substr(0,5)+", "+std::to_string(guest.m_player.pos.y).substr(0,5)+", z "+std::to_string(guest.m_player.z).substr(0,5));
    check(host->m_netKeep.size()>1&&host->m_netKeep[1]&&host->chunkResident(1)&&!host->m_netForeign.empty()&&host->m_netForeign[1],"the host keeps South resident and runs it");
    check(remote(*host,gs)&&remote(guest,0),"side by side on the grid, each still draws the other across the seam");
+   // --- A creature after a guest goes through the seam after them, and one after a guest does not leave with the host ---
+   {guest.m_god=true;host->m_player.pos={4.f,4.f};host->m_match->placePlayer(gs,0,{12.f,20.f,0.f});frames(20);
+    const size_t made=creatureOn(0,{12.f,14.f},kPi*.5f);bool chased=false;
+    for(int i=0;i<int(4.f/dt)&&!chased;++i){frames(1);const auto& e=host->m_enemies[made];chased=e.target==gs&&e.state==Enemy::State::Chase&&e.awareness>0;}
+    walk(guest,{0,1},3.f,1.6f,nullptr,nullptr,0);frames(6);
+    const auto& there=host->m_chunks[1].enemies;const bool after=guest.m_level==1&&host->m_level==0&&host->m_enemies.empty()&&there.size()==1&&there[0].alive&&there[0].target==gs;
+    bool in=false;for(int i=0;i<int(8.f/dt)&&!in;++i){frames(1);in=!there.empty()&&there[0].arrive<=0&&there[0].pos.y>0&&there[0].pos.y<24&&length(there[0].pos-guest.m_player.pos)<4.f;}
+    int seen=0;for(const auto& e:guest.m_enemies)seen+=e.alive;
+    check(chased&&after&&in&&seen==1,"a creature chasing a guest comes through the seam after them, with the host still on West (chased "+std::to_string(chased)+", handed on "+std::to_string(after)+", in "+std::to_string(in)+", the guest sees "+std::to_string(seen)+")");
+    host->m_chunks[1].enemies.clear();host->m_enemies.clear();
+    host->m_match->placePlayer(gs,0,{12.f,18.f,0.f});host->m_player.pos={16.f,23.4f};frames(20);
+    const size_t theirs=creatureOn(0,{12.f,15.f},kPi*.5f);{auto& e=host->m_enemies[theirs];e.state=Enemy::State::Chase;e.awareness=8;e.target=gs;e.targetSince=host->m_elapsed;}
+    host->m_player.pos={16.f,24.1f};host->crossChunkBoundary();
+    check(host->m_level==1&&host->m_enemies.empty()&&host->m_chunks[0].enemies.size()==1,"one chasing a guest stays with the guest when the host walks out");
+    host->m_chunks[0].enemies.clear();host->m_enemies.clear();host->m_match->placePlayer(0,0,{6.f,6.f,0.f});host->m_match->placePlayer(gs,1,{12.f,27.f,0.f});frames(20);guest.m_god=false;}
    // --- The host changes map: with follow off the guest stays; with COOPFOLLOW a guest on the map it left comes along ---
    host->m_match->placePlayer(0,2,{6.f,6.f,0.f});frames(30);
    check(host->m_level==2&&guest.m_level==1,"the host goes to the Annex; the guest stays on South");

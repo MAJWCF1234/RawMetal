@@ -1,3 +1,4 @@
+#include "../../GetUp.h"
 #include "../../../core/FrameProfile.h"
 #include "../../Game.h"
 #include "../../../core/PackedResource.h"
@@ -47,6 +48,7 @@ CleanupBodyFrame cleanupBodyFrame(int role,int clip,float phase){
 float cleanupAnimationDuration(ActorVisual visual,int clip){
  int role=cleanupActorBody(visual);if(role<0)return 0;const auto&table=cleanupBodyFrames()[size_t(role)];return clip>=0&&size_t(clip)<table.durations.size()?table.durations[size_t(clip)]:0;
 }
+Point3 cleanupPelvis(ActorVisual visual,int clip,float phase){const int role=cleanupActorBody(visual);if(role<0||clip<0)return {};return cleanupBodyFrame(role,clip,phase).pelvis;}
 // The fall clip read by the height of its shoulders: the first phase at which
 // they have come down to `lift` of the way from the floor pose to standing.
 // Other visuals (no baked frames) take the phase as the lift.
@@ -146,7 +148,7 @@ NpcWeaponPose Game::npcWeaponPoseAt(size_t actor,const ActorPose& pose,Point3 ta
 }
 NpcWeaponPose Game::npcWeaponPose(size_t actor)const{
  const auto&npc=m_friendlyActors.at(actor);const auto&track=npc.track();NpcWeaponPose weapon;
- if(npcIncapacitated(actor)||track.ai.mode!=ActorAiMode::Guard||!track.ai.armed||!autonomousActor(track)||npc.pose.clip==4||(track.deadState&&state(track.deadState)))return weapon;
+ if(npcIncapacitated(actor)||track.ai.mode!=ActorAiMode::Guard||!track.ai.armed||!autonomousActor(track)||npc.pose.clip==4||(getup::rising(track.visual,npc.pose.clip)&&npc.pose.phase<.86f)||(track.deadState&&state(track.deadState)))return weapon;
  auto get=[&](const char*field){return state(friendlyKey(actor,field));};float raise=get("weapon_raise")*.001f;
  bool engineering=track.ai.role==GuardSquadRole::Engineer&&(get("drone_windup")||get("drone_busy"));if(engineering)raise=0;
  // Hauled out at gunpoint (the hold): the pistol comes up into the player's

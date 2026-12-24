@@ -9,6 +9,7 @@
 #include <fstream>
 namespace retro {
 namespace {
+constexpr int GoodKey=101;   // something to use up, under its item name like the other quest things
 constexpr int FirstWeaponKey=1000,FirstAmmoKey=2000,MedkitKey=2,QuestKey=100;
 std::string placeState(const Game::InvItem& it){
  if(it.quest)return "inv_cell_q"+std::to_string(it.quest);
@@ -31,8 +32,11 @@ std::vector<Game::InvItem> Game::inventoryItems()const{
  weapons([&](const WeaponDef& def){
   const int n=m_player.pool(def.id).total;if(n<=0)return;
   InvItem it;it.key=FirstAmmoKey+int(def.id);it.count=n;it.w=it.h=1;it.weight=n*.02f;it.name=std::string(def.cycle.caliber)+" ROUNDS";it.text=std::string("For the ")+def.label+". Total includes loaded rounds.";items.push_back(it);});
+ for(const auto* t:goods()){const int n=goodsCarried(m_netSlot,t->id)+questItemCount(t->id);if(n<=0)continue;
+  InvItem it;it.key=GoodKey;it.quest=t->id;it.count=n;it.w=it.h=1;it.weight=t->weight*n;it.name=t->name;it.text=t->text;it.look=t->look;it.verb=t->mends&&crewRule()?"":t->verb.empty()?"USE":t->verb;items.push_back(it);}
  for(const auto& q:m_questItems){
   if(q.id==HandgunItem||q.id==MachinePistolItem||q.id==SniperItem)continue;
+  if(const auto* t=itemText(q.id);t&&t->use())continue;   // up there already, with the bought ones
   InvItem it;it.key=QuestKey;it.quest=q.id;it.count=q.count;it.w=it.h=1;it.weight=.1f*q.count;it.name=questItemName(q.id);it.text="Kept for the job it belongs to.";
   for(int level=0;level<chunkCount();++level){const World& w=level==m_level?m_world:m_chunks[size_t(level)].world;
    if(const auto* map=w.mapData())for(const auto& t:map->itemTexts)if(t.id==q.id){it.name=t.name;it.text=t.text;it.weight=t.weight*q.count;}}
@@ -61,7 +65,11 @@ Game::InvRect Game::inventoryRect(const InvItem& it){
 }
 void Game::useItem(const InvItem& it){
  if(it.weapon){const WeaponId id=WeaponId(it.key-FirstWeaponKey);equipWeapon(it.held?WeaponId::Fists:id);return;}
- if(it.key==MedkitKey&&m_medkits>0&&m_player.health<100){--m_medkits;m_player.health=std::min(100.f,m_player.health+35);sound(Sound::Pickup,.6f);}
+ if(it.key==GoodKey){if(it.verb.empty()){m_pickupNotice="FOR WHOEVER IS BLEEDING";m_pickupNoticeTime=2;}else useGood(it.quest);return;}
+ if(it.key==MedkitKey&&crewRule()){m_pickupNotice="MEDKITS ARE FOR TEAMMATES";m_pickupNoticeTime=2;return;}
+ if(it.key==MedkitKey&&m_medkits>0&&m_player.health<100){
+  if(m_netScriptsOff){net::NetHand h;h.kind=net::NetHand::Kind::Mend;h.actor=m_netSlot;m_netHands.push_back(h);}   // the host keeps our health: tell it, or the next hit takes the lot back
+  --m_medkits;m_player.health=std::min(100.f,m_player.health+35);sound(Sound::Pickup,.6f);}
 }
 // Where a dragged thing would land: its top-left cell, the nearest to where its picture is (field.js placeHere),
 // kept inside the grid while the pointer is over it.

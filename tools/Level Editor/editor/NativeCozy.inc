@@ -53,6 +53,22 @@
       return {}; // "0 a still" explains one value of a number
     return out;
   }
+  // "Does: walk / run / wait": the words are the values.
+  static std::vector<std::pair<std::string, std::wstring>> wordChoices(const std::wstring &label) {
+    std::vector<std::pair<std::string, std::wstring>> out;
+    const size_t colon = label.find(L": ");
+    if (colon == std::wstring::npos || label.find(L" / ", colon) == std::wstring::npos) return out;
+    for (size_t from = colon + 2; from < label.size();) {
+      const size_t to = label.find(L" / ", from);
+      std::wstring word = label.substr(from, to == std::wstring::npos ? to : to - from);
+      from = to == std::wstring::npos ? label.size() : to + 3;
+      if (word.empty() || !std::all_of(word.begin(), word.end(), [](wchar_t c) { return c >= L'a' && c <= L'z'; })) return {};
+      const std::string value = utf8(word);
+      word[0] = wchar_t(towupper(word[0]));
+      out.emplace_back(value, word);
+    }
+    return out;
+  }
   static bool wordyField(const std::string &name) {
     for (const char *word : {"state", "name", "label", "text", "line", "speaker", "voice", "key", "code", "sound", "faction",
                              "style", "symbol", "title", "sky", "script", "models", "colour", "event", "locked", "needs"})
@@ -77,6 +93,8 @@
     for (auto stop : {L"; ", L": "})
       if (auto cut = d.title.find(stop); cut != std::wstring::npos && cut)
         d.title.resize(cut);
+    if (!wordChoices(label).empty())
+      d.title.resize(label.find(L": "));
     while (!d.title.empty() && d.title.back() == L' ')
       d.title.pop_back();
     if (auto open = label.find(L'('); open != std::wstring::npos) {
@@ -86,12 +104,50 @@
     const auto *range = fieldRangeFor(kindName, key.empty() ? field : -1, key);
     double v = 0;
     const bool number = wholeText(value, v);
+    if (key == "respawn") {
+      d.choices = pickupWaits();
+      if (std::any_of(d.choices.begin(), d.choices.end(), [&](auto &c) { return c.first == value; })) {
+        d.mode = Dial::Choice;
+        return d;
+      }
+      d.choices.clear(); // a time of their own: an ordinary bar, in seconds
+    }
+    // Water going somewhere: how hard, and which way on the plan. A strength of their own is an ordinary bar.
+    if (key == "current" || (key == "heading" && kindName == "WATER") || key == "air" || key == "rails" || key == "throws" || key == "battered" ||
+        key == "bars" || key == "zoom" || key == "zoomto") {
+      if (key == "current")
+        d.choices = {{"0", L"Still"}, {"0.6", L"Gentle"}, {"1.4", L"Strong"}, {"2.6", L"Fierce"}};
+      else if (key == "heading")
+        d.choices = {{"0", L"\u2192 Right"}, {"90", L"\u2193 Down"}, {"180", L"\u2190 Left"}, {"270", L"\u2191 Up"}};
+      else if (key == "throws")
+        d.choices = {{"no", L"Never"}, {"yes", L"Now and then"}, {"often", L"Every chance it gets"}};
+      else if (key == "battered")
+        d.choices = {{"0", L"As new"}, {"1", L"Knocked about"}, {"2", L"A wreck"}};
+      else if (key == "bars")
+        d.choices = {{"yes", L"Black bars"}, {"no", L"The whole screen"}};
+      else if (key == "zoom" || key == "zoomto")
+        d.choices = {{"0.7", L"Wide"}, {"1", L"As the eye sees"}, {"1.8", L"Closer"}, {"3", L"Close up"}};
+      else if (key == "air")
+        d.choices = {{"yes", L"Air"}, {"none", L"Nothing to breathe"}};
+      else
+        d.choices = {{"both", L"Both"}, {"left", L"Left"}, {"right", L"Right"}, {"none", L"None drawn"}};
+      if (value.empty() || std::any_of(d.choices.begin(), d.choices.end(), [&](auto &c) { return c.first == value; })) {
+        d.mode = Dial::Choice;
+        return d;
+      }
+      d.choices.clear();
+    }
     if (key == "eyeshine") {
       d.choices = {{"off", L"No"}, {"ffb347", L"Amber"}, {"7dff8a", L"Green"}, {"ff4a3c", L"Red"}, {"8fc4ff", L"Blue"}, {"ffffff", L"White"}};
       if (value.empty() || std::any_of(d.choices.begin(), d.choices.end(), [&](auto &c) { return c.first == value; }))
         d.mode = Dial::Choice;
       else
         d.choices.clear(); // a colour of their own: leave it typed
+      return d;
+    }
+    if (auto worded = wordChoices(label); !worded.empty() && (value.empty() || std::any_of(worded.begin(), worded.end(), [&](auto &c) { return c.first == value; }))) {
+      d.choices = std::move(worded);
+      d.mode = Dial::Choice;
       return d;
     }
     if (!number && !value.empty())
@@ -475,6 +531,7 @@
     auto require = [](bool ok, const char *what) { if (!ok) throw std::runtime_error(what); };
     // Labels that hide a list give it up; labels that hold a range keep it.
     require(wordedValues(L"Looks like (0 screen, 1 letter, 2 note, 3 sticky)").size() == 4, "a list of values was not read out of its label");
+    require(wordChoices(L"Does: walk / run / wait").size() == 3 && wordChoices(L"Balcony edge material (LAYER) / broken edge (BREACH)").empty(), "a list of words was not read out of its label");
     require(wordedValues(L"Murk (0 clear - 1 black)").empty() && wordedValues(L"Team (0 anyone, 1 to 4)").empty() &&
             wordedValues(L"Turn (degrees; 0 east, 90 south)").empty(), "a range was taken for a list of values");
     require(dialFor("LEAD", 0, "live", {}, "1", L"Shocks (1 yes)").mode == Dial::Switch, "a yes/no is not a switch");

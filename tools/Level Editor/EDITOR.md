@@ -111,9 +111,11 @@ in `.build/interaction/connect-*.bmp`); `--editing-test` runs it too.
 browser's Shapes page shows every kind with its picture, in six groups: Walls &
 openings, Supports, Roofs & slabs, Stairs & steps, Details and New shapes (the
 roof wedge, spire, pyramid roof, spiral stair, culvert, buttress, bevelled block,
-eight-sided pillar, curved wall and catwalk). The kinds, plain names and usual
+eight-sided pillar, curved wall, catwalk and ladder). The kinds, plain names and usual
 sizes are `src/world/PrimitiveKinds.h`, the engine's own table.
 
+- A **ladder** climbs. Put its back to the wall and make it as tall as the ledge (or the hatch) it leads to; it needs nothing
+  else. Rails: None drawn leaves only the climbing, to lay over a ladder model that is already there.
 - A click places the shape at its usual size; a drag sizes it from the corner
   pressed, with a ghost showing its outline, the way it faces and its size.
   Sizes snap softly to ones a player reads as right (1.2 m doors, 2.2 m heads,
@@ -130,6 +132,15 @@ sizes are `src/world/PrimitiveKinds.h`, the engine's own table.
 - `--shape-test` runs it alone (`native-editor-shape-test.txt`, pictures
   `.build/interaction/shape-palette.bmp` and `shape-handle-drag.bmp`);
   `--editing-test` runs it too.
+
+### Water that runs, and rooms without air
+
+A picked **Water** has **Current** (Still, Gentle, Strong, Fierce, or your own figure under Advanced) and **Runs toward** (an
+arrow on the plan). It carries whoever swims or wades in it, everything that floats, and the picture of the water. Water
+deeper than 1.35 m is swum, not walked; 45 seconds is a breath. A picked **Place name** area has **Air**: "Nothing to breathe"
+spends the same breath on dry land, and **Air comes on with** names the switch (a state) that starts the pumps.
+
+A picked guard has **Knocked over**: gets up after a few seconds, straight back up, takes his time, or stays down.
 
 ### Glass and window walls
 
@@ -229,7 +240,14 @@ of the wall you press on at chest height. **Clean**, or Alt with any of the othe
 included. One Ctrl+Z takes a stroke back.
 
 The marks are `WEAR` records (docs/Systems/map-format.md), and the engine fits them to the room: dirt gathers in corners,
-cracks at edges and doorways, damp rises from the floor and runs down walls, rust bleeds from what is bolted up. A map
+cracks at edges and doorways, damp rises from the floor and runs down walls, rust bleeds from what is bolted up.
+
+What you paint arrives while you watch: cracks run out from the middle of the brush, dirt gathers, damp creeps, and wiping
+takes it back quicker than it came. Plants from the Growth brush come up out of the floor one after another. It is only in
+the 3D view, and only while **Air moves, paint grows in** is ticked in the Light menu (without it the finished map is there at once). The map keeps
+how it ends, and Play always starts from that.
+
+A map
 holds 512 wear marks across all kinds. `--weather-test` (`NativeWeatherTool.inc`, `NativeWeatherRegression.inc`); the
 `weather` line of a `--shots` script paints a stroke.
 
@@ -394,8 +412,8 @@ window gates. A picked emitter shows its carry (or its box) in the 3D view.
 
 The picture is the engine's: emitters show in the 3D view and move there, since
 the builder runs the game's clock between edits (smoke rises, steam drifts,
-sparks spit, water ripples; nothing else moves). **Light ▾ > Air moves between
-edits** holds it still. A gated emitter shows once its switch is set
+sparks spit, water ripples, and what you paint grows in; nothing else moves). **Light ▾ > Air moves, paint
+grows in** holds it still. A gated emitter shows once its switch is set
 (Simulate, F6, or play).
 
 ### Light view and Rebake
@@ -463,6 +481,11 @@ picture; play over the shoulder; cameras, the list and a render). Its pictures
 are in `.build/interaction`: `air-plan.bmp`, `air-a.ppm` and `air-b.ppm` (the
 air moving), `light-0.ppm` to `light-3.ppm`, `third-person.ppm`,
 `first-person.ppm`, `films-plan.bmp` and the frames in `Film test film`.
+
+**Showing it to the player.** Give a camera a state in **Show the player when** and the game shows its move when that state
+turns on, once: the player stands still, nothing hurts them, and Jump skips it. Cameras on the same state play in the order
+they stand in the list; one that starts where the last ended carries straight on, any other is a cut. **Zoom**, **Zoom to**
+and **Black bars** dress it. It never plays in VR, and in a match each player sees it for themselves.
 
 ### Raw Metal Filmmaker
 
@@ -546,7 +569,8 @@ left and right a door along X. A drag runs along the gap, across or down the
 plan. **R** turns the door the tool is about to fit; the right pane chooses
 whether it slides or swings. Pick a door and **R** (or Turn) turns it a quarter
 about its centre, hinge and swing side with it; the boxes under Turn choose
-**Opens by** (slides, swings), **Stands** (along X, along Y), **Swings to** and
+**Opens by** (slides, swings), **Made of** (steel, bars, a painted panel, or
+for a door that swings, wood, which burns: field 18), **Stands** (along X, along Y), **Swings to** and
 **Hinge at**, one Ctrl+Z each. Entry and exit doors stay along X. The plan
 draws a swinging door as its leaf standing open from the hinge block, with the
 arc its latch sweeps. Turn copy, Flip copy, group turns and floor turns carry
@@ -560,6 +584,15 @@ The plan marks the lock beside the latch post, draws a door that breaks down
 with a dashed, cracked leaf, and an ajar leaf at its angle. `--editing-test`
 drives all of it and leaves the plan picture in
 `.build/interaction/doors-plan.bmp`.
+
+### Things that get thrown, and things that are bent
+
+A picked creature has **Throws things** (Never, Now and then, Every chance it gets). Left alone, its kind decides. It needs
+loose props near it that it can lift, so leave some.
+
+A picked metal prop or steel door has **Battered** (As new, Knocked about, A wreck): dents that are there when the map opens,
+the same ones every time. The game adds its own as things are dropped, shot, thrown and blown up. Wood, bars and the ground
+do not bend. **Takes dents** (`bends`, under Add a field) turns it on or off for one prop.
 
 ### Creatures that hunt (v1.4.0)
 
@@ -582,6 +615,9 @@ Both raw fields stay under Advanced. `--editing-test` drives both boxes, the
 plan line, deletion and Undo through the real controls
 (`native-editor-interaction-test.txt`); `--demo 11` shows a Chimera after a
 scientist.
+
+### What next: places to decide (`editor/NativeDecisionTool.inc`)
+People, **What next**. The first click puts down a point: a ring on the floor where computer players, guards or creatures stop to think ("For" says which). After that each click adds something they can do from there: walk, run, wait, hide, look, or carry on. "How often" weighs it, or keeps it for the hurt, the hunting or the calm. Lines join the point to its flags in the plan and in the 3D view. Pick a flag first to add to its point; pick **A new point** to start another. Drag anything to move it. A deleted point leaves its flags, and the next point put down takes them in. The records are DECISION and CHOICE (docs/Systems/map-format.md); `--multiplayer-test` checks the tool.
 
 ### Parts palette pictures
 
@@ -832,6 +868,8 @@ The window explains itself; nothing here needs reading to make a room.
 - Play is in the picture, at once: F5 or Tab drops you at the plan pointer (or
   where the 3D camera is), Shift+F5 at the map's start. Escape returns to the
   view you were building in, with the camera and selection where they were.
+- Health & ammo has a Comes back list (Never, half a minute to half an hour); the
+  picked pickup shows the same row, and Advanced takes any number of seconds.
 - Every tool makes one native record: Lamp, Sign, Furniture, Loose prop,
   Shape, Computer, Creature, Health & ammo, Smoke (click); Block, Water, Stairs,
   Hazard, Place name, Trigger, Darkness, Crusher, Glass, Grass & dirt, Flatten

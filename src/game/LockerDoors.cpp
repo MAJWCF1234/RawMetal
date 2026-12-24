@@ -191,6 +191,8 @@ const std::vector<Player>& Game::titleCameras()const{
  return m_titleCams;
 }
 Player Game::view()const{
+ if(m_photo.on)return cameraBody(m_photo.now);if(m_shot.on&&!m_titleScreen)return cameraBody(cameraAt(m_shot.keys,m_shot.time));
+ if(crewWatching()&&!m_vrInputActive)return watchBody();
  if(m_titleScreen&&!m_vrInputActive){const auto& cams=titleCameras();if(size_t(m_holo.camera)<cams.size())return cams[size_t(m_holo.camera)];}
  Player v=m_player;if(dead()||m_vrInputActive)return v;
  const auto&fixtures=m_world.fixtures();const int hidden=hiddenLocker();

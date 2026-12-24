@@ -488,10 +488,10 @@ AMBIENT|0|pa_access_denied|14.918|2.1|-999|0.5|18|1|126|80
 AMBIENT|0|pa_unauthorized|3.282|7.3|-999|0.5|18|1|112|80
 AMBIENT|0|pa_access_denied|3.282|7.3|-999|0.5|18|1|143|80
 TIMED_SEQUENCE|0|rf_intake_clock|rf_intake_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|rf_intake_radio|rf_intake_sweep|8.8|1|15.2|3.15|-100|100|20000|13000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|rf_intake_radio|rf_intake_sweep|8.8|1|15.2|3.15|-100|100|26192|18200|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|rf_intake_alarm|rf_intake_alarm_done|-2|-2|-1|-1|-100|100|20000|20000|900|20000|42|0.55|1|0|12|10|-9
 TIMED_SEQUENCE|0|rf_intake_page|rf_intake_page_done|-2|-2|-1|-1|-100|100|6000|6000|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|rf_intake_film_loud|rf_intake_film_loud_done|-2|-2|-1|-1|-100|100|9000|9000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|rf_intake_film_loud|rf_intake_film_loud_done|-2|-2|-1|-1|-100|100|10410|10110|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|rf_intake_film|rf_intake_film_cycled|0|0|24|24|-100|100|24000|24000|0|16000|2|0.5|0.65|1
 ACTOR|0|rf_intake_clock|4|1.6|0|0|0
 ACTOR_AI|0|0|3||1.3|2|6
@@ -555,14 +555,14 @@ ACTOR_KEY|0|3|60000|14.6|14.9|-12|3.1415927|0|1|-1
 ACTOR|0|rf_intake_clock|0|1.7|0|0|4
 ACTOR_KEY|0|4|0|5.7|5.45|-12|1.2|4|1|-1
 ACTOR_KEY|0|4|60000|5.7|5.45|-12|1.2|4|1|-1
-SEQUENCE_CUE|0|rf_intake_radio|800|26|12.4|13.2|0.6|1|INVESTIGATOR (RADIO): Intake detail. Report.|-10.8|inv_intake_1
-SEQUENCE_CUE|0|rf_intake_radio|3800|26|12.4|13.2|0.6|1|RADIO: Intake holding, sir. We heard the great door go.|-10.8|rf_intake_lead_1
-SEQUENCE_CUE|0|rf_intake_radio|7600|26|12.4|13.2|0.6|1|INVESTIGATOR (RADIO): Then someone opened it. Sweep the booths. Anyone without a band is exposed.|-10.8|inv_intake_2
-SEQUENCE_CUE|0|rf_intake_radio|12200|26|12.4|13.2|0.6|1|RADIO: ...Copy. Booths. Move.|-10.8|rf_intake_lead_2
-SEQUENCE_CUE|0|rf_intake_radio|15600|26|12.4|13.2|0.6|1|INVESTIGATOR (RADIO): And Intake. If it is one of ours, it is still exposed.|-10.8|inv_intake_3
-SEQUENCE_CUE|0|rf_intake_page|200|43|4.8|9.2|0.7|1|PA: TIER TWO STAFF TO THE INTAKE DESK.|-9.5|rf_intake_pa|12
-SEQUENCE_CUE|0|rf_intake_film_loud|300|24|22.5|9.8|1|1|FILM: WELCOME TO ENERGY RESEARCH. YOUR WORK POWERS THE WORLD.|-10.4|rf_intake_film_1|12
-SEQUENCE_CUE|0|rf_intake_film_loud|4700|24|22.5|9.8|1|1|FILM: EVERY SHIFT BELOW BRINGS LIGHT ABOVE. WEAR YOUR BAND.|-10.4|rf_intake_film_2|12
+SEQUENCE_CUE|0|rf_intake_radio|800|26|12.4|13.2|0.6|1|INVESTIGATOR (RADIO): Intake team. Report, please.|-10.8|inv_intake_1
+SEQUENCE_CUE|0|rf_intake_radio|3800|26|12.4|13.2|0.6|1|RADIO: We're holding Intake, sir. We just heard the big door open.|-10.8|rf_intake_lead_1
+SEQUENCE_CUE|0|rf_intake_radio|7900|26|12.4|13.2|0.6|1|INVESTIGATOR (RADIO): Then somebody came through it. Search the booths. Anyone who isn't wearing a wristband has been exposed. You know what that means.|-10.8|inv_intake_2
+SEQUENCE_CUE|0|rf_intake_radio|17400|26|12.4|13.2|0.6|1|RADIO: Copy, sir. Check the booths. Go.|-10.8|rf_intake_lead_2
+SEQUENCE_CUE|0|rf_intake_radio|20800|26|12.4|13.2|0.6|1|INVESTIGATOR (RADIO): One more thing. If it's somebody you know, it makes no difference.|-10.8|inv_intake_3
+SEQUENCE_CUE|0|rf_intake_page|200|43|4.8|9.2|0.7|1|PA: TIER TWO STAFF, PLEASE REPORT TO THE INTAKE DESK.|-9.5|rf_intake_pa|12
+SEQUENCE_CUE|0|rf_intake_film_loud|300|24|22.5|9.8|1|1|FILM: WELCOME TO ENERGY RESEARCH! WHERE YOUR WORK POWERS THE WORLD!|-10.4|rf_intake_film_1|12
+SEQUENCE_CUE|0|rf_intake_film_loud|5150|24|22.5|9.8|1|1|FILM: AND REMEMBER, YOUR WRISTBAND KEEPS YOU SAFE. SO NEVER TAKE IT OFF!|-10.4|rf_intake_film_2|12
 SEQUENCE_CUE|0|rf_intake_film|500|24|22.5|9.8|0.25|1||-10.4
 EMITTER|0|11.22|6.9|-11|0|0.75|0.3|0.35714287|0.06|0.8|34|2|0.55||||4.2|2.6|0.14885461
 EMITTER|0|1.151|12|-10.416659|0.7|0|-0.35|0.21964318|0.01|0|24|3|0.95
@@ -571,6 +571,7 @@ PICKUP|0|1|21.4|3.3|-12
 PICKUP|0|0|5.6|9.2|-12
 PICKUP|0|0|18.3|19.2|-12
 PICKUP|0|2|18.85|15.2|-12
+PICKUP|0|10|5.13|15.37|-11.220|item=volt_mine
 CLUTTER|0|7|5|1.22|-11.25|-0|30|0.5|0.4|0.42|0|0|#0
 CLUTTER|0|7|5.92|1.22|-11.25|-0|30|0.5|0.4|0.42|0|0|#0
 CLUTTER|0|7|4.95|1.21|-10.46|-0|30|0.5|0.4|0.42|0|0|#0

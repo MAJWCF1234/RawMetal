@@ -75,6 +75,16 @@ Clutter* Match::propById(int level,std::uint32_t id,int* found,std::size_t* inde
 
 // ----- The host -----
 void Match::hostProps(float dt){
+ // Where the VR players' hands are, from their last reports: loose things give way to them (Game::addNetReaches).
+ {auto& reaches=m_game.m_netReaches;std::vector<Game::NetReach> next;
+  for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i==m_selfSlot||!s.used||!s.ready||!s.spawned||!s.haveState||!s.alive||!s.latest.vr)continue;
+   const auto& st=s.latest;const Vec2 o=origin(st.level);
+   for(int k=0;k<2;++k){const auto& hand=st.pose.hands[size_t(k)];if(!hand.tracked)continue;Game::NetReach r;r.id=i;r.hand=k;r.level=st.level;
+    r.at=Point3{st.world.x-o.x,st.world.y-o.y,st.world.z}+hand.wrist+hand.forward*.07f;r.now=r.at;
+    // A jump is no stroke through what lies between.
+    for(const auto& old:reaches)if(old.id==i&&old.hand==k&&old.level==r.level){const Point3 from=old.stepped?old.now:old.at,d=r.at-from;if(d.x*d.x+d.y*d.y+d.z*d.z<.36f)r.now=from;}
+    next.push_back(r);}}
+  reaches=std::move(next);}
  Game& g=m_game;const int maps=g.chunkCount();
  if(int(m_spawnedProps.size())!=maps){m_spawnedProps.assign(size_t(maps),0);m_panesSeen.assign(size_t(maps),std::size_t(-1));}
  for(int l=0;l<maps;++l){if(!g.chunkResident(l))continue;auto& list=l==g.m_level?g.m_clutter:g.m_chunks[size_t(l)].clutter;
@@ -208,7 +218,10 @@ bool Match::handlePropState(int slot,unsigned type,wire::Reader& r){
   if(r.bad||slot<0||level>=g.chunkCount())return true;
   int found=-1;std::size_t index=0;Clutter* c=propById(level,id,&found,&index);if(!c||c->broken)return true;
   if(found==g.m_level&&int(index)==g.m_heldClutter)return true;   // the host's own hand has it
-  const Vec2 shift=g.chunkOffset(level)-g.chunkOffset(found);setPose(*c,{at.x+shift.x,at.y+shift.y,at.z},q);still(*c);c->netHolder=slot;
+  const Vec2 shift=g.chunkOffset(level)-g.chunkOffset(found);const Clutter was=*c;setPose(*c,{at.x+shift.x,at.y+shift.y,at.z},q);still(*c);c->netHolder=slot;
+  // Heavy enough to shoulder people aside with: here too, or he would only step back on the carrier's own machine. The
+  // prop itself stays where the hand says (a copy goes through the sweep).
+  if(was.netHolder==slot&&was.mass()>=8&&m_mode==Mode::Coop){Clutter carried=*c;Game::ChunkFrame frame(g,found);if(g.m_level==found)g.pushBodiesFromCarried(carried,was);}
   auto& s=m_slots[size_t(slot)];s.carryId=id;s.carryAt=m_clock;
   if(std::none_of(m_carried.begin(),m_carried.end(),[&](const PropCarried& k){return k.id==id;}))m_carried.push_back({found,id,slot});
   return true;
@@ -253,6 +266,7 @@ bool Match::handlePropEvent(int slot,unsigned type,wire::Reader& r){
   if(type==PropKnock){
    int level=0;const std::uint32_t id=readId(r,level);const int kind=int(r.u8());Point3 at,v;at.x=r.f32();at.y=r.f32();at.z=r.f32();v.x=r.f32();v.y=r.f32();v.z=r.f32();const float amount=r.f32();
    if(r.bad||level>=g.chunkCount())return true;
+   if(kind==2){if(std::isfinite(at.x+at.y+at.z+v.x+v.y+v.z)&&std::isfinite(amount)&&g.chunkResident(level))g.dentDoor(level,at,v,std::clamp(amount,0.f,400.f),.13f);return true;}
    int found=-1;std::size_t index=0;Clutter* c=propById(level,id,&found,&index);if(!c||c->broken)return true;
    const Vec2 shift=g.chunkOffset(level)-g.chunkOffset(found);at.x+=shift.x;at.y+=shift.y;
    const float size=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);if(!std::isfinite(size)||!std::isfinite(amount))return true;

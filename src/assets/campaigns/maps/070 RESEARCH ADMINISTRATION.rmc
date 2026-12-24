@@ -739,22 +739,22 @@ ACTOR_FACTION|0|3|5|
 ACTOR_TALK|0|3|rf_dir_hello
 ACTOR_KEY|0|3|0|2.6|7.05|-9|1.9|0|0|-1
 ACTOR_KEY|0|3|60000|2.6|7.05|-9|1.9|0|1|-1
-SEQUENCE_CUE|0|rf_admin_scene|2500|26|7.6|11.9|0.7|1|INVESTIGATOR: Every card from Energy Diagnostics. Bag them.|-10.4|inv_admin_1
-SEQUENCE_CUE|0|rf_admin_scene|6000|26|12.95|9.3|0.6|1|CLEANUP: Sir.|-10.4|rf_admin_door_1
-SEQUENCE_CUE|0|rf_admin_scene|9500|26|7.6|11.9|0.7|1|INVESTIGATOR: The rest of this floor can burn with the building.|-10.4|inv_admin_2
-SEQUENCE_CUE|0|rf_admin_scene|15400|26|9.15|14.6|0.7|1|INVESTIGATOR: Not this one. This one comes with me.|-10.4|inv_admin_3
+SEQUENCE_CUE|0|rf_admin_scene|2150|26|7.6|11.9|0.7|1|INVESTIGATOR: Every card from Energy Diagnostics. Take them all.|-10.4|inv_admin_1
+SEQUENCE_CUE|0|rf_admin_scene|6000|26|12.95|9.3|0.6|1|CLEANUP: Yes, sir.|-10.4|rf_admin_door_1
+SEQUENCE_CUE|0|rf_admin_scene|9500|26|7.6|11.9|0.7|1|INVESTIGATOR: The rest can burn. By tomorrow, none of these people ever worked here.|-10.4|inv_admin_2
+SEQUENCE_CUE|0|rf_admin_scene|15400|26|9.15|14.6|0.7|1|INVESTIGATOR: Not this one. I'll keep this one myself.|-10.4|inv_admin_3
 SEQUENCE_CUE|0|rf_admin_scene|21100|28|6.8|19.1|0.8|1||-10.8
 SEQUENCE_CUE|0|rf_admin_exit|4100|28|6.8|19.1|0.7|1||-10.8
-DIALOGUE|0|rf_dir_hello|RESEARCH DIRECTOR|Are they still down there? You're not his. He sends two.|
+DIALOGUE|0|rf_dir_hello|RESEARCH DIRECTOR|Are they gone? You're not one of his. His people come in pairs.|
 DIALOGUE_REPLY|0|rf_dir_hello|The clearance desk wants your card.|rf_dir_card||1|rf_admin_card||
 DIALOGUE_REPLY|0|rf_dir_hello|He took LAB 4's card. Why her?|rf_dir_lab4||1|rf_dir_heard_lab4||
 DIALOGUE_REPLY|0|rf_dir_hello|The tier two list. That was you.|rf_dir_list||1|rf_dir_heard_list||
 DIALOGUE_REPLY|0|rf_dir_hello|Stay down. I'm going.|||1|||
-DIALOGUE|0|rf_dir_card|RESEARCH DIRECTOR|Countersign. Thirty years for that word. Take it. The desk reads it as me, and I'm already on his list.|
+DIALOGUE|0|rf_dir_card|RESEARCH DIRECTOR|My director's card. Take it. Put it in the clearance desk and it'll think you're me. It's no use to me now. I'm on his list as well.|
 DIALOGUE_REPLY|0|rf_dir_card|Thanks.|||1||rf_admin_card=1|
-DIALOGUE|0|rf_dir_lab4|RESEARCH DIRECTOR|Energy Diagnostics. Tier two. Medical put her in red at two fifteen. He asked for her by name. I didn't ask why.|
+DIALOGUE|0|rf_dir_lab4|RESEARCH DIRECTOR|From Energy Diagnostics, yes. At two fifteen, Medical gave her a red band. Then he came in and asked for her by name. I should have asked him why.|
 DIALOGUE_REPLY|0|rf_dir_lab4|Back.|rf_dir_hello||1||rf_dir_heard_lab4=1|
-DIALOGUE|0|rf_dir_list|RESEARCH DIRECTOR|The board's list. I chaired the board. Ninety days between screenings. It read well in a quarter.|
+DIALOGUE|0|rf_dir_list|RESEARCH DIRECTOR|Yes. I signed it. We knew the ore was making people sick, so we tested them less often. It looked good in the quarterly report.|
 DIALOGUE_REPLY|0|rf_dir_list|Back.|rf_dir_hello||1||rf_dir_heard_list=1|
 EMITTER|0|14.6|13.4|-11.65|0.55|0.55|5.0000005|0.083333336|0.013|0.004|64|4
 STAIR|0|21|5|23|8.8|-12|-9|16|1|0
@@ -764,6 +764,8 @@ PICKUP|0|0|2.5|18.2|-12
 PICKUP|0|1|13|4.2|-9
 PICKUP|0|1|2.4|6.6|-9
 PICKUP|0|2|9.85|7|-12
+PICKUP|0|10|3.18|3.24|-8.095|item=detta_beer
+PICKUP|0|10|10.19|14.62|-11.220|item=field_meal
 CLUTTER|0|7|12.55|7.4|-12|-12.55|203|0.555|0.645|1.035|0|0|#0
 CLUTTER|0|7|20.45|5.6|-12|-20.45|203|0.555|0.645|1.035|0|0|#0
 CLUTTER|0|7|20.4|15.4|-12|-20.4|203|0.555|0.645|1.035|0|0|#0

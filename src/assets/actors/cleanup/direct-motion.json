@@ -7,7 +7,7 @@
       "vertices": 2472,
       "corners": 14628,
       "samples": 69,
-      "total_samples": 215,
+      "total_samples": 317,
       "clips": [
         {
           "clip": 0,
@@ -110,13 +110,47 @@
           "max_finger_temporal_motion_m": 5.212344957384597e-07,
           "max_pose_transfer_error": 0.00014457106590270996,
           "max_loop_closure_m": 0.00102432617853529
+        },
+        {
+          "clip": 6,
+          "file": "source-assets/mixamo-motion/assault-direct/special/getting-up-getting-up-from-back.fbx",
+          "sha256": "60e9cba4a9c7fe96b3bd04e9c41d7beccd2e804a147d186ecfc4a2b4a717ae5b",
+          "source_fps": 24.0,
+          "source_first_frame": 58.599999999999994,
+          "source_last_frame": 145.0,
+          "duration_seconds": 3.6,
+          "loop": false,
+          "samples": 45,
+          "max_quantization_error_m": 0.0008580142422984701,
+          "max_hand_motion_m": 1.5395474323462526,
+          "max_finger_motion_m": 0.13271757263276637,
+          "max_finger_temporal_motion_m": 0.13234866710614882,
+          "max_pose_transfer_error": 0.0001688152551651001,
+          "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 7,
+          "file": "source-assets/mixamo-motion/assault-direct/special/getting-up-getting-up-from-stomach.fbx",
+          "sha256": "0afae1ffea475896e8b062b2428c243ff5764a105fcd1d97ea25c76d89eca6d5",
+          "source_fps": 24.0,
+          "source_first_frame": 37.0,
+          "source_last_frame": 147.39999999999998,
+          "duration_seconds": 4.599999999999999,
+          "loop": false,
+          "samples": 57,
+          "max_quantization_error_m": 0.0008597510162730303,
+          "max_hand_motion_m": 1.2861033061878289,
+          "max_finger_motion_m": 0.13455639463304342,
+          "max_finger_temporal_motion_m": 0.1122854787394505,
+          "max_pose_transfer_error": 0.00017067044973373413,
+          "max_loop_closure_m": 0.0
         }
       ],
       "base_file": "source-assets/mixamo-motion/assault-direct/basic-shooter-pack/assault-full-fingers.fbx",
       "base_sha256": "dddf35a074e55bdeca41c8366005ca11a4fbe65ba4804df405080254377eb4f0",
       "output_sha256": {
         "assault.obj": "65972f4e58e01633d32517f9960e5c63d704e37774d6d4871e0114b76ca8acad",
-        "assault-animation.bin": "6c050a2f65f5a627883f720bed43a90a39b417bca8d995975a28a6218af2499e",
+        "assault-animation.bin": "0278c73d1251f93692a2f80d2ce5c0f691b18162d270544231b2e5b45872fe59",
         "assault-arms.bin": "82161e900ffd26f9549debf459a06b88e09d6ad445b3489076d5c3ab5196c24d",
         "assault-skin.bin": "82161e900ffd26f9549debf459a06b88e09d6ad445b3489076d5c3ab5196c24d"
       }
@@ -126,7 +160,7 @@
       "vertices": 2496,
       "corners": 14964,
       "samples": 111,
-      "total_samples": 447,
+      "total_samples": 549,
       "clips": [
         {
           "clip": 0,
@@ -280,13 +314,47 @@
           "max_finger_temporal_motion_m": 0.08143039850118179,
           "max_pose_transfer_error": 1.2516975402832031e-06,
           "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 9,
+          "file": "source-assets/mixamo-motion/medic-direct/special/getting-up-getting-up-from-back.fbx",
+          "sha256": "eb955fa81ec206890618b461b39a419101bec281ed44d621e5f95a43d18cd7c4",
+          "source_fps": 24.0,
+          "source_first_frame": 58.599999999999994,
+          "source_last_frame": 145.0,
+          "duration_seconds": 3.6,
+          "loop": false,
+          "samples": 45,
+          "max_quantization_error_m": 0.0008503578821429338,
+          "max_hand_motion_m": 1.6807064957612174,
+          "max_finger_motion_m": 0.09581638506217903,
+          "max_finger_temporal_motion_m": 0.0909835701348465,
+          "max_pose_transfer_error": 0.0,
+          "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 10,
+          "file": "source-assets/mixamo-motion/medic-direct/special/getting-up-getting-up-from-stomach.fbx",
+          "sha256": "535e4419bdda76a7bc89f4442b23bf0bb21dc93a093aaebce6cb70698375971f",
+          "source_fps": 24.0,
+          "source_first_frame": 37.0,
+          "source_last_frame": 147.39999999999998,
+          "duration_seconds": 4.599999999999999,
+          "loop": false,
+          "samples": 57,
+          "max_quantization_error_m": 0.0008537613355431281,
+          "max_hand_motion_m": 1.2475262613455245,
+          "max_finger_motion_m": 0.09729233670152349,
+          "max_finger_temporal_motion_m": 0.07567212818412039,
+          "max_pose_transfer_error": 0.0,
+          "max_loop_closure_m": 0.0
         }
       ],
       "base_file": "source-assets/mixamo-motion/engineer-direct/pistol-handgun-locomotion-pack/engineer-full-fingers.fbx",
       "base_sha256": "3892399f58387e41bf5f892b9c6f59cb667e2bc519a473931eb4a8ec3f6a8747",
       "output_sha256": {
         "engineer.obj": "386451b13d3d1b5aee15c5c2f0dbdb502649de9774e08a3442cbdc8b9d32ea77",
-        "engineer-animation.bin": "a18531ffa27c4b9a42d826f17783ddb2d13261ab0040a8cad0c5fe6ca1295e76",
+        "engineer-animation.bin": "8bd6c99e6eb27358f8e99c8e58b352f2dbc0488cee0a88212030766531cc879c",
         "engineer-arms.bin": "69b4a1c8692858267e4d8f255a392784de72979050af8dec0894b4ae45a03805",
         "engineer-skin.bin": "69b4a1c8692858267e4d8f255a392784de72979050af8dec0894b4ae45a03805"
       }
@@ -296,7 +364,7 @@
       "vertices": 2350,
       "corners": 13611,
       "samples": 69,
-      "total_samples": 214,
+      "total_samples": 316,
       "clips": [
         {
           "clip": 0,
@@ -399,13 +467,47 @@
           "max_finger_temporal_motion_m": 4.796520373682745e-07,
           "max_pose_transfer_error": 0.00012984871864318848,
           "max_loop_closure_m": 0.0015091809415926378
+        },
+        {
+          "clip": 6,
+          "file": "source-assets/mixamo-motion/sharpshooter-direct/special/getting-up-getting-up-from-back.fbx",
+          "sha256": "f5920144ad1ad6dafdcd6a9ce0f5657a3e4ca3857a7b174d4506ef74dfad30d7",
+          "source_fps": 24.0,
+          "source_first_frame": 58.599999999999994,
+          "source_last_frame": 145.0,
+          "duration_seconds": 3.6,
+          "loop": false,
+          "samples": 45,
+          "max_quantization_error_m": 0.0008572935705795605,
+          "max_hand_motion_m": 1.5383197921508334,
+          "max_finger_motion_m": 0.1285877109895985,
+          "max_finger_temporal_motion_m": 0.131197119414031,
+          "max_pose_transfer_error": 0.00019866228103637695,
+          "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 7,
+          "file": "source-assets/mixamo-motion/sharpshooter-direct/special/getting-up-getting-up-from-stomach.fbx",
+          "sha256": "fee5c9b7327174d8a8153b0009323c6643372fa12e025219a04d859cd7f2df0b",
+          "source_fps": 24.0,
+          "source_first_frame": 37.0,
+          "source_last_frame": 147.39999999999998,
+          "duration_seconds": 4.599999999999999,
+          "loop": false,
+          "samples": 57,
+          "max_quantization_error_m": 0.0008548933021305577,
+          "max_hand_motion_m": 1.1581236697856843,
+          "max_finger_motion_m": 0.13014580447534102,
+          "max_finger_temporal_motion_m": 0.11102582225488616,
+          "max_pose_transfer_error": 0.0002017691731452942,
+          "max_loop_closure_m": 0.0
         }
       ],
       "base_file": "source-assets/mixamo-motion/sharpshooter-direct/pro-rifle-pack/sharpshooter-full-fingers.fbx",
       "base_sha256": "f25984ae81f491e90891572a00503962d37e9b023d7fb508ea778a097b22e027",
       "output_sha256": {
         "sharpshooter.obj": "540c4f12472e654643503746f1503e348a367a31a4cab8a291d43e0deb8b83bd",
-        "sharpshooter-animation.bin": "b664b21ee98de908d91817b25416c432674908b0d69421a4192eca14508c1a17",
+        "sharpshooter-animation.bin": "2891922a35d868272e65ff2ac863c5dfa54adcac3b11c44b4ebea2867ede9229",
         "sharpshooter-arms.bin": "867b7581ec24fa276e1dd214b9ccb67d289663995a4935b804b8567616ab8cb6",
         "sharpshooter-skin.bin": "867b7581ec24fa276e1dd214b9ccb67d289663995a4935b804b8567616ab8cb6"
       }
@@ -415,7 +517,7 @@
       "vertices": 2179,
       "corners": 13044,
       "samples": 69,
-      "total_samples": 214,
+      "total_samples": 316,
       "clips": [
         {
           "clip": 0,
@@ -518,13 +620,47 @@
           "max_finger_temporal_motion_m": 7.199064701254186e-07,
           "max_pose_transfer_error": 5.322694778442383e-05,
           "max_loop_closure_m": 0.0015366240733868043
+        },
+        {
+          "clip": 6,
+          "file": "source-assets/mixamo-motion/heavy-direct/special/getting-up-getting-up-from-back.fbx",
+          "sha256": "c6c66ef26db38f9999b83373edca07cf13726cd84f56e4334253dfd66b38343f",
+          "source_fps": 24.0,
+          "source_first_frame": 58.599999999999994,
+          "source_last_frame": 145.0,
+          "duration_seconds": 3.6,
+          "loop": false,
+          "samples": 45,
+          "max_quantization_error_m": 0.0008501367085602898,
+          "max_hand_motion_m": 1.639001124408399,
+          "max_finger_motion_m": 0.11658718018420236,
+          "max_finger_temporal_motion_m": 0.11476759605839303,
+          "max_pose_transfer_error": 9.950995445251465e-05,
+          "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 7,
+          "file": "source-assets/mixamo-motion/heavy-direct/special/getting-up-getting-up-from-stomach.fbx",
+          "sha256": "4f2381db81e05933e21a837abbb940e7127eea175c47211f8cedc27a927d0a53",
+          "source_fps": 24.0,
+          "source_first_frame": 37.0,
+          "source_last_frame": 147.39999999999998,
+          "duration_seconds": 4.599999999999999,
+          "loop": false,
+          "samples": 57,
+          "max_quantization_error_m": 0.0008534609403736199,
+          "max_hand_motion_m": 1.2393485322397007,
+          "max_finger_motion_m": 0.11838803070644056,
+          "max_finger_temporal_motion_m": 0.09734558248040784,
+          "max_pose_transfer_error": 7.56978988647461e-05,
+          "max_loop_closure_m": 0.0
         }
       ],
       "base_file": "source-assets/mixamo-motion/heavy-direct/pro-rifle-pack/heavy-full-fingers.fbx",
       "base_sha256": "51af78b80dc9e82564c9d84710675e141abaefe8c832644bbe32f688f25b83d1",
       "output_sha256": {
         "heavy.obj": "bd2c241b897a8171e42d249f83b5d297dd03c05b4d3e65c9674b285c40f56125",
-        "heavy-animation.bin": "9a3365d6750fdf52534da0deb9f16d785d374bf37dc0d9fb0cee194886e43410",
+        "heavy-animation.bin": "74a71ad7f102b3ce29712f4d90ae0de030e44cd1c2b52939c9f6348c055f1f29",
         "heavy-arms.bin": "9877025b757b42bfa135ad6275f806e498432789065ec678fc509c4b277e496f",
         "heavy-skin.bin": "9877025b757b42bfa135ad6275f806e498432789065ec678fc509c4b277e496f"
       }
@@ -534,7 +670,7 @@
       "vertices": 2504,
       "corners": 15000,
       "samples": 215,
-      "total_samples": 489,
+      "total_samples": 591,
       "clips": [
         {
           "clip": 0,
@@ -654,16 +790,50 @@
           "max_finger_temporal_motion_m": 0.0818789288417995,
           "max_pose_transfer_error": 1.0728836059570312e-06,
           "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 7,
+          "file": "source-assets/mixamo-motion/medic-direct/special/getting-up-getting-up-from-back.fbx",
+          "sha256": "eb955fa81ec206890618b461b39a419101bec281ed44d621e5f95a43d18cd7c4",
+          "source_fps": 24.0,
+          "source_first_frame": 58.599999999999994,
+          "source_last_frame": 145.0,
+          "duration_seconds": 3.6,
+          "loop": false,
+          "samples": 45,
+          "max_quantization_error_m": 0.000857195051279408,
+          "max_hand_motion_m": 1.638245630581974,
+          "max_finger_motion_m": 0.13422105194707776,
+          "max_finger_temporal_motion_m": 0.13477172057929157,
+          "max_pose_transfer_error": 0.0001421794295310974,
+          "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 8,
+          "file": "source-assets/mixamo-motion/medic-direct/special/getting-up-getting-up-from-stomach.fbx",
+          "sha256": "535e4419bdda76a7bc89f4442b23bf0bb21dc93a093aaebce6cb70698375971f",
+          "source_fps": 24.0,
+          "source_first_frame": 37.0,
+          "source_last_frame": 147.39999999999998,
+          "duration_seconds": 4.599999999999999,
+          "loop": false,
+          "samples": 57,
+          "max_quantization_error_m": 0.000856563416632149,
+          "max_hand_motion_m": 1.2490455037927413,
+          "max_finger_motion_m": 0.13637010679257522,
+          "max_finger_temporal_motion_m": 0.11461437812747559,
+          "max_pose_transfer_error": 0.00012095645070075989,
+          "max_loop_closure_m": 0.0
         }
       ],
       "base_file": "source-assets/mixamo-motion/medic-direct/pistol-handgun-locomotion-pack/medic-full-fingers.fbx",
       "base_sha256": "1f22f7eb25c9d39014f11e56332a6aa5a6a86c9308c0a23f98894c7449fd1f71",
       "output_sha256": {
         "medic.obj": "d65e2d9415d8fa2c25665823b97cd5c1cdde5ddf0842f7600cadf6153b949b3b",
-        "medic-animation.bin": "17b2c1b43303bcd26045c65eaf822066c73a6f6994b1c1937505a9630012c617",
+        "medic-animation.bin": "80c644f1cac633e02c25575bb57f686c3c0ff6837de1f07ba833d8035d467ae6",
         "medic-arms.bin": "760fe48911a0f629028863c495db33dddf7de5a1bc839be24c5f21ec7f9e4e05",
         "medic-skin.bin": "760fe48911a0f629028863c495db33dddf7de5a1bc839be24c5f21ec7f9e4e05",
-        "medic-treatment-anchors.bin": "5c38a38878a8bfd8ce9aefbfe1cd6392945e527de5fe95d7b47ef86ac0a6fb7e"
+        "medic-treatment-anchors.bin": "5da0b836e8f06ac981fae9cea163bd82b2ca64b6add7bc49a6be1cd4eb4e7638"
       }
     },
     {
@@ -671,7 +841,7 @@
       "vertices": 2379,
       "corners": 14226,
       "samples": 69,
-      "total_samples": 215,
+      "total_samples": 317,
       "clips": [
         {
           "clip": 0,
@@ -774,13 +944,47 @@
           "max_finger_temporal_motion_m": 4.5102161713539977e-07,
           "max_pose_transfer_error": 0.00011914968490600586,
           "max_loop_closure_m": 0.0008670015903836121
+        },
+        {
+          "clip": 6,
+          "file": "source-assets/mixamo-motion/rusher-direct/special/getting-up-getting-up-from-back.fbx",
+          "sha256": "085cdc2150e661a07d079f7ce3354a8ff1b2449a1fff5b27bd17fcb5aa7805f4",
+          "source_fps": 24.0,
+          "source_first_frame": 58.599999999999994,
+          "source_last_frame": 145.0,
+          "duration_seconds": 3.6,
+          "loop": false,
+          "samples": 45,
+          "max_quantization_error_m": 0.0008531816515053644,
+          "max_hand_motion_m": 1.5812927135250952,
+          "max_finger_motion_m": 0.11447091210738047,
+          "max_finger_temporal_motion_m": 0.11617132278205364,
+          "max_pose_transfer_error": 0.00016153976321220398,
+          "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 7,
+          "file": "source-assets/mixamo-motion/rusher-direct/special/getting-up-getting-up-from-stomach.fbx",
+          "sha256": "2081f0098f82e6e28c37539dc33c13f58c6447fdd770db6685a2e298329b7cad",
+          "source_fps": 24.0,
+          "source_first_frame": 37.0,
+          "source_last_frame": 147.39999999999998,
+          "duration_seconds": 4.599999999999999,
+          "loop": false,
+          "samples": 57,
+          "max_quantization_error_m": 0.0008571071982544745,
+          "max_hand_motion_m": 1.1297918825479356,
+          "max_finger_motion_m": 0.11601621815111925,
+          "max_finger_temporal_motion_m": 0.09697643910635406,
+          "max_pose_transfer_error": 0.0001593027263879776,
+          "max_loop_closure_m": 0.0
         }
       ],
       "base_file": "source-assets/mixamo-motion/rusher-direct/pro-rifle-pack/rusher-full-fingers.fbx",
       "base_sha256": "57ab087a2c960aed7dc7db4a6588aa501029d8423c0a19faa7ca36ef652ca27f",
       "output_sha256": {
         "rusher.obj": "5ddad030cff465c2cc00b7570e327675af8d704f49fd57039534ac43301f879c",
-        "rusher-animation.bin": "57efe43d8ced709f344d77f42bfb9278ba0e1b388597d50486a3378fb5a79e56",
+        "rusher-animation.bin": "351e10e59abc5113199af18cc4e484402c4b46b46567fcce14e630333bf241f5",
         "rusher-arms.bin": "74b539c24cac21181306b93a7f632ccf6a85c178ab97e01c27a1182abc6a4537",
         "rusher-skin.bin": "74b539c24cac21181306b93a7f632ccf6a85c178ab97e01c27a1182abc6a4537"
       }
@@ -790,7 +994,7 @@
       "vertices": 1168,
       "corners": 6786,
       "samples": 200,
-      "total_samples": 532,
+      "total_samples": 634,
       "clips": [
         {
           "clip": 0,
@@ -963,13 +1167,47 @@
           "max_finger_temporal_motion_m": 0.0950263215733077,
           "max_pose_transfer_error": 0.00045013427734375,
           "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 10,
+          "file": "source-assets/mixamo-motion/investigator-direct/special/getting-up-getting-up-from-back.fbx",
+          "sha256": "638125f2c97975fcaef91673ef172d482c0bca26fd7b1a586e9b702ea7012147",
+          "source_fps": 24.0,
+          "source_first_frame": 58.599999999999994,
+          "source_last_frame": 145.0,
+          "duration_seconds": 3.6,
+          "loop": false,
+          "samples": 45,
+          "max_quantization_error_m": 0.0008534911611411332,
+          "max_hand_motion_m": 1.5198061579152204,
+          "max_finger_motion_m": 0.1465900545912193,
+          "max_finger_temporal_motion_m": 0.148509014423572,
+          "max_pose_transfer_error": 0.000732421875,
+          "max_loop_closure_m": 0.0
+        },
+        {
+          "clip": 11,
+          "file": "source-assets/mixamo-motion/investigator-direct/special/getting-up-getting-up-from-stomach.fbx",
+          "sha256": "7ae175e30ebdf4b2d1b61926098e2ae0cce3db72db5679153444a2e43efe102f",
+          "source_fps": 24.0,
+          "source_first_frame": 37.0,
+          "source_last_frame": 147.39999999999998,
+          "duration_seconds": 4.599999999999999,
+          "loop": false,
+          "samples": 57,
+          "max_quantization_error_m": 0.000862144905989074,
+          "max_hand_motion_m": 1.1146681462161916,
+          "max_finger_motion_m": 0.14435446133233706,
+          "max_finger_temporal_motion_m": 0.12075715529638728,
+          "max_pose_transfer_error": 0.000732421875,
+          "max_loop_closure_m": 0.0
         }
       ],
       "base_file": "source-assets/mixamo-motion/investigator-direct/pro-rifle-pack/Investigator.fbx",
       "base_sha256": "2123520bb43eabbcba74c03580eb7da7fb6502b57b9249b0077a754ffafd3356",
       "output_sha256": {
         "investigator.obj": "38985b4e661f277b816a4e5041c31dde8137c79ef4c4c4e636f61ee1e2e07109",
-        "investigator-animation.bin": "1db2234d2a901c41cb31bfe8d290e4696fc1221c118991ce64b551c5b6d395a4",
+        "investigator-animation.bin": "50ec877594ea2d005029b84a0c7e4426166ea895585800b03a7b5e87d79c7c43",
         "investigator-arms.bin": "9c94a3abaae531ad4cd2dd1013c32a6bffce8dac1385301c8edfc49440e23212",
         "investigator-skin.bin": "9c94a3abaae531ad4cd2dd1013c32a6bffce8dac1385301c8edfc49440e23212"
       }

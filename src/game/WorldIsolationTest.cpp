@@ -14,7 +14,7 @@ bool Game::testWorldIsolation(){
  // The clutter counts are the authored loose props. Since v1.4.8 (save format 26) a chair FIXTURE standing
  // on the floor is a loose prop as well (World.cpp; FIXTURE field 14 anchors one), counted apart here:
  // the one chair in map 0, the four in map 1.
- constexpr int creatureCounts[]={8,9,6,3,0,0,2,4,2,3},pickupCounts[]={4,6,5,4,2,1,1,2,4,2};
+ constexpr int creatureCounts[]={8,9,6,3,0,0,2,4,2,3},pickupCounts[]={4,7,5,4,2,1,1,3,4,2};   // maps 1 and 7 count the drink on the desk
  constexpr int clutterCounts[]={6,6,6,6,4,2,2,0,6,19},looseChairCounts[]={1,4,0,0,0,0,0,0,0,0};
  auto chair=[](const Clutter& c){return c.kind==7&&(c.model==model::office_chair||c.model==model::wooden_chair||c.model==model::lab_boardroom_chair);};
  for(int level=0;level<int(std::size(creatureCounts));++level){

@@ -175,7 +175,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
  const auto* campaignFields=!sources.empty()&&sources[0].map?&sources[0].map->recordFields:nullptr;
  auto named=[&](const Rec& r)->std::string{
   const auto bar=r.s.find('|');const std::string tag=r.s.substr(0,bar);
-  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN";
+  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN"||tag=="SHIFT"||tag=="SHIFT_SAY";
   const auto* table=global?campaignFields:fieldsOf;if(!table||table->empty())return {};
   std::string key;
   if(tag=="SIGN_ART"){const auto end=r.s.find('|',bar+1);key=recordFieldKey(tag,"*",0)+"/"+decodeField(r.s.substr(bar+1,end-bar-1));}
@@ -197,12 +197,13 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
  if(storm.active())line(Rec("STORM").i(storm.calmMs).i(storm.warningMs).i(storm.stormMs).n(storm.damage).n(storm.ambientAsh));
  // Multiplayer (docs/Systems/multiplayer.md): MULTIPLAYER and SPAWN are named fields only, kept on map 0
  // as the parser read them, so they go back exactly as they were written.
- if(campaignFields)for(const char* tag:{"MULTIPLAYER","SPAWN"})for(int k=0;campaignFields->count(recordFieldKey(tag,"*",k));++k)line(Rec(tag));
+ if(campaignFields)for(const char* tag:{"MULTIPLAYER","SPAWN","SHIFT","SHIFT_SAY"})for(int k=0;campaignFields->count(recordFieldKey(tag,"*",k));++k)line(Rec(tag));
  // Terrain is campaign-wide: the first map that has it speaks for the file.
  for(const auto& source:sources)if(source.map&&source.map->terrain){const auto& t=*source.map->terrain;
   data<<"\n# ==== Campaign-wide terrain (world metres) ====\n";
   line(Rec("TERRAIN").i(t.seed).n(t.base).n(t.amplitude).n(t.scale).n(t.roughness));
-  for(const auto& flat:t.flats)line(Rec("TERRAIN_FLAT").n(flat.x1).n(flat.y1).n(flat.x2).n(flat.y2).n(flat.height).n(flat.blend));
+  for(const auto& flat:t.flats)if(!flat.pad)line(   // a footing digs its own when the map loads. Write it down and there are two.
+   Rec("TERRAIN_FLAT").n(flat.x1).n(flat.y1).n(flat.x2).n(flat.y2).n(flat.height).n(flat.blend));
   for(const auto& sculpt:t.sculpts)line(Rec("TERRAIN_SCULPT").i(sculpt.x).i(sculpt.y).i(sculpt.cols).i(sculpt.rows).f(formatTerrainSculptValues(sculpt.offsets)));
   for(const auto& cave:t.caves){Rec r("CAVE");const auto fields=caveFields(cave);for(size_t k=1;k<fields.size();++k)r.f(fields[k]);line(r);}
   for(const auto& g:t.ground)line(Rec("GROUND").n(g.x1).n(g.y1).n(g.x2).n(g.y2).i(g.kind).n(g.edge));
@@ -239,7 +240,8 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   for(const auto& door:m.doors){Rec r("DOOR");r.i(mi).n(door.left).n(door.right).n(door.y).n(door.z).b(door.entry).b(door.transfer).b(door.swinging).b(door.requireEnemiesClear).i(door.sign).st(door.requireState).i(door.requireValue);
    r.f(door.requireControl?"1":"").f(door.swing!=1?num(door.swing):"").f(door.maxOpen!=1?num(door.maxOpen):"").f(door.open!=0?num(door.open):"").f(door.opening?"1":"");
    r.f(door.leaf?std::to_string(door.leaf):"").f(door.label.empty()?"":encode(door.label)).f(door.locked.empty()?"":encode(door.locked));
-   r.f(door.alongY?"1":"").f(door.hingeRight?"1":"").f(door.strength>0?num(door.strength):"").f(door.lock?std::to_string(door.lock):"");if(door.follow)r.f("1");line(r,13);}
+   r.f(door.alongY?"1":"").f(door.hingeRight?"1":"").f(door.strength>0?num(door.strength):"").f(door.lock?std::to_string(door.lock):"");if(door.follow)r.f("1");
+   if(door.burns>=0||door.alight||door.battered>0){r.s=r.trimmed(13);if(door.burns>=0)r.f(door.burns?"burns=1":"burns=0");if(door.alight)r.f("alight=1");if(door.battered>0)r.f(door.battered==1?"battered=1":"battered=2");}line(r,13);}
   {// A PRIM goes back as the PRIM it was (its named fields riding on it), where its first box
    // stood among the STRUCTs, so the boxes come back in the same order. One whose boxes were
    // changed after it was laid (or that no longer expands the same) is written as its boxes.
@@ -277,6 +279,12 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    r.f(s.style?std::to_string(s.style):"").f(s.icon?std::to_string(s.icon):"").f(s.ink?std::to_string(s.ink&0xffffffu):"").f(s.picture?encode(s.art):"");
    if(s.picture)signArt.emplace(s.art,s.picture);line(r,11);}
   for(const auto& a:m.ambients)if(const auto* row=bankSound(a.sound)){Rec r("AMBIENT");r.i(mi).f(row->name).n(a.position.x).n(a.position.y).n(a.z).n(a.gain).n(a.radius).i(a.mode).n(a.every).n(a.spread).st(a.state).f(a.state?std::to_string(a.value):"");line(r,8);}
+  for(const auto& p:m.decisions){Rec r("DECISION");r.i(mi).t(p.id).n(p.position.x).n(p.position.y).n(p.z);line(r);}
+  for(const auto& p:m.choices){Rec r("CHOICE");r.i(mi).t(p.id).f(choiceWords[size_t(p.what)]).n(p.position.x).n(p.position.y).n(p.z).n(p.yaw);line(r);}
+  for(const auto& s:m.stations){Rec r("STATION");r.i(mi).f(stationWords[size_t(s.kind)]).n(s.position.x).n(s.position.y).n(s.z).n(std::round(s.yaw*180/kPi*1000)/1000);line(r);}
+  // Back into the Builder's own words, so a film camera is still one when the file is opened there.
+  for(const auto& s:m.shotCameras){auto deg=[](float a){return std::round(a*180/kPi*1000)/1000;};Rec r("SHOT");r.i(mi).t(s.name).n(s.from.x).n(s.from.y).n(s.from.z).n(deg(s.fromTurn)).n(deg(s.fromTilt)).n(s.seconds).n(s.to.x).n(s.to.y).n(s.to.z).n(deg(s.toTurn)).n(deg(s.toTilt)).i(s.claire);
+   data<<"# EDITOR_FILM"<<r.s.substr(4)<<named(r)<<'\n';}
   if(m.reverbWet>=0)line(Rec("REVERB").i(mi).n(m.reverbWet).n(m.reverbSeconds));
   {const auto& c=m.cargoLift;if(c.x1!=c.x2||c.y1!=c.y2||c.lower!=c.upper)
    line(Rec("CARGO_LIFT").i(mi).n(c.x1).n(c.y1).n(c.x2).n(c.y2).n(c.lower).n(c.upper).n(c.speed).sth(c.callState).sth(c.releaseState).sth(c.positionState).sth(c.downState).sth(c.arrivedState).sth(c.descendedState));}
@@ -290,6 +298,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    if(ai.armed)line(Rec("ACTOR_WEAPON").i(mi).i(ai_).i(ai.weapon).i(ai.aimMs).i(ai.recoveryMs).n(ai.attackRange).n(ai.attackDamage));
    else if(ai.weapon!=1)note("actor "+std::to_string(a)+" carries weapon "+std::to_string(ai.weapon)+" unarmed; only an armed actor's weapon is written");
    if(t.voice)line(Rec("ACTOR_VOICE").i(mi).i(ai_).i(t.voice));
+   if(ai.riseSeconds>=0)line(Rec("ACTOR_RISE").i(mi).i(ai_).n(ai.riseSeconds));
    if(ai.stance)line(Rec("ACTOR_STANCE").i(mi).i(ai_).sth(ai.stance));
    if(t.talk)line(Rec("ACTOR_TALK").i(mi).i(ai_).sth(t.talk));
    if(ai.role!=GuardSquadRole::Default)line(Rec("ACTOR_ROLE").i(mi).i(ai_).i(int(ai.role)));
@@ -364,9 +373,12 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   if(m.crateReset)line(Rec("CRATE_RESET").i(mi).st(m.crateReset));
   for(const auto& w:m.waterVolumes){Rec r("WATER");r.i(mi).n(w.x1).n(w.y1).n(w.x2).n(w.y2).n(w.bed).n(w.surface);if(w.murk>0)r.n(w.murk);line(r);}
   for(const auto& p:m.wetPatches){Rec r("WET");r.i(mi);
-   if(p.round&&std::fabs((p.x2-p.x1)-(p.y2-p.y1))<1e-4f)r.n((p.x1+p.x2)*.5f).n((p.y1+p.y2)*.5f).n((p.x2-p.x1)*.5f).n(p.amount).i(p.puddle?1:0);
+   // 7.4 less 1.5 is 5.9, but half of 5.9 and 8.9 is not quite 7.4. Go back to what somebody would have typed.
+   if(p.round&&std::fabs((p.x2-p.x1)-(p.y2-p.y1))<1e-4f){const auto typed=[](float v){return std::round(v*1e4f)/1e4f;};
+    float x=(p.x1+p.x2)*.5f,y=(p.y1+p.y2)*.5f,q=(p.x2-p.x1)*.5f;const float tx=typed(x),ty=typed(y),tq=typed(q);if(tx-tq==p.x1&&tx+tq==p.x2&&ty-tq==p.y1&&ty+tq==p.y2){x=tx;y=ty;q=tq;}
+    r.n(x).n(y).n(q).n(p.amount).i(p.puddle?1:0);}
    else r.n(p.x1).n(p.y1).n(p.x2).n(p.y2).n(p.amount).i(p.puddle?1:0);line(r);}
-  for(const auto& w:m.wearMarks){Rec r("WEAR");r.i(mi).i(w.kind).n(w.x1).n(w.y1).n(w.x2).n(w.y2).n(w.width).n(w.amount);if(w.raised())r.n(w.z1).n(w.z2);line(r);}
+  for(const auto& w:m.wearMarks){if(w.roots)continue;Rec r("WEAR");r.i(mi).i(w.kind).n(w.x1).n(w.y1).n(w.x2).n(w.y2).n(w.width).n(w.amount);if(w.raised())r.n(w.z1).n(w.z2);line(r);}
   for(const auto& e:m.elevators)line(Rec("LIFT").i(mi).n(e.x1).n(e.y1).n(e.x2).n(e.y2),6); // the rest is named, and rides on recordFields
   for(const auto& c:m.compactors)line(Rec("COMPACTOR").i(mi).n(c.x1).n(c.y1).n(c.x2).n(c.y2).n(c.bed).n(c.raised).n(c.period).st(c.stopState),9);
   for(const auto& h:m.navHints)line(Rec("NAV_HINT").i(mi).n(h.position.x).n(h.position.y).n(h.z).i(h.hint));
@@ -391,6 +403,8 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    for(const auto& c:e.conditions){const char* source=c.source==S::Kills?"@kills":c.source==S::Remaining?"@remaining":c.source==S::Health?"@health":c.source==S::Map?"@map":nullptr;
     const char* op=c.op==O::Equal?"=":c.op==O::NotEqual?"!=":c.op==O::Less?"<":c.op==O::LessEqual?"<=":c.op==O::Greater?">":">=";
     const char* squad=c.source==S::SquadKilled?"@squad_killed:":c.source==S::SquadAlive?"@squad_alive:":c.source==S::SquadAway?"@squad_away:":"";
+    const char* counted=c.source==S::Props?"@props":c.source==S::Worth?"@worth":c.source==S::Players?"@players":c.source==S::PlayersHere?"@players_here":c.source==S::CrewUp?"@crew_up":c.source==S::CrewHurt?"@crew_hurt":c.source==S::CrewDown?"@crew_down":nullptr;
+    if(counted){line(Rec("SCRIPT_REQUIRE").i(mi).sth(e.id).f(c.id?std::string(counted)+":"+stateReference(c.id):std::string(counted)).f(op).i(c.value));continue;}
     line(Rec("SCRIPT_REQUIRE").i(mi).sth(e.id).f(source?source:squad+stateReference(c.id)).f(op).i(c.value));}
    if(e.scope!=ScriptEvent::Scope::Box||e.matchAny||e.rearm||e.once!=!e.rearm||e.allPlayers){Rec r("SCRIPT_TRIGGER");
     r.i(mi).sth(e.id).f(e.scope==ScriptEvent::Scope::Map?"map":e.scope==ScriptEvent::Scope::Campaign?"campaign":"box").f(e.matchAny?"any":"all").b(e.rearm);if(e.once!=!e.rearm)r.b(e.once);
@@ -410,7 +424,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
     else if(a.type==T::Shake&&a.amount>0&&a.amount<=3&&only(false,false,false,true))r.f("SHAKE").n(a.amount);
     else if(a.type==T::Lights&&a.id&&a.value>=0&&a.value<=3&&a.amount>=0&&a.amount<=600&&only(true,true,false,true))r.f("LIGHTS").sth(a.id).f(a.value==0?"normal":a.value==1?"flicker":a.value==2?"dark":"red").n(a.amount);
     else if(a.type==T::Noise&&bankSound(a.sound)&&a.index>=0&&a.index<=3&&a.amount>0&&a.amount<=4&&a.value>=0&&a.value<=60&&a.id==plain.id&&a.enemyKind==plain.enemyKind&&a.position.x==plain.position.x&&a.position.y==plain.position.y&&a.z==plain.z&&a.text.empty())
-     r.f("NOISE").f(bankSound(a.sound)->name).n(a.amount).f(a.index==0?"behind":a.index==1?"ahead":a.index==2?"lead":"haunt").i(a.value);
+     r.f("NOISE").f(bankSound(a.sound)->name).n(a.amount).f(a.index==0?"behind":a.index==1?"ahead":a.index==2?"lead":a.index==3?"haunt":a.index==4?"nook":"alone").i(a.value);
     else if(a.type==T::Later&&a.id&&a.value>=-100000&&a.value<=100000&&a.amount>=.1f&&a.amount<=3600&&only(true,true,false,true))r.f("LATER").sth(a.id).i(a.value).n(a.amount);
     else if(a.type==T::Seal&&a.id&&a.value>=-100000&&a.value<=100000&&only(true,true,false,false))r.f("SEAL").sth(a.id).i(a.value);
     else if(a.type==T::Retreat&&a.id&&a.value==plain.value&&a.index==plain.index&&a.enemyKind==plain.enemyKind&&a.amount==plain.amount&&a.sound==plain.sound&&a.text.empty())r.f("RETREAT").st(a.id).n(a.position.x).n(a.position.y).n(a.z);
@@ -421,7 +435,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   parent.clear();
   for(const auto& ai:m.aiAgents){Rec r("AI");r.i(mi).f(ai.name).f("director").n(ai.x1).n(ai.y1).n(ai.x2).n(ai.y2).n(ai.bottom).n(ai.top);const AiAgent plain{};
    auto knob=[&](const char* key,float v,float d){if(v!=d){std::ostringstream o;o<<key<<'='<<v;r.f(o.str());}};
-   knob("pressure",ai.pressure,plain.pressure);knob("calm",ai.calm,plain.calm);knob("peak",ai.peak,plain.peak);if(!ai.lights)r.f("lights=0");line(r);}
+   knob("pressure",ai.pressure,plain.pressure);knob("calm",ai.calm,plain.calm);knob("peak",ai.peak,plain.peak);knob("learns",ai.learns,plain.learns);if(!ai.lights)r.f("lights=0");line(r);}
   // Named fields on records the exporter writes another way (a prefab as the records it placed, a
   // PRIM whose boxes were changed after it was laid as those boxes) cannot follow them.
   for(const auto& [key,value]:m.recordFields)if(!written.count(key)&&key.find("/*/")==std::string::npos){std::string text;for(const auto& f:value)text+=(text.empty()?"":"|")+f.key+"="+f.value;note("the named fields of "+key+" ("+text+") have no record to ride on and are left out");}
@@ -517,7 +531,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.eq("musicCue",p.musicCue,q.musicCue);d.eq("spawnYaw",p.spawnYaw,q.spawnYaw);d.eq("spawnPitch",p.spawnPitch,q.spawnPitch);d.eq("startUnarmed",p.startUnarmed,q.startUnarmed);
   for(int k=0;k<4;++k)d.eq("haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);d.eq("wetness",p.wetness,q.wetness);d.eq("viewDistance",p.viewDistance,q.viewDistance);
   d.eq("sunTurn",p.sunTurn,q.sunTurn);d.eq("sunHeight",p.sunHeight,q.sunHeight);d.eq("sunStrength",p.sunStrength,q.sunStrength);for(int k=0;k<3;++k)d.eq("sunColour"+std::to_string(k),p.sunColour[size_t(k)],q.sunColour[size_t(k)]);
-  d.eq("clouds",p.clouds,q.clouds);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);d.eq("grade",p.grade,q.grade);d.eq("darkVision",p.darkVision,q.darkVision);}
+  d.eq("clouds",p.clouds,q.clouds);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);d.eq("grade",p.grade,q.grade);d.eq("stamina",p.stamina,q.stamina);d.eq("darkVision",p.darkVision,q.darkVision);}
  d.eq("visibleResidencyGroups",a.visibleResidencyGroups==b.visibleResidencyGroups,true);
  d.eq("openNorth",a.openNorth,b.openNorth);d.eq("openSouth",a.openSouth,b.openSouth);d.eq("openWest",a.openWest,b.openWest);d.eq("openEast",a.openEast,b.openEast);
  d.eq("wallSurface",a.wallSurface,b.wallSurface);d.eq("floorSurface",a.floorSurface,b.floorSurface);d.eq("ceilingSurface",a.ceilingSurface,b.ceilingSurface);
@@ -529,7 +543,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.eq(w+".left",p.left,q.left);d.eq(w+".right",p.right,q.right);d.eq(w+".y",p.y,q.y);d.eq(w+".z",p.z,q.z);d.eq(w+".open",p.open,q.open);d.eq(w+".opening",p.opening,q.opening);d.eq(w+".transfer",p.transfer,q.transfer);d.eq(w+".entry",p.entry,q.entry);
   d.eq(w+".requireEnemiesClear",p.requireEnemiesClear,q.requireEnemiesClear);d.eq(w+".requireControl",p.requireControl,q.requireControl);d.eq(w+".requireState",p.requireState,q.requireState);d.eq(w+".requireValue",p.requireValue,q.requireValue);
   d.eq(w+".swinging",p.swinging,q.swinging);d.eq(w+".swing",p.swing,q.swing);d.eq(w+".sign",p.sign,q.sign);d.eq(w+".maxOpen",p.maxOpen,q.maxOpen);
-  d.eq(w+".leaf",p.leaf,q.leaf);d.eq(w+".label",p.label,q.label);d.eq(w+".locked",p.locked,q.locked);d.eq(w+".alongY",p.alongY,q.alongY);d.eq(w+".hingeRight",p.hingeRight,q.hingeRight);d.eq(w+".strength",p.strength,q.strength);d.eq(w+".lock",p.lock,q.lock);d.eq(w+".follow",p.follow,q.follow);}
+  d.eq(w+".leaf",p.leaf,q.leaf);d.eq(w+".label",p.label,q.label);d.eq(w+".locked",p.locked,q.locked);d.eq(w+".alongY",p.alongY,q.alongY);d.eq(w+".hingeRight",p.hingeRight,q.hingeRight);d.eq(w+".strength",p.strength,q.strength);d.eq(w+".lock",p.lock,q.lock);d.eq(w+".follow",p.follow,q.follow);d.eq(w+".burns",int(p.burns),int(q.burns));d.eq(w+".alight",p.alight,q.alight);}
  d.count("props",a.props.size(),b.props.size());
  for(size_t i=0;i<std::min(a.props.size(),b.props.size());++i){const auto&p=a.props[i];const auto&q=b.props[i];auto w=at("prop",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".position",p.position,q.position);d.eq(w+".height",p.height,q.height);d.eq(w+".footprint",p.footprint,q.footprint);d.eq(w+".yaw",p.yaw,q.yaw);d.eq(w+".halfSize",p.halfSize,q.halfSize);d.eq(w+".base",p.base,q.base);}
  d.count("fixtures",a.fixtures.size(),b.fixtures.size());
@@ -558,7 +572,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  d.count("creatures",a.creatureSpawns.size(),b.creatureSpawns.size());
  for(size_t i=0;i<std::min(a.creatureSpawns.size(),b.creatureSpawns.size());++i){const auto&p=a.creatureSpawns[i];const auto&q=b.creatureSpawns[i];auto w=at("creature",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".scale",p.scale,q.scale);d.eq(w+".health",p.health,q.health);d.eq(w+".wakeState",p.wakeState,q.wakeState);d.eq(w+".hunter",p.hunter,q.hunter);d.eq(w+".prey",p.prey,q.prey);}
  d.count("pickups",a.pickupSpawns.size(),b.pickupSpawns.size());
- for(size_t i=0;i<std::min(a.pickupSpawns.size(),b.pickupSpawns.size());++i){const auto&p=a.pickupSpawns[i];const auto&q=b.pickupSpawns[i];auto w=at("pickup",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);}
+ for(size_t i=0;i<std::min(a.pickupSpawns.size(),b.pickupSpawns.size());++i){const auto&p=a.pickupSpawns[i];const auto&q=b.pickupSpawns[i];auto w=at("pickup",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".respawn",p.respawn,q.respawn);}
  d.count("clutter",a.clutterSpawns.size(),b.clutterSpawns.size());
  for(size_t i=0;i<std::min(a.clutterSpawns.size(),b.clutterSpawns.size());++i){const auto&p=a.clutterSpawns[i];const auto&q=b.clutterSpawns[i];auto w=at("clutter",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".yaw",p.yaw,q.yaw);
   d.eq(w+".model",p.model,q.model);d.eq(w+".size",Point3{p.width,p.depth,p.height},Point3{q.width,q.depth,q.height});d.eq(w+".pitch",p.pitch,q.pitch);d.eq(w+".roll",p.roll,q.roll);d.eq(w+".breakState",p.breakState,q.breakState);}
@@ -570,7 +584,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  for(size_t i=0;i<std::min(a.wearMarks.size(),b.wearMarks.size());++i){const auto&p=a.wearMarks[i];const auto&q=b.wearMarks[i];auto w=at("wear",i);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".from",Point3{p.x1,p.y1,p.width},Point3{q.x1,q.y1,q.width});d.eq(w+".to",Point3{p.x2,p.y2,p.amount},Point3{q.x2,q.y2,q.amount});d.eq(w+".heights",Point3{p.z1,p.z2,0},Point3{q.z1,q.z2,0});}
  d.count("wet patches",a.wetPatches.size(),b.wetPatches.size());
  for(size_t i=0;i<std::min(a.wetPatches.size(),b.wetPatches.size());++i){const auto&p=a.wetPatches[i];const auto&q=b.wetPatches[i];auto w=at("wet",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".amount",p.amount,q.amount);}
- for(size_t i=0;i<std::min(a.waterVolumes.size(),b.waterVolumes.size());++i){const auto&p=a.waterVolumes[i];const auto&q=b.waterVolumes[i];auto w=at("water",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bed",p.bed,q.bed);d.eq(w+".surface",p.surface,q.surface);d.eq(w+".look",Point3{p.murk,p.clarity,p.waves},Point3{q.murk,q.clarity,q.waves});d.eq(w+".foam",p.foam,q.foam);d.eq(w+".colour",p.colour,q.colour);}
+ for(size_t i=0;i<std::min(a.waterVolumes.size(),b.waterVolumes.size());++i){const auto&p=a.waterVolumes[i];const auto&q=b.waterVolumes[i];auto w=at("water",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bed",p.bed,q.bed);d.eq(w+".surface",p.surface,q.surface);d.eq(w+".look",Point3{p.murk,p.clarity,p.waves},Point3{q.murk,q.clarity,q.waves});d.eq(w+".current",Vec2{p.current,p.heading},Vec2{q.current,q.heading});d.eq(w+".foam",p.foam,q.foam);d.eq(w+".colour",p.colour,q.colour);}
  d.count("emitters",a.emitters.size(),b.emitters.size());
  for(size_t i=0;i<std::min(a.emitters.size(),b.emitters.size());++i){const auto&p=a.emitters[i];const auto&q=b.emitters[i];auto w=at("emitter",i);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".drift",p.drift,q.drift);d.eq(w+".rise",p.rise,q.rise);d.eq(w+".rate",p.rate,q.rate);d.eq(w+".radius",p.radius,q.radius);d.eq(w+".growth",p.growth,q.growth);d.eq(w+".count",p.count,q.count);
   d.eq(w+".kind",int(p.kind),int(q.kind));d.eq(w+".strength",p.strength,q.strength);d.eq(w+".state",p.enabledFlag,q.enabledFlag);d.eq(w+".value",p.enabledValue,q.enabledValue);d.eq(w+".invert",p.invertFlag,q.invertFlag);d.eq(w+".period",p.period,q.period);d.eq(w+".onTime",p.onTime,q.onTime);d.eq(w+".phase",p.phase,q.phase);}
@@ -612,7 +626,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.eq(w+".ai.sightRange",x.sightRange,y.sightRange);d.eq(w+".ai.sightDot",x.sightDot,y.sightDot);d.eq(w+".ai.recognition",x.recognitionMs,y.recognitionMs);d.eq(w+".ai.search",x.searchMs,y.searchMs);d.eq(w+".ai.alert",x.alertState,y.alertState);
   d.count(w+".ai.patrol",x.patrol.size(),y.patrol.size());for(size_t k=0;k<std::min(x.patrol.size(),y.patrol.size());++k){auto v=w+".patrol["+std::to_string(k)+"]";d.eq(v+".position",x.patrol[k].position,y.patrol[k].position);d.eq(v+".z",x.patrol[k].z,y.patrol[k].z);d.eq(v+".pause",x.patrol[k].pauseMs,y.patrol[k].pauseMs);d.eq(v+".look",x.patrol[k].look,y.patrol[k].look);}
   d.eq(w+".ai.armed",x.armed,y.armed);d.eq(w+".ai.aim",x.aimMs,y.aimMs);d.eq(w+".ai.recovery",x.recoveryMs,y.recoveryMs);d.eq(w+".ai.range",x.attackRange,y.attackRange);d.eq(w+".ai.damage",x.attackDamage,y.attackDamage);
-  d.eq(w+".ai.faction",x.faction,y.faction);d.eq(w+".ai.squad",x.squad,y.squad);d.eq(w+".ai.stance",x.stance,y.stance);d.eq(w+".ai.suppress",x.suppress,y.suppress);d.eq(w+".ai.grenades",x.grenades,y.grenades);d.eq(w+".ai.role",x.role,y.role);d.eq(w+".ai.weapon",x.weapon,y.weapon);d.eq(w+".ai.dropsSidearm",x.dropsSidearm,y.dropsSidearm);}
+  d.eq(w+".ai.faction",x.faction,y.faction);d.eq(w+".ai.squad",x.squad,y.squad);d.eq(w+".ai.stance",x.stance,y.stance);d.eq(w+".ai.rise",x.riseSeconds,y.riseSeconds);d.eq(w+".ai.suppress",x.suppress,y.suppress);d.eq(w+".ai.grenades",x.grenades,y.grenades);d.eq(w+".ai.role",x.role,y.role);d.eq(w+".ai.weapon",x.weapon,y.weapon);d.eq(w+".ai.dropsSidearm",x.dropsSidearm,y.dropsSidearm);}
  d.count("sequenceCues",a.sequenceCues.size(),b.sequenceCues.size());
  for(size_t i=0;i<std::min(a.sequenceCues.size(),b.sequenceCues.size());++i){const auto&p=a.sequenceCues[i];const auto&q=b.sequenceCues[i];auto w=at("cue",i);d.eq(w+".timer",p.timerState,q.timerState);d.eq(w+".time",p.timeMs,q.timeMs);d.eq(w+".sound",p.sound,q.sound);d.eq(w+".position",p.position,q.position);
   d.eq(w+".gain",p.gain,q.gain);d.eq(w+".pitch",p.pitch,q.pitch);d.eq(w+".caption",p.caption,q.caption);d.eq(w+".z",p.z,q.z);d.eq(w+".aiRadius",p.aiRadius,q.aiRadius);d.eq(w+".voice",p.voice,q.voice);}
@@ -640,7 +654,12 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  d.count("navHints",a.navHints.size(),b.navHints.size());
  for(size_t i=0;i<std::min(a.navHints.size(),b.navHints.size());++i){d.eq(at("navHint",i)+".position",a.navHints[i].position,b.navHints[i].position);d.eq(at("navHint",i)+".z",a.navHints[i].z,b.navHints[i].z);d.eq(at("navHint",i)+".hint",a.navHints[i].hint,b.navHints[i].hint);}
  d.count("zones",a.zones.size(),b.zones.size());
- for(size_t i=0;i<std::min(a.zones.size(),b.zones.size());++i){const auto&p=a.zones[i];const auto&q=b.zones[i];auto w=at("zone",i);d.eq(w+".name",p.name,q.name);d.eq(w+".title",p.title,q.title);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);for(int k=0;k<4;++k)d.eq(w+".haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);}
+ for(size_t i=0;i<std::min(a.zones.size(),b.zones.size());++i){const auto&p=a.zones[i];const auto&q=b.zones[i];auto w=at("zone",i);d.eq(w+".name",p.name,q.name);d.eq(w+".air",p.airless,q.airless);d.eq(w+".airwhen",p.airState,q.airState);d.eq(w+".title",p.title,q.title);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);for(int k=0;k<4;++k)d.eq(w+".haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);}
+ d.count("decisions",a.decisions.size(),b.decisions.size());d.count("choices",a.choices.size(),b.choices.size());
+ for(size_t i=0;i<std::min(a.decisions.size(),b.decisions.size());++i){const auto&p=a.decisions[i];const auto&q=b.decisions[i];auto w=at("decision",i);d.eq(w+".id",p.id,q.id);d.eq(w+".at",Point3{p.position.x,p.position.y,p.z},Point3{q.position.x,q.position.y,q.z});d.eq(w+".radius",p.radius,q.radius);d.eq(w+".again",p.again,q.again);d.eq(w+".who",p.who,q.who);}
+ for(size_t i=0;i<std::min(a.choices.size(),b.choices.size());++i){const auto&p=a.choices[i];const auto&q=b.choices[i];auto w=at("choice",i);d.eq(w+".id",p.id,q.id);d.eq(w+".do",int(p.what),int(q.what));d.eq(w+".at",Point3{p.position.x,p.position.y,p.z},Point3{q.position.x,q.position.y,q.z});d.eq(w+".yaw",p.yaw,q.yaw);d.eq(w+".chance",p.chance,q.chance);d.eq(w+".seconds",p.seconds,q.seconds);d.eq(w+".only",int(p.only),int(q.only));d.eq(w+".when",p.when,q.when);d.eq(w+".sets",p.sets,q.sets);d.eq(w+".of",p.of,q.of);}
+ d.count("stations",a.stations.size(),b.stations.size());
+ for(size_t i=0;i<std::min(a.stations.size(),b.stations.size());++i){const auto&p=a.stations[i];const auto&q=b.stations[i];auto w=at("station",i);d.eq(w+".kind",int(p.kind),int(q.kind));d.eq(w+".at",Point3{p.position.x,p.position.y,p.z},Point3{q.position.x,q.position.y,q.z});d.eq(w+".sets",p.sets,q.sets);d.eq(w+".takes",p.takes,q.takes);d.eq(w+".when",p.when,q.when);d.eq(w+".look",p.look,q.look);}
  d.count("joints",a.joints.size(),b.joints.size());
  for(size_t i=0;i<std::min(a.joints.size(),b.joints.size());++i){const auto&p=a.joints[i];const auto&q=b.joints[i];auto w=at("joint",i);
   d.eq(w+".kind",int(p.kind),int(q.kind));d.eq(w+".propA",p.propA,q.propA);d.eq(w+".propB",p.propB,q.propB);d.eq(w+".at",p.at,q.at);d.eq(w+".to",p.to,q.to);

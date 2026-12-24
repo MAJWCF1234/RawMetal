@@ -610,7 +610,7 @@ TERMINAL|0|2.65|2.2|0|0|I.I. / RECOVERY ORDER / 02:20|DIAGNOSTICS DETAIL: HOLD E
 TERMINAL|0|16.2|1.5|0|0|ARRAY LOG / CONTINUOUS|01:58:04 ARRAYS 1-6 OFF SCALE. 02:20 FEEDS PULLED. 02:21 STILL OFF SCALE.|02:27 MAINS ISOLATED. 02:28 STILL LOGGING. THE PAPER COMES OUT WARM.||0||3.1415927|1||0.97
 TERMINAL|0|12.9|11.19|0.7600002|0|MAIN BURST / 01:58|THE SPRINKLER MAIN LET GO THE SECOND THE ARRAYS WENT OFF SCALE. THE WATER HAS NOT DRAINED AND HAS NOT GONE STILL.|IT HUMS. TWO OF US HAVE BURNS FROM STANDING IN IT. GO ROUND.||0||3.1415927|2|1
 TERMINAL|0|14.98|8.2|0.6000004|0|DOOR READER / LAB 4|02:24 OUT: LAB 4, ESCORTED. 02:52 IN: LAB 4, R. HALE. 02:55 OUT: LAB 4, R. HALE.|03:24 IN: R. HALE. NO OUT.||0||-1.5707964|2|1
-TERMINAL|0|22.4|7.12|0|0|LAB 4 / DIRECT LINE: SECURITY DESK 2|8 DRAFTS NOT SENT. 1 QUEUED 02:19: CARRIER LOST.|E: OPEN THE DRAFTS.|anl_l4_drafts|0||3.1415927|desk=1
+TERMINAL|0|22.4|7.12|0|0|LAB 4 / DIRECT LINE: SECURITY DESK 2|8 DRAFTS NOT SENT. 1 QUEUED 02:19: CARRIER LOST.|E: OPEN THE DRAFTS.|anl_l4_drafts|0||3.1415927
 TERMINAL|0|22.88|10.4|1.4499998|0|ARRAY / 01:58:04 / PRINTOUT|DEEP FACE SENSOR (LEVEL 9). CELL BENCH, 14 CELLS. CELL STORE, INSTRUMENTATION. ONE TRACE.|zero delay over 900 m. nothing travelled. it was already here.||0||-1.5707964|2|1
 TERMINAL|0|22.18|11.85|0|0|ARRAY / CONTACT READ / 02:10|PALM CONTACT, ANALYST'S OWN HAND: 0.11 CELL EQ. TIER 2 STOPS AT 0.05.|MIRRORED TO I.I. AS TAKEN. 02:15 REPLY: SCREENING. BAND RED. NO NAME GIVEN.||0||-1.5707964|1||0.81
 TERMINAL|0|22.88|11.6|1.3999996|0|ON THE CUT CELL|same.|||0||-1.5707964|3|1
@@ -638,10 +638,10 @@ AMBIENT|0|light_buzz|1.04|6.95|-999|0.26|5|0|8|8
 AMBIENT|0|mechanical|18.5|21.5|-999|0.34|12|0|8|8
 AMBIENT|0|metal_moan|10.5|20.5|-999|0.3|16|1|52|60
 TIMED_SEQUENCE|0|anl_diag_clock|anl_diag_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|anl_diag_radio|anl_diag_radio_done|9.2|1|14.8|4.8|-100|100|25500|24600|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|anl_diag_radio|anl_diag_radio_done|9.2|1|14.8|4.8|-100|100|29050|28150|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|anl_diag_hum|anl_diag_hum_done|11.2|11.2|15|14.8|-12|-9.5|3600000|3600000|10000|3000000|49|0.5|1|0
 TIMED_SEQUENCE|0|anl_l4_drafts|anl_l4_gutter|0|0|0|0|-100|100|51500|39500|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|anl_l4_door_radio|anl_l4_door_radio_done|18.5|15.1|21.5|16.8|-100|100|20500|19600|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|anl_l4_door_radio|anl_l4_door_radio_done|18.5|15.1|21.5|16.8|-100|100|20750|19850|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|anl_l4_mains_seq|anl_l4_mains_seq_done|0|0|0|0|-100|100|9000|8000|0|0|2|0.5|0.65|0
 ACTOR|0|anl_diag_clock|4|1.6|0|0|0
 ACTOR_AI|0|0|3||1|2|6
@@ -672,13 +672,13 @@ ACTOR_KEY|0|2|0|20.1|14.1|-12|1.5707964|4|1|-1
 ACTOR_KEY|0|2|1000|20.1|14.1|-12|1.5707964|4|1|-1
 SEQUENCE_CUE|0|anl_diag_radio|400|78|6.9|1.45|0.5|1||-11.2
 SEQUENCE_CUE|0|anl_diag_radio|600|97|6.9|1.45|0.3|1||-11.2
-SEQUENCE_CUE|0|anl_diag_radio|10800|97|6.9|1.45|0.3|1||-11.2
-SEQUENCE_CUE|0|anl_diag_radio|800|26|6.9|1.45|0.8|1|INVESTIGATOR (RADIO): Diagnostics detail. Report.|-11.2|anl_diag_1
-SEQUENCE_CUE|0|anl_diag_radio|3500|26|6.9|1.45|0.8|1|RADIO: Her drives are boxed. Paper's bagged. Nobody's been in the hall.|-11.2|anl_diag_2
-SEQUENCE_CUE|0|anl_diag_radio|8500|26|6.9|1.45|0.8|1|INVESTIGATOR (RADIO): And the orderly's disk.|-11.2|anl_diag_3
-SEQUENCE_CUE|0|anl_diag_radio|11100|26|6.9|1.45|0.8|1|RADIO: Hale's on the floor in Lab 4, by the service door. So's what put him there. It's standing over him, sir.|-11.2|anl_diag_4
-SEQUENCE_CUE|0|anl_diag_radio|19200|26|6.9|1.45|0.8|1|INVESTIGATOR (RADIO): Then the disk stays with him. Hold the hall.|-11.2|anl_diag_5
-SEQUENCE_CUE|0|anl_diag_radio|22400|26|6.9|1.45|0.8|1|RADIO: ...Copy.|-11.2|anl_diag_6
+SEQUENCE_CUE|0|anl_diag_radio|12650|97|6.9|1.45|0.3|1||-11.2
+SEQUENCE_CUE|0|anl_diag_radio|800|26|6.9|1.45|0.8|1|INVESTIGATOR (RADIO): Diagnostics team. Report, please.|-11.2|anl_diag_1
+SEQUENCE_CUE|0|anl_diag_radio|3650|26|6.9|1.45|0.8|1|RADIO: Her computers are boxed up, sir, and all her papers. But we're not going back into the lab.|-11.2|anl_diag_2
+SEQUENCE_CUE|0|anl_diag_radio|9750|26|6.9|1.45|0.8|1|INVESTIGATOR (RADIO): And the disk? The one the orderly was carrying?|-11.2|anl_diag_3
+SEQUENCE_CUE|0|anl_diag_radio|12950|26|6.9|1.45|0.8|1|RADIO: Hale's still got it, sir. He's dead, on the floor in Lab 4. And the thing that killed him is standing right over him.|-11.2|anl_diag_4
+SEQUENCE_CUE|0|anl_diag_radio|21150|26|6.9|1.45|0.8|1|INVESTIGATOR (RADIO): Then leave it there. Nobody else is getting past that. Hold the hall.|-11.2|anl_diag_5
+SEQUENCE_CUE|0|anl_diag_radio|25950|26|6.9|1.45|0.8|1|RADIO: Copy that, sir.|-11.2|anl_diag_6
 SEQUENCE_CUE|0|anl_l4_drafts|0|96|22.5|6.45|0.14|1||-11
 SEQUENCE_CUE|0|anl_l4_drafts|10000|96|22.5|6.45|0.14|1||-11
 SEQUENCE_CUE|0|anl_l4_drafts|20000|96|22.5|6.45|0.14|1||-11
@@ -697,10 +697,10 @@ SEQUENCE_CUE|0|anl_l4_drafts|45000|96|19.2|5.6|0|1|LAB 4 (02:56, NOT SENT): i lo
 SEQUENCE_CUE|0|anl_l4_drafts|49000|96|19.2|5.6|0|1|SESSION ENDED 02:56 / LOGGED OUT BY I.I.|-11
 SEQUENCE_CUE|0|anl_l4_door_radio|900|78|19.6|13.6|0.5|1||-11.8
 SEQUENCE_CUE|0|anl_l4_door_radio|1100|97|19.6|13.6|0.3|1||-11.8
-SEQUENCE_CUE|0|anl_l4_door_radio|1300|26|19.6|13.6|0.8|1|INVESTIGATOR (RADIO): Lab 4 service door. Opened on the Ward C disk.|-11.8|anl_l4_door_1
-SEQUENCE_CUE|0|anl_l4_door_radio|6700|26|19.6|13.6|0.8|1|INVESTIGATOR (RADIO): Detail four is lost. So it is not Detail four.|-11.8|anl_l4_door_2
-SEQUENCE_CUE|0|anl_l4_door_radio|13900|26|19.6|13.6|0.8|1|INVESTIGATOR (RADIO): Diagnostics detail. Whoever carries that disk is not one of ours. Find them.|-11.8|anl_l4_door_3
-SEQUENCE_CUE|0|anl_l4_door_radio|19000|78|19.6|13.6|0.35|1||-11.8
+SEQUENCE_CUE|0|anl_l4_door_radio|1300|26|19.6|13.6|0.8|1|INVESTIGATOR (RADIO): Somebody has just opened the back door of Lab 4, using the orderly's disk.|-11.8|anl_l4_door_1
+SEQUENCE_CUE|0|anl_l4_door_radio|6950|26|19.6|13.6|0.8|1|INVESTIGATOR (RADIO): The orderly is dead. So who is carrying his disk?|-11.8|anl_l4_door_2
+SEQUENCE_CUE|0|anl_l4_door_radio|14150|26|19.6|13.6|0.8|1|INVESTIGATOR (RADIO): Diagnostics team. Whoever has that disk isn't one of ours. Find them.|-11.8|anl_l4_door_3
+SEQUENCE_CUE|0|anl_l4_door_radio|19250|78|19.6|13.6|0.35|1||-11.8
 SEQUENCE_CUE|0|anl_l4_mains_seq|200|107|4.6|22|1|1||-10.6||26
 SEQUENCE_CUE|0|anl_l4_mains_seq|900|24|8|9.4|0.9|1||-10.5||18
 SEQUENCE_CUE|0|anl_l4_mains_seq|2600|94|9.4|9|0.5|1||-9
@@ -717,6 +717,7 @@ PICKUP|0|2|18.9|14.4|-12
 PICKUP|0|1|13.4|17.6|-12
 PICKUP|0|1|8.8|16|-12
 PICKUP|0|0|1.8|21.6|-12
+PICKUP|0|10|14.22|5.69|-11.220|item=field_meal
 CLUTTER|0|7|2.3000002|2.4699998|-11.25|-3.1415927|27|0.42|0.4|0.38|0|0|#0
 CLUTTER|0|7|2.3000002|2.1499999|-11.25|-3.1415927|28|0.45|0.16|0.03|0|0|#0
 CLUTTER|0|7|2.88|2.3999999|-11.25|-3.1415927|33|0.2|0.2|0.1|0|0|#0

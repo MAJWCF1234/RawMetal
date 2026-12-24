@@ -774,7 +774,7 @@ AMBIENT|0|drone|17.5|20.5|-999|0.42|18|0|8|8
 AMBIENT|0|debris|13.5|11.5|-999|0.4|12|1|42|50
 AMBIENT|0|distant_yell|3.5|12.5|-999|0.34|24|1|85|90
 TIMED_SEQUENCE|0|dr_geo_clock|dr_geo_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|dr_geo_radio|dr_geo_radio_done|8|14|16|17|-100|100|16500|15500|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|dr_geo_radio|dr_geo_radio_done|8|14|16|17|-100|100|17900|16900|0|0|2|0.5|0.65|0
 ACTOR|0|dr_geo_clock|14|1.7|0|0|0
 ACTOR_KEY|0|0|0|19.5|21|-15|0.8|4|1|-1
 ACTOR_KEY|0|0|1000|19.5|21|-15|0.8|4|1|-1
@@ -802,26 +802,27 @@ ACTOR_PATROL|0|2|13|17.8|-15|4000|3.1415927
 ACTOR_HEALTH|0|2|80|dr_geo_b_damage|dr_geo_b_dead
 ACTOR_KEY|0|2|0|13.6|21.6|-15|3.1415927|0|0|-1
 ACTOR_KEY|0|2|60000|13.6|21.6|-15|3.1415927|0|1|-1
-SEQUENCE_CUE|0|dr_geo_radio|800|26|13.95|19.4|0.9|1|INVESTIGATOR (RADIO): Geophysics detail. Burn the charts and fall back to the drill.|-14.6|dr_geo_1
-SEQUENCE_CUE|0|dr_geo_radio|5900|26|13.95|19.4|0.9|1|RADIO: Sir, nobody has come back up from the interface since three.|-14.6|dr_geo_2
-SEQUENCE_CUE|0|dr_geo_radio|10000|26|13.95|19.4|0.9|1|INVESTIGATOR (RADIO): Then you will be the first.|-14.6|dr_geo_3
-SEQUENCE_CUE|0|dr_geo_radio|12900|26|10.6|20.6|0.8|1|CLEANUP: You heard him. We're not going.|-13.4|dr_geo_4
-DIALOGUE|0|dr_geo_hello|GEOPHYSICS DETAIL|That's close enough. We hold this corridor. Not you. Say what you want.|
+SEQUENCE_CUE|0|dr_geo_radio|800|26|13.95|19.4|0.9|1|INVESTIGATOR (RADIO): Geophysics team. Burn the charts, then go down and join the drill crew.|-14.6|dr_geo_1
+SEQUENCE_CUE|0|dr_geo_radio|6250|26|13.95|19.4|0.9|1|RADIO: Sir, nobody who's gone down there has come back. Not since three.|-14.6|dr_geo_2
+SEQUENCE_CUE|0|dr_geo_radio|11400|26|13.95|19.4|0.9|1|INVESTIGATOR (RADIO): Then you'll find out why.|-14.6|dr_geo_3
+SEQUENCE_CUE|0|dr_geo_radio|14300|26|10.6|20.6|0.8|1|CLEANUP: You heard him. We're not going.|-13.4|dr_geo_4
+DIALOGUE|0|dr_geo_hello|GEOPHYSICS DETAIL|That's close enough. This corridor's ours. Tell me what you want.|
 DIALOGUE_REPLY|0|dr_geo_hello|What's past the core?|dr_geo_core||1|dr_geo_heard_core||
 DIALOGUE_REPLY|0|dr_geo_hello|The bank won't hold me fifty seconds.|dr_geo_bank|dr_geo_heard_core|1|dr_geo_second||
 DIALOGUE_REPLY|0|dr_geo_hello|Your room. You're not using it.|dr_geo_room_say||1|dr_geo_room||
 DIALOGUE_REPLY|0|dr_geo_hello|I'll go round.|||1|||
-DIALOGUE|0|dr_geo_core|GEOPHYSICS DETAIL|Core hall. Shed the load on the gallery, then isolate on the pit floor. Fifty seconds between. Something came up the feed at four. It takes whoever's alone.|
+DIALOGUE|0|dr_geo_core|GEOPHYSICS DETAIL|The core hall. Dump the load up on the gallery, then run down and shut off the feed at the bottom. You get fifty seconds. And you won't be alone down there.|
 DIALOGUE_REPLY|0|dr_geo_core|Back.|dr_geo_hello||1||dr_geo_heard_core=1|
-DIALOGUE|0|dr_geo_bank|GEOPHYSICS DETAIL|Our board's on the dump bank's line. It trips, I throw it back from here. Every time, while you're down. Then I forget I did.|
+DIALOGUE|0|dr_geo_bank|GEOPHYSICS DETAIL|We can help with that. When it trips, I can reset it from here, as often as you need. And if he asks, I never touched it.|
 DIALOGUE_REPLY|0|dr_geo_bank|Do it.|||1||dr_geo_second=1|
 DIALOGUE_REPLY|0|dr_geo_bank|Back.|dr_geo_hello||1|||
-DIALOGUE|0|dr_geo_room_say|GEOPHYSICS DETAIL|Take it. Rounds on the bunk. Nothing left down here to shoot at that shoots back.|
+DIALOGUE|0|dr_geo_room_say|GEOPHYSICS DETAIL|It's yours. There's ammo on the bunk, take it. Shooting them doesn't seem to help much anyway.|
 DIALOGUE_REPLY|0|dr_geo_room_say|Thanks.|||1||dr_geo_room=1|
 EMITTER|0|12|15.4|-14.65|0.55|0.55|5.8999996|0.083333336|0.013|0.004|64|4
 EMITTER|0|21.281876|13.287489|-8.82|0|0|0|0.5|0.02|0|12|5|0.65
 CREATURE|0|7|7.6|14.8|-999|body=receiver
 PICKUP|0|1|7.6|22.2|-15
+PICKUP|0|10|5.13|12.62|-14.250|item=field_meal
 CLUTTER|0|7|4.2655983|15.648432|-15|-2.3169217|338|0.297|0.21|0.02|0|0|#0
 CLUTTER|0|7|5.050584|7.653834|-14.999|-4.894528|338|0.297|0.21|0.02|0|0|#0
 CLUTTER|0|7|4.396429|7.589563|-14.998|-3.4263904|338|0.297|0.21|0.02|0|0|#0

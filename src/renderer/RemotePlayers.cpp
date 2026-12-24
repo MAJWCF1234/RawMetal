@@ -37,8 +37,8 @@ struct SoftwareRenderer::RemoteBodies {
  // The face textures of the Limitator (1) and Leon (2) (SoftwareRenderer::playerBody); set by the renderer before a body is first asked for.
  std::array<const std::vector<const Texture*>*,4> bodyTextures{nullptr,nullptr,nullptr,nullptr};
  std::array<Character,4> characters;
- struct Body{ClaireOutside outside;int key=-1;float blendStart=-1,last=-1,gait=0,yaw=0,turned=0,health=100,hitStart=-1e9f;bool seen=false;const Mesh* mesh=nullptr;};
- std::array<Body,16> bodies;
+ struct Body{ClaireOutside outside;int key=-1;float blendStart=-1,last=-1,gait=0,yaw=0,turned=0,health=100,hitStart=-1e9f;bool seen=false;const Mesh* mesh=nullptr;int turnClip=-1;float turnStart=0,turnLength=1;std::array<float,4> turns{};};   // turns: how far each turn clip takes this body round
+ std::array<Body,24> bodies;   // sixteen players and the practice crew (Operations.cpp)
  std::vector<RemoteBodyReport> reports;
  Character& body(int character){
   auto& c=characters[size_t(std::clamp(character,0,3))];
@@ -91,13 +91,14 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
  static const Texture shadowTexture=[]{Texture t{1,1,{0x46000000u}};t.transparent=true;return t;}();
  const Point3 eye{m_view.pos.x,m_view.pos.y,m_view.z+m_view.eye};
  for(const auto& r:game.remotePlayers()){
+  if(game.crewRule()&&game.crewState(r.slot)==Game::CrewState::Waiting)continue;   // in the canteen
   RemoteBodyReport report;report.slot=r.slot;report.vr=r.vr&&r.pose.active;report.character=r.character;report.feet=r.position;
-  auto& b=all.bodies[size_t(r.slot&15)];
+  auto& b=all.bodies[size_t(r.slot)%all.bodies.size()];
   const float dt=b.last<0||now<b.last||now-b.last>1.f?0.f:now-b.last;
   if(dt==0&&(b.last<0||now<b.last||now-b.last>1.f)){b.key=-1;b.blendStart=-1;b.seen=false;b.gait=0;b.health=r.health;b.hitStart=-1e9f;}
   b.last=now;
   // Dead: the Death clip plays out, the body lies a beat, then it is gone until they respawn.
-  if(!r.alive&&r.deathAge>4.5f){b.key=-1;b.seen=false;all.reports.push_back(report);continue;}
+  if(!r.alive&&r.deathAge>4.5f&&!game.crewRule()){b.key=-1;b.seen=false;all.reports.push_back(report);continue;}
   // The body's face textures come from the renderer's own (playerBody); a Leon that will not load is the Limitator.
   const auto offer=[&](int which){if(!all.characters[size_t(which)].tried&&!all.bodyTextures[size_t(which)]){PlayerBody& his=playerBody(which);if(his.character==which)all.bodyTextures[size_t(which)]=&his.faceTexture;else all.characters[size_t(which)].tried=true;}};
   if(r.character==3){offer(3);if(all.characters[3].tried&&!all.bodyTextures[3]){offer(2);if(all.characters[2].tried&&!all.bodyTextures[2])offer(1);}}
@@ -106,8 +107,13 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   auto& character=all.body(r.character);
   if(!character.ready){all.reports.push_back(report);continue;}
   Mesh& mesh=*character.mesh;
+  const bool fresh=b.mesh!=&mesh;
   if(b.mesh!=&mesh){b.outside=ClaireOutside{};b.mesh=&mesh;b.key=-1;}
   if(!b.outside.prepare(mesh)||!b.outside.hasClip(ClaireOutside::Land)){all.reports.push_back(report);continue;}
+  if(fresh)for(int i=0;i<4;++i){   // measured off the clip itself, every vertex having a vote: the same body, a second later
+   std::vector<Point3> was;mesh.poseCreature(ClaireOutside::Turn+i,0);for(const auto& f:mesh.triangles)was.push_back(f.v[0].p);Point3 m0{},m1{};for(const auto& p:was)m0=m0+p;
+   mesh.poseCreature(ClaireOutside::Turn+i,1);for(const auto& f:mesh.triangles)m1=m1+f.v[0].p;const float n=1.f/std::max(size_t(1),was.size());m0=m0*n;m1=m1*n;
+   float s=0,c=0;for(size_t k=0;k<was.size();++k){const Point3 p=was[k]-m0,q=mesh.triangles[k].v[0].p-m1;s+=p.x*q.z-q.x*p.z;c+=p.x*q.x+p.z*q.z;}b.turns[size_t(i)]=std::atan2(s,c);}
   using Clip=ClaireOutside::Clip;
   const Vec2 forward{std::cos(r.angle),std::sin(r.angle)},right{-forward.y,forward.x};
   const float speed=length(r.velocity),ahead=dot(r.velocity,forward),across=dot(r.velocity,right);
@@ -116,9 +122,13 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   // The body's facing: on the look while moving; standing, it lets the look run up to 50 degrees ahead, then follows.
   if(!b.seen){b.yaw=vr?r.pose.bodyYaw:r.angle;b.turned=b.yaw;b.seen=true;}
   if(vr)b.yaw=r.pose.bodyYaw;
-  else{const float d=wrap(r.angle-b.yaw);
-   if(speed>=.25f||!r.grounded||r.prone||!r.alive)b.yaw=wrap(b.yaw+d*std::min(1.f,dt*10.f));
-   else if(std::fabs(d)>.87f)b.yaw=wrap(b.yaw+(d-std::copysign(.87f,d))*std::min(1.f,dt*8.f));}
+  else{const bool going=speed>=.25f||!r.grounded||r.prone||!r.alive,raised=r.weapon>0&&r.shotAge<3.f;
+   // They step round, as she does from outside: a body that spins on the spot like a shop dummy is no comfort in a corridor.
+   if(b.turnClip>=0){const float u=(now-b.turnStart)/b.turnLength;if(u>=1||going||raised){b.yaw=wrap(b.yaw+b.turns[size_t(b.turnClip-Clip::Turn)]*std::clamp(u,0.f,1.f));b.turnClip=-1;}}
+   if(b.turnClip<0){const float d=wrap(r.angle-b.yaw);
+    if(going)b.yaw=wrap(b.yaw+d*std::min(1.f,dt*10.f));
+    else if(raised){if(std::fabs(d)>.87f)b.yaw=wrap(b.yaw+(d-std::copysign(.87f,d))*std::min(1.f,dt*8.f));}
+    else if(std::fabs(d)>1.1f){const int base=r.crouched?2:0;b.turnClip=Clip::Turn+((b.turns[size_t(base)]>0)==(d>0)?base:base+1);b.turnStart=now;b.turnLength=r.crouched?1.27f:1.f;}}}
   const float bodyAngle=b.yaw;
   // The legs: idle, walk, run, sprint, crouched, prone, falling, the Death clip.
   int clip=Clip::Idle;float phase=std::fmod(now/2.13f,1.f);
@@ -128,6 +138,7 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   else if(r.prone){if(speed>=.2f){clip=direction==1?Clip::CrawlBack:Clip::Crawl;stride=.9f;}else clip=Clip::ProneIdle;}
   else if(r.crouched){if(speed>=.25f){clip=Clip::CrouchWalk+direction;stride=1.1f;}else clip=Clip::CrouchIdle;}
   else if(speed>=.25f){if(direction==0&&speed>4.2f){clip=Clip::Sprint;stride=3.2f;}else if(speed<2.f){clip=direction==0?Clip::Walk:15+direction;stride=1.4f;}else clip=Clip::RunForward+direction;}
+  if(b.turnClip>=0&&!vr){clip=b.turnClip;phase=std::clamp((now-b.turnStart)/b.turnLength,0.f,1.f);}
   b.gait+=dt*speed/stride;
   if(speed>=.2f&&r.alive&&r.grounded)phase=std::fmod(b.gait,1.f);
   int lower=clip;float lowerPhase=phase;
@@ -245,17 +256,19 @@ void SoftwareRenderer::drawNameTags(const Game& game){
  const auto bone=rgb(236,228,214),black=rgb(0,0,0),amber=rgb(232,160,60),red=rgb(214,32,26);
  const auto& v=m_view;const float cy=std::cos(v.angle),sy=std::sin(v.angle),cp=std::cos(v.pitch/140.f),sp=std::sin(v.pitch/140.f),focal=Projection{float(m_width)/m_height}.focal(float(m_width));
  const Point3 eye{v.pos.x,v.pos.y,v.z+v.eye},forward{cy*cp,sy*cp,sp},right{-sy,cy,0},up{-cy*sp,-sy*sp,cp};
- const bool coop=game.matchView().mode==net::Mode::Coop;
+ const bool coop=game.matchView().mode==net::Mode::Coop||game.crewRule();
  for(const auto& r:game.remotePlayers()){
   RemoteBodyReport* report=nullptr;for(auto& rep:all.reports)if(rep.slot==r.slot)report=&rep;
-  if(!r.alive&&r.deathAge>2.f)continue;
+  const auto crewed=game.crewRule()?game.crewState(r.slot):Game::CrewState::Fit;const bool trouble=crewed!=Game::CrewState::Fit;
+  if(!r.alive&&r.deathAge>2.f&&!trouble)continue;if(int(r.slot)==game.netSlot()&&game.dead())continue;
   const float top=report&&report->drawn?report->high.z:r.position.z+(r.prone?.45f:r.crouched?1.2f:1.75f);
   const Point3 head{r.position.x,r.position.y,top+.22f},d=head-eye;
   const float depth=d.x*forward.x+d.y*forward.y+d.z*forward.z;if(depth<.3f)continue;
   const float distance=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);
   const bool seen=game.world().rayClear({eye.x,eye.y},eye.z,{head.x,head.y},head.z-.15f);
   const bool partner=coop&&r.team!=0;if(!seen&&!partner)continue;
-  float alpha=std::clamp(1.f-(distance-14.f)/10.f,0.f,1.f)*(seen?.9f:.35f)*(r.alive?1.f:.5f);if(alpha<=.02f)continue;
+  float alpha=std::clamp(1.f-(distance-14.f)/10.f,0.f,1.f)*(seen?.9f:.35f)*(r.alive||trouble?1.f:.5f);if(trouble)alpha=std::max(alpha,.7f);   // a teammate bleeding out is worth seeing through a wall
+ if(alpha<=.02f)continue;
   const float sx=m_width*.5f+(d.x*right.x+d.y*right.y+d.z*right.z)/depth*focal,syp=m_height*.5f-(d.x*up.x+d.y*up.y+d.z*up.z)/depth*focal;
   if(sx<-60||sx>m_width+60||syp<-20||syp>m_height+20)continue;
   std::string name=r.name.empty()?"PLAYER":r.name;for(auto& c:name)c=char(std::toupper(static_cast<unsigned char>(c)));
@@ -264,7 +277,8 @@ void SoftwareRenderer::drawNameTags(const Game& game){
   // Under the kill feed (top right, Game::matchView().feed) a tag steps back so the feed reads.
   if(x+w>m_width-230&&y<70+16*int(std::min<size_t>(5,game.matchView().feed.size())))alpha*=.25f;
   gradient(x-14,y-1,w/2+14,13,black,0.f,.5f*alpha,true);gradient(x+w/2,y-1,w/2+14,13,black,.5f*alpha,0.f,true);
-  if(partner)fill(x-7,y+4,3,3,amber,alpha);else if(r.health<35&&r.alive)fill(x-7,y+4,3,3,red,alpha);
+  if(trouble){const std::string how=crewed==Game::CrewState::Hurt?"BLEEDING "+std::to_string(game.crewSeconds(r.slot)):"DOWN";const int hw=uiTextWidth(how.c_str(),0,10,1);uiText(int(sx)-hw/2,y-13,how.c_str(),red,0,10,alpha,1);}
+  if(partner)fill(x-7,y+4,3,3,trouble?red:amber,alpha);else if(r.health<35&&r.alive)fill(x-7,y+4,3,3,red,alpha);
   uiText(x,y,name.c_str(),bone,0,10,alpha,1);
   // Speaking: three small bars after the name, the middle one tallest.
   if(r.speaking)for(int k=0;k<3;++k){const int h=k==1?8:5;fill(x+w+6+k*3,y+9-h,2,h,amber,alpha);}

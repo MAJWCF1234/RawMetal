@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include <memory>
+#include <functional>
 #include <cstdint>
 #include <array>
 #include <chrono>
@@ -29,6 +30,10 @@ public:
  // its sides, rides along with it, and is woken when it moves into the body.
  struct Solid {Point3 centre{},half{};float yaw=0;Point3 velocity{};float shove=1;bool prop=false;};   // prop: one the props' solver steps (BodyGuest.h)
  void solids(std::vector<Solid> list){m_solids=std::move(list);}
+ // The maps joined on where he lies near the line, and where to find them: he falls over a seam as if it were not there.
+ // (By number, not by pointer: which world a map lives in changes under him when the player walks from one to the next.)
+ struct Land {int level=-1;Vec2 offset;};
+ void lands(std::vector<Land> list,std::function<const World*(int)> of){m_lands=std::move(list);m_landOf=std::move(of);}
  // Blood for the renderer to throw: a hit, or the stump a severed section leaves.
  struct Event {Point3 point{},direction{};float power=1;bool stump=false;};
  // A part's joint to the part it hangs from: how far it bends (radians; + is the way it folds: forward
@@ -143,6 +148,7 @@ private:
   GuestLink& operator=(const GuestLink&){held.reset();return *this;}GuestLink& operator=(GuestLink&&)noexcept{held.reset();return *this;}} m_guest;bool m_met=false,m_adopted=false;float m_adoptedAt=-1;
  void bodies();
  void settle(const World& world);
+ void rouse();   // awake, if he was asleep: something has changed under him
  float depthIn(const Particle& p,int section)const;
  void regroup();
  void measure();
@@ -155,7 +161,7 @@ private:
  bool neighbours(int a,int b)const;
  std::vector<Particle> m_particles;std::vector<Section> m_sections;std::vector<Joint> m_joints;std::vector<Bind> m_binds;
  std::vector<Point3> m_rest,m_posed;std::vector<int> m_corner,m_owner,m_piece;std::vector<Edge> m_edges;std::vector<Loop> m_loops;
- std::vector<MeshTriangle> m_triangles,m_caps;std::vector<Solid> m_solids;
+ std::vector<MeshTriangle> m_triangles,m_caps;std::vector<Solid> m_solids;std::vector<Land> m_lands;std::function<const World*(int)> m_landOf;
  // Going to sleep: what settling still has to move each section, eased out over a few frames, not in one.
  std::vector<Point3> m_ease;float m_settling=0;bool m_glide=false,m_lastFeed=false;void shift(int section,Point3 by);
  int m_hold=-1;Point3 m_holdLocal{},m_holdTarget{},m_holdFrom{};

@@ -15,11 +15,12 @@ First slice, to be judged before the rest of the exhibits move in:
   THE NIGHT WING    past the art hall: every creature behind glass, a guarded course to sneak through, a stage
   THE COLLECTION    three floors past the Science Hall: every model, every shape, every kit (museum_collection.py)
   THE WORKSHOP WING east of the rail halt: the old working exhibits, carried over (museum_annex.py)
+  THE WATERWORKS    east side of the park, at the end of the cross walk: what is new since v1.9.18 (waterworks.py)
   THE CITY          round the museum: traffic, a car park, gas station, houses, works, rail halt, mine, scrapyard
 
 Coordinates here are WORLD metres. Boxes are cut at the 24 m map edges for you.
 """
-import math, os, random, sys
+import json, math, os, random, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_starter_map as starter          # the house materials and the model catalogue
@@ -28,6 +29,7 @@ import museum_galleries as galleries
 import museum_city as city
 import museum_annex as annex
 import museum_hills as hills
+import waterworks
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PI, HALF = math.pi, math.pi / 2
@@ -55,6 +57,7 @@ class Museum:
         self.world = []
         self.prefabs = []
         self.matches = []
+        self.built = None                   # a box the park's planting keeps out of (its dice are rolled all the same)
 
     # ---- maps ----------------------------------------------------------------------------------------------
     def add(self, col, row, name, outdoor=True, ceiling=4.0, ambient=.3):
@@ -91,9 +94,12 @@ class Museum:
 
     def model(self, name, x, y, z=0, scale=1.0, yaw=None, solid=1):
         slot, w, d, h = MODELS[name]
+        yaw = rng.uniform(-PI, PI) if yaw is None else yaw
+        if self.built and self.built[0] < x < self.built[2] and self.built[1] < y < self.built[3]:
+            return
         m = self.at(x, y)
         self.rec(m, 'FIXTURE', m['index'], slot, x - m['col'] * 24, y - m['row'] * 24, z, w * scale, d * scale,
-                 max(h, .01) * scale, rng.uniform(-PI, PI) if yaw is None else yaw, solid)
+                 max(h, .01) * scale, yaw, solid)
 
     def light(self, x, y, z, power=1.2, reach=9, kelvin=3800, gel=None):
         m = self.at(x, y)
@@ -249,7 +255,7 @@ class Museum:
             sx, sy, yaw = (spawn[0] - col * 24, spawn[1] - row * 24, -HALF) if m['index'] == start else (12, 12, 0)
             sky = 'psx_clear_day' if m['outdoor'] else 'industrial_night'
             out.append('|'.join(starter.f(v) for v in ['MAP', m['index'], 'Starter Map / ' + m['name'], col * 24, row * 24, sx, sy, 0,
-                        int(m['outdoor']), m['ceiling'], m['ambient'], sky, *opened, 0, -1, 0, 0, yaw, 0, 0, '', '', '', '', '', 170]))
+                        int(m['outdoor']), m['ceiling'], m['ambient'], sky, *opened, 0, -1, 0, 0, yaw, 0, 0, '', '', '', '', '', 170]) + waterworks.map_fields(m['name']))
             out.append('LAYER|%d|0|Ground floor|0|0' % m['index'])
             for y in range(24):
                 out.append('ROW|%d|0|%d|%s' % (m['index'], y, ''.join('#' if (x, y) in m['walls'] else '.' for x in range(24))))
@@ -309,7 +315,10 @@ def build():
     # woods past every closed edge, so the world ends in trees rising out of sight
     s.world.append('HORIZON|70|7|8|121,122,118,121,122,120')
     shell(s)
+    s.built = (69.5, 98, 98.5, 146.5)
     park(s)
+    s.built = None
+    works(s)
     return s
 
 
@@ -838,6 +847,91 @@ def nightwing(s):
     s.zone(96, 38.8, 119, 47, 'THEATRE / a timed scene with actors and captions', 'THE THEATRE')
 
 
+def works(s):
+    """The Waterworks: two rooms (waterworks.py) in a coat of their own, across the end of the park's cross walk."""
+    physics = json.load(open(os.path.join(ROOT, 'tools', 'campaign', 'prop_physics.json')))
+    rows = waterworks.walls(north=False, west=True)
+    for key, name, walls in (((3, 4), 'Waterworks', rows[0]), ((3, 5), 'Waterworks Yard', rows[1]), ((4, 5), 'The Claim', waterworks.claim_walls())):
+        m = s.maps[key]
+        # the tower's foot came down here first; the room is built round it
+        kept = [r for r in m['records'] if r.startswith('STRUCT|')] if key != (4, 5) else []   # (the car park's far lot; nobody will miss it)
+        m.update(name=name, outdoor=False, ceiling=waterworks.CEILING, ambient=.3, records=kept, walls=set(walls))
+        k = {n: s.mat(m, n) for n in waterworks.MATERIALS}
+        room = waterworks.Room(lambda tag, *f, m=m: s.rec(m, tag, m['index'], *f), k, MODELS, physics)
+        if key == (3, 4):
+            m['walls'] |= {(x, y) for x in range(6) for y in range(6)}
+            waterworks.wet(room, corner=True)
+        elif key == (3, 5):
+            waterworks.dry(room)
+        else:
+            waterworks.claim(room)
+    # the coat: board concrete, blind arches of green tile with a lit slot in each, a copper roof
+    h, d1, d2 = 8.8, 117.8, 122.2
+    for a in ((70.9, 98, 72, d1), (70.9, d2, 72, 145.1), (72, 144, 121.1, 145.1), (96, 97.4, 97.1, 118.9), (97.1, 118.9, 121.1, 120), (120, 120, 121.1, 144)):
+        s.box(*a, 0, h, 'beton')
+    s.box(70.9, d1, 72, d2, 3.4, h, 'beton')
+    for y in (103.2, 110.8, 129.2, 136.8):
+        s.box(70.78, y - 2.2, 70.9, y + 2.2, 1.2, 6.4, 'mint')
+        s.box(70.7, y - 2.4, 70.9, y + 2.4, 6.4, 6.7, 'beton_dark')
+        s.box(70.7, y - 2.4, 70.9, y + 2.4, .9, 1.2, 'beton_dark')
+        s.box(70.74, y - .9, 70.78, y + .9, 2.4, 5.6, 'lamp')
+    for y in (98.4, 107, 114.6, 125.4, 133, 140.6, 144.7):
+        s.box(70.5, y - .4, 70.9, y + .4, 0, h, 'beton_dark')
+    s.box(70.2, 97.9, 97.6, 145.6, h, h + .7, 'verdigris')
+    s.box(97.6, 118.4, 121.6, 145.6, h, h + .7, 'verdigris')
+    for y in (d1 - .5, d2 + .5):
+        s.box(69.6, y - .35, 70.9, y + .35, 0, 4.6, 'beton_dark')
+    s.box(68.8, d1 - 1.0, 70.9, d2 + 1.0, 4.6, 5.0, 'verdigris')
+    s.box(70.9, d1, 72.1, d2, -.3, .018, 'terrazzo')
+    s.light(69.8, 119.6, 4.3, 1.4, 8, 3000)
+    s.sign(70.66, 119.6, 6.3, 6.6, .9, 'THE WATERWORKS', 'everything new. shoes optional', -HALF)
+    s.zone(66.5, 116, 71.9, 119.9, 'THE WATERWORKS')
+
+
+def doorsteps(s):
+    """Two steps inside every opening from a hall onto the land. The land is walked half a metre above an indoor floor and
+    nobody can step up that far, so a hall without them is one you can fall into and not walk out of."""
+    def solids(m):
+        return [[float(v) for v in r.split('|')[2:8]] for r in m['records'] if r.startswith('STRUCT|') and r.split('|')[10:11] != ['0']]
+    for (col, row), m in sorted(s.maps.items()):
+        if m['outdoor']:
+            continue
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            other = s.maps.get((col + dx, row + dy))
+            if not other or not other['outdoor']:
+                continue
+            here, there = solids(m), solids(other)
+
+            def shut(t):
+                """Is a body stopped anywhere from a metre inside to half a metre out, at t along the edge?"""
+                for inside, walls, boxes, lo, hi in ((True, m['walls'], here, .6, 1.7), (False, other['walls'], there, .3, 1.3)):
+                    for d in (.1, .5, .9) if inside else (.1, .5, .9):
+                        x = (24 - d if inside else d) if dx > 0 else (d if inside else 24 - d) if dx < 0 else t
+                        y = (24 - d if inside else d) if dy > 0 else (d if inside else 24 - d) if dy < 0 else t
+                        if (int(x), int(y)) in walls or any(b[0] <= x <= b[2] and b[1] <= y <= b[3] and b[4] < hi and b[5] > lo for b in boxes):
+                            return True
+                return False
+            free = [not shut(i * .05 + .025) for i in range(480)] + [False]
+            begin = None
+            for i, f in enumerate(free):
+                if f and begin is None:
+                    begin = i
+                if not f and begin is not None:
+                    a, b = begin * .05, i * .05
+                    begin = None
+                    if b - a < .7:
+                        continue
+                    print('  doorstep: map %d to %d, %.2f to %.2f' % (m['index'], other['index'], a, b))
+                    # (the old room's neighbour has no slab at the edge, so its top step gets a lip to close the crack of daylight)
+                    for near, far, top in ((0, .45, .36), (.45, .9, .18)) + (((0, .03, .5),) if m.get('raw') else ()):
+                        p, q = (24 - far, 24 - near) if dx + dy > 0 else (near, far)
+                        box = (p, a, q, b) if dx else (a, p, b, q)
+                        if m.get('raw'):   # a carried-over room wears its own: basalt, as its skirting
+                            m['raw']['lines'].append(['STRUCT', ''] + [starter.f(round(v, 3)) for v in box] + ['0', str(top), '0', '201', '1'])
+                        else:
+                            s.rec(m, 'STRUCT', m['index'], *[round(v, 3) for v in box], 0, top, 0, s.mat(m, 'terrazzo'), 1)
+
+
 def shell(s):
     """The building outside: board concrete masses that step, hang and bridge."""
     # the north wing's coat, on the lawns round it
@@ -976,6 +1070,7 @@ def main():
     s = build()
     start = s.maps[(1, 5)]['index']
     out = os.path.join(ROOT, 'custom maps', 'Starter Map.rmc')
+    doorsteps(s)
     text = s.text(start, (47.6, 138.0))
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)

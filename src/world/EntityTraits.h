@@ -82,6 +82,12 @@ struct EntityTraits {
  int model=-1; // CREATURE body= on a Transformed: whose body it wears (TransformedBody); -1 the work suit
  // CREATURE eyeshine=RRGGBB or off: what its eyes throw back at a torch (renderer/EyeShine.h). -1 its kind's own, -2 nothing.
  int eyeshine=-1;
+ // CREATURE throws=no, yes or often: does it pick things up and throw them (PropUse.cpp). -1 as its kind does.
+ int throws=-1;
+ // bends=yes or no: whether a blow leaves a dent (Dents.cpp; sheet metal does). battered=0, 1, 2: as new, knocked about, a wreck.
+ int bends=-1,battered=0;
+ // rooted=1 on a FIXTURE: it came up through the floor, and the floor has to look like it (CustomCampaign.cpp).
+ bool rooted=false;
  // CREATURE talk=node: the player can talk to it (the map's DIALOGUE). orders=state: that state's value commands it,
  // 1 follow, 2 stay where it is, 3 fight what comes near.
  StateId talk=0,orders=0;
@@ -92,10 +98,13 @@ struct EntityTraits {
  std::vector<std::pair<std::string,std::string>> properties;
  // A named prop's `frozen` property: scripts write it (SCRIPT_ACTION STATE @name.frozen 0) to let it go.
  StateId frozenState=0;
+ // Operations (Operations.cpp). group: what a CLUTTER prop counts as (ore, cells). worth: what it pays at a drop-off.
+ // charge: seconds of power in it, which makes it a cell.
+ StateId group=0;int worth=0;float charge=0;
  bool looks()const{return tinted||emissive>0||texture>=0;}
  bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0||burns>=0||conducts>=0||alight>=0;}
- bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||talk||orders||wrecked;}
- bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty();}
+ bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||throws>=0||bends>=0||battered>0||talk||orders||wrecked;}
+ bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty()||group||worth||charge>0;}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;
 // The known keys of `fields` for a record of `tag`. Throws std::runtime_error

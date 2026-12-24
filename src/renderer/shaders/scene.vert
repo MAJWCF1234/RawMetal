@@ -72,6 +72,9 @@ vec3 stableUnit(vec3 v){
 vec3 bendPlant(vec3 p,int slot,float fixedWeight){
  vec4 wind=lampGrid.plants[0];vec4 bone=lampGrid.plants[2+2*slot];vec4 info=lampGrid.plants[3+2*slot];
  float h=max(info.y,0.05);bool hanging=info.w>0.5;
+ // Coming up (the Builder's live painting): it unfolds out of its root, taller before it is wide, and does not sway yet.
+ if(info.w<-0.5||info.w>1.5){float g=hanging?3.0-info.w:info.w+2.0;
+  p.xy=bone.xy+(p.xy-bone.xy)*g*mix(0.35,1.0,clamp(g,0.0,1.0));p.z=info.x+(p.z-info.x)*g;return p;}
  // A hanging plant is rooted at its top: the weight grows down it.
  float w=fixedWeight>=0.0?fixedWeight:clamp((hanging?info.x-p.z:p.z-info.x)/h,0.0,1.0);float w2=w*w;
  float t=wind.z,ph=float(slot)*2.39996;

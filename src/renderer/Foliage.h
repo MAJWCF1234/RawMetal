@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "../world/World.h"
 namespace retro {
@@ -17,6 +18,9 @@ class Game;
 // flex), the time, the gust; [1] x the indoor draft (1, or 0 while held still); then per slot two: the chain (lower bone tip x, y; upper x, y)
 // and the plant (root z, height, flex, hanging). A hanging plant (a creeper from a ceiling or a ledge)
 // is rooted at its top and bends more the further down it hangs; indoors it drifts in the draft.
+//
+// A plant that was just painted in the Builder comes up out of the ground (setLive). While it does it has no springs: the
+// chain's four floats hold where it is rooted, and `hanging` leaves its 0 or 1 to say how far along it is (scene.vert).
 class PlantBones {
 public:
  static constexpr int MaxPlants=16384;
@@ -44,7 +48,19 @@ public:
  bool still=false;
  struct Stats {int plants=0,looked=0,awake=0,pushed=0,struck=0;double ms=0;};
  const Stats& stats()const{return m_stats;}
+ // The Builder's live picture: a plant nobody has seen before sprouts. The first look at a map is not a surprise.
+ void setLive(bool on);
+ void forget();
+ bool sprouting()const{return !m_sprouts.empty();}
+ // How much of the plant in a slot is up: 1 but while it sprouts.
+ float grown(int slot)const;
 private:
+ struct Sprout {double from=0;float seconds=1;std::vector<int> slots;float at(double now)const;};
+ // Plants are known by where they stand. Not by height: raise the hill under a wood and the wood should not start over.
+ static std::uint64_t standing(int level,float x,float y);
+ void sprout(int level,int slot);void showGrown(int slot,float g);
+ bool m_live=false,m_added=false;std::unordered_map<int,std::unordered_set<std::uint64_t>> m_known;
+ std::unordered_set<int> m_seenLevels;std::unordered_map<std::uint64_t,Sprout> m_sprouts;std::unordered_map<int,std::uint64_t> m_growing;
  static std::uint64_t key(int level,int fixture){return std::uint64_t(std::uint32_t(level))<<32|std::uint32_t(fixture);}
  struct Info {int level=0;Point3 root{};float height=1,radius=.5f,flex=1,omega=10;bool hanging=false;
   // The bottom and the top of the plant.
