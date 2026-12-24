@@ -1385,17 +1385,17 @@ ACTOR_KEY|2|3|0|6.3|6.078|0|0|0|0
 ACTOR_KEY|2|3|60000|6.3|6.078|0|0|0|1
 SCRIPT_EVENT|2|zone_storm_wakes_2_0|0|0|24|24|-100|100|storm_phase|2|0
 SCRIPT_ACTION|2|zone_storm_wakes_2_0|STATE|zone_storm_wake|1
-DIALOGUE|2|cpl_hello|CLEANUP CORPORAL|That's close enough. Gun low, hands where I can see them. What do you want?|cpl_hello
+DIALOGUE|2|cpl_hello|CLEANUP CORPORAL|That's close enough. Gun down. Hands where I can see them. What do you want?|cpl_hello
 DIALOGUE_REPLY|2|cpl_hello|Just passing through.|cpl_pass||1|||
 DIALOGUE_REPLY|2|cpl_hello|Your own people sent you in here to die.|cpl_bitter||1|||
 DIALOGUE_REPLY|2|cpl_hello|I can get you out. The tower on the ridge can still transmit.|cpl_deal|zone_pda|1|zone_cleanup_escort||
 DIALOGUE_REPLY|2|cpl_hello|Nothing. I'm leaving.|||1|||
-DIALOGUE|2|cpl_pass|CLEANUP CORPORAL|Then pass. Stay off the headframe. Something lives in the lift shaft, and it eats the lamps first.|cpl_pass
+DIALOGUE|2|cpl_pass|CLEANUP CORPORAL|Then keep walking. But stay away from the lift tower. Something lives in the shaft. When your lamp goes out, it's already close.|cpl_pass
 DIALOGUE_REPLY|2|cpl_pass|Thanks.|||1||zone_mine_warned=1|
-DIALOGUE|2|cpl_bitter|CLEANUP CORPORAL|I know what they sent us in for. Eleven of us came. Four are left. Say it again and you make it five.|cpl_bitter
+DIALOGUE|2|cpl_bitter|CLEANUP CORPORAL|You think I don't know that? Eleven of us came in. There's four left. Say it again, and see what happens.|cpl_bitter
 DIALOGUE_REPLY|2|cpl_bitter|Easy. I meant no harm.|||1|||
 DIALOGUE_REPLY|2|cpl_bitter|Then let's see you try.|||1|||1
-DIALOGUE|2|cpl_deal|CLEANUP CORPORAL|Out? If that tower can reach anyone at all, we walk you there ourselves. Lead the way.|cpl_deal
+DIALOGUE|2|cpl_deal|CLEANUP CORPORAL|Out? You mean it? If that tower can reach anybody at all, we'll walk you there ourselves. Go on. Lead the way.|cpl_deal
 DIALOGUE_REPLY|2|cpl_deal|Then walk with me.|||1||zone_cleanup_escort=1|3
 DIALOGUE_REPLY|2|cpl_deal|Think it over.|||1|||
 SHELTER|2|13.69|7.065|15.31|10.135|-1|2.9
@@ -3838,17 +3838,17 @@ SCRIPT_EVENT|13|zone_toll_jumped|10|8|24|24|-100|100|zone_toll_unpaid|1|0
 SCRIPT_ACTION|13|zone_toll_jumped|STATE|zone_bandit_stance|1
 SCRIPT_EVENT|13|zone_storm_wakes_3_2|0|0|24|24|-100|100|storm_phase|2|0
 SCRIPT_ACTION|13|zone_storm_wakes_3_2|STATE|zone_storm_wake|1
-DIALOGUE|13|toll_hello|SCRAPYARD BOSS|Whoa, whoa. The yard's ours. You want through, you pay the toll.|toll_hello
+DIALOGUE|13|toll_hello|SCRAPYARD BOSS|Whoa, whoa. This yard is ours. You want to walk through it, you pay the toll.|toll_hello
 DIALOGUE_REPLY|13|toll_hello|What's the toll?|toll_price||1|||
 DIALOGUE_REPLY|13|toll_hello|I'm not paying you anything.|toll_refuse||1|||
 DIALOGUE_REPLY|13|toll_hello|The soldiers' supply crate. It's yours.|toll_crate|zone_checkpoint_crate|1|zone_toll_paid||
 DIALOGUE_REPLY|13|toll_hello|Forget it.|||1|||
-DIALOGUE|13|toll_price|SCRAPYARD BOSS|Something worth more than your boots. The soldiers keep a supply crate by their hut. Bring me that and we are friends.|toll_price
+DIALOGUE|13|toll_price|SCRAPYARD BOSS|I don't want your money. The soldiers keep a supply crate next to their hut. You bring me that crate, and you and me are friends.|toll_price
 DIALOGUE_REPLY|13|toll_price|I'll think about it.|||1||zone_toll_asked=1|
-DIALOGUE|13|toll_refuse|SCRAPYARD BOSS|Then turn around, or the boys turn you into scrap.|toll_refuse
+DIALOGUE|13|toll_refuse|SCRAPYARD BOSS|Then turn around and go home. Or stay here for good. I've got plenty of holes to put you in.|toll_refuse
 DIALOGUE_REPLY|13|toll_refuse|Fine. I'm going.|||1|||
 DIALOGUE_REPLY|13|toll_refuse|Try it.|||1|||1
-DIALOGUE|13|toll_crate|SCRAPYARD BOSS|Now that's manners. Go on through. Nobody in this yard touches you.|toll_crate
+DIALOGUE|13|toll_crate|SCRAPYARD BOSS|Now that's what I call manners! Go on through. Nobody in this yard is going to touch you.|toll_crate
 DIALOGUE_REPLY|13|toll_crate|Pleasure doing business.|||1||zone_toll_paid=1;zone_toll_unpaid=0|3
 SHELTER|13|16.965|21.69|20.035|23.31|-1|2.9
 FIXTURE|14|318|0.4|18|0|3.05|0.2|2.5|1.571|1|1
@@ -4610,23 +4610,23 @@ SCRIPT_ACTION|15|zone_stances|STATE|zone_bandit_stance|2
 SCRIPT_ACTION|15|zone_stances|STATE|zone_toll_unpaid|1
 SCRIPT_EVENT|15|zone_storm_wakes_0_3|0|0|24|24|-100|100|storm_phase|2|0
 SCRIPT_ACTION|15|zone_storm_wakes_0_3|STATE|zone_storm_wake|1
-DIALOGUE|15|elder_hello|CAMP ELDER|Another one through the wire. Sit, warm your hands. You came for work or for answers?|elder_hello
+DIALOGUE|15|elder_hello|CAMP ELDER|Another stranger through the wire. Sit down, get warm. Did you come here for work, or for answers?|elder_hello
 DIALOGUE_REPLY|15|elder_hello|Work.|elder_work||1|zone_briefed||
 DIALOGUE_REPLY|15|elder_hello|What happened out here?|elder_story||1|||
 DIALOGUE_REPLY|15|elder_hello|Who are the men holed up at the mine?|elder_mine|zone_briefed|1|||
 DIALOGUE_REPLY|15|elder_hello|The courier is dead. I have his PDA.|elder_pda|zone_pda|1|zone_elder_pda||
 DIALOGUE_REPLY|15|elder_hello|Later.|||1|||
-DIALOGUE|15|elder_work|CAMP ELDER|A courier went north to the old fuel station three days ago with our relay code. He never came back. Bring me his PDA.|elder_work
+DIALOGUE|15|elder_work|CAMP ELDER|We sent a boy north to the old fuel station, three days ago. He's carrying our radio code. He hasn't come back. Find him. Bring me his PDA.|elder_work
 DIALOGUE_REPLY|15|elder_work|I'll find him.|||1||zone_briefed=1|
 DIALOGUE_REPLY|15|elder_work|What's in it for me?|elder_pay||1|||
-DIALOGUE|15|elder_pay|CAMP ELDER|Shells, a bed by the fire, and nobody here shoots you in the back. Out here that's a fortune.|elder_pay
+DIALOGUE|15|elder_pay|CAMP ELDER|Shotgun shells, and a bed by the fire. And nobody here will shoot you in the back. Out there, you can't buy that.|elder_pay
 DIALOGUE_REPLY|15|elder_pay|Deal.|||1||zone_briefed=1|
 DIALOGUE_REPLY|15|elder_pay|Find someone else.|||1|||
-DIALOGUE|15|elder_story|CAMP ELDER|The plant burned and the sky kept the ash. Then the storms started. When the siren goes, get under a roof and stay there.|elder_story
+DIALOGUE|15|elder_story|CAMP ELDER|The plant burned, and the ash never came down. After that, the storms began. When you hear the siren, get under a roof, and stay there until it stops.|elder_story
 DIALOGUE_REPLY|15|elder_story|Back.|elder_hello||1|||
-DIALOGUE|15|elder_mine|CAMP ELDER|Cleanup men. Sent in to tidy us away, then forgotten. They're starving at the old mine. They'll talk if you keep your gun down.|elder_mine
+DIALOGUE|15|elder_mine|CAMP ELDER|Those are Cleanup. The company sent them to get rid of us, then forgot about them. They're starving up there. Keep your gun down and they'll talk.|elder_mine
 DIALOGUE_REPLY|15|elder_mine|Back.|elder_hello||1|||
-DIALOGUE|15|elder_pda|CAMP ELDER|Then he got further than most. The code still opens the transmitter on the east ridge. Tell the world we are still here.|elder_pda
+DIALOGUE|15|elder_pda|CAMP ELDER|Then he got further than I hoped. His code still works on the transmitter, up on the east ridge. Use it. Tell them we're still alive out here.|elder_pda
 DIALOGUE_REPLY|15|elder_pda|I'll get it done.|||1||zone_elder_pda=1|
 SHELTER|15|9.69|10.965|11.31|14.035|-1|2.9
 OBJECTIVE_TEXT|15|zone_obj_elder|Talk to the camp elder by the fire

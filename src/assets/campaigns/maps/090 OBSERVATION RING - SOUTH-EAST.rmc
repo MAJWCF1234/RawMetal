@@ -12,6 +12,7 @@ META_CAMPAIGN_NAME: OBSERVATION RING / SOUTH-EAST
 # CAMPAIGN_BASE|chunk=90|version=1.9.5|hash=aac02466f6c8ee2f56f8dc0bf918e5d6c7d1de023346470ff1add21f9bfadb9f
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
+FORMAT|2
 CAMPAIGN|OBSERVATION RING / SOUTH-EAST|0
 
 # ==== Map 0: OBSERVATION RING / SOUTH-EAST (campaign chunk 90, ENERGY TEST COMPLEX, sealed) ====
@@ -375,7 +376,7 @@ AMBIENT|0|mechanical|7.5|18.5|-999|0.36|12|0|8|8
 AMBIENT|0|metal_bang|19.5|5.5|-999|0.38|20|1|46|60
 REVERB|0|0.26|1.6
 TIMED_SEQUENCE|0|rg_clock_90|rg_clock_90_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|rg_nine_radio|rg_nine_radio_done|20|8|24|15|-100|100|15000|13400|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|rg_nine_radio|rg_nine_radio_done|20|8|24|15|-100|100|15850|14250|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|rg_trade|rg_trade_done|8.2|8.2|13.5|16|-100|100|30000|18000|0|0|2|0.5|0.65|0
 ACTOR|0|rg_clock_90|0|1.7|1|0|0
 ACTOR_KEY|0|0|0|2.25|10.2|-12|0.1|0|0|-1
@@ -455,46 +456,47 @@ ACTOR_KEY|0|7|17000|1.3|12.5|-12|1.5707964|1|1.7|-1
 ACTOR_KEY|0|7|17200|1.3|12.5|-12|1.5707964|0|0|-1
 ACTOR_KEY|0|7|30000|1.3|12.5|-12|1.5707964|0|9|-1
 SEQUENCE_SIGHT|0|2|6|14
-SEQUENCE_CUE|0|rg_nine_radio|800|26|19.4|18.85|0.9|1|INVESTIGATOR (RADIO): Detail nine. Hold the ring. Nothing comes up from Containment.|-11|rg_nine_radio_1
-SEQUENCE_CUE|0|rg_nine_radio|6200|26|19.4|18.85|0.9|1|RADIO: Copy. Sir, there's nothing left down there to come up.|-11|rg_nine_radio_2
-SEQUENCE_CUE|0|rg_nine_radio|10900|26|19.4|18.85|0.9|1|INVESTIGATOR (RADIO): Then hold it anyway.|-11|rg_nine_radio_3
+SEQUENCE_CUE|0|rg_nine_radio|800|26|19.4|18.85|0.9|1|INVESTIGATOR (RADIO): Detail Nine. Hold the ring. Nobody comes up from Containment.|-11|rg_nine_radio_1
+SEQUENCE_CUE|0|rg_nine_radio|6650|26|19.4|18.85|0.9|1|RADIO: Copy. Sir, I don't think there's anybody left down there.|-11|rg_nine_radio_2
+SEQUENCE_CUE|0|rg_nine_radio|11750|26|19.4|18.85|0.9|1|INVESTIGATOR (RADIO): Then it will be an easy job.|-11|rg_nine_radio_3
 SEQUENCE_CUE|0|rg_trade|6900|31|5.2|12.3|0.45|1||-11.8
-SEQUENCE_CUE|0|rg_trade|8700|26|5.5|12.3|0.8|1|DETAIL NINE: Two cans. Same as last night.|-10.5|rg_trade_8700
-SEQUENCE_CUE|0|rg_trade|11300|26|3.9|12.2|0.8|1|NIGHT ENGINEER: Tell your sergeant thank you.|-10.5|rg_trade_10600
-SEQUENCE_CUE|0|rg_trade|13200|26|5.5|12.3|0.8|1|DETAIL NINE: Tell him yourself. He won't hear it either.|-10.5|rg_trade_12300
+SEQUENCE_CUE|0|rg_trade|8400|26|5.5|12.3|0.8|1|DETAIL NINE: Two cans. Same as yesterday.|-10.5|rg_trade_8700
+SEQUENCE_CUE|0|rg_trade|11200|26|3.9|12.2|0.8|1|NIGHT ENGINEER: Say thanks to your sergeant.|-10.5|rg_trade_10600
+SEQUENCE_CUE|0|rg_trade|13350|26|5.5|12.3|0.8|1|DETAIL NINE: Tell him yourself. He doesn't listen to me either.|-10.5|rg_trade_12300
 SEQUENCE_CUE|0|rg_trade|13800|31|4.2|12.2|0.35|1||-11.8
-DIALOGUE|0|rg_nine_hello|DETAIL NINE|That's far enough. Weapon down and we've no quarrel. We've no anything, any more.|rg_nine_hello
+DIALOGUE|0|rg_nine_hello|DETAIL NINE|That's far enough. Put the gun down and we won't have a problem. We've got enough of those.|rg_nine_hello
 DIALOGUE_REPLY|0|rg_nine_hello|Who are you holding the ring for?|rg_nine_who||1|||
 DIALOGUE_REPLY|0|rg_nine_hello|What's west of here?|rg_nine_west||1|||
 DIALOGUE_REPLY|0|rg_nine_hello|Containment's dark. Why?|rg_nine_power||1|||
 DIALOGUE_REPLY|0|rg_nine_hello|I'll keep moving.|||1|||
-DIALOGUE|0|rg_nine_who|DETAIL NINE|Him. The Investigator. Hold the ring, nobody up from Containment. Nobody's come up. Not since B went.|rg_nine_who
+DIALOGUE|0|rg_nine_who|DETAIL NINE|The Investigator. He said, hold this ring, and shoot anyone who comes up from Containment. Nobody has. Not since we lost contact with B.|rg_nine_who
 DIALOGUE_REPLY|0|rg_nine_who|Back.|rg_nine_hello||1|||
-DIALOGUE|0|rg_nine_west|DETAIL NINE|Shielding detail's in the corridor. Two men, still on his orders. Past them, Experimental Power, then Conversion.|rg_nine_west
+DIALOGUE|0|rg_nine_west|DETAIL NINE|There's two of ours in the shielding corridor, and they'll still shoot on his orders. Get past them, and you're in Experimental Power. After that, Conversion.|rg_nine_west
 DIALOGUE_REPLY|0|rg_nine_west|Back.|rg_nine_hello||1||rg_nine_hint=1|
-DIALOGUE|0|rg_nine_power|DETAIL NINE|Somebody had Conversion taken off the containment feed at half two. B's fields went quarter of an hour later. Put it back and the intake doors run again.|rg_nine_power
+DIALOGUE|0|rg_nine_power|DETAIL NINE|Containment runs off the Conversion Lab. At half past two, somebody switched it over. No power, no force fields. Switch it back, and the doors down there will open again.|rg_nine_power
 DIALOGUE_REPLY|0|rg_nine_power|Back.|rg_nine_hello||1||rg_nine_feed=1|
-DIALOGUE|0|rg_eng_hello|NIGHT ENGINEER|Conversion, night shift. What's left of it. Nine gives us the fire. Not the door.|rg_eng_hello
+DIALOGUE|0|rg_eng_hello|NIGHT ENGINEER|We're the night shift from Conversion. What's left of us. The soldiers let us share their fire, but they won't let us through the door.|rg_eng_hello
 DIALOGUE_REPLY|0|rg_eng_hello|What happened at Conversion?|rg_eng_what||1|||
 DIALOGUE_REPLY|0|rg_eng_hello|I'm putting the containment feed back.|rg_eng_handle||1|rg_eng_gave||
 DIALOGUE_REPLY|0|rg_eng_hello|Why won't Nine let you through?|rg_eng_nine||1|||
 DIALOGUE_REPLY|0|rg_eng_hello|Keep your heads down.|||1|||
-DIALOGUE|0|rg_eng_what|NIGHT ENGINEER|I.I. had the output off containment at half two. I pulled the feeder handle off the bank myself. Holt took the spare back down at three to put it right.|rg_eng_what
+DIALOGUE|0|rg_eng_what|NIGHT ENGINEER|The Investigator had us cut the power to Containment. I pulled the handle out myself. At three, Holt went back with the spare to undo it. He never came back.|rg_eng_what
 DIALOGUE_REPLY|0|rg_eng_what|Where's Holt now?|rg_eng_holt||1|||
 DIALOGUE_REPLY|0|rg_eng_what|Back.|rg_eng_hello||1|||
-DIALOGUE|0|rg_eng_holt|NIGHT ENGINEER|On the floor by column four, I'd think. He crossed on the light. You cross on the dark.|rg_eng_holt
+DIALOGUE|0|rg_eng_holt|NIGHT ENGINEER|On the floor by column four, I think. He tried to cross while it was sparking. Don't do that. Wait until it goes dark, then run.|rg_eng_holt
 DIALOGUE_REPLY|0|rg_eng_holt|Back.|rg_eng_hello||1|||
-DIALOGUE|0|rg_eng_handle|NIGHT ENGINEER|Then you'll want this. The bank's feeder handle. I've carried it since half two like it was mine. The bank throws every four seconds: go in on the dark.|rg_eng_handle
+DIALOGUE|0|rg_eng_handle|NIGHT ENGINEER|Then you'll need this. It's the switch handle for the power bank. I've been carrying it all night. The bank sparks every four seconds, so move when it goes dark.|rg_eng_handle
 DIALOGUE_REPLY|0|rg_eng_handle|Give it here.|rg_eng_given||1||et_conv_handle=1;rg_eng_gave=1|
 DIALOGUE_REPLY|0|rg_eng_handle|Not yet.|rg_eng_hello||1|||
-DIALOGUE|0|rg_eng_given|NIGHT ENGINEER|Don't thank me. Put it on the bank.|rg_eng_given
+DIALOGUE|0|rg_eng_given|NIGHT ENGINEER|Don't thank me. Just put the power back on.|rg_eng_given
 DIALOGUE_REPLY|0|rg_eng_given|...|||1|||
-DIALOGUE|0|rg_eng_nine|NIGHT ENGINEER|Anyone up from below is exposed, the sergeant says. We came up from Conversion, not Containment. He doesn't ask which.|rg_eng_nine
+DIALOGUE|0|rg_eng_nine|NIGHT ENGINEER|Their sergeant says anyone from below is exposed. We came from Conversion, not Containment. We've never even been down there! He won't listen.|rg_eng_nine
 DIALOGUE_REPLY|0|rg_eng_nine|Back.|rg_eng_hello||1|||
 HAZARD|0|0|0|0|5|5|-21|-14|40||||2.7|0.6|1.8000001
 HAZARD|0|7|0|0|7|7|-28|-13|0
 EMITTER|0|22.3|22.2|-11.115999|0.15|0.08|1.6|0.16666667|0.1|0.70000005|22|1|0.45
 PICKUP|0|2|21.8|17|-12
+PICKUP|0|10|19.05|19.09|-11.220|item=field_meal
 CLUTTER|0|7|5.5|3.5|-28|-2.1|359|0.216|0.201|0.406|0|0|#0
 CLUTTER|0|7|3.6000004|6.3999996|-28|-4|359|0.216|0.201|0.406|1.5707964|0|#0
 CLUTTER|0|7|6.3999996|5.200001|-28|-3.8999999|251|0.279|0.351|0.153|0|0|#0
@@ -505,9 +507,9 @@ CLUTTER|0|7|19.4|18.85|-11.22|-0.4|350|0.114|0.376|0.046|0|0|#0
 CLUTTER|0|7|20|19|-11.22|-1.1|34|0.09|0.09|0.1|0|0|#0
 CLUTTER|0|7|22.1|12.9|-12|-2.2|251|0.279|0.351|0.153|0|0|#0
 CLUTTER|0|7|21.8|10.4|-12|-1.1|359|0.216|0.201|0.406|0|0|#0
-CLUTTER|0|7|22.09311|8.902339|-11.995|-4.6236806|338|0.297|0.21|0.005|0|0|#0
+CLUTTER|0|7|21.97|9.3|-11.995|-4.6236806|338|0.297|0.21|0.005|0|0|#0
 CLUTTER|0|7|21.93084|14.259986|-11.9939995|-1.5699575|338|0.297|0.21|0.005|0|0|#0
-CLUTTER|0|7|22.113619|8.716932|-11.993|-4.231838|338|0.297|0.21|0.005|0|0|#0
+CLUTTER|0|7|21.99|8.716932|-11.993|-4.231838|338|0.297|0.21|0.005|0|0|#0
 CLUTTER|0|7|22.014496|10.999716|-11.992|-0.6114924|338|0.297|0.21|0.005|0|0|#0
 CLUTTER|0|7|22.536192|13.39892|-11.995|-0.63373554|339|0.33|0.44|0.03|0|0|#0
 CLUTTER|0|7|17.5|20.6|-12|-0.6|347|0.4|0.4|0.4|0|0|#0

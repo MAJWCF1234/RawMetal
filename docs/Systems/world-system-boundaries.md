@@ -79,13 +79,25 @@ On Windows, wait for the GUI executable to exit and read that process's exit
 code. Invoking it directly from PowerShell and checking an old `$LASTEXITCODE`
 can report success before the test has run. Test outputs belong in `.build`.
 
+## Models you can walk through
+A solid model blocks as one box unless `src/world/WalkShapes.h` has its real shape. `tools/library/make_walk_shapes.py` measures the models on its `BUILDINGS` list; add any new passage, frame or arch there by name, or people walk into the air in the middle of it.
+
+## The wall over a lifting door
+
+`World::doorHead` measures it and everything uses the answer: the drawing (`Scene3D.cpp`), the light and the shots.
+Over the 3 m frame the wall goes on only if there is a wall on **both** sides: as thick as the thinner, as high as the
+lower, in the material of the STRUCT it carries on (or the map's wall finish, for a tile wall). A door standing free,
+or at the end of a wall, has its frame and nothing over it. Whatever a map already has built there is left alone, and
+only the open part is filled. The `door-heads` lab tube checks this and lists every shipped map's doors.
+
 ## Authoring reusable population and doors
 
 Creature and clutter spawn elevation defaults to `-999`, meaning resolve the
 map's ground surface at spawn time. Supply an explicit elevation for upper decks.
 Clutter yaw is in radians; pickup kinds retain their serialized numeric values.
 These records initialize a new session. Streaming reconstructs geometry without
-respawning killed creatures, collected pickups or moved clutter; saves retain
+respawning killed creatures, collected pickups (but for a PICKUP's own
+`respawn=`) or moved clutter; saves retain
 their dynamic state separately.
 
 For a normal door unlocked by a script, set `requireState=stateId("yard_power")`

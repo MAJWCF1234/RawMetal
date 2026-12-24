@@ -29,7 +29,7 @@ struct BalanceWork {
  static Vec2 right(float yaw){return {std::cos(yaw),-std::sin(yaw)};}   // the mesh's +x (Scene3D transform)
  static Vec2 ahead(float yaw){return {std::sin(yaw),std::cos(yaw)};}
  Vec2 home(const Man& m,const ActorPose& p,float scale,int side)const{return m.root+right(p.yaw)*((side?.11f:-.11f)*scale);}
- bool standing(size_t i)const{const auto& n=g.m_friendlyActors[i];const auto& t=n.track();return humanActorVisual(t.visual)&&n.pose.clip!=4&&!(t.deadState&&g.state(t.deadState))&&!g.npcIncapacitated(i)&&!g.npcHeld(i);}
+ bool standing(size_t i)const{const auto& n=g.m_friendlyActors[i];const auto& t=n.track();return humanActorVisual(t.visual)&&n.pose.clip!=4&&!(t.deadState&&g.state(t.deadState))&&!g.npcIncapacitated(i)&&!g.npcHeld(i)&&!g.npcRising(i);}
  Man& man(size_t i){for(auto& m:u.men)if(m.actor==i)return m;Man m;const auto& n=g.m_friendlyActors[i];m.actor=i;m.level=n.level;m.x=m.root=n.pose.position;const float s=n.track().scale/1.75f;for(int k=0;k<2;++k)m.foot[size_t(k)].at=home(m,n.pose,s,k);u.men.push_back(m);return u.men.back();}
  // Something to fall over: at his ankle or his shin, where the foot wants to go.
  bool snag(const Man& m,float z,Vec2 from,Vec2 to)const{const World& w=g.chunkWorld(m.level);
@@ -38,7 +38,7 @@ struct BalanceWork {
  void floor(size_t actor,Vec2 push,const balance::Pose& pose){auto& n=g.m_friendlyActors[actor];if(g.m_netPropsHost)g.m_netUpsets.push_back({actor,{n.pose.position.x,n.pose.position.y,n.pose.z+1},push,0,true});
   // The lying clip is over before it began: the fall is the ragdoll's, and everything that asks how far down he is hears "down".
   const float clip=cleanupAnimationDuration(n.track().visual,4);g.setState(g.friendlyKey(actor,"restraint"),1);g.setState(g.friendlyKey(actor,"restraint_ms"),clip>0?std::max(1,int(std::round(clip*1000))):1000);g.setState(g.friendlyKey(actor,"restraint_fraction"),0);
-  n.pose.clip=4;n.pose.phase=1;g.saveRestrainedPose(actor);
+  n.pose.clip=4;n.pose.phase=1;g.saveRestrainedPose(actor);g.windNpc(actor,length(push));
   std::erase_if(u.down,[&](const Down& d){return d.actor==actor;});u.down.push_back({actor,{g.m_elapsed,push,pose}});
   if(!g.npcLimp(actor))g.m_limpNpcs.push_back(int(actor));
   // Where the game thinks he lies goes the way he does, more or less: a third of a second of it.

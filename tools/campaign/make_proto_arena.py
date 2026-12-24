@@ -12,6 +12,7 @@ is better. 16 spawns on three floors; guns, ammunition and first aid laid out th
 
     python tools/campaign/make_proto_arena.py
 """
+import math
 import os
 
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'custom maps', 'Prototype Arena.rmc')
@@ -204,6 +205,17 @@ def quarter(k):
     l(21.3, 21.3, UP - .36, 7, 2800, 1.0)
     l(19.5, 19.5, CEIL - .12, 12, 4600, 1.2, shadows=1)
     # Spawns: the corner room, the ring (both sides) and the courtyard.
+    # Coming out of the middle there are three ideas worth having, and one for people who are leaking.
+    for n, (tag, word, x, y, z, yaw, extra) in enumerate((
+            ('DECISION', '', 8.5, 15.5, 0, 0, 'who=players|radius=3|again=25'),
+            ('CHOICE', 'run', 20.5, 2.4, UP, 160, 'chance=1.5'),
+            ('CHOICE', 'hide', 2.4, 20.5, UP, 290, 'seconds=7|only=fit'),
+            ('CHOICE', 'hide', 2.2, 2.2, 0, 45, 'chance=4|seconds=5|only=hurt'),
+            ('CHOICE', 'leave', 8.5, 17.0, 0, 0, 'chance=1.5'))):
+        px, py = turn(x, y, k)
+        m, lx, ly = where(px, py)
+        faces = round(math.radians((yaw + 90 * k + 180) % 360 - 180), 4)
+        rec[m].append('|'.join([tag, str(m), 'quarter_%d' % k] + ([word] if word else []) + [g(lx), g(ly), g(z)] + ([str(faces)] if word else []) + [extra]))
     spawn(2.2, 2.2, 0, 45, k)
     spawn(20.5, 2.4, UP, 160, k)
     spawn(2.4, 20.5, UP, 290, k)

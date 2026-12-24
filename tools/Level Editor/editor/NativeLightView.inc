@@ -70,7 +70,7 @@ void chooseLightView() {
   }
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, LightMenuBase + 4, L"Rebake light probes now");
-  AppendMenuW(menu, MF_STRING | (airMoves ? MF_CHECKED : 0), LightMenuBase + 5, L"Air moves between edits");
+  AppendMenuW(menu, MF_STRING | (airMoves ? MF_CHECKED : 0), LightMenuBase + 5, L"Air moves, paint grows in");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING | (mapDiagnostics ? MF_CHECKED : 0), LightMenuBase + 6, L"Map diagnostics");
   RECT r{};
@@ -87,7 +87,7 @@ void lightMenuChosen(int chosen) {
   else if (chosen == LightMenuBase + 5) {
     airMoves = !airMoves;
     writeLook();
-    message(airMoves ? L"The air moves in the picture between edits." : L"The air holds still between edits.");
+    message(airMoves ? L"The air moves in the picture, and what you paint grows in while you watch." : L"The picture holds still. What you paint is there at once.");
   }
   else if (chosen == LightMenuBase + 6) {
     mapDiagnostics = !mapDiagnostics;

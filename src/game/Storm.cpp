@@ -50,7 +50,7 @@ void Game::updateStorm(float dt){
  m_stormHurtTimer=std::max(0.f,m_stormHurtTimer-dt);
  if(phase!=2||sheltered()||dead())return;
  const float strength=stormIntensity();if(strength<.5f)return;
- if(!m_god)m_player.health=std::max(0.f,m_player.health-cycle->damage*strength*dt);
+ if(!m_god&&!numbs(m_netSlot,cycle->damage*strength*dt))m_player.health=std::max(0.f,m_player.health-cycle->damage*strength*dt);
  m_damageFlash=std::max(m_damageFlash,.25f*strength);
  if(m_stormHurtTimer<=0){sound(Sound::Hurt,.45f,.9f);m_stormHurtTimer=1.6f;m_pickupNotice="FIND SHELTER";m_pickupNoticeTime=1.5f;}
 }

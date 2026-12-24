@@ -18,6 +18,10 @@
     if(f[0]=="STRUCT"&&f.size()>=10){if(n(7)-n(6)<=.05f)return {};
       return creation::Box{(n(2)+n(4))*.5f,(n(3)+n(5))*.5f,n(4)-n(2),n(5)-n(3),n(6),n(7)};}
     if(f[0]=="DOOR"&&f.size()>=6){auto b=nativeDoorBox(*nativeDoor(f),0,.3f);return creation::Box{b[0],b[1],b[2],b[3],n(5)+bottomLayerElevation(),n(5)+bottomLayerElevation()+2.2f};}
+    // How big each STATION's own model is (World.cpp stationLook; the Builder's window does not link the world).
+    if(f[0]=="STATION"&&f.size()>=5){static const std::map<std::string,std::array<float,3>> sizes{{"medbay",{2.f,.9f,.8f}},{"socket",{.9f,1.f,.8f}},{"charger",{.8f,.4f,1.6f}},{"dropoff",{1.8f,1.3f,1.5f}},{"teammate",{.6f,.6f,1.75f}},{"store",{.2f,.2f,.26f}}};
+      const auto size=sizes.find(f[2]);if(size==sizes.end())return {};const float z=n(5)+bottomLayerElevation();
+      return creation::Box{n(3),n(4),size->second[0],size->second[1],z,z+size->second[2],n(6)};}
     static const std::set<std::string> physical={"PRIM","STAIR","WATER","COMPACTOR","LIFT","CREATURE","CLUTTER","ACTOR_KEY","ACTOR_IDLE_KEY","TERMINAL","PICKUP","SIGN","LIGHT","PIPE","LEAD","BREAKABLE"};
     if(!physical.count(f[0]))return {};
     int schema=schemaFor(f);if(schema<0)return {};

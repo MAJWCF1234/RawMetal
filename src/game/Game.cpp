@@ -54,7 +54,7 @@ void Game::showTitleScreen(){
     m_menuSelection=0;m_menuMessage.clear();m_dragSlider=-1;m_suppressFire=true;refreshSaveSlots();
 }
 
-void Game::restart(){m_bodyGrab={};m_bodyGrabReport={};m_limpNpcs.clear();m_bodyPosesIn.clear();m_bodyPosesOut.clear();m_skinbots.clear();m_roam={};m_previousSubdue=false;++m_sessionRevision;m_ambientNext.clear();m_ambientLatch.clear();m_acoustics={};m_hitStopRemaining=0;m_bulletImpacts.clear();m_barrelExplosions.clear();m_breakEvents.clear();m_glassBreaks.clear();m_hazmat={};m_hazmatPushCooldown=0;m_hungSuits.clear();m_suitPushCooldown=0;m_cloths.clear();m_clothPoses.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;m_inventoryOpen=false;m_equippedWeapon=WeaponId::Shotgun;m_weaponEquipped=true;m_switchTarget=WeaponId::Fists;m_switchRaise=false;m_medkits=0;m_selectedItem=-1;m_itemCells={12,0,2,1,4};m_lastSidearm=WeaponId::Handgun;m_states.clear();m_saveStore={};m_objectives.clear();m_questItems.clear();m_firedEvents.clear();m_scriptEvents.clear();m_friendlyActors.clear();m_summons.clear();m_summonKeys.clear();m_factionOverrides.clear();m_guardShots.clear();m_hazardSoundTimer=0;m_previousFlashlight=false;int start=m_level;for(int level=0;level<chunkCount();++level){loadLevel(level,false,false);storeChunk();if(loadProgressCounter)++*loadProgressCounter;}loadLevel(std::min(start,chunkCount()-1),false);seedScripts();updateStreaming(0);rebuildFriendlyActors();
+void Game::restart(){m_fetchers.clear();m_runPockets.clear();m_fetchClock=m_fetchSeen=m_overClock=m_lostClock=m_takenFor=0;m_runDue=false;m_sayNext=m_sayCount=m_storePart=-1;m_sayQuiet=0;m_saidDown=false;m_effectClock={};m_owed.fill(0);m_seatTaken.fill(false);m_wasDrunk=m_winded=false;m_stamina=1;m_staminaRest=0;m_crewOrders.clear();m_crewDrawn.clear();m_mates.clear();m_matesFor=~0u;m_crewClock.fill(0);m_crewDrip.fill(0);m_crewTreat.fill(0);m_cellClock.clear();m_shiftClock=m_huntOver=m_crewGrace=0;m_watch=-1;m_bodyGrab={};m_bodyGrabReport={};m_limpNpcs.clear();m_bodyPosesIn.clear();m_bodyPosesOut.clear();m_skinbots.clear();m_roam={};m_previousSubdue=false;++m_sessionRevision;m_ambientNext.clear();m_ambientLatch.clear();m_acoustics={};m_hitStopRemaining=0;m_bulletImpacts.clear();m_barrelExplosions.clear();m_breakEvents.clear();m_glassBreaks.clear();m_hazmat={};m_hazmatPushCooldown=0;m_hungSuits.clear();m_suitPushCooldown=0;m_cloths.clear();m_clothShelf.clear();m_clothPoses.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;m_inventoryOpen=false;m_equippedWeapon=WeaponId::Shotgun;m_weaponEquipped=true;m_switchTarget=WeaponId::Fists;m_switchRaise=false;m_medkits=0;m_selectedItem=-1;m_itemCells={12,0,2,1,4};m_lastSidearm=WeaponId::Handgun;m_states.clear();m_saveStore={};m_objectives.clear();m_questItems.clear();m_firedEvents.clear();m_scriptEvents.clear();m_friendlyActors.clear();m_summons.clear();m_summonKeys.clear();m_factionOverrides.clear();m_guardShots.clear();m_hazardSoundTimer=0;m_previousFlashlight=false;int start=m_level;for(int level=0;level<chunkCount();++level){loadLevel(level,false,false);storeChunk();if(loadProgressCounter)++*loadProgressCounter;}loadLevel(std::min(start,chunkCount()-1),false);seedScripts();updateStreaming(0);rebuildFriendlyActors();
  // Fresh worlds and restored saves share one zero-time pose initialization.
  // This stamps canonical machinery/NPC state without executing script events
  // or advancing AI work, sounds, healing or finite resource clocks.
@@ -155,7 +155,8 @@ void Game::crossChunkBoundary(){
  // comes through after them in any world: it keeps its place behind the seam and walks in at the crossing
  // (Game::hunterArrive), taking as long as the distance it had to cover.
  const bool open=m_worldId==WorldId::Ashfall;
- auto hunting=[&](const Enemy&e){return (e.hunter||e.state==Enemy::State::Chase)&&e.alive&&e.awareness>0&&e.arrive<=0&&e.feeding<=0&&!e.wakeState&&e.stalkMode!=Enemy::StalkMode::Retreat&&length(e.pos-m_player.pos)<12.f;};
+ // On a co-op host only what hunts him: a guest's hunter stays with the guest (chaseThrough).
+ auto hunting=[&](const Enemy&e){return atHeels(e,m_player.pos)&&(m_remoteBodies.empty()||e.target==0);};
  // A companion that is up (not dormant, not held) comes too, from further back.
  auto comes=[&](const Enemy&e){return e.companion()&&e.order==std::uint8_t(SummonOrder::Follow)&&e.alive&&!e.frozen&&e.arrive<=0&&!(e.wakeState&&!state(e.wakeState))&&length(e.pos-m_player.pos)<20.f;};
  if(open||std::any_of(m_enemies.begin(),m_enemies.end(),hunting)||std::any_of(m_enemies.begin(),m_enemies.end(),comes)){
@@ -167,11 +168,9 @@ void Game::crossChunkBoundary(){
    float outsideY=local.y<0?-local.y:local.y>=World::Height?local.y-World::Height:0;
    const bool hunter=comes(enemy)||(!open&&hunting(enemy));
    if(hunter||(open&&enemy.alive&&enemy.awareness>0&&std::max(outsideX,outsideY)<1.6f)){
-    if(enemy.originLevel<0&&!enemy.scriptSpawned){enemy.originLevel=previous;enemy.originHome=enemy.home;}
-    if(hunter){Vec2 in=crossing.y<1?Vec2{0,1}:crossing.y>World::Height-1?Vec2{0,-1}:crossing.x<1?Vec2{1,0}:crossing.x>World::Width-1?Vec2{-1,0}:normalized(crossing-local);
-     enemy.pos=local;enemy.waypoint=crossing+in*.7f;enemy.arrive=std::clamp(length(local-enemy.waypoint)/std::max(1.f,creatureTraits(enemy.kind).speed*1.3f),.5f,8.f)+.5f;
-     enemy.lastKnown=crossing;enemy.home=enemy.waypoint;}
-    else{enemy.pos={std::clamp(local.x,.24f,23.76f),std::clamp(local.y,.24f,23.76f)};enemy.lastKnown+=shift;enemy.waypoint+=shift;enemy.home=enemy.pos;}
+    if(hunter)sendAfter(enemy,previous,local,crossing);
+    else{if(enemy.originLevel<0&&!enemy.scriptSpawned){enemy.originLevel=previous;enemy.originHome=enemy.home;}
+     enemy.pos={std::clamp(local.x,.24f,23.76f),std::clamp(local.y,.24f,23.76f)};enemy.lastKnown+=shift;enemy.waypoint+=shift;enemy.home=enemy.pos;}
     moved[i]={ShotKind::Enemy,next,-1-int(followers.size())};followers.push_back(enemy);
    }else{moved[i]={ShotKind::Enemy,previous,int(staying.size())};staying.push_back(enemy);}
   }
@@ -202,6 +201,7 @@ void Game::loadLevel(int level,bool carry,bool reportHealth) {
     float health=m_player.health;auto pools=m_player.pools;
     // Spilt liquid belongs to the maps it was spilt in: a new map (or a new game) starts dry.
     m_liquidDrops.clear();m_puddles.clear();
+    m_climbing=m_climbLatch=m_climbSpent=m_swimming=false;m_haul={};m_climbRest=0;m_air=1;m_choke=0;m_guestAir.clear();m_photo={};m_shot={};m_shotSeen.clear();m_shotShield.clear();m_doorDents.clear();
     clearLockerMotion(true);m_capture={};m_level=std::clamp(level,0,chunkCount()-1);m_world=makeWorld(m_level);m_levelNav={};m_levelNavReady=false;m_previousJump=false;m_previousUse=false;m_jumpBuffer=0;m_coyote=0;m_activeLog=-1;m_logTime=0;
     m_player = {};
     m_player.pos = m_world.definition().playerStart;
@@ -219,7 +219,7 @@ void Game::loadLevel(int level,bool carry,bool reportHealth) {
     m_enemies.clear();
     for(const auto& spawn:m_world.creatureSpawns())spawnCreature(spawn);
     m_pickups.clear();
-    for(const auto& spawn:m_world.pickupSpawns())m_pickups.push_back({spawn.position,spawn.kind,true,spawn.z});
+    for(const auto& spawn:m_world.pickupSpawns()){m_pickups.push_back({spawn.position,spawn.kind,true,spawn.z,spawn.respawn});m_pickups.back().item=spawn.item;}
 
     m_previousFire = false;
     m_previousReload = false;m_triggerReset=true;m_reloadLength=0;m_emptyReload=false;
@@ -334,7 +334,7 @@ Game Game::mapInspection(Vec2 position,float angle,float pitch,int level,bool op
  if(openDoors){for(auto&chunk:game.m_chunks){for(int i=0;i<int(chunk.world.doors().size());++i)chunk.world.openDoor(i);chunk.world.updateDoors(2);}for(int i=0;i<int(game.m_world.doors().size());++i)game.m_world.openDoor(i);game.m_world.updateDoors(2);}game.updateStreaming(0);return game;}
 void Game::detonateBarrel(int level,int tx,int ty){
  auto&world=friendlyWorld(level);if(world.tile(tx,ty)!='B')return;
- const float floor=world.floorHeight(tx+.5f,ty+.5f);const Vec2 at{tx+.5f,ty+.5f};world.destroyTile(tx,ty);
+ const float floor=world.floorHeight(tx+.5f,ty+.5f);const Vec2 at{tx+.5f,ty+.5f};world.destroyTile(tx,ty);rouseBodies(level,{float(tx),float(ty),floor},{tx+1.f,ty+1.f,floor+1.2f});
  m_barrelExplosions.push_back({at,floor+.55f,m_elapsed,level});if(m_barrelExplosions.size()>16)m_barrelExplosions.erase(m_barrelExplosions.begin());
  if(m_netPropsHost)m_netBlasts.push_back({level,tx,ty,true,{at.x,at.y,floor+.55f}});
  auto shift=chunkOffset(m_level)-chunkOffset(level);Vec2 here=at-shift;
@@ -479,6 +479,7 @@ void Game::reloadWeapon(){
 }
 
 void Game::updatePickups() {
+    if(dead())return;
     const Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)};
     for (auto& p : m_pickups) {
         if(!p.active)continue;
@@ -489,11 +490,17 @@ void Game::updatePickups() {
         if(!over&&!reach)continue;
         if (p.kind == Pickup::Kind::Health) {
             if (m_player.health >= 100.0f) {
-                if(m_medkits>=5)continue;
+                if(m_medkits>=5||crewRule())continue;   // on a crew, medkits are bought or found, and this one is for whoever is hurt
                 ++m_medkits;p.active=false;m_pickupNotice="STORED FIRST AID / I TO USE";m_pickupNoticeTime=2;sound(Sound::Pickup,.6f);continue;
             }
-            float gained=std::min(35.f,100.f-m_player.health);m_player.health+=gained;
+            float gained=std::min(35.f,100.f-m_player.health);m_player.health+=gained;if(crewRule()&&opsHost())crewMend(m_netSlot);   // (a guest's is the host's to stop: Match)
             m_pickupNotice="RECOVERED "+std::to_string(int(gained))+" HEALTH";
+        } else if (p.kind == Pickup::Kind::Good) {
+            const auto* item=itemText(p.item);if(!item||goodsCarried(m_netSlot,p.item)+questItemCount(p.item)>=9)continue;
+            giveQuestItem(p.item);m_pickupNotice="TOOK "+item->name+(item->mends&&crewRule()?" / FOR WHOEVER IS BLEEDING":m_vrInputActive?" / IT IS IN YOUR PACK":" / I TO USE");
+        } else if (p.kind == Pickup::Kind::Medkit) {
+            if(m_medkits>=5)continue;
+            ++m_medkits;m_pickupNotice=crewRule()?"TOOK A MEDKIT / FOR A TEAMMATE":"TOOK A MEDKIT / I TO USE";
         } else if (p.kind == Pickup::Kind::MachinePistol) {
             // The MAC-11 itself, a full magazine in it; drawn when it is new, otherwise its rounds.
             const auto&def=playerWeaponDef(WeaponId::MachinePistol);const bool fresh=!hasMachinePistol();
@@ -533,6 +540,16 @@ void Game::updatePickups() {
         sound(Sound::Pickup,.6f,p.kind==Pickup::Kind::Health?1.15f:p.kind==Pickup::Kind::HandgunAmmo?1.08f:p.kind==Pickup::Kind::MacAmmo?1.04f:p.kind==Pickup::Kind::MachinePistol?.9f:p.kind==Pickup::Kind::Handgun?.95f:p.kind==Pickup::Kind::Shotgun?.85f:p.kind==Pickup::Kind::Sniper?.8f:p.kind==Pickup::Kind::SniperAmmo?.92f:1.f);
     }
 }
+// Every map's taken pickups, not only the one being stood on. `otherwise` is the wait of one the map gave no time (a
+// deathmatch's 30 s; 0 never). A guest only counts (`truth` false): the host says when it is back, and a guest who
+// inherits the match carries on from the same second instead of losing the guns for good.
+void Game::restockPickups(float dt,float otherwise,bool truth){
+ for(int level=0;level<chunkCount();++level)for(auto& p:level==m_level?m_pickups:m_chunks[size_t(level)].pickups){
+  if(p.active)continue;
+  const float wait=p.respawn>0?p.respawn:otherwise;if(wait<=0)continue;
+  p.away=std::min(p.away+dt,wait);
+  if(truth&&p.away>=wait){p.active=true;p.away=0;}}
+}
 const Pickup* Game::nearbyPickup()const{
  const Pickup* nearest=nullptr;float distance=2.5f;Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)};
  for(auto&p:m_pickups){auto delta=p.pos-m_player.pos;float d=length(delta);float z=pickupHeight(p);if(p.active&&std::fabs(m_player.z-z)<.8f&&d<distance&&dot(delta,forward)>d*.6f&&m_world.rayClear(m_player.pos,m_player.z+m_player.eye,p.pos,z+.2f)){nearest=&p;distance=d;}}
@@ -544,7 +561,14 @@ bool Game::testPickups(){
  g.m_player.health=85;g.updatePickups();if(g.m_player.health!=100||g.m_pickups[0].active||g.m_pickupNotice!="RECOVERED 15 HEALTH")return false;
  g.m_pickups={{{3.5f,4.5f},Pickup::Kind::Ammo,true}};int ammo=g.m_player.pool(WeaponId::Shotgun).total;
  g.m_player.z=1;g.updatePickups();if(g.m_player.pool(WeaponId::Shotgun).total!=ammo)return false;
- g.m_player.z=0;g.updatePickups();g.updatePickups();return g.m_player.pool(WeaponId::Shotgun).total==ammo+16&&!g.m_pickups[0].active;
+ g.m_player.z=0;g.updatePickups();g.updatePickups();if(g.m_player.pool(WeaponId::Shotgun).total!=ammo+16||g.m_pickups[0].active)return false;
+ // respawn=: back after its time, again and again, on whatever map it lies; one without a time stays gone.
+ const Vec2 feet=g.m_player.pos;auto wait=[&](float s){for(int i=0,n=int(std::lround(s*20));i<n;++i)g.restockPickups(.05f,0,true);};
+ g.m_pickups={{feet,Pickup::Kind::Ammo,true,-999,2},{feet,Pickup::Kind::Ammo,true}};g.updatePickups();if(g.m_pickups[0].active||g.m_pickups[1].active)return false;
+ g.m_player.pos.x+=3;wait(1.9f);if(g.m_pickups[0].active)return false;wait(.2f);if(!g.m_pickups[0].active)return false;
+ g.m_player.pos=feet;g.updatePickups();if(g.m_pickups[0].active)return false;g.m_player.pos.x+=3;wait(60);if(!g.m_pickups[0].active||g.m_pickups[1].active)return false;
+ while(g.chunkCount()<2)g.m_chunks.emplace_back();
+ g.m_chunks[1].pickups={{feet,Pickup::Kind::Ammo,false,-999,2}};wait(2.1f);return g.m_chunks[1].pickups[0].active;
 }
 
 // A frame: the multiplayer session first (it may make or drop the Match), then the game, then the Match,
@@ -591,6 +615,15 @@ void Game::updateFrame(const InputState& input, float dt) {
     bool inventoryPressed=!m_chatFeeding&&!m_chatOpen&&input.inventory&&!m_previousInventory;m_previousInventory=input.inventory;
     if(m_inventoryOpen&&escapePressed){m_inventoryOpen=false;m_suppressFire=true;return;}
     if(talking()&&escapePressed){closeDialogue();return;}
+    // Photo mode: the world holds its breath, except a match's, which cannot; there she stands where she was left.
+    if(m_photo.on&&!m_cameraFeeding){
+     if(escapePressed){closePhoto();return;}updatePhoto(input,dt);
+     if(m_match&&m_matchView.active){InputState idle{};idle.console=input.console;idle.inventory=input.inventory;idle.flashlight=input.flashlight;m_cameraFeeding=true;updateFrame(idle,dt);m_cameraFeeding=false;m_suppressFire=true;}
+     return;}
+    // The map has the camera: everything goes on but her. Jump or use lets it go.
+    if(m_shot.on&&!m_cameraFeeding&&!m_paused&&!escapePressed){
+     if(m_shot.time>.4f&&((input.jump&&!m_previousJump)||input.menuAccept)){m_shot={};m_previousJump=input.jump;m_suppressFire=true;return;}m_previousJump=input.jump;
+     InputState idle{};idle.console=input.console;idle.inventory=input.inventory;idle.flashlight=input.flashlight;m_cameraFeeding=true;updateFrame(idle,dt);m_cameraFeeding=false;m_suppressFire=true;return;}
     if(escapePressed){
      if(m_paused&&m_menuPage==MenuPage::Options)settingsEscape();   // the rows, then the page column, then out
      else if(m_paused&&m_menuFromTitle){
@@ -648,7 +681,13 @@ void Game::updateFrame(const InputState& input, float dt) {
     for(auto&e:m_enemies)if(!e.alive)e.deathTime+=dt;
     m_hitFlash=std::max(0.f,m_hitFlash-dt*5.f);m_critFlash=std::max(0.f,m_critFlash-dt);
 
-    if (!dead() && !m_won) {
+    // In co-op the world is everybody's. It used to stop dead with the host, monsters hanging in the air, until the host
+    // came back; now the dead only lose their hands and feet.
+    const bool ghost=dead()&&m_match&&m_matchView.mode==net::Mode::Coop;
+    if ((!dead()||ghost) && !m_won) {
+        const InputState& given=input;InputState still;still.vrTracked=given.vrTracked;still.vrYaw=given.vrYaw;still.vrPitch=given.vrPitch;
+        still.mouseDx=given.mouseDx;still.mouseDy=given.mouseDy;still.controllerLook=given.controllerLook;still.padActive=given.padActive;
+        const InputState& input=ghost?still:given;
         m_elapsed += dt;
         std::erase_if(m_waterSplashes,[&](const WaterSplash& s){return m_elapsed-s.time>2.5f;});
         // A locker's choreography holds the controls until the camera lands
@@ -684,6 +723,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         // Shut in a locker the body stays where it is; only the head turns.
         // Crates already sliding and the reset lever carry on without it.
         {perf::Scope profile(perf::Movement);m_stepNoiseAge+=dt;if(hiddenLocker()<0&&!choreographed&&!talking()&&!captured()){updateMovement(movement,dt);updatePushCrates(movement,dt);}else updatePushCrates(InputState{},dt);}
+        updateAir(dt);
         {perf::Scope profile(perf::Stealth);updateExposure(dt);
         updateStealth(input,dt);}
         if(m_world.hasLift()){perf::Scope profile(perf::Movement);
@@ -740,7 +780,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         float oldPunch=m_punchAge;m_punchAge+=dt;if(!input.vrTracked&&!takedownActive()&&oldPunch<melee.impactAt&&m_punchAge>=melee.impactAt)punchImpact();if(input.vrTracked)updateVrMelee(input,dt);
         // Put away it stays down even straight after a shot (only an emptied gun
         // waits out the last shot before lowering), or it would rise unequipped.
-        float lower=!m_weaponEquipped||(rounds.total<=0&&m_shotAge>cycle.autoHolsterAfter)||m_switchTarget!=WeaponId::Fists?1.f:0.f;
+        float lower=!m_weaponEquipped||((m_swimming||m_climbing)&&!input.vrTracked)||(rounds.total<=0&&m_shotAge>cycle.autoHolsterAfter)||m_switchTarget!=WeaponId::Fists?1.f:0.f;
         // A switch moves a little quicker than the empty-gun lower.
         float slew=(m_switchTarget!=WeaponId::Fists||m_switchRaise?3.4f:2.6f)*dt;m_holster+=std::clamp(lower-m_holster,-slew,slew);
         if(m_switchRaise&&(lower>0||m_holster<cycle.raiseHolster||!m_weaponEquipped))m_switchRaise=false;
@@ -749,7 +789,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         if(!input.fire)m_triggerReset=true;
         // Firing with a shell in the tube ends a shell-by-shell reload there.
         if(input.fire&&!m_suppressFire&&shellReload()&&rounds.loaded>0&&reloadElapsed()>=ShellStart){m_reloadTimer=0;m_shotCooldown=0;}
-        if (input.fire&&!m_suppressFire&&!carryingAtStart && m_shotCooldown<=0.f && m_reloadTimer<=0.f && !(input.vrTracked&&!vrGunReady())) {
+        if (input.fire&&!m_suppressFire&&!carryingAtStart && !m_swimming && !m_climbing && !eyesUnder() && m_shotCooldown<=0.f && m_reloadTimer<=0.f && !(input.vrTracked&&!vrGunReady())) {
             // Semi-automatic: one round per press, the trigger released before the next.
             // The sniper rifle fires only shouldered (aimBlend up): it cannot be fired from the hip.
             const bool raised=m_weaponEquipped&&m_holster<cycle.raiseHolster&&m_switchTarget==WeaponId::Fists,press=!cycle.semiAuto||m_triggerReset;
@@ -773,17 +813,18 @@ void Game::updateFrame(const InputState& input, float dt) {
         updateGuardCombat(dt);
         {perf::Scope profile(perf::GuardTasks);for(size_t actor=0;actor<m_friendlyActors.size();++actor)if(m_friendlyActors[actor].track().ai.mode==ActorAiMode::Guard&&actorInFrame(m_friendlyActors[actor].level))finishGuardTask(actor);}
         {perf::Scope profile(perf::Grenades);updateTacticalGrenades(dt);}}
-        updateEnemies(dt);updateWater(dt,true);updateWaves(dt);
+        updateShots(dt);updateEnemies(dt);updateWater(dt,true);updateWaves(dt);
         // AI may walk back into a held prop after the hand sweep; clear that overlap.
         resolveHeldPropBodies();
         {perf::Scope profile(perf::Voices);updateStances(dt);if(!m_netCreaturesRemote)updateNpcVoices(dt);updateAmbience(dt);}
-        {perf::Scope profile(perf::Pickups);updatePickups();updateSidearms();}
+        {perf::Scope profile(perf::Pickups);updatePickups();updateSidearms();if(!m_match)restockPickups(dt,0,true);}   // in a match the Match runs the clock: it does not stop for the inventory
         updateCasings(dt);
 
         // Campaign completion is explicit through scripted content. Reaching the
         // numerically last compiled chunk is never an implicit ending.
     }
 
+    updateCrew(std::min(dt,.05f));updateGoods(std::min(dt,.05f));
     if(dead()&&heldNpc()>=0)releaseNpc(true);
     m_previousFire = input.fire;
     m_weaponKick = std::max(0.0f, m_weaponKick - dt * 3.0f);
@@ -935,12 +976,14 @@ bool Game::shieldBlow(float amount,Vec2 source){
  return true;
 }
 bool Game::receiveDamage(float amount,Vec2 source,bool blockable,bool shieldable){
+ if(m_crewGrace>0)return false;   // just gone down to bleeding: one more bite in the same breath does not count
+ if(shotShields(m_level))return false;   // she cannot see it coming: the map has her eyes
  if(shieldable&&shieldBlow(amount,source))return false;
  const auto&melee=kUnarmedMelee;Vec2 facing{std::cos(m_player.angle),std::sin(m_player.angle)};
  bool blocked=blockable&&m_guarding&&unarmed()&&dot(normalized(source-m_player.pos),facing)>melee.guardFrontDot;
  if(blocked){amount*=melee.guardScale;m_verticalSpringVelocity-=.45f;sound(Sound::PunchHit,.35f,.75f);}
  else sound(Sound::Hurt,.7f,.92f);
- if(!m_god)m_player.health=std::max(0.f,m_player.health-amount);m_damageFlash=blocked?.25f:1.f;
+ if(!m_god&&!numbs(m_netSlot,amount))m_player.health=std::max(0.f,m_player.health-amount);m_damageFlash=blocked?.25f:1.f;
  return true;
 }
 // ----- The players the minds know (Game.h PlayerView; docs/Systems/multiplayer.md "One path") -----
@@ -970,6 +1013,7 @@ bool Game::playerHidden(const PlayerView& p)const{if(p.local)return hiddenLocker
 bool Game::playerTorch(const PlayerView& p)const{if(p.local)return flashlightOn();const auto* r=remoteOf(m_remoteBodies,p.id);return r&&r->torch;}
 bool Game::hurtPlayer(const PlayerView& p,float amount,Vec2 source,bool blockable,bool shieldable){
  if(p.local)return receiveDamage(amount,source,blockable,shieldable);
+ if(shotShields(p.level))return false;
  if(amount>0&&p.alive())m_netHurts.push_back({p.id,amount});
  return true;
 }

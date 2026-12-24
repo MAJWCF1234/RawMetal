@@ -50,12 +50,17 @@ The same game always writes the same bytes. A fresh campaign save is about two t
 | `script` | yes | every state flag, objectives, fired one-shot events. NPC, grenade and drone state lives in state flags (`friendlyKey`), so it is here. |
 | `world` | yes | per chunk: kills, resident, lift and reactor, destroyed tiles, broken breakables, pane damage and ages, doors, torn leads, glass hits |
 | `creatures` | yes | per chunk: every creature |
-| `pickups` | yes | per chunk: every pickup |
+| `pickups` | yes | per chunk: every pickup (version 4 adds the medkits carried) |
 | `props` | yes | per chunk: every prop, piece and shard |
+| `pickup_clocks` | no | how long each taken pickup with a `respawn=` has been gone: map, place in the list, seconds. Written only while one is counting; without it the wait starts over. |
 | `entities` | no | runtime changes to entity properties (the store below). Written only when not empty. |
 | `variables` | no | named values scripts set (the store below). Written only when not empty. |
 | `physics` | no | the rigid-body solver's prop state. Written only once the solver installs its hooks. |
 | `liquids` | no | per chunk, each prop holding liquid by its place in the props (Liquids.cpp): kind, level, the surface's normal and offset in the bottle's frame, and the hole a round made. Written only when a prop holds liquid; a save without it fills the map's bottles as authored. |
+| `air` | no | the breath she had, and whether she was swimming or on a ladder (Climb.cpp). Left out when none of it is so. |
+| `dents` | no | bent metal (Dents.cpp): each dented prop by its place in the props, then each dented door by map and place, with its dents (where, which way, depth, radius). Left out when nothing is bent. |
+| `puddles` | no | what is spilt on the floors (Liquids.cpp): map, kind, place, volume, seconds alight. Drops in the air are written as puddles where they would land. |
+| `heat` | no | version 3: what is hot, wet, burnt or alight, for props, people, creatures, cloth and (from 3) doors. Versions 1 and 2 still load. |
 
 Settings are not in the save, by design: a loaded game keeps the session's settings (`adoptSession`).
 
@@ -174,6 +179,8 @@ Builds 1.0.4 to 1.5.0 lost the backslashes in those paths and wrote `%LOCALAPPDA
 
 ## Rules
 - **Older saves load and are refitted.** Every format from 1 is read; formats 1-27 go through the chain above, then the rewrite.
+- **Crews, shifts, pockets and habits have no section.** Everything Operations and the company store remember (`crew_`, `cell/`, `seat/`, `bag/`, `shift_`, `company_credit`, what a hunter has learned) is a named state, so the state list carries it.
+- **A co-op run is its own file.** At the end of every shift the host writes `run-MAP.rms` beside the saves (an ordinary save) and `run-MAP.rms.label` for the menu's line. Opening it copies the states and finds everyone's pockets by name, not by seat. Game over deletes both (`CrewRun.cpp`).
 - **Newer saves are refused.** A build refuses a format above its own, and says why. Within format 28, a newer section is skipped unless it is flagged `Required`. Raise the format number only when the container itself changes.
 - **The map wins over the save for what was authored.** On load, the saved props, creatures and doors are matched against today's authored map by model and home:
   - an authored prop the save does not carry comes back where it was put;

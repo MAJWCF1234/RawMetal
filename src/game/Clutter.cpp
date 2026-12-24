@@ -1,3 +1,4 @@
+#include "physics/BodyGuest.h"
 #include "Game.h"
 #include "SkinbotImpact.h"
 #include "Buoyancy.h"
@@ -52,6 +53,7 @@ void Game::knockClutter(int level,size_t index,Point3 at,Point3 impulse){
  c.soundOwner=-1;
  auto wake=[&](Clutter&v){v.sleeping=false;v.restTime=0;};wake(c);
  for(auto&v:list)if(&v!=&c&&!v.broken&&std::fabs(v.z-c.z-c.supportHeight())<.03f&&length(v.pos-c.pos)<(v.footprint()+c.footprint())*.7f)wake(v);
+ {const float j=std::sqrt(impulse.x*impulse.x+impulse.y*impulse.y+impulse.z*impulse.z),m=c.mass();if(j>m*3.5f)dentProp(level,index,at,impulse,.5f*j*std::min(j/m,16.f));}
  float mass=c.mass();Point3 dv=impulse*(1/mass);float speed=std::sqrt(dv.x*dv.x+dv.y*dv.y+dv.z*dv.z);if(speed>14)dv=dv*(14/speed);c.velocity+=Vec2{dv.x,dv.y};c.vz+=dv.z;
  if(c.model>=0&&!vectra::legacyProps()){
   // Vectra: the blow turns the prop about its centre of mass through its inertia tensor.
@@ -66,11 +68,20 @@ void Game::knockClutter(int level,size_t index,Point3 at,Point3 impulse){
  auto s=c.size();auto lever=at-Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f};Point3 torque{lever.y*impulse.z-lever.z*impulse.y,lever.z*impulse.x-lever.x*impulse.z,lever.x*impulse.y-lever.y*impulse.x};float inertia=mass*(s[0]*s[0]+s[1]*s[1]+s[2]*s[2])/12;
  c.spin+=std::clamp(torque.z/std::max(.001f,inertia),-14.f,14.f);c.pitchSpeed+=std::clamp(torque.y/std::max(.001f,inertia),-14.f,14.f);c.rollSpeed+=std::clamp(torque.x/std::max(.001f,inertia),-14.f,14.f);
 }
+// A body asleep asks nobody what it is lying on. Break the crate under him and he hung there, asleep, on principle.
+void Game::rouseBodies(int level,Point3 lo,Point3 hi){
+ constexpr float Near=.25f;lo=lo-Point3{Near,Near,Near};hi=hi+Point3{Near,Near,Near};
+ for(auto& [key,pose]:m_corpsePoses){if(pose.level!=level||!pose.asleep)continue;
+  const bool in=std::any_of(pose.sections.begin(),pose.sections.end(),[&](const auto& s){return s[0]>lo.x&&s[0]<hi.x&&s[1]>lo.y&&s[1]<hi.y&&s[2]>lo.z&&s[2]<hi.z;});
+  if(in){pose.asleep=false;pose.shoved=true;pose.loaded=true;}}
+ for(const auto& lent:m_lentBodies.list){if(lent.level!=level)continue;const auto body=lent.body.lock();if(!body||!body->resting())continue;Point3 c{};float r=0;body->where(c,r);
+  const Point3 d{std::max({0.f,lo.x-c.x,c.x-hi.x}),std::max({0.f,lo.y-c.y,c.y-hi.y}),std::max({0.f,lo.z-c.z,c.z-hi.z})};if(d.x*d.x+d.y*d.y+d.z*d.z<r*r)body->rouse();}
+}
 void Game::breakClutter(int level,size_t index,Point3 direction){
  auto&list=level==m_level?m_clutter:m_chunks[level].clutter;auto&c=list.at(index);if(c.model<0||c.broken||(c.traits&&c.traits->breakable==0))return;
  // A match: only the host breaks a prop (a guest breaks its copy when the host says so: MatchProps.cpp).
  if(c.netId&&c.netId!=Clutter::NetDebris){if(m_netPropsRemote&&!m_netPropApply)return;if(m_netPropsHost)m_netPropEvents.push_back({level,c.netId,direction});}
- const Clutter before=c;containers::release(list,index);int owner=c.soundOwner;knockClutter(level,index,{c.pos.x,c.pos.y,c.z},{});c.soundOwner=owner;c.broken=true;if(level==m_level&&int(index)==m_heldClutter)m_heldClutter=-1;c.sleeping=true;c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;
+ const Clutter before=c;{const auto e=before.extent();rouseBodies(level,{c.pos.x-e[0],c.pos.y-e[1],c.z},{c.pos.x+e[0],c.pos.y+e[1],c.z+2*e[2]});}containers::release(list,index);int owner=c.soundOwner;knockClutter(level,index,{c.pos.x,c.pos.y,c.z},{});c.soundOwner=owner;c.broken=true;if(level==m_level&&int(index)==m_heldClutter)m_heldClutter=-1;c.sleeping=true;c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;
  spillLiquid(level,c,{before.velocity.x,before.velocity.y,before.vz},1);   // a bottle broken spills all it held
  m_breakEvents.push_back({c.pos,c.z,direction,m_elapsed,level,c.material(),c.footprint(),c.height()});m_breakEvents.back().model=c.model;if(m_breakEvents.size()>24)m_breakEvents.erase(m_breakEvents.begin());
  const auto&t=propMaterialTraits(c.material());auto shift=chunkOffset(level)-chunkOffset(m_level);SoundEvent sound{t.breakSound,c.pos+shift,1,t.breakPitch,true,17,c.z};sound.owner=owner;sound.aiRadius=c.material()==PropMaterial::Ceramic?7:8;m_sounds.push_back(sound);if(c.breakState)setState(c.breakState,1);
@@ -112,12 +123,15 @@ bool Game::damageClutter(int level,size_t index,float amount,Point3 at,Point3 di
  // A match guest: the blow is the host's to count (MatchProps.cpp).
  if(m_netPropsRemote&&!m_netPropApply&&c.netId&&c.netId!=Clutter::NetDebris){if(!m_propSimulating)m_netPropIntents.push_back({1,level,c.netId,at,direction,amount});return false;}
  // A bottle holding liquid takes its first round as a hole it leaks from (Liquids.h); the next breaks it.
- if(level==m_level&&c.liquid.holds()&&!c.liquid.holed&&amount<60){holeLiquid(c,at);return false;}c.damage+=std::max(0.f,amount);float health=c.traits&&c.traits->health>=0?c.traits->health:propTraits(c.model).health;if(c.traits&&c.traits->breakable>0&&health<=0)health=20;if(health>0&&c.damage>=health){breakClutter(level,index,direction);return true;}return false;}
+ if(level==m_level&&c.liquid.holds()&&!c.liquid.holed&&amount<60){holeLiquid(c,at);return false;}
+ if(amount>4&&amount<60)dentProp(level,index,at,direction,amount*2.2f,.115f);   // a round: small and sharp. (A blast has its own say, by its push.)
+ c.damage+=std::max(0.f,amount);float health=c.traits&&c.traits->health>=0?c.traits->health:propTraits(c.model).health;if(c.traits&&c.traits->breakable>0&&health<=0)health=20;if(health>0&&c.damage>=health){breakClutter(level,index,direction);return true;}return false;}
 void Game::seedClutter(){
  m_heldClutter=-1;m_carryClutter=-1;m_clutter.clear();
  for(const auto& spawn:m_world.clutterSpawns()){
   Clutter c;c.kind=spawn.kind;c.pos=spawn.position;c.yaw=spawn.yaw;
   c.model=spawn.model;c.dims={spawn.width,spawn.depth,spawn.height};c.pitch=spawn.pitch;c.roll=spawn.roll;c.breakState=spawn.breakState;c.traits=spawn.traits;
+  if(c.traits&&c.traits->battered>0&&c.model>=0){const auto s=c.size();c.dents=dents::worn(s[0],s[1],s[2],c.traits->battered,unsigned(c.model*7919)^unsigned(int(c.pos.x*64)*131+int(c.pos.y*64)),false);}
   c.z=spawn.z==-999?m_world.supportBelow(c.pos.x,c.pos.y,m_world.floorHeight(c.pos.x,c.pos.y)+.5f):spawn.z;
   if(c.model>=0){c.authored=true;c.home=c.pos+chunkOffset(m_level);c.homeZ=spawn.z==-999?c.z:spawn.z;auto e=c.extent();float support=-100;
    for(auto offset:c.footprintOffsets()){float x=offset.x,y=offset.y;float z=m_world.supportBelow(c.pos.x+x,c.pos.y+y,c.z+.05f,true);for(const auto&other:m_clutter){auto oe=other.extent();if(other.broken)continue;if(other.model>=0){if(other.footprintContains(c.pos+Vec2{x,y}))z=std::max(z,containers::supportAt(other,c.pos+Vec2{x,y},c.z+.005f));}else if(std::fabs(c.pos.x+x-other.pos.x)<=oe[0]&&std::fabs(c.pos.y+y-other.pos.y)<=oe[1]&&other.z+other.supportHeight()<=c.z+.03f)z=std::max(z,other.z+other.supportHeight());}support=std::max(support,z);}
@@ -129,7 +143,7 @@ void Game::seedClutter(){
 }
 void Game::refreshPinnedClutter(){
  auto pin=[&](std::vector<Clutter>& list){for(auto& c:list)if(c.traits){const auto& t=*c.traits;
-  const bool was=c.pinned;c.pinned=t.anchored>0||(t.frozenState&&isEntityProperty(t.frozenState)?entityPropertyInt(t.frozenState)!=0:t.frozen>0);
+  const bool was=c.pinned;c.pinned=t.anchored>0||(t.frozenState&&isEntityProperty(t.frozenState)?entityPropertyInt(t.frozenState)!=0:t.frozen>0)||c.seated;
   if(c.pinned){c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;c.projectile=false;}else if(was){c.sleeping=false;c.restTime=0;}}};
  pin(m_clutter);for(int level=0;level<chunkCount();++level)if(level!=m_level)pin(m_chunks[level].clutter);
 }
@@ -138,10 +152,10 @@ float Game::clutterPathFraction(Point3 from,Point3 to,Point3&normal)const{
 }
 int Game::nearbyClutter(int grabHand)const{
  auto visible=[&](const Clutter&c){Point3 n;return clutterPathFraction({m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye},{c.pos.x,c.pos.y,c.z+c.height()*.5f},n)>=.999f;};
- if(m_vrInputActive){int best=-1;float reach=.6f*.6f;for(int i=0;i<int(m_clutter.size());++i)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){const auto&c=m_clutter[i];auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(!c.broken&&!c.pinned&&distance<reach&&visible(c)){best=i;reach=distance;}}return best;}   // (a bolted-down prop is no more taken by a VR hand than by the desktop's)
+ if(m_vrInputActive){int best=-1;float reach=.6f*.6f;for(int i=0;i<int(m_clutter.size());++i)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){const auto&c=m_clutter[i];auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(!c.broken&&(!c.pinned||c.seated)&&distance<reach&&visible(c)){best=i;reach=distance;}}return best;}   // (a bolted-down prop is no more taken by a VR hand than by the desktop's)
  int best=-1;float distance=1.5f,verticalReach=std::max(1.2f,m_player.hullHeight()+.3f);Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)};
  for(int i=0;i<int(m_clutter.size());++i){auto&c=m_clutter[i];auto delta=c.pos-m_player.pos;float d=length(delta);
-  if(!c.broken&&!c.pinned&&d<distance&&dot(delta,forward)>d*.5f&&std::fabs(c.z-m_player.z)<verticalReach){
+  if(!c.broken&&(!c.pinned||c.seated)&&d<distance&&dot(delta,forward)>d*.5f&&std::fabs(c.z-m_player.z)<verticalReach){
    // What lies in a container is taken out when the look goes into its opening; otherwise the hand finds the container.
    for(const auto&box:m_clutter)if(containers::holds(box,c)){const float rim=box.z+containers::inner(box).rim,eye=m_player.z+m_player.eye,down=-std::sin(m_player.pitch/140.f);
     const Vec2 aim=m_player.pos+forward*(down>.05f?std::max(0.f,eye-rim)/down*std::cos(m_player.pitch/140.f):99.f);if(!containers::overInner(box,aim))d+=.35f;break;}
@@ -543,13 +557,16 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
     float speed=std::max(.25f,dot(velocity,n)*std::min(1.f,4/c.mass()));c.velocity+=n*std::max(0.f,speed-dot(c.velocity,n));c.soundOwner=owner;c.sleeping=false;c.restTime=0;};
    for(size_t a=0;a<m_friendlyActors.size();++a){const auto&npc=m_friendlyActors[a];if(npc.pose.clip!=1||!autonomousActor(npc.track())||npcHeld(a))continue;auto offset=chunkOffset(npc.level)-chunkOffset(level);Vec2 velocity{std::sin(npc.pose.yaw),std::cos(npc.pose.yaw)};if(npc.pose.clip!=1)velocity={};kick(npc.pose.position+offset,npc.pose.z,friendlyHullHeight(a,npc.track()),velocity,int(a));}
    const auto&enemies=level==m_level?m_enemies:m_chunks[level].enemies;for(const auto&e:enemies)if(e.alive&&e.moving)kick(e.pos,e.bodyBottom(),e.bodyTop()-e.bodyBottom(),{std::cos(e.heading),std::sin(e.heading)},-1,std::max(.22f,e.radius()+.05f));   // walks through props (hullFits props=false), shoving them from its whole body
-   // A match's other players (a co-op host's guests' bodies): walking into a prop shoves it, as the player does; leaning on
-   // a heavy one while stopped (pushing) shoves it the way they face. Their bodies are in the active chunk's frame.
-   for(const auto&r:m_remoteBodies)if(r.body.health>0&&(r.level==level||stitchedTo(r.level,level))){const Vec2 lean=r.pushing&&lengthSq(r.velocity)<.09f?Vec2{std::cos(r.body.angle),std::sin(r.body.angle)}*1.4f:r.velocity;kick(r.body.pos-shift,r.body.z,r.body.hullHeight(),lean,-1,.27f);}
+   // A match's other players: walking into a prop shoves it, as the player does; leaning on a heavy one while stopped
+   // (pushing) shoves it the way they face. In co-op they have bodies here; in a deathmatch only a place to stand, which
+   // is all a shoulder needs. Both are in the active chunk's frame.
+   auto shoulder=[&](Vec2 at,float z,float height,Vec2 velocity,float angle,bool pushing){kick(at-shift,z,height,pushing&&lengthSq(velocity)<.09f?Vec2{std::cos(angle),std::sin(angle)}*1.4f:velocity,-1,.27f);};
+   for(const auto&r:m_remoteBodies)if(r.body.health>0&&(r.level==level||stitchedTo(r.level,level)))shoulder(r.body.pos,r.body.z,r.body.hullHeight(),r.velocity,r.body.angle,r.pushing);
+   if(m_netPropsHost&&m_remoteBodies.empty()&&inPlayerFrame(level))for(const auto&r:m_remotePlayers)if(r.alive)shoulder({r.position.x,r.position.y},r.position.z,r.prone?.6f:r.crouched?1.1f:1.8f,r.velocity,r.angle,r.pushing);
    if(m_vrInputActive&&level==m_level&&!rigidCore)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]){auto p=m_vrHandPosition[hand],v=m_vrHandVelocity[hand];if(p.z>=c.z-.08f&&p.z<=c.z+c.height()+.08f&&std::fabs(p.x-c.pos.x)<e[0]+.08f&&std::fabs(p.y-c.pos.y)<e[1]+.08f){knockClutter(level,index,p,v*(std::min(2.f,c.mass())*.35f));c.soundOwner=-1;}}
   }
   if(c.model>=0){const auto&w=level==m_level?m_world:m_chunks[level].world;auto e=c.extent();
-   for(const auto&door:w.doors()){if(!door.opening&&door.open<=0)continue;const Vec2 centre=door.centre();float base=w.floorHeight(centre.x,centre.y)+door.z;if(c.z>=base+2.5f||c.z+c.height()<=base)continue;
+   for(const auto&door:w.doors()){if(door.burntOut||(!door.opening&&door.open<=0))continue;const Vec2 centre=door.centre();float base=w.floorHeight(centre.x,centre.y)+door.z;if(c.z>=base+2.5f||c.z+c.height()<=base)continue;
     Vec2 axis=door.swinging?door.leafAxis(door.open):door.tangent(),hinge=door.swinging?door.hinge():door.world(door.left,door.y),nearest=hinge+axis*std::clamp(dot(c.pos-hinge,axis),0.f,door.width());auto d=c.pos-nearest;float radius=std::max(e[0],e[1])+.16f;
     if(lengthSq(d)>=radius*radius||!w.doorBlocks(nearest.x,nearest.y,c.z,c.height()))continue;Vec2 normal=lengthSq(d)>.00001f?d*(1/length(d)):Vec2{-axis.y,axis.x};auto next=nearest+normal*(radius+.02f);
     const bool clear=sweepFits(c,c.pos,next,c.z,c.height(),false);
@@ -973,6 +990,7 @@ bool Game::damagePane(int level,int index,float amount,Point3 at,Point3 directio
  if(b.material==22){auto&debris=level==m_level?m_clutter:m_chunks[level].clutter;for(auto&c:Clutter::shards(ShardOf::Ceiling,{center.x,center.y,b.bottom},{b.x2-b.x1,b.y2-b.y1,b.top-b.bottom},0,6,.6f,-.5f))debris.push_back(c);}
  else if(b.material!=17){auto&debris=level==m_level?m_clutter:m_chunks[level].clutter;for(int n=0;n<6;++n){Clutter c;c.kind=6;c.pos=center;c.z=b.material==22?b.bottom:(b.bottom+b.top)*.5f;c.velocity={std::cos(n*kPi/3)*1.5f,std::sin(n*kPi/3)*1.5f};c.vz=b.material==22?-1.f:2.f;debris.push_back(c);}}
  if(b.state)setState(b.state,1);
+ rouseBodies(level,{b.x1,b.y1,b.bottom},{b.x2,b.y2,b.top});
  auto&list=level==m_level?m_clutter:m_chunks[level].clutter;for(auto&c:list){auto e=c.extent();if(c.pos.x+e[0]>=b.x1-.1f&&c.pos.x-e[0]<=b.x2+.1f&&c.pos.y+e[1]>=b.y1-.1f&&c.pos.y-e[1]<=b.y2+.1f&&c.z+c.height()>=b.bottom-.1f&&c.z<=b.top+.1f&&!c.broken){c.sleeping=false;c.restTime=0;}}
  return true;
 }
@@ -1093,18 +1111,21 @@ Game Game::physicsInspection(int view,float seconds){
 
 namespace retro {
 void Game::blastProps(Point3 origin,bool tiles){
- blastHeat(origin);
+ blastHeat(origin);if(!m_netPropsRemote)blastDoors(origin);
  struct PaneHit{int level,index;float damage;Point3 point,direction;};std::vector<PaneHit> panes;
  struct TileHit{int level,x,y;char kind;};std::vector<TileHit> targets;
  auto direction=[&](Point3 p,float&falloff){auto d=p-origin;float r=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);falloff=1-r/4;return r>.001f?d*(1/r):Point3{0,0,1};};
  for(int level=0;level<chunkCount();++level)if(chunkResident(level)){auto shift=chunkOffset(level)-chunkOffset(m_level);auto&w=friendlyWorld(level);auto&list=level==m_level?m_clutter:m_chunks[level].clutter;
-  for(int i=0;i<int(list.size());++i){const auto&c=list[i];if(c.model<0||c.broken)continue;Point3 local{c.pos.x,c.pos.y,c.z+c.height()*.5f},p=local+Point3{shift.x,shift.y,0};float strength;auto dir=direction(p,strength);if(strength<=0||tacticalGrenadeTrace(origin,p-dir*std::min(.12f,c.footprint()*.5f)).kind==ShotKind::Solid)continue;knockClutter(level,i,local,dir*(40*strength));damageClutter(level,i,60*strength,local,dir);}
+  for(int i=0;i<int(list.size());++i){const auto&c=list[i];if(c.model<0||c.broken)continue;Point3 local{c.pos.x,c.pos.y,c.z+c.height()*.5f},p=local+Point3{shift.x,shift.y,0};float strength;auto dir=direction(p,strength);if(strength<=0||tacticalGrenadeTrace(origin,p-dir*std::min(.12f,c.footprint()*.5f)).kind==ShotKind::Solid)continue;
+   // The push is what sends it off; the pressure wave is what caves it in, and that is far more than the push.
+   if(!m_netPropsRemote)dentProp(level,size_t(i),local-dir*(c.footprint()*.5f),dir,6000*strength*strength,std::clamp(c.height()*.36f,.14f,.42f));
+   knockClutter(level,i,local,dir*(40*strength));damageClutter(level,i,60*strength,local,dir);}
   for(int i=0;i<int(w.breakables().size());++i)if(w.breakableIntact(i)){const auto&b=w.breakables()[i];Point3 p{std::clamp(origin.x-shift.x,b.x1,b.x2),std::clamp(origin.y-shift.y,b.y1,b.y2),std::clamp(origin.z,b.bottom,b.top)};auto global=p+Point3{shift.x,shift.y,0};float strength;auto dir=direction(global,strength);if(strength>0&&tacticalGrenadeTrace(origin,global-dir*.04f).kind!=ShotKind::Solid)panes.push_back({level,i,100*strength,p,dir});}
   if(tiles)for(int y=0;y<24;++y)for(int x=0;x<24;++x){char t=w.tile(x,y);if(t!='B'&&t!='C')continue;Point3 p{x+.5f+shift.x,y+.5f+shift.y,w.floorHeight(x+.5f,y+.5f)+.3f};float strength;auto dir=direction(p,strength);if(strength>0&&tacticalGrenadeTrace(origin,p-dir*.75f).kind!=ShotKind::Solid)targets.push_back({level,x,y,t});}
  }
  // Snapshot the clear lines before any pane falls or a secondary barrel explodes.
  for(const auto&p:panes)damagePane(p.level,p.index,p.damage,p.point,p.direction,{PaneBlow::Blast});
- for(const auto&t:targets){auto&w=friendlyWorld(t.level);if(t.kind=='B')detonateBarrel(t.level,t.x,t.y);else if(w.tile(t.x,t.y)=='C'){w.destroyTile(t.x,t.y);auto&list=t.level==m_level?m_clutter:m_chunks[t.level].clutter;for(int i=0;i<6;++i){Clutter c;c.kind=6;c.pos={t.x+.5f,t.y+.5f};c.z=w.floorHeight(c.pos.x,c.pos.y)+.3f;c.velocity={std::cos(i*kPi/3)*3,std::sin(i*kPi/3)*3};c.vz=2;list.push_back(c);}}}
+ for(const auto&t:targets){auto&w=friendlyWorld(t.level);if(t.kind=='B')detonateBarrel(t.level,t.x,t.y);else if(w.tile(t.x,t.y)=='C'){w.destroyTile(t.x,t.y);rouseBodies(t.level,{float(t.x),float(t.y),w.floorHeight(t.x+.5f,t.y+.5f)},{t.x+1.f,t.y+1.f,w.floorHeight(t.x+.5f,t.y+.5f)+1.2f});auto&list=t.level==m_level?m_clutter:m_chunks[t.level].clutter;for(int i=0;i<6;++i){Clutter c;c.kind=6;c.pos={t.x+.5f,t.y+.5f};c.z=w.floorHeight(c.pos.x,c.pos.y)+.3f;c.velocity={std::cos(i*kPi/3)*3,std::sin(i*kPi/3)*3};c.vz=2;list.push_back(c);}}}
 }
 }
 

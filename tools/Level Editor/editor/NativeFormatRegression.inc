@@ -136,4 +136,35 @@
     require(doc.lines[size_t(record)].ends_with("|future.key=7"),"editing a record lost an unknown key: "+doc.lines[size_t(record)]);
     require(validateDocument(),"the engine refused an unknown key it should keep");
     report<<"PASS: save/reopen is exact; an unknown key is listed, kept through edits, and accepted by the engine\n"<<std::flush;
+    // A pickup that comes back: said in words, placed with the tool's list, and gone from the record at Never.
+    {SendMessageW(window,WM_COMMAND,ToolBase+30,0);SendMessageW(pickupBackList,CB_SETCURSEL,0,0);const auto had=doc.records("PICKUP",0).size();gesture(5,9,5,9);
+     require(doc.records("PICKUP",0).size()==had+1,"the Health & ammo tool left nothing");
+     require(doc.lines[doc.records("PICKUP",0).back()].find("respawn")==std::string::npos,"Never wrote a respawn=");
+     SendMessageW(pickupBackList,CB_SETCURSEL,3,0);gesture(7,9,7,9);const auto timed=doc.lines[doc.records("PICKUP",0).back()];
+     require(timed.ends_with("|respawn=300"),"Comes back after 5 minutes was not written: "+timed);
+     SendMessageW(pickupBackList,CB_SETCURSEL,0,0);
+     selectRecord(int(doc.records("PICKUP",0).back()));fillFields(false);
+     const auto row=size_t(std::find(namedKeys.begin(),namedKeys.end(),"respawn")-namedKeys.begin());require(row<namedKeys.size(),"a picked pickup does not offer Comes back");
+     require(label(fieldLabels[positionalInputs+row]).find(L"Comes back")!=std::wstring::npos,"the respawn row is not labelled from the guide");
+     for(const auto& wait:pickupWaits()){const auto d=dialFor("PICKUP",-1,"","respawn",wait.first,L"Comes back (seconds)");require(d.mode==Dial::Choice&&d.choices.size()==pickupWaits().size(),"a wait from the list is not shown in words: "+wait.first);}
+     require(dialFor("PICKUP",-1,"","respawn","45",L"Comes back (seconds)").mode!=Dial::Choice,"a time of their own must stay a number");
+     SetWindowTextW(fieldInputs[positionalInputs+row],L"45");apply(true);fillFields(false);require(doc.lines[size_t(record)].ends_with("|respawn=45"),"a typed wait was not kept");
+     copySelected();require(doc.lines[size_t(record)].ends_with("|respawn=45"),"a copy lost its wait");
+     fillFields(false);SetWindowTextW(fieldInputs[positionalInputs+row],L"");apply(true);require(doc.lines[size_t(record)].find("respawn")==std::string::npos,"Never left respawn= in the record");
+     require(validateDocument(),"the engine refused a pickup that comes back");
+     report<<"PASS: Comes back is offered in words, placed by the tool, typed, copied, and taken out by Never\n"<<std::flush;}
+    // The December fields: each offered on its record in words from the guide, kept as picked, and taken by the engine.
+    {struct Ask{std::vector<std::string> record;const char* key;const wchar_t* title;const char* value;bool words;};
+     const std::vector<Ask> asks{{{"CREATURE","0","0","6","6","0"},"throws",L"Throws things","often",true},{{"CLUTTER","0","0","6","7","-999","0"},"battered",L"Battered","2",true},
+      {{"WATER","0","2","2","6","6","-1","-0.05"},"current",L"Current","1.4",true},{{"WATER","0","2","2","6","6","-1","-0.05"},"heading",L"Runs toward","90",true},
+      {{"PRIM","0","ladder","7","7","0","0.5","0.3","3","0","8"},"rails",L"","both",true},
+      {{"# EDITOR_FILM","0","look_here","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"when",L"Only when this is on","lever",false},
+      {{"# EDITOR_FILM","0","closer","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"zoomto",L"","1.8",true},{{"# EDITOR_FILM","0","barless","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"bars",L"","no",true}};
+     for(const auto& ask:asks){const std::string what=ask.record[0]+" "+ask.key,was=doc.text();remember();doc.addOnLayer(ask.record,0);publish();selectRecord(int(doc.records(ask.record[0],0).back()));fillFields(false);
+      const auto row=size_t(std::find(namedKeys.begin(),namedKeys.end(),ask.key)-namedKeys.begin());require(row<namedKeys.size(),what+" is not offered");const auto said=label(fieldLabels[positionalInputs+row]);
+      require(said.find(L"newer build")==std::wstring::npos&&said.find(ask.title)!=std::wstring::npos,what+" is not labelled from the guide");
+      if(ask.words){const auto d=dialFor(ask.record[0],-1,"",ask.key,ask.value,L"");require(d.mode==Dial::Choice&&std::any_of(d.choices.begin(),d.choices.end(),[&](auto& c){return c.first==ask.value;}),what+" is not offered in words");}
+      SetWindowTextW(fieldInputs[positionalInputs+row],wide(ask.value).c_str());apply(true);require(doc.lines[size_t(record)].find("|"+std::string(ask.key)+"="+ask.value)!=std::string::npos,what+" was not kept: "+doc.lines[size_t(record)]);
+      require(validateDocument(),"the engine refused "+what+": "+doc.lines[size_t(record)]);for(int i=0;i<4&&doc.text()!=was;++i)SendMessageW(window,WM_COMMAND,Undo,0);}
+     report<<"PASS: throwing, dents, currents, ladders and shown cameras are offered in words, kept, and taken by the engine\n"<<std::flush;}
   }

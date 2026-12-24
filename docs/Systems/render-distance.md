@@ -77,16 +77,7 @@ settle for 4 s first), so read the update column with care. The 13x13 stress wor
 12-13 ms a frame and the CPU at about 10 ms: inside 16.6 ms when overlapped, 23.5 ms serial in the lab.
 What limits it now: the sun cascades (31,000 shadow draws, 6.5 ms GPU), which do not grow with distance.
 
-Walking at 7 m/s across chunk borders (`open-walk-8`): the worst frame went from 470-530 ms to about
-180 ms, but about 10 frames are still over twice the median, so the walk check still fails.
-Every bake is now on the frame budget: a chunk's main cache waits for a frame with budget left (the
-other LOD's caches stand in meanwhile, so nothing blinks out), and so do far chunks and fixture cells.
-The tube reports the longest single bake: main cache about 3 ms, far chunk about 19 ms, fixture cell
-about 24 ms. The remaining spikes are therefore not bakes. Per-hitch breakdowns (the check's detail lists
-each one, with its top cost scope and stage times) show them outside the scene and submit stages. One is
-`warmChunks` decoding the new map's model textures on the main thread when the player crosses into
-it (115 ms). Others coincide with the sun cascades and lamp shadows being redrawn after caches change
-(GPU shadows 12-23 ms instead of 6). That is where to look next.
+Walking across chunk borders is below, under "Walking hitches".
 
 ## How to build a big map
 
@@ -116,27 +107,59 @@ neighbour map that is resident counts as ground, so a set of maps reads as one.
 - **Far lamps glow**: a far chunk bakes each lamp as a self-lit fitting in its colour (warm under 4000 K,
   cold above), lighting nothing. In `post.frag` bright pixels (luminance 1.2-4 in HDR) keep their colour
   through the fade, so a lit district reads across a gulf.
-- **Depth**: the GPU uses reverse infinite depth, so there is no far-plane precision limit. A test at 2-5 km
-  from the origin has not been run.
+- **Depth**: the GPU uses reverse infinite depth, so there is no far-plane precision limit, and 4.8 km from the origin
+  looks and plays the same (below).
 - **Stress map**: `custom maps/Brutalist City.rmc` (`tools/campaign/make_brutalist_city.py`). It is 12 x 12
   maps (288 m a side) of concrete towers up to 160 m, with sky bridges, scrap and 569 lamps. A gulf 96 m wide
   runs down the middle, and one bridge crosses it 60 m up. MAP view is 600 m, and the east edge is open on
   nothing. Lab fixtures: `open-city` (from the bridge), `open-city-edge` (the east edge).
-  - From the bridge, all 144 maps are drawn: 17.7 M cached triangles, 136 caches, 378 draws, 19.7 ms play.
+  - From the bridge, all 144 maps are drawn. 7.5 ms and 0.9 M cached triangles (2026-12-24, RTX 3060 Ti); an older
+    reading here said 19.7 ms and 17.7 M.
   - Towers stand dark against the blue-grey haze, with sodium and white lamps lit across the gulf.
 
-## Walking hitches, measured as play
+## Walking hitches
 
-The walk check now draws play frames. Before, it measured inspection frames, which are drawn again until
-their shadows and probes settle, up to six times, so a crossing frame read 180-210 ms. As play, the worst
-crossing frame is about 78 ms against a 22 ms median. That time is spent in `GpuRenderer::begin`, waiting on
-the previous frame's GPU work (shadows over the newly near chunk's caches); `warmChunks` costs under 5 ms
-after the first frame. The check still fails: about 9 frames run over twice the median.
+Time a walk with the game itself, not the lab. The lab draws the floor plan whole every frame and has no reserved
+geometry memory, so it reports stalls the game does not have. `RM_KEEP_WORLD=FILE` on the `open-space` tube writes the
+generated forest out as a map; then `--perf-profile=LIST --zone-pack=FILE --perf-window=1920x1080` walks it, and
+`RM_TRACE_CHUNKS=1` writes `chunk-time.csv`, which names the slow phase.
 
-## Not done yet
+The generated 8 x 8 forest (about 200 trees, rocks and wrecks a map), 1920x1080, RTX 3060 Ti, a run across two borders. Before is two walks,
+after is four, on a quiet machine (nothing building):
 
-- Budgeting the main chunk cache and far chunk bakes (the remaining walk hitches).
-- Terrain LOD (far chunks keep the full terrain mesh; it is cheap next to the trees).
-- Occlusion by enclosure (culling chambers behind rock), instancing of modular pieces, and a 2-5 km
-  origin test for the underground city. The edges, the darkness tone, far lamp glow and the stress map are done.
-- The last crossing hitches: the GPU frame after a chunk turns near (about 78 ms worst).
+| | median | 99 in 100 under | worst | frames over 33 ms, of 620 |
+|---|---|---|---|---|
+| before | 24.1 ms | 38 to 45 ms | 96 to 99 ms | 19 to 22 |
+| after | 23.8 ms | 34 to 35 ms | 46 to 65 ms | 7 to 11 |
+
+Of the slow frames left, most are 25 to 37 ms of `render_setup` as a border is crossed; which part of it has not been
+pinned down. One traced walk also spent 98 MB outside the memory reserved for scenery (frame-pacing.md), so a
+map as heavy as this one is past what an 8 GB card has set aside.
+
+What it took (2026-12-24):
+
+- **Land is not asked which way is up.** Every corner of every triangle asked the physics which side of it was outside,
+  about ten thousand times for one far map. Terrain and the land past the edge come out of a height field and know.
+  The pictures are the same to the last pixel (`open-stress-8-v250`, `open-stress-13-v70`, `open-ashfall-v250`).
+- **A far map arriving is sliced** (2 ms a frame, finished on a worker), like one that changes detail. It is behind the haze.
+- **Fixture cells are sliced** (4 ms a frame at most) while the player is over 20 m away and the far map stands in for them.
+  A cell of forest was 13 to 20 ms in one piece.
+- **Light and floor marks go to the card inside the frame** (`sendProbeCopies`). Each map's probes and floor masks were
+  submitted on their own and waited for, six times over, behind everything else the card was doing: 15 to 23 ms whenever
+  any map, big or small, was first drawn or its floor changed.
+- A cell within 20 m, the player's own map, and anything edited in the Builder are still baked at once.
+
+## Checked, and nothing to do
+
+- **Terrain LOD**: far maps already merge flat ground of one kind into large faces (`DistantGround.h`).
+- **Instancing**: repeated modules along a wall or a floor already share one range of vertices (`sortStaticCache`).
+- **Occlusion**: big opaque walls and slabs already hide what is behind them (`addOpaqueWall`, the `culling` tube).
+  The Brutalist City, which has nothing underground to hide behind, draws all 144 maps in 7.5 ms on an RTX 3060 Ti.
+- **Far from the origin** (`far-origin` tube): three joined rooms played and drawn at the origin, 2.4 km and 4.8 km out. The
+  player and the crates end up in the same place to a tenth of a millimetre, and the pictures are as sharp. Only the
+  stains differ: floor wear is noise laid over the world.
+
+## What limits it now
+
+The sun's shadows in a dense forest: about 30,000 shadow draws, 6 to 7 ms of the card, whatever the view distance. That is
+the cost of the trees within 70 m, not of the open world.

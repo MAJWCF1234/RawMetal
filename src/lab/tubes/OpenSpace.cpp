@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <map>
 #include <memory>
 namespace retro::lab {
@@ -32,6 +34,9 @@ static const bool registered=add({
  .name="open-space",.summary="frame time, draws, triangles and chunk counts of a big outdoor world (the Ashfall zone, a generated 4-13 chunk square forest) standing and walking across chunk boundaries",
  .fixtures={"open-*"},
  .setup=[](Scene& s){Rig& r=rig(s);r=Rig{};auto& g=s.g();
+  // The lab keeps the clock but not the road: no window, no reserved memory, a floor plan drawn whole. RM_KEEP_WORLD=FILE writes the
+  // world out as a map, and the game walks it itself (--perf-profile with --zone-pack=FILE; docs/Systems/render-distance.md).
+  if(const char* keep=std::getenv("RM_KEEP_WORLD");keep&&!s.fixture->campaignText.empty())std::ofstream(keep,std::ios::binary)<<s.fixture->campaignText;
   if(auto* gpu=LabAccess::gpu(*s.renderer))gpu->clearStaticCaches();
   r.hadPerf=perf::enabled;r.hadLeaf=perf::leafTimers;perf::enabled=true;perf::leafTimers=false;r.builds0=s.renderer->staticGeometryBuilds();
   s.renderer->setBuildBudget(s.fixture->number("walk",0)>0?8:0); // a standing view bakes everything; a walk streams on the game's budget
@@ -68,7 +73,7 @@ static const bool registered=add({
   rep.metric("chunks",double(s.g().chunkCount()));rep.metric("bake_worst_main_ms",r.bake[0],"ms");rep.metric("bake_worst_far_ms",r.bake[1],"ms");rep.metric("bake_worst_cell_ms",r.bake[2],"ms");
   auto play=r.play;const double med=median(play);std::sort(play.begin(),play.end());
   if(!play.empty()){rep.metric("play_p95_ms",play[size_t(double(play.size()-1)*.95)],"ms");rep.metric("play_max_ms",play.back(),"ms");
-   int hitches=0,slow=0;std::string where;for(size_t k=0;k<r.play.size();++k){const double v=r.play[k];if(v>2*med){++hitches;if(where.size()<400)where+=" #"+std::to_string(k+Warm)+"="+std::to_string(int(v))+"("+r.top[k]+")";}slow+=v>16.6;}rep.metric("hitch_frames",hitches);rep.metric("frames_over_16_6ms",slow);
+   int hitches=0,slow=0;std::string where;for(size_t k=0;k<r.play.size();++k){const double v=r.play[k];if(v>2*med){++hitches;if(where.size()<400)where+=" #"+std::to_string(k+Warm)+"="+std::to_string(int(v))+"("+r.top[k]+")";}slow+=v>16.6;}rep.metric("hitch_frames",hitches,"ms");rep.metric("frames_over_16_6ms",slow,"ms");   // (read off a stopwatch, so nobody asks for the same number twice)
    if(s.fixture->number("walk",0)>0)rep.check("walking across chunk boundaries: no frame over twice the median",hitches==0,std::to_string(hitches)+where+" frames over "+std::to_string(2*med)+" ms, worst "+std::to_string(play.back())+" ms");}
   if(s.fixture->number("budget",0)>0)rep.check("the median frame holds the budget",med<=s.fixture->number("budget",0),std::to_string(med)+" ms against "+std::to_string(s.fixture->number("budget",0))+" ms");},
  .teardown=[](Scene& s){s.renderer->setBuildBudget(8);auto it=rigs.find(&s);if(it!=rigs.end()){perf::enabled=it->second->hadPerf;perf::leafTimers=it->second->hadLeaf;rigs.erase(it);}}});

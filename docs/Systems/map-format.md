@@ -22,9 +22,14 @@ A custom map or campaign override (`.rmc`) is a list of pipe-delimited records b
 |---|---|---|---|
 | Physics | `mass health breakable density floats friction restitution frozen anchored volume soft material burns conducts alight` | CLUTTER, plus chairs a FIXTURE turns loose | `Clutter::mass/material/friction/restitution`, `damageClutter`, `breakClutter`, `refreshPinnedClutter` and the solver's pinned skip (Clutter.cpp), `buoyancy::density/floats`, `containers::isContainer/inner`, `soft::isSoft(const Clutter&)` |
 | Look | `tint scale texture emissive` | CLUTTER, FIXTURE (`scale` also CREATURE, ACTOR) | `SoftwareRenderer::lookFace`/`lookedTexture` (Scene3D.cpp) for fixtures and props; `playedMap` for sizes |
+| Growth | `rooted` | FIXTURE | `CustomCampaign.cpp`: `rooted=1` breaks the slab under the plant (a Growth break mark of its own size, made when the map is read and never written to the file). The Builder sets it on plants put on a floor; plants in finished maps have none and stay as they are |
 | Audio | `impact` | CLUTTER | `Clutter::impactSound` |
 | Bodies | `faction ai hp weapon role display` | CREATURE, ACTOR | `spawnCreature` and the summon order loop (`Enemy::ordered`); `playedMap` for actor tracks |
 | Transformed | `body=distilled\|hollowed\|receiver` | CREATURE kind 7 | What it used to be (`TransformedBodies.cpp`). `hollowed` lies flat until somebody is within 2.4 m (1.4 m crouched), a loud noise lands near it, a Receiver calls or it is shot; with a wake state it waits for that instead. `receiver` replays recorded cries for help while the player is 4-18 m off, and on sight sends every awake creature of its side within 16 m. `distilled` is only a look. Left out: the work suit |
+| Throwing | `throws=no\|yes\|often` | CREATURE | Whether it picks loose props up and throws them (`ai/enemy/PropUse.cpp`). Left out, its kind decides |
+| Dents | `battered=0\|1\|2` | CLUTTER, DOOR | How bent it is when the map opens: as new, knocked about, a wreck. The dents come from its place, so they are the same every time (`Dents.h`, `worn`) |
+| Dents | `bends=1\|0` | CLUTTER | Whether blows dent it, whatever it is made of |
+| Shown cameras | `when=STATE zoom= zoomto= bars=no` | `# EDITOR_FILM` | A film camera with `when=` is read by the game too (`ShotCamera`) and shown to the player when the state turns on (`Photo.cpp`). Zoom 0.7 to 4.5 |
 | Eyes in the torch | `eyeshine=RRGGBB` or `eyeshine=off` | CREATURE | The colour its eyes throw back at the player's torch, seen from further than the torch lights it. Its kind's own if left out (huntsman, wasp, warden, chimera); the other kinds have no eyes to shine. |
 | Fixtures | `solid anchored` | FIXTURE | `playedMap` |
 
@@ -320,6 +325,9 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
   `stiffness` (how firmly its links hold, 1-120 Hz; 30), `loose=1` (a cable's far end lies free toward x2,y2,z2),
   `burns=0|1` (whether fire takes it; a curtain and a strap burn, a cable does not), `alight=1` (burning from its lower end
   when the map opens).
+- **A wooden door** is a DOOR with `swinging` 1 and `leaf` 3 (0 steel, 1 bars, 2 a painted panel). Fire takes it: about 75 s
+  from catching to a doorway. It cannot be an entry or exit door. Named fields for any swinging door that is not one:
+  `burns=0|1` (wood does, the rest do not) and `alight=1` (burning when the map opens).
 - The Builder's Hang cloth tool (Decor) writes it: a curtain dragged along where its top hangs (from the ceiling to just over
   the floor, or a shorter drop picked), a strap clicked where it hangs from, a cable dragged from end to end, a loose cable
   from where it leaves the wall to where its end lies.
@@ -336,7 +344,8 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 ## Shapes (PRIM)
 `PRIM|map|kind|x|y|z|w|d|h|facing|material[|solid]` lays a ready-made building part. The kinds, their plain names, palette groups, player-scaled defaults and plan outlines are one table, `src/world/PrimitiveKinds.h`, read by the engine (`Primitives.cpp`), the Campaign Builder's Shape tool and the guide generator.
 - Ten new kinds: `wedge` (gable roof), `cone` (spire), `pyramid` (hip roof), `spiral` (spiral stair), `culvert` (a round pipe sunk into the floor), `buttress`, `chamfer` (bevelled block), `octagon` (eight-sided pillar), `arcwall` (curved wall) and `catwalk`. They draw true to their shape (STRUCT shapes 12-20) over collision boxes; the spiral stair, culvert and catwalk are walked, the steep ones are not (`--each-test=primitives`).
-- Options as named fields: `hand=left|right` (spiral), `rails=both|left|right|none` (catwalk), `thick=` metres (arcwall, culvert).
+- `ladder`: rungs that are climbed from the side it faces up to whatever floor is at its top (within 0.6 m above it, or up to 1.35 m below when it stands proud). Nothing in it is solid. `rails=none` draws nothing.
+- Options as named fields: `hand=left|right` (spiral), `rails=both|left|right|none` (catwalk; on a ladder only `none` means anything), `thick=` metres (arcwall, culvert).
 - A PRIM is kept as a record (`AuthoredMapData::primitives`, the boxes it laid): the exporter writes it back as the PRIM it was, its named fields with it. One whose boxes were changed after it was laid is written as its boxes.
 - Where solids overlap, the renderer leaves out faces buried inside another and draws flush faces once (the later record's): `src/renderer/ShapeCulling.h`, done when the map's geometry is built; collision is untouched. The lab tube `culling` checks it.
 
@@ -345,7 +354,10 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 `Showcase Atrium` (south of Predator; south of Predator, tools/campaign/make_starter_map.py `atrium`) shows all three: a storefront of mixed panes with a doorway bay, a ragged breach with the light court's light through it, and the Growth brush's pieces. The Starter Map starts with `FORMAT|2` for them. The lab tube `atrium` checks it as shipped.
 
 ## Water (WATER)
-`WATER|map|x1|y1|x2|y2|bed|surface[|murk]` takes four named fields: `clarity=` (metres you see through it, .1-60), `colour=#RRGGBB`, `waves=` (0-3) and `foam=` (0-2). Without them it is as it was. See [[Systems/water|Water]].
+`WATER|map|x1|y1|x2|y2|bed|surface[|murk]` takes six named fields: `current=` (0-4 metres a second), `heading=` (degrees: 0 east, 90 south), `clarity=` (metres you see through it, .1-60), `colour=#RRGGBB`, `waves=` (0-3) and `foam=` (0-2). Without them it is as it was. See [[Systems/water|Water]].
+
+## Pickups that come back
+`PICKUP|map|kind|x|y[|z][|respawn=seconds]`: `respawn` (0-3600, 0 or left out never) is how long after it is taken it lies there again. `Game::restockPickups` counts for every map, not only the one being stood on; in a match the host's word decides (docs/Systems/multiplayer.md). The Builder says it in words: Comes back.
 
 ## Underground (CAVE)
 `CAVE|op|x1|y1|z1|x2|y2|z2|radius[|rough[|strength]]` is campaign-wide, in world metres like `TERRAIN_SCULPT` (src/world/CaveField.h).
@@ -403,6 +415,19 @@ Tile rows, layer names and terminal text are views into the map record a `World`
 
 ## Multiplayer (MULTIPLAYER, SPAWN)
 `MULTIPLAYER|deathmatch=1|coop=1|dmmap=-1|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0` and `SPAWN|map=0|x=12.5|y=4|z=0|yaw=90|team=0` are the first records made of named fields alone (no positional fields; the map is `map=`). They need `FORMAT|2`, are campaign-wide (kept on map 0, written back under CAMPAIGN as read) and arrive as `CustomCampaign::multiplayer`. Ranges and meaning: docs/Systems/multiplayer.md "Maps". The Builder reads a SPAWN as the positional fields `map|x|y|z|turn|team` (NativeDocument `namedOnlyKeys`) so its tools work on it as on any record, and writes it back as named fields.
+
+## The crew: STATION, SHIFT, downed= (Operations)
+`STATION|map|kind|x|y[|z][|yaw]` (`yaw` in radians, as a FIXTURE's) with kind `medbay`, `socket`, `charger`, `dropoff`, `teammate` or `store` (`sells=ITEM`, `price=`); `SHIFT|start=|seconds=|quota=|counts=|warnings=|lost=|chase=|called=` once per campaign; `SHIFT_SAY|when=|words=|voice=[|sells=ITEM]` for what the supervisor says at one moment of it (at most 64; `sells=` only with `when=bought`); `MULTIPLAYER|...|downed=bleed|bleed=60|stamina=0|bots=0|botskill=1`. `ITEM_TEXT` takes `verb=`, `health=`, `speed=`, `stamina=`, `numb=`, `mends=`, `seconds=`, `price=` and `look=`, and an item with any of them can be used from the pack; `PICKUP` kind 10 with `item=` leaves one lying about. `AI` takes `learns=`. `CLUTTER` takes `group=`, `worth=` and `charge=`; `PICKUP` kind 9 is a medkit. What they do and which states they use: [operations.md](operations.md). The guide lists every field. `SCRIPT_REQUIRE` counts things and people with `@props`, `@worth`, `@players`, `@players_here`, `@crew_up`, `@crew_hurt`, `@crew_down`.
+
+## Making up their own minds: DECISION and CHOICE (`world/Decisions.cpp`)
+`DECISION|map|id|x|y|z|who=|radius=|again=` is a place to think. Whoever comes within `radius` (1.5 m) picks one `CHOICE|map|id|do|x|y|z|yaw|chance=|seconds=|only=|when=|sets=` with the same id, and does it.
+- `who`: `everybody`, `players` (computer players), `guards`, `creatures`. `again` (20): seconds before the same one stops there again.
+- `do`: `walk`, `run`, `wait` (go and stand `seconds`), `hide` (go and crouch), `look` (stay put, turn towards x, y), `leave` (carry on).
+- `chance` (1, 0 to 10) weighs it against the others that apply. `only`: `always`, `hurt`, `fit`, `hunting`, `calm`. `when`: a state it needs. `sets`: a state it turns on when it gets there, so a script can answer.
+- Two points may share an id (a copied corner): each choice belongs to the nearest. A CHOICE with no point is kept and ignored.
+- A choice that ends inside another point's radius leads straight to the next decision, so points chain into a round nobody can predict.
+- Computer players (`MatchBots.cpp`) use them when nobody is in sight, also on a hunt, and now and then go to one on purpose. Guards (`ai/Ponder.cpp`) use them on their round and then go back to it. Creatures use them while unaware, then return to the point they left. Seeing an enemy ends it for all three.
+- In the Builder: **What next** (People). The first click is the point, each one after it something to do. `engine.decisions` tests all three.
 
 ## Script triggers for every player (SCRIPT_TRIGGER players=)
 `SCRIPT_TRIGGER|0|vault|box|all|0|players=all` waits until the event is ready for every player in the game; `players=any` (the default, and what every older map means) fires it for whichever player it is ready for first. Single player has one player, so both read the same there. In co-op (docs/Systems/multiplayer.md "One path"):

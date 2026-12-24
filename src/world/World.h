@@ -12,11 +12,13 @@
 #include "WorldDefinition.h"
 #include "GlassFracture.h"
 #include "Animation.h"
+#include "Dents.h"
 #include "ScriptDefinition.h"
 #include "Horizon.h"
 #include "Footing.h"
 #include "EntityTraits.h"
 #include <map>
+#include <functional>
 
 namespace retro::net { class Match; }
 namespace retro {
@@ -34,7 +36,7 @@ struct Door {
  float maxOpen=1.f;
  // The leaf: 0 the engine's own (the bulkhead slab, or the enamel leaf of a
  // swinging door), 1 a steel grille that sight and sound pass through (a cage
- // gate; drawn on sliding doors), 2 a clean painted panel. label names the door
+ // gate; drawn on sliding doors), 2 a clean painted panel, 3 (swinging) a panelled wooden one. label names the door
  // in its prompt ("GATE": E / OPEN GATE); locked is the prompt while it is locked.
  int leaf=0;
  std::string label,locked;
@@ -55,12 +57,19 @@ struct Door {
  // never does: Brute, Chimera and Machine plan only through doors that give).
  // damage taken and broken are play state (saved since version 24).
  float strength=0,damage=0;bool broken=false;
+ // Fire (game/Heat.cpp). leaf 3 is wood, and burns; burns 1 or 0 (named field) says otherwise for any swinging leaf.
+ // alight: burning when the map opens. burntOut is play state: the leaf is ash ("heat" saves it, this only remembers).
+ signed char burns=-1;bool alight=false,burntOut=false;
+ bool flammable()const{return swinging&&!entry&&!transfer&&(burns>=0?burns>0:leaf==3);}
  // The lock it shows: 0 none drawn, 1 a keycard reader, 2 a key cylinder,
  // 3 a powered release; a reader's lamp is red while the door is locked.
  int lock=0;
  // follow (DOOR field 25): the door is open exactly while its state holds its value, opening once every other
  // follower on that state has shut (an airlock's two hatches on one cycle state: never both open). Game::followDoors.
  bool follow=false;
+ std::vector<Dent> dents;   // battered= (Dents.h): how it hangs before anyone touches it. What play adds is Game::doorDents
+ int battered=0;   // as the record said it, for writing it back
+ bool dentable()const{return leaf==0||leaf==2;}
  bool breakable()const{return swinging&&strength>0&&!entry&&!transfer;}
  // The door's own frame, the one place its orientation is read: `along` runs
  // the span (left..right), `across` through the wall (the wall line is y;
@@ -359,7 +368,8 @@ inline float leadArc(float age,float* since=nullptr){constexpr float bursts[][2]
 // the name is the same animal: when one wakes, any other still about leaves.
 // prey: an actor on its own map (track index) it comes out for and takes first.
 struct CreatureSpawn {CreatureKind kind;Vec2 position;float z=-999;float scale=1,health=0;StateId wakeState=0;StateId hunter=0;int prey=-1;EntityTraitsRef traits;};
-struct PickupSpawn {Vec2 position;PickupKind kind;float z=-999;};
+// respawn: seconds until it lies there again once taken; 0 never.
+struct PickupSpawn {Vec2 position;PickupKind kind;float z=-999;float respawn=0;StateId item=0;};   // item: which one, for a Good (Goods.h)
 // glaze: how a glass pane looks; cracks: star cracks it already carries when the map loads (a
 // pre-cracked pane, World::loadAuthoredMap). BREAKABLE named fields glaze= and cracked=.
 enum class Glaze:std::uint8_t {Clear,Dirty,Tinted,Frosted,Wired,Count};
@@ -372,7 +382,8 @@ struct ClutterSpawn {int kind;Vec2 position;float z=-999,yaw=0;int model=-1;floa
 // pool in a cold store reads as still and black, not as a lit swimming bath).
 // The rest is taste. clarity: metres you can see through it, 0 for whatever the murk says. colour: 0xRRGGBB it goes with
 // depth, -1 for coolant teal (or ditch, if murky). waves: how much it moves when nobody touches it. foam: scum at the edges.
-struct WaterVolume {float x1,y1,x2,y2,bed,surface;float murk=0;float clarity=0;int colour=-1;float waves=1,foam=1;
+// current, heading: metres a second it runs at and which way (radians, 0 east, a quarter turn south). It takes you with it.
+struct WaterVolume {float x1,y1,x2,y2,bed,surface;float murk=0;float clarity=0;int colour=-1;float waves=1,foam=1;float current=0,heading=0;
  float sight()const{return clarity>0?clarity:9.f*std::pow(.039f,murk);}};   // 9 m clear, 35 cm at murk 1
 // A film of water lying on the floor (5 cm deep or less, its surface at or above `ground`, the map's ground floor): no
 // basin to give it an edge, so the renderers draw it as a puddle in the floor's wetness, never as a flat sheet.
@@ -386,7 +397,8 @@ struct WetPatch {float x1,y1,x2,y2,amount=1;bool puddle=false,round=false;};
 // already gather dust along their walls and a polish at their doors; this is for what only the author knows.
 // A mark with heights is on a wall (or a ceiling, or a crate): a stroke through the air a hand's width off the face.
 struct WearMark {enum Kind {Dust,Polish,Oil,Decay,Crack,Dirt,Rust,Damp,Kinds};static constexpr int Limit=512;static constexpr float NoHeight=-1e4f;
- int kind=Dust;float x1=0,y1=0,x2=0,y2=0,width=1,amount=1,z1=NoHeight,z2=NoHeight;bool raised()const{return z1>-1e3f;}};
+ int kind=Dust;float x1=0,y1=0,x2=0,y2=0,width=1,amount=1,z1=NoHeight,z2=NoHeight;bool raised()const{return z1>-1e3f;}
+ bool roots=false;};   // made by a plant (FIXTURE rooted=1), not by a record: it goes where the plant goes
 // Content specifies emitters; rendering does not decide their positions from chunk IDs.
 // What an emitter gives off (EMITTER record; renderer/Particles.cpp). Plume is the old record's puff:
 // steam indoors, smoke under the open sky. Sparks are thrown as showers by the electric system
@@ -584,6 +596,8 @@ struct AuthoredZone {
     float x1=0,y1=0,x2=24,y2=24,bottom=-1000,top=1000;
     std::string title;
     Haze haze=EnvironmentHaze;
+    // Nothing to breathe in here (ZONE air=none), unless airState is set by then (airwhen=: the pumps are on).
+    bool airless=false;StateId airState=0;
 };
 struct AuthoredNavHint {
     Vec2 position{};
@@ -630,6 +644,55 @@ struct AmbientEmitter {
     enum Mode {Loop,Random,OnState};
     Sound sound=Sound::Count;Vec2 position{};float z=-999,gain=1,radius=10;int mode=Loop;float every=8,spread=8;StateId state=0;int value=1;
 };
+// A shot the player is shown (the Builder's film camera with when= set; Photo.cpp): from one place to another over some
+// seconds, when a state turns on. Turns are radians from east toward south, tilts up; zoomTo 0 keeps zoom.
+// Something a crew uses (STATION|map|kind|x|y|z|yaw and named fields; Operations.cpp). A med bay puts a downed player back on
+// their feet. A socket runs its state off the cell standing in it; a charger fills one. A drop-off takes in what is worth
+// something and adds it to its state. A teammate is somebody to practise on when you play alone.
+struct Station {
+ enum class Kind {MedBay,Socket,Charger,DropOff,Teammate,Store};
+ Kind kind=Kind::MedBay;Vec2 position{};float z=0,yaw=0;   // z: metres off the floor, as a FIXTURE's
+ std::string name;
+ StateId sets=0,takes=0,when=0;   // the state it runs; the only group it takes (0 any); the state it needs before it works
+ float seconds=0,radius=0;        // how long it takes; how near is near enough
+ int look=-2;                     // its model: -2 its kind's own, -1 none (you built one)
+ StateId sells=0;int price=-1;    // Store: the one item that stands here (Goods.h, ITEM_TEXT), and what this shelf asks for it (-1 the usual)
+ int character=0,begins=0,again=0;std::string display;   // Teammate: who, 0 fit 1 bleeding 2 down, seconds until it happens again
+};
+inline constexpr std::array<const char*,6> stationWords{"medbay","socket","charger","dropoff","teammate","store"};
+// What a kind looks like when nobody says otherwise: model, width, depth, height.
+struct StationLook{int model;float width,depth,height;};
+StationLook stationLook(const Station& station);
+// Where a cell stands in a socket or a charger, map space.
+Point3 stationSeat(const Station& station);
+// The campaign's working day (SHIFT and named fields): a state starts it, a clock runs, and what was brought in is held
+// against the quota. Miss it too often and the lost state is set, which is when whatever sleeps on that state wakes up.
+struct ShiftRules {
+ bool on=false;float seconds=600,chase=150;int quota=100,warnings=3;StateId start=0,counts=0,lost=0,credit=0;std::string called="ORE";   // credit: a shift that makes its quota pays what it brought in, here
+};
+// What whoever runs the place has to say about it (SHIFT_SAY|when=met|words=...|voice=LINE). Several for one moment take turns.
+struct ShiftSay {
+ enum class When:unsigned char{Start,Quota,Minute,Met,Missed,Down,Fetch,Lost,Outlast,Over,Spend,Store,Bought,Short,Closed};   // from Spend on: the company store
+ When when=When::Start;std::string words,voice,sells;   // voice: a recorded take (NpcVoiceClip::line), or nothing and it is only written up. sells: Bought, and only for this item
+ static constexpr size_t Limit=64;
+};
+inline constexpr std::array<const char*,15> shiftSayWords{"start","quota","minute","met","missed","down","fetch","lost","outlast","over","spend","store","bought","short","closed"};
+// Somewhere a computer player, a guard or a creature makes up its mind (DECISION|map|id|x|y|z), and the things it can do
+// from there (CHOICE|map|id|do|x|y|z|yaw), joined by the id. Decisions.cpp picks; whoever picked does the walking.
+struct Decision {
+ enum Who:int{Players=1,Guards=2,Creatures=4,Everybody=7};
+ std::string id,name;Vec2 position{};float z=0,radius=1.5f,again=20;int who=Everybody;   // again: seconds before the same one stops here to think again
+};
+struct Choice {
+ enum class Do:unsigned char{Walk,Run,Wait,Hide,Look,Leave};   // Wait and Hide go there first. Look stays put. Leave: carries on with whatever it was doing
+ enum class Only:unsigned char{Always,Hurt,Fit,Hunting,Calm};
+ std::string id;Do what=Do::Walk;Only only=Only::Always;Vec2 position{};float z=0,yaw=0,chance=1,seconds=0;StateId when=0,sets=0;int of=-1;
+};
+inline constexpr std::array<const char*,6> choiceWords{"walk","run","wait","hide","look","leave"};
+inline constexpr std::array<const char*,5> onlyWords{"always","hurt","fit","hunting","calm"};
+inline constexpr std::array<const char*,4> whoWords{"everybody","players","guards","creatures"};inline constexpr std::array<int,4> whoBits{7,1,2,4};
+void linkChoices(std::vector<Decision>& decisions,std::vector<Choice>& choices);
+struct ShotCamera {std::string name;Point3 from{},to{};float fromTurn=0,fromTilt=0,toTurn=0,toTilt=0,seconds=3,zoom=1,zoomTo=0;StateId when=0;bool bars=true,claire=false;};
 // A window wall (GLAZING|map|x1|y1|x2|y2|bottom|top, then named fields; Openings.cpp): the box of
 // wall it opens, running along its longer side; `bottom` is its floor and `top` how high the wall
 // it fills goes. It cuts that wall (wall tiles and wall boxes) from the sill to the head, builds the
@@ -710,6 +773,8 @@ struct AuthoredMapData {
     std::vector<AuthoredTerminalData> terminals;
     std::vector<AuthoredSign> signs;
     std::vector<AmbientEmitter> ambients;
+    std::vector<ShotCamera> shotCameras;
+    std::vector<Station> stations;
     // The room's reverb (REVERB record): how much of it and how long it rings; below 0 the game measures the space.
     float reverbWet=-1,reverbSeconds=-1;
     CargoLift cargoLift;
@@ -731,6 +796,7 @@ struct AuthoredMapData {
     // Blood, goo, ichor and oil an artist laid in the map (DECAL records), drawn from the same sheets as a creature's.
     std::vector<AuthoredDecal> decals;
     std::vector<AuthoredNavHint> navHints;
+    std::vector<Decision> decisions;std::vector<Choice> choices;
     std::vector<AuthoredZone> zones;
     std::vector<PushCrate> pushCrates;
     std::vector<CratePlate> cratePlates;
@@ -797,6 +863,9 @@ struct MultiplayerSettings{
     int maxPlayers=8,fragLimit=20;   // fragLimit 0 none
     float timeLimitMinutes=10;       // 0 none
     bool friendlyFire=false;         // co-op: players' shots hurt each other
+    int bots=0,botSkill=1;           // a deathmatch's computer players, and how good they are: 0 easy, 1 fair, 2 deadly
+    float stamina=0;                 // seconds anybody can run flat out before they have to walk; 0 for ever
+    bool bleeds=false;float bleed=60;  // downed=bleed: at no health you bleed for that long, then lie where you fell until a med bay (Operations.cpp)
     std::vector<MultiplayerSpawn> spawns;
 };
 struct CustomCampaign {
@@ -809,6 +878,8 @@ struct CustomCampaign {
     // The FORMAT record's version (1 when the file has none).
     int format=1;
     MultiplayerSettings multiplayer;
+    ShiftRules shift;
+    std::vector<ShiftSay> shiftSays;
 };
 
 class World {
@@ -911,6 +982,12 @@ public:
      return {21.5f,22.5f};}
     const std::vector<WorldProp>& props()const{return m_props;}
     const std::vector<Fixture>& fixtures()const{return m_fixtures;}
+    const std::vector<Decision>& decisions()const{static const std::vector<Decision> none;return m_mapData?m_mapData->decisions:none;}
+    const std::vector<Choice>& choices()const{static const std::vector<Choice> none;return m_mapData?m_mapData->choices:none;}
+    int decisionNear(Vec2 at,float feet,int who)const;   // the point somebody standing here would think at, or -1
+    int decide(int decision,bool hurt,bool hunting,float dice,const std::function<int(StateId)>& state)const;   // one of the choices, or -1: nothing here for them
+    const std::vector<Station>& stations()const{static const std::vector<Station> none;return m_mapData?m_mapData->stations:none;}
+    const std::vector<ShotCamera>& shotCameras()const{static const std::vector<ShotCamera> empty;return m_mapData?m_mapData->shotCameras:empty;}
     const std::vector<AmbientEmitter>& ambients()const{static const std::vector<AmbientEmitter> empty;return m_mapData?m_mapData->ambients:empty;}
     float reverbWet()const{return m_mapData?m_mapData->reverbWet:-1.f;}
     float reverbSeconds()const{return m_mapData?m_mapData->reverbSeconds:-1.f;}
@@ -923,6 +1000,12 @@ public:
     const std::vector<PickupSpawn>& pickupSpawns()const{return m_pickupSpawns;}
     const std::vector<ClutterSpawn>& clutterSpawns()const{return m_clutterSpawns;}
     const std::vector<WaterVolume>& waterVolumes()const{return m_waterVolumes;}
+    float shoreOf(const WaterVolume& water,float x,float y)const;   // metres to the nearest bank, past any box this one runs into
+    const WaterVolume* waterAt(float x,float y)const{for(const auto& v:m_waterVolumes)if(x>=v.x1&&x<v.x2&&y>=v.y1&&y<v.y2)return &v;return nullptr;}
+    // A PRIM ladder as the climber sees it: `out` is the side you hang off, half its half width, depth how thick it is.
+    struct Ladder {Vec2 at,out;float half=0,depth=0,bottom=0,top=0;};
+    const std::vector<Ladder>& ladders()const{return m_ladders;}
+    const AuthoredZone* airlessZone(float x,float y,float z)const;
     const std::vector<WearMark>& wearMarks()const{static const std::vector<WearMark> none;return m_mapData?m_mapData->wearMarks:none;}
     const std::vector<WetPatch>& wetPatches()const{static const std::vector<WetPatch> none;return m_mapData?m_mapData->wetPatches:none;}
     const std::vector<ParticleEmitter>& particleEmitters()const{return m_particleEmitters;}
@@ -1046,6 +1129,9 @@ public:
     void elevatorsEverywhere(bool on){m_elevatorsEverywhere=on;}
     bool insideCargoLift(float x,float y)const{return m_cargoLift.x2>m_cargoLift.x1&&x>=m_cargoLift.x1&&x<m_cargoLift.x2&&y>=m_cargoLift.y1&&y<m_cargoLift.y2;}
     bool railBlocksHull(float x,float y,float radius,float feet,float height)const;
+    // Stood on the edge of something no thicker than a rail, and on nothing else: across is the way off it (unit, east or
+    // south), side how far along that the feet already are.
+    bool railPerch(float x,float y,float radius,float feet,Vec2& across,float& side)const;
     bool structureBlocksHull(float x,float y,float radius,float feet,float height)const;
     bool structureSegmentClear(Vec2 start,float feet,Vec2 goal,float height,bool indexed=true,float radius=.20f)const;
     float wallHeight(int x,int y)const;
@@ -1152,9 +1238,20 @@ public:
     bool batterDoor(int index,float blow,bool push){auto&d=m_doors.at(index);if(!d.breakable()||d.broken)return false;d.damage+=blow;
      if(d.damage>=d.strength){d.broken=true;d.opening=true;d.rest=-1;d.coasting=true;d.velocity=3.2f;return true;}
      if(push&&d.open<.2f){d.coasting=true;d.velocity=std::max(d.velocity,.45f);}return false;}
+    // The host's word on a leaf (a match): off its hinges, or whole again on a map restarted.
+    void breakDoor(int index,bool broken){auto&d=m_doors.at(index);d.broken=broken;if(!broken){d.damage=0;d.burntOut=false;}}
+    // Burnt through: no leaf, so nothing swings, stops, blocks, or says CLOSE DOOR.
+    void burnDoor(int index){auto&d=m_doors.at(index);d.broken=d.burntOut=d.opening=true;d.open=d.maxOpen;d.rest=-1;d.velocity=0;d.coasting=false;d.hit=0;}
     void unloadGeometry(){m_fixtureRotation.clear();m_collisionCells={};m_collisionAll={};std::vector<LightSolid>{}.swap(m_lightSolids);std::vector<LightNode>{}.swap(m_lightNodes);std::vector<MapLayer>{}.swap(m_layers);std::vector<Structure>{}.swap(m_structures);std::vector<TerrainTriangle>{}.swap(m_terrain);std::vector<std::int8_t>{}.swap(m_terrainDensity);std::vector<std::uint8_t>{}.swap(m_terrainTops);std::vector<std::uint8_t>{}.swap(m_terrainMaterial);std::vector<std::vector<uint16_t>>{}.swap(m_structureCells);std::vector<WorldProp>{}.swap(m_props);std::vector<Fixture>{}.swap(m_fixtures);std::vector<PipeRun>{}.swap(m_pipes);std::vector<WorldLight>{}.swap(m_lights);std::vector<Hazard>{}.swap(m_hazards);std::vector<Compactor>{}.swap(m_compactors);std::vector<Terminal>{}.swap(m_terminals);}
     int nearbyDoor(Vec2 position,Vec2 forward,float feet=0)const;
     const std::vector<Door>& doors()const{return m_doors;}
+    // The bit of wall that carries on over a lifting door's frame. We used to hang two sheets from the ceiling and
+    // hope there was a wall either side to hide the edges. There often wasn't. Now it is measured off the walls:
+    // top<=bottom when there is nothing to carry on. front, back: its faces across the door's line.
+    // structure: the STRUCT it carries on (its finish), -1 a tile wall. toRoof: it meets the ceiling. why: what there is instead.
+    struct DoorHead {float bottom=0,top=0,front=0,back=0;int structure=-1;bool toRoof=false;enum Why:char{Open,NoWallLeft,NoWallRight,Askew,Built} why=Open;explicit operator bool()const{return top>bottom+.01f;}};
+    DoorHead doorHead(const Door& door)const;
+    float doorHeadTop(const Door& door)const;
     const std::vector<Terminal>& terminals()const{return m_terminals;}
     // True when the engine draws this terminal its own desk (a bench under the CRT).
     bool terminalBench(const Terminal& terminal)const;
@@ -1194,6 +1291,7 @@ private:
     std::vector<PickupSpawn> m_pickupSpawns;
     std::vector<ClutterSpawn> m_clutterSpawns;
     std::vector<WaterVolume> m_waterVolumes;
+    std::vector<Ladder> m_ladders;
     void buildPopulation();
     std::vector<ParticleEmitter> m_particleEmitters;
     std::vector<ScriptEvent> m_scriptEvents;

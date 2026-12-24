@@ -115,7 +115,7 @@
     }
     const bool up = padRepeat(0, s.buttons & PadUp, dt), down = padRepeat(1, s.buttons & PadDown, dt);
     const bool leftPress = padRepeat(2, s.buttons & PadLeft, dt), rightPress = padRepeat(3, s.buttons & PadRight, dt);
-    if (aiManagerWindow && IsWindowVisible(aiManagerWindow) && GetForegroundWindow() == aiManagerWindow) {
+    if (aiManagerWindow && IsWindowVisible(aiManagerWindow) && (aiPadForced || GetForegroundWindow() == aiManagerWindow)) {
       if ((aiChipField==-3||aiChipListed)&&IsWindowVisible(aiControl(AiTarget))) {   // a pick list: a door, a lamp's mode, a sound
         HWND combo=aiControl(AiTarget);
         const int count=int(SendMessageW(combo,CB_GETCOUNT,0,0));
@@ -391,7 +391,7 @@
   enum PadMenuRow { PadRowPanels, PadRowView, PadRowTurn, PadRowPrecise, PadRowGrab, PadRowSpeed, PadRowDead, PadRowAccel, PadRowRepeat, PadRowClose, PadRowCount };
   std::wstring padMenuText(int row) const {
     static const wchar_t *turns[4] = {L"90 degrees", L"45 degrees", L"15 degrees", L"5 degrees"};
-    static const wchar_t *views[3] = {L"Plan and 3D", L"Plan", L"3D"};
+    static const wchar_t *views[3] = {L"2D + 3D", L"2D only", L"3D only"};
     switch (row) {
     case PadRowPanels: return L"Panels: buttons, lists, sliders, the inspector";
     case PadRowView: return std::wstring(L"View: ") + views[std::clamp(viewMode, 0, 2)];
@@ -552,6 +552,13 @@
   }
   void padPanelStep(WORD pressed, bool up, bool down, bool left, bool right) {
     if (pressed & (PadB | PadBack)) { padLeavePanels(); return; }
+    // Undo works in here as well. It did not, which is a fine way to teach people not to touch the sliders.
+    if (pressed & (PadLB | PadRB)) {
+      padLog.push_back(pressed & PadLB ? "undo" : "redo");
+      SendMessageW(window, WM_COMMAND, pressed & PadLB ? Undo : Redo, 0);
+      padShowRing();
+      return;
+    }
     auto list = padPanelControls();
     if (list.empty()) { padLeavePanels(); return; }
     padPanel = std::clamp(padPanel, 0, int(list.size()) - 1);

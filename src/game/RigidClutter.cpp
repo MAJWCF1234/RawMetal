@@ -98,6 +98,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
  if(!any&&level==m_level&&!m_noclip&&!m_inspectionCamera&&std::fabs(jointedPropTop(m_player.pos,m_player.z+.1f,.2f)-m_player.z)<.08f)any=true;
  // A VR hand reaching into or near a prop steps the list (its body pushes what it meets: VrHands.cpp).
  if(!any&&level==m_level&&vrHandsNear(list))any=true;
+ if(!any&&!m_netReaches.empty()&&netReachNear(list,level))any=true;
  // The dead with props in reach are stepped with them (BodyGuest.h): real weight both ways. One lying still beside things
  // lying still is nobody's business: he is taken in when something near him moves.
  struct GuestRef {std::shared_ptr<BodyGuest> body;Point3 at{};float radius=0;};std::vector<GuestRef> guests;
@@ -316,6 +317,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   if(isGuest(A.user)||isGuest(B.user))return guestPart(isGuest(A.user)?A.user:B.user)<GuestSolid;
   // A VR hand meets props it can move (under 12 kg, loose); it stops at the rest (VrHands.cpp).
   if(A.user==VrHandBody||A.user==VrHandBody-1)return B.user>=0&&vrHandMeets(B);if(B.user==VrHandBody||B.user==VrHandBody-1)return A.user>=0&&vrHandMeets(A);
+  {auto theirs=[](int u){return u<VrHandBody-1&&u>=VrHandBody-33;};if(theirs(A.user)||theirs(B.user)){const Body& o=theirs(A.user)?B:A;return o.user>=0&&vrHandMeets(o)&&list[size_t(o.user)].netHolder<0;}}
   // (The prop in the hand meets men by the carry's own sweep, pushBodiesFromCarried: it neither hurts nor knocks them.)
   if(A.user<=ActorBody||B.user<=ActorBody)return !(A.kinematic||B.kinematic);
   if(A.user==PlayerBody||B.user==PlayerBody){const Body& prop=A.user==PlayerBody?B:A;const Body& player=A.user==PlayerBody?A:B;(void)player;
@@ -368,7 +370,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    // from it is not struck by it).
    float closing=std::min(std::max(0.f,dot(c.velocity-actorVelocity,n)),std::max(0.f,dot(c.velocity,n)));/* (Where it was before this step: at 40 m/s it drops 33 cm a step and is already past the head's band when looked at.) */const bool falling=c.vz<0&&c.z-c.vz*RigidStep>=feet+height-.12f&&c.z<feet+height+.12f;float speed=std::max(closing,falling?-c.vz:0.f);
    if(falling&&!c.everyOutlinePoint([&](Vec2 offset){auto p=c.pos+offset+shift;const auto&w=physicalWorld(p);return w.supportBelow(p.x,p.y,c.z+.025f,true)<feet+height;}))return;
-   if(speed>=1.5f&&c.bodyImpactCooldown<=0){float damage=std::clamp((.5f*c.mass()*speed*speed-2.f)*.2f,0.f,80.f);if(damage>0){hurt(damage,n);c.bodyImpactCooldown=.25f;c.projectile=false;impact(index,speed);}}
+   if(speed>=1.5f&&c.bodyImpactCooldown<=0){float damage=std::clamp((.5f*c.mass()*speed*speed-2.f)*.2f,0.f,c.blowCap>0?c.blowCap:80.f);if(damage>0){c.blowCap=0;hurt(damage,n);c.bodyImpactCooldown=.25f;c.projectile=false;impact(index,speed);}}
    if(c.broken)return;if(falling){c.z=feet+height;c.vz=std::max(0.f,-c.vz*.12f);return;}
    // The blow's momentum shoves the body: the speed it takes from the prop (the prop's momentum over both masses),
    // carried through a quarter second of follow-through. A mug barely nudges a man; a 9 kg crate thrown at him
@@ -411,7 +413,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    if(npc.pose.clip==4||npcHeld(a)||!autonomousActor(track)||(track.ai.enableState&&!state(track.ai.enableState))||(track.deadState&&state(track.deadState)))continue;
    ActorRef r;r.level=npc.level;r.index=a;r.at=npc.pose.position+chunkOffset(npc.level)-chunkOffset(level);r.feet=npc.pose.z;r.height=friendlyHullHeight(a,track);add(r);}
   for(int target=0;target<chunkCount();++target)if(chunkResident(target)){const auto&enemies=target==m_level?m_enemies:m_chunks[target].enemies;
-   for(size_t e=0;e<enemies.size();++e){const auto&en=enemies[e];if(!en.alive)continue;ActorRef r;r.enemy=true;r.level=target;r.index=e;r.at=en.pos+chunkOffset(target)-chunkOffset(level);
+   for(size_t e=0;e<enemies.size();++e){const auto&en=enemies[e];if(!en.alive||en.liftProp>=0||en.propGrace>0)continue;   /* arms full: what it carries must not hit it */ ActorRef r;r.enemy=true;r.level=target;r.index=e;r.at=en.pos+chunkOffset(target)-chunkOffset(level);
     r.feet=en.bodyBottom();r.height=en.bodyTop()-en.bodyBottom();r.radius=en.radius();r.mass=70.f*en.scale*en.scale*en.scale;add(r);}}
   rp.actorLast.swap(seen);}
  // A creature's or a man's: hurt, staggered, knocked back.
@@ -473,6 +475,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   if(level==m_level)reaches.push_back({m_player.pos.x-1.5f,m_player.pos.y-1.5f,m_player.pos.x+1.5f,m_player.pos.y+1.5f});
   // A free VR hand reaches what it is about to touch, wherever the body stands (a sleeping prop it swats is built).
   if(level==m_level)for(int hand=0;hand<2;++hand)if(vrHandFree(hand)){const Point3 p=m_vrHandPosition[size_t(hand)];reaches.push_back({p.x-1.f,p.y-1.f,p.x+1.f,p.y+1.f});}
+  for(const auto& r:m_netReaches)if(r.level==level)reaches.push_back({r.at.x-1.f,r.at.y-1.f,r.at.x+1.f,r.at.y+1.f});
   auto reachable=[&](const Clutter& c){const auto e=c.extent();for(const auto&r:reaches)if(c.pos.x+e[0]>=r.x0&&c.pos.x-e[0]<=r.x1&&c.pos.y+e[1]>=r.y0&&c.pos.y-e[1]<=r.y1)return true;return false;};
   chains.clear();hinges.clear();space.constraints.clear();chainBody.assign(0,0);
   jointNeed.assign(list.size(),0);
@@ -501,6 +504,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    p.softHertz=tune("props.player_hertz",5.f);p.sleepTime=1e9f;p.id=(1<<19)-1;   // never what keeps an island awake (his own speed still does)
    space.bodies.push_back(p);}
   if(level==m_level)addVrHandBodies(space,list,RigidStep);   // the VR hands that hold nothing (VrHands.cpp)
+  if(!m_netReaches.empty())addNetReaches(space,list,level,RigidStep);
   // Each man and creature within reach of what moves: a box of his hull from just over his feet, his own
   // speed, his weight, no gravity and no turning; contacts on it are hard (a crate does not go into him).
   for(size_t k=0;k<actors.size();++k){const auto&r=actors[k];bool near=false;for(const auto&rc:reaches)near|=r.at.x+r.radius>=rc.x0&&r.at.x-r.radius<=rc.x1&&r.at.y+r.radius>=rc.y0&&r.at.y-r.radius<=rc.y1;if(!near)continue;
@@ -545,7 +549,8 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
       // Lifted at the middle of what is under (so a thing half in tips as it should), drawn halfway to its own
       // middle (water.lever): a prop's mass is in its walls, not spread as a solid block's.
       b.applyForce({0,0,mass*buoyancy::Gravity*buoyancy::WaterDensity/rho*f},b.x+(middle-b.x)*tune("water.lever",.35f));
-      const float horizontal=std::sqrt(b.v.x*b.v.x+b.v.y*b.v.y);const float hk=std::exp(-(1.1f+k*horizontal)*f*RigidStep);b.v.x*=hk;b.v.y*=hk;
+      const float horizontal=std::sqrt(b.v.x*b.v.x+b.v.y*b.v.y);const float hk=std::exp(-(1.1f+k*horizontal)*f*RigidStep);const Vec2 run=[&]{const auto* v=w.waterAt(q.x,q.y);return v&&v->current>0?Vec2{std::cos(v->heading),std::sin(v->heading)}*v->current:Vec2{};}();   // drag is against the water, and the water may be going somewhere
+      b.v.x=run.x+(b.v.x-run.x)*hk;b.v.y=run.y+(b.v.y-run.y)*hk;
       const float bob=floater?2*tune("water.bob_damping",.2f)*std::sqrt(buoyancy::Gravity*buoyancy::WaterDensity/(rho*height)):tune("water.sink_drag",2.6f);
       b.v.z*=std::exp(-(1.1f+bob+k*std::fabs(b.v.z))*f*RigidStep);b.w=b.w*std::exp(-2.6f*f*RigidStep);
       // The water against its turning, cell by cell: each wet cell's own speed through the water from the turn, resisted by
@@ -618,6 +623,8 @@ if(space.bodies[size_t(ev.a)].user<0||(ev.b>=0&&space.bodies[size_t(ev.b)].user<
    // Whoever came in faster (before the blow) gives both its sound's owner (a guard's kick stays his).
    if(bUser>=0){auto&cb=list[size_t(bUser)];const int owner=len(before[size_t(ev.a)])>=len(before[size_t(ev.b)])?ca.soundOwner:cb.soundOwner;ca.soundOwner=cb.soundOwner=owner;}
    const bool aKinematic=space.bodies[size_t(ev.a)].kinematic,bKinematic=ev.b>=0&&space.bodies[size_t(ev.b)].kinematic;
+   if(ev.approach>1.6f){const float joules=.5f*ev.effectiveMass*ev.approach*ev.approach;const Point3 at{ev.point.x,ev.point.y,ev.point.z},way{ev.normal.x,ev.normal.y,ev.normal.z};
+    if(joules>8){dentProp(level,size_t(a),at,way,joules);if(bUser>=0)dentProp(level,size_t(bUser),at,way,joules);else if(ev.b<0){const auto& v=before[size_t(ev.a)];dentDoor(level,at,{v.x,v.y,v.z},joules);}}}
    const float middles=std::max(0.f,dot(before[size_t(ev.a)]-(ev.b>=0?before[size_t(ev.b)]:V3{}),ev.normal));
    // A prop breaks by the speed it was struck at, or by the blow it took (the impulse over its own mass): a crate
    // dropped on a bottle crushes it however slowly the bottle was going. (The blow over (1 + restitution) is the

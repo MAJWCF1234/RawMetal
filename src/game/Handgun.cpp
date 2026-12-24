@@ -32,7 +32,7 @@ void Game::updateSidearms(){
   // Down is dead, or knocked out and lying (not held, not stowed). The gun
   // stays where he fell, whoever drags him off afterwards.
   const bool killed=track.deadState&&state(track.deadState);
-  const bool knockedOut=state(friendlyKey(actor,"restraint"))==1&&npc.pose.clip==4&&!state(friendlyKey(actor,"guard_stowed"));
+  const bool knockedOut=state(friendlyKey(actor,"restraint"))==1&&npc.pose.clip==4&&!state(friendlyKey(actor,"guard_stowed"))&&!npcWinded(actor);   // (winded, he keeps hold of it)
   if(!killed&&!knockedOut)continue;
   Point3 body{npc.pose.position.x,npc.pose.position.y,npc.pose.z};
   if(killed)body={state(actorPositionState(track.deadState,0))*.001f,state(actorPositionState(track.deadState,1))*.001f,state(actorPositionState(track.deadState,2))*.001f};

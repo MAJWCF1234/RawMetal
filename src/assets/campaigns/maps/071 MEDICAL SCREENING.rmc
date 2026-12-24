@@ -641,8 +641,8 @@ AMBIENT|0|pa_caution_hazard|6.85|1.29|-999|0.5|18|1|95|80
 AMBIENT|0|pa_unauthorized|6.85|1.29|-999|0.5|18|1|126|80
 TIMED_SEQUENCE|0|md_screen_clock|md_screen_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|medf_board_read|medf_board_knocked|-9|-9|-8|-8|-100|100|2000|1900|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|md_screen_radio|md_screen_radio_done|-9|-9|-8|-8|-100|100|16000|14000|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|medf_b_refuse|medf_b_refused|-9|-9|-8|-8|-100|100|3000|2500|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|md_screen_radio|md_screen_radio_done|-9|-9|-8|-8|-100|100|20750|18750|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|medf_b_refuse|medf_b_refused|-9|-9|-8|-8|-100|100|5243|4943|0|0|2|0.5|0.65|0
 ACTOR|0|md_screen_clock|13|1.7|0|0|0
 ACTOR_KEY|0|0|0|10.75|9.4|-12|3.1415927|4|1|-1
 ACTOR_KEY|0|0|1000|10.75|9.4|-12|3.1415927|4|1|-1
@@ -680,21 +680,21 @@ ACTOR_KEY|0|4|0|20.6|11.5|-12|-1.5707964|0|0|-1
 ACTOR_KEY|0|4|60000|20.6|11.5|-12|-1.5707964|0|1|-1
 SEQUENCE_CUE|0|medf_board_read|600|2|12|23.4|0.5|1||-10.8
 SEQUENCE_CUE|0|medf_board_read|1300|2|12|23.4|0.5|1||-10.8
-SEQUENCE_CUE|0|md_screen_clock|30000|26|6.85|1.4|0.7|1|PA: TIER TWO, REMAIN SEATED. YOUR SHIFT PAY CONTINUES.|-9.4|md_seated_pa
-SEQUENCE_CUE|0|md_screen_radio|900|26|20.6|11.5|0.9|1|INVESTIGATOR (RADIO): Medical detail. The screening floor is closed. Anyone walking it is exposed.|-10.5|inv_screen_1
-SEQUENCE_CUE|0|md_screen_radio|6200|26|20.6|11.5|0.9|1|RADIO: Sir, we did the booths. There's nobody left to walk it.|-10.5|md_screen_a_1
-SEQUENCE_CUE|0|md_screen_radio|11000|26|20.6|11.5|0.9|1|INVESTIGATOR (RADIO): Then you will not be busy.|-10.5|inv_screen_2
+SEQUENCE_CUE|0|md_screen_clock|30000|26|6.85|1.4|0.7|1|PA: TIER TWO STAFF, PLEASE REMAIN SEATED. YOU ARE STILL BEING PAID.|-9.4|md_seated_pa
+SEQUENCE_CUE|0|md_screen_radio|900|26|20.6|11.5|0.9|1|INVESTIGATOR (RADIO): Medical team. The screening floor is closed. If you see anybody walking around up there, they have been exposed.|-10.5|inv_screen_1
+SEQUENCE_CUE|0|md_screen_radio|9700|26|20.6|11.5|0.9|1|RADIO: Sir, we've already been through the booths. There's nobody left alive up here.|-10.5|md_screen_a_1
+SEQUENCE_CUE|0|md_screen_radio|15750|26|20.6|11.5|0.9|1|INVESTIGATOR (RADIO): Then it should be a quiet night.|-10.5|inv_screen_2
 SEQUENCE_CUE|0|medf_b_refuse|700|78|20.6|11.5|0.7|1||-10.5
-SEQUENCE_CUE|0|medf_b_refuse|1100|26|20.6|11.5|0.9|1|MEDICAL DETAIL: Nobody's walked it, sir. I'd have seen.|-10.5|medf_b_refuse_1
-DIALOGUE|0|medf_b_hello|MEDICAL DETAIL|Stop. Don't. I've got two rounds and a radio that won't stop talking.|medf_b_hello
+SEQUENCE_CUE|0|medf_b_refuse|1100|26|20.6|11.5|0.9|1|MEDICAL DETAIL: No, sir, nobody's been through here. I'd have seen them.|-10.5|medf_b_refuse_1
+DIALOGUE|0|medf_b_hello|MEDICAL DETAIL|Stop. Don't come any closer. I've got two bullets left, and I really don't want to use them on you.|medf_b_hello
 DIALOGUE_REPLY|0|medf_b_hello|Who did the booths?|medf_b_booths||1|||
 DIALOGUE_REPLY|0|medf_b_hello|What's behind the Ward C door?|medf_b_wardc||1|||
 DIALOGUE_REPLY|0|medf_b_hello|Go. Back the way I came.|medf_b_go||1|medf_screen_b_spared|medf_screen_b_spared=1|
-DIALOGUE|0|medf_b_go|MEDICAL DETAIL|He counts the radios on the hour. I walk, he hears it. But I'm not raising this at you. Whatever he says next.|medf_b_go
+DIALOGUE|0|medf_b_go|MEDICAL DETAIL|I can't. He calls every radio on the hour, and if I've moved, he'll know. But I won't shoot you. I don't care what he orders.|medf_b_go
 DIALOGUE_REPLY|0|medf_b_go|Then you didn't see me.|||1|||
-DIALOGUE|0|medf_b_booths|MEDICAL DETAIL|Us. He said they were exposed. They were reading the counts out loud, so somebody stopped them reading.|medf_b_booths
+DIALOGUE|0|medf_b_booths|MEDICAL DETAIL|We did. He said they were exposed. They were just sitting there, reading out their own test results. And we shot them.|medf_b_booths
 DIALOGUE_REPLY|0|medf_b_booths|Back.|medf_b_hello||1|||
-DIALOGUE|0|medf_b_wardc|MEDICAL DETAIL|Nine tier threes. Ten to three. Something's been knocking since four.|medf_b_wardc
+DIALOGUE|0|medf_b_wardc|MEDICAL DETAIL|Nine patients. Tier Three, the worst ones. We locked them in at ten to three. Something in there has been knocking since four.|medf_b_wardc
 DIALOGUE_REPLY|0|medf_b_wardc|Back.|medf_b_hello||1|||
 HAZARD|0|4|19.75|3.15|20.25|3.65|-11.15|-10.7|8
 EMITTER|0|13.3|21.8|-9.84|0|0|0|0.5|0.008|0|2|6

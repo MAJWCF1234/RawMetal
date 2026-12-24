@@ -100,7 +100,8 @@ bool Game::unstickPlayer(){
  }
  return false;
 }
-void Game::updateMovement(const InputState& input,float dt){
+void Game::updateMovement(const InputState& given,float dt){
+ InputState input=given;if(!spendStamina(given.sprint&&!given.crouch&&!m_noclip,dt))input.sprint=false;
  if(m_noclip){updateNoclip(input,dt);return;}
  unstickPlayer();
  const Vec2 startPosition=m_player.pos;
@@ -109,8 +110,9 @@ void Game::updateMovement(const InputState& input,float dt){
  // toggled (Z), or tucked in flight, which keeps the old crouch-jump over
  // 1.1 m cover. A prone that was not toggled rises to a kneel when it can.
  if(input.prone&&!m_previousProne)m_proneToggle=!m_proneToggle;m_previousProne=input.prone; if(input.jump||input.sprint)m_proneToggle=false;   // getting up
- const bool low=input.crouch||m_proneToggle;
- if(low&&!m_player.crouched){
+ const bool low=input.crouch||m_proneToggle,adrift=m_climbing||m_swimming||m_haul.on;   // no floor, no stances (Climb.cpp)
+ if(adrift);
+ else if(low&&!m_player.crouched){
   // Ducking in flight raises the feet while preserving the top of the hull.
   if(!m_player.grounded){m_player.z+=Player::StandingHeight-Player::ProneHeight;m_player.prone=true;}
   else m_player.prone=m_proneToggle||!hullFits(m_player.pos,m_player.z,Player::CrouchedHeight);
@@ -133,6 +135,9 @@ void Game::updateMovement(const InputState& input,float dt){
  const float moveRight=input.controllerMove.x+float(int(input.right)-int(input.left));
  wish=input.vrTracked?forward*input.vrMoveForward+right*input.vrMoveRight:forward*moveForward+right*moveRight;
  if(lengthSq(wish)>1)wish=normalized(wish);
+ m_propPushAttempt=false;
+ const float along=input.vrTracked?input.vrMoveForward:moveForward;
+ if(updateHaul(dt)||updateClimb(input,wish,along,dt)||updateSwim(input,wish,along,dt))return;
  // A kneel walking into a passage it cannot fit goes down onto its belly.
  if(m_player.crouched&&!m_player.prone&&m_player.grounded&&lengthSq(wish)>.01f){const Vec2 ahead=m_player.pos+normalized(wish)*.3f;const float ground=groundHeight(ahead);
   if(std::fabs(ground-m_player.z)<.25f&&!hullFits(ahead,ground,Player::CrouchedHeight)&&hullFits(ahead,ground,Player::ProneHeight))m_player.prone=true;}
@@ -141,7 +146,8 @@ void Game::updateMovement(const InputState& input,float dt){
   bool grounded=m_player.grounded;auto old=m_player.pos;
   m_jumpBuffer=std::max(0.f,m_jumpBuffer-step);m_coyote=grounded?.075f:std::max(0.f,m_coyote-step);
   if(m_jumpBuffer>0&&m_coyote>0){m_player.verticalVelocity=5.4f;m_player.grounded=false;m_jumpBuffer=0;m_coyote=0;m_verticalSpringVelocity-=.45f;sound(Sound::Jump,.38f,.97f+(m_stepVariant%3)*.025f);}
-  float speed=length(m_velocity),wishSpeed=handlingBody()?1.1f:heldNpc()>=0?1.4f:m_player.prone?.9f:m_player.crouched?1.65f:input.sprint&&m_grabbed<=0?5.4f:3.6f;
+  float speed=length(m_velocity),wishSpeed=handlingBody()||crewDragging()>=0?1.1f:crewState(m_netSlot)==CrewState::Hurt?2.1f:heldNpc()>=0?1.4f:m_player.prone?.9f:m_player.crouched?1.65f:input.sprint&&m_grabbed<=0?5.4f:3.6f;
+  if(wishSpeed>3)wishSpeed*=effectBy(m_netSlot,Effect::Fast);
   // In a Snatcher's hands the player can only struggle.
   if(m_grabbed>0){wishSpeed*=.35f;m_grabbed=std::max(0.f,m_grabbed-step);}
   if(m_player.grounded&&speed>0){float remaining=std::max(0.f,speed-std::max(1.5f,speed)*6.f*step);m_velocity=m_velocity*(remaining/speed);}
@@ -155,7 +161,14 @@ void Game::updateMovement(const InputState& input,float dt){
    float add=target-dot(m_velocity,direction);
    if(add>0)m_velocity+=direction*std::min(add,acceleration*wishSpeed*step);
   }
-  tryMove(m_velocity*step);
+  // A current has her by the legs before it has all of her.
+  Vec2 carried{};if(const Vec2 flow=currentAt(m_player.pos,m_player.z);lengthSq(flow)>0){Vec2 c=m_player.pos;const World& w=worldAt(c);carried=flow*(.7f*std::clamp((w.waterSurface(c.x,c.y)-m_player.z-.12f)/1.f,0.f,1.f));}
+  // A handrail is for a hand. Her boots go off whichever side of it she was heading for, or is nearest to.
+  if(m_player.grounded){Vec2 at=m_player.pos,across{};float side=0;const World& w=worldAt(at);
+   if(w.railPerch(at.x,at.y,.20f,m_player.z,across,side)){const float going=dot(m_velocity,across);float way=std::fabs(going)>.3f?std::copysign(1.f,going):side<0?-1.f:1.f;
+    if(!hullFits(m_player.pos+across*(way*.32f),m_player.z,m_player.hullHeight()))way=-way;
+    carried+=across*(way*1.7f);}}
+  tryMove((m_velocity+carried)*step);
   float ground=groundHeight(m_player.pos);
   if(m_player.grounded&&m_player.z>ground+.03f){
    if(m_player.z-ground<=.215f&&hullFits(m_player.pos,ground,m_player.hullHeight()))m_player.z=ground;
@@ -272,6 +285,7 @@ bool Game::doorLocked(const Door& door)const{
         (door.requireState&&state(door.requireState)!=door.requireValue);
 }
 const char* Game::interactionHint()const{
+ if(crewWatching())return nullptr;   // flat on your back. The gantry can wait
  if(m_logTime>0){const bool paper=m_activeLog>=0&&size_t(m_activeLog)<m_world.terminals().size()&&m_world.terminals()[size_t(m_activeLog)].paper();
   return paper?(m_vrInputActive?"WRIST / PUT IT DOWN":"E / PUT IT DOWN"):(m_vrInputActive?"WRIST / CLOSE TERMINAL":"E / CLOSE TERMINAL");}
  // Held at a locker's doors or by a guard: the struggle is all there is to do.
@@ -282,6 +296,9 @@ const char* Game::interactionHint()const{
  if(heldNpc()>=0)return "E / RELEASE    Q / KNOCK OUT    FIRE / KILL";
  if(m_bodyGrab.active&&!draggingBody())return "E / LET GO OF THE BODY";
  if(draggingBody())return stowLockerAhead()>=0?"E / STOW THE BODY":"E / DROP THE BODY";
+ if(crewDragging()>=0)return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
+ if(const int who=nearbyCrew();who>=0&&!holdingClutter())return crewState(who)==CrewState::Down?(m_vrInputActive?"GRIP / DRAG THEM":"E / DRAG THEM TO A MED BAY"):m_medkits>0?(m_vrInputActive?"GRIP / USE THE MEDKIT":"E / USE THE MEDKIT ON THEM"):dressing()?(m_vrInputActive?"GRIP / PATCH THEM UP":"E / PATCH THEM UP"):"BLEEDING / YOU HAVE NO MEDKIT";
+ if(const char* sale=storeHint())return sale;
  if(holdingClutter())return m_vrInputActive?"RELEASE GRIP / DROP":"E / DROP     FIRE / PUNT";
  if(holdingSkinbotBlade())return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
  if(!m_vrInputActive&&nearbyTakedown()>=0)return "Q / REAR KNOCKOUT    E / GRAB    FISTS / KILL";
@@ -332,6 +349,7 @@ const char* Game::interactionHint()const{
  if(nearbySkinbotBlade(-1)>=0)return m_vrInputActive?"GRIP / MOVE BLADE":"E / MOVE BLADE";
  if(int item=nearbyClutter();item>=0){if(m_clutter[item].mass()>25)return "TOO HEAVY TO LIFT";return m_vrInputActive?"GRIP / LIFT":"E / LIFT";}
  if(nearbyFriendly()>=0)return m_vrInputActive?"GRIP / FOLLOW OR WAIT":"E / FOLLOW OR WAIT";
+ if(World::Ladder l;m_climbing)return "FORWARD / CLIMB    JUMP / LET GO";else if(m_player.grounded&&ladderAt(m_player.pos,m_player.z,l)&&dot(Vec2{std::cos(m_player.angle),std::sin(m_player.angle)},l.out)*(m_player.z>l.top-1.35f?-1.f:1.f)<-.5f)return "FORWARD / CLIMB";
  return nullptr;
 }
 void Game::updateInteraction(const InputState& input,float dt){
@@ -363,6 +381,10 @@ void Game::updateInteraction(const InputState& input,float dt){
    m_previousUse=input.use;m_world.updateDoors(dt);return;
   }
   if(m_logTime==0)for(int hand=0;hand<2;++hand)if(input.vrGrip[hand]&&!previous[hand]&&interactClutter(hand)){m_previousUse=input.use;m_world.updateDoors(dt);return;}
+  // Somebody held by the collar is held by a hand: open it and they are down. The guest has to ask the host, so ask
+  // once and wait. HACK: the grace timer is free here, nobody is carrying a prop.
+  if(crewDragging()>=0){m_vrReleaseGrace=std::max(0.f,m_vrReleaseGrace-dt);
+   if(!input.vrGrip[0]&&!input.vrGrip[1]&&m_vrReleaseGrace<=0){m_vrReleaseGrace=.5f;crewInteract();m_previousUse=input.use;m_world.updateDoors(dt);return;}}
   for(int hand=0;hand<2;++hand)if(input.use&&input.vrGrip[hand]&&!previous[hand]){m_vrInteractionHand=hand;usePressed=true;break;}
  }
  if(usePressed&&m_logTime>0){m_logTime=0;m_activeLog=-1;m_previousUse=true;return;}
@@ -371,6 +393,7 @@ void Game::updateInteraction(const InputState& input,float dt){
  if(usePressed&&hiddenLocker()>=0){leaveLocker();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&heldNpc()>=0){releaseNpc(false);m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&holdingSkinbotBlade()){interactSkinbotBlade();m_previousUse=true;m_world.updateDoors(dt);return;}
+ if(usePressed&&!holdingClutter()&&(crewInteract()||storeInteract())){m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&handlingBody()){if(draggingBody()){if(!stowBody())dropBody();}releaseBodyGrab();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&nearbyTakedown()>=0){restrainNpc(size_t(nearbyTakedown()),true);m_previousUse=true;m_world.updateDoors(dt);return;}
  // E on a knocked-out guard: take him by the collar and drag him. A door, a
@@ -529,7 +552,9 @@ bool Game::testProgression(){
     for(int y=0;y<Grid;++y){for(int x=0;x<Grid;++x)diagnostic<<(parent[y*Grid+x]>=0?'.':planning.tile(x/2,y/2)=='#'?'#':'x');diagnostic<<'\n';}
    return false;}
    for(auto&e:spawns)if(parent[cellAt(e.pos)]<0){diagnostic<<"Unreachable enemy "<<level<<" at "<<e.pos.x<<","<<e.pos.y<<" z "<<e.z;return false;}
-   for(auto&p:game.pickups())if(parent[cellAt(p.pos)]<0){diagnostic<<"Unreachable pickup "<<level<<" at "<<p.pos.x<<","<<p.pos.y;return false;}
+   // (A drink stands on a desk. Nobody walks on the desk; they walk up to it.)
+   auto beside=[&](Vec2 at){for(int c=0;c<Grid*Grid;++c)if(parent[c]>=0&&length(point(c%Grid,c/Grid)-at)<1.1f)return true;return false;};
+   for(auto&p:game.pickups())if(parent[cellAt(p.pos)]<0&&!(p.kind==Pickup::Kind::Good&&beside(p.pos))){diagnostic<<"Unreachable pickup "<<level<<" at "<<p.pos.x<<","<<p.pos.y;return false;}
    std::vector<Vec2> route;for(int cell=goal;cell!=start;cell=parent[cell])route.push_back(point(cell%Grid,cell/Grid));std::reverse(route.begin(),route.end());
   route.push_back({21.5f,24.25f});size_t waypoint=0;int ticks=0;
   for(;ticks<14000&&!game.won()&&game.level()==level&&waypoint<route.size();++ticks){auto delta=route[waypoint]-game.player().pos;

@@ -1,0 +1,8 @@
+held_a0|[into his radio, out of breath] Control, I've got the guard. She was hiding in a locker. Send somebody down.
+held_a1|[low, warning] Stay on your knees. They're on their way.
+held_a2|[quiet, almost curious] Why does everybody hide in the lockers? It's the first place we look.
+held_t0|[wary, low] Is that her? The guard on the list?
+held_t1|[flat] That's her. Contract security. She was never meant to be down here.
+held_t2|[cold, impatient] Then why is she still breathing?
+held_t3|[tired, quiet] Because I'm not doing this one on my own.
+held_v|[quiet, final] All right. Eyes on the floor.

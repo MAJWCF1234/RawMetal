@@ -295,7 +295,7 @@ FIXTURE|0|367|13.9|18.9|0|0.63|0.728|0.761|0.3|0
 FIXTURE|0|367|10.1|18.95|0|0.63|0.728|0.761|1.1|0
 FIXTURE|0|251|15.3|9.75|0|0.279|0.351|0.153|0.8|0
 FIXTURE|0|275|6.3|15.06|1.3500004|0.183|0.102|0.457|0|0
-LIGHT|0|16.3|13.92|-9.57|2|0|0.4|6|3600|0.25|||||||0.06|||||0.85|1|0.5
+LIGHT|0|16.3|13.62|-9.57|2|0|0.4|6|3600|0.25|||||||0.06|||||0.85|1|0.5
 LIGHT|0|13.490001|9.42|-10.4|2|0|2.4|8|3900|0.2|||||||0.04|||||0.88|1|0.62
 LIGHT|0|22.480001|9.42|-10.4|2|0|1.3|4.5|3900|0.2|||||||0.04|||||0.88|1|0.62
 LIGHT|0|18.58|11.5|-9.2|1|3.1415927|0.32|4|3000|0|||1|1.4|0.7|||||||1|0.12|0.06
@@ -335,7 +335,7 @@ AMBIENT|0|metal_bang|4.5|19.5|-999|0.38|20|1|46|60
 AMBIENT|0|pa_backup_generators|20.7|4.3|-999|0.5|18|1|95|80
 AMBIENT|0|pa_caution_hazard|20.7|4.3|-999|0.5|18|1|126|80
 TIMED_SEQUENCE|0|et_shield_clock|et_shield_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|et_shield_radio|et_shield_radio_done|21|9|24|14|-100|100|15000|13000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|et_shield_radio|et_shield_radio_done|21|9|24|14|-100|100|17250|15250|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|et_desert_scene|et_desert_free|21|9|24|14|-100|100|40000|28000|0|0|2|0.5|0.65|0
 ACTOR|0|et_shield_clock|4|1.6|0|0|0
 ACTOR_AI|0|0|3||1|2|6
@@ -381,9 +381,9 @@ ACTOR_KEY|0|2|26200|4|17.5|-12|0|1|9|-1
 ACTOR_KEY|0|2|27400|4|19|-12|0|1|9.8|-1
 ACTOR_KEY|0|2|27600|4|19|-12|0|5|0|-1
 ACTOR_KEY|0|2|40000|4|19|-12|0|5|9|-1
-SEQUENCE_CUE|0|et_shield_radio|800|26|19|4.4|0.9|1|INVESTIGATOR (RADIO): Shielding detail. Anything that comes west from the ring, you burn.|-11|et_shield_1
-SEQUENCE_CUE|0|et_shield_radio|6000|26|19|4.4|0.9|1|RADIO: Sir. We've got one mag each. The wall's moving.|-11|et_shield_2
-SEQUENCE_CUE|0|et_shield_radio|10500|26|19|4.4|0.9|1|INVESTIGATOR (RADIO): Then be accurate.|-11|et_shield_3
+SEQUENCE_CUE|0|et_shield_radio|800|26|19|4.4|0.9|1|INVESTIGATOR (RADIO): Shielding team. Anything that comes down that corridor from the ring, you shoot it.|-11|et_shield_1
+SEQUENCE_CUE|0|et_shield_radio|6850|26|19|4.4|0.9|1|RADIO: Sir, we've got one magazine each, and there's something moving inside the wall.|-11|et_shield_2
+SEQUENCE_CUE|0|et_shield_radio|12750|26|19|4.4|0.9|1|INVESTIGATOR (RADIO): Then don't miss.|-11|et_shield_3
 SEQUENCE_CUE|0|et_desert_scene|300|108|15.75|9.2|0.22|1||-11.4
 SEQUENCE_CUE|0|et_desert_scene|1950|108|15.75|9.2|0.22|1||-11.4
 SEQUENCE_CUE|0|et_desert_scene|3600|108|15.75|9.2|0.22|1||-11.4
@@ -391,24 +391,24 @@ SEQUENCE_CUE|0|et_desert_scene|5250|108|15.75|9.2|0.22|1||-11.4
 SEQUENCE_CUE|0|et_desert_scene|6900|108|15.75|9.2|0.22|1||-11.4
 SEQUENCE_CUE|0|et_desert_scene|8550|108|15.75|9.2|0.22|1||-11.4
 SEQUENCE_CUE|0|et_desert_scene|10200|108|15.75|9.2|0.22|1||-11.4
-SEQUENCE_CUE|0|et_desert_scene|11300|26|15.75|9.5|0.8|1|SHIELDING (TO THE WALL): ...Accurate.|-11|et_desert_scene_11300
+SEQUENCE_CUE|0|et_desert_scene|11300|26|15.75|9.5|0.8|1|SHIELDING (TO THE WALL): Don't miss, he says.|-11|et_desert_scene_11300
 SEQUENCE_CUE|0|et_desert_scene|12100|31|15.6|9.7|0.6|1||-11.8
-DIALOGUE|0|et_desert_hello|KEMP|Don't. My magazine's in the brick. I'm off his radio. Keep your voice down; he settles while somebody talks.|et_desert_hello
+DIALOGUE|0|et_desert_hello|KEMP|Don't shoot. I've hidden my bullets, and my radio's off. Keep talking, but keep it quiet. He stays calm as long as somebody's talking.|et_desert_hello
 DIALOGUE_REPLY|0|et_desert_hello|Who is he?|et_desert_harris||1|||
 DIALOGUE_REPLY|0|et_desert_hello|The blast door's shut.|et_desert_door||1|et_shield_blast||
 DIALOGUE_REPLY|0|et_desert_hello|Come west with me.|et_desert_west||1|||
 DIALOGUE_REPLY|0|et_desert_hello|Stay out of sight.|||1|||
-DIALOGUE|0|et_desert_harris|KEMP|Harris. Fitter. Taught me to lay brick, course on course. He still goes to the shelves. He still knows where everything is.|et_desert_harris
+DIALOGUE|0|et_desert_harris|KEMP|That's Harris. He taught me this job. He's changed, but he still tidies the shelves. He still knows where every tool goes.|et_desert_harris
 DIALOGUE_REPLY|0|et_desert_harris|Back.|et_desert_hello||1|||
 DIALOGUE_REPLY|0|et_desert_harris|That isn't Harris any more.|et_desert_wake||1||et_store_harris=1|
-DIALOGUE|0|et_desert_wake|KEMP|...Harris? No. No, he's listening. Harris, it's me. It's-|et_desert_wake
+DIALOGUE|0|et_desert_wake|KEMP|Harris? No, no, she didn't mean that. Harris, it's me. It's only me!|et_desert_wake
 DIALOGUE_REPLY|0|et_desert_wake|...|||1|||
-DIALOGUE|0|et_desert_door|KEMP|Their board shut it. The repeater's on that wall, locked to the board, and the locks on this detail are a screwdriver. I'll throw it. You go west and you never saw me.|et_desert_door
+DIALOGUE|0|et_desert_door|KEMP|They shut it from the guard post, but there's a second switch on that wall. The lock's a joke. I'll open the door, you go west, and you never saw me.|et_desert_door
 DIALOGUE_REPLY|0|et_desert_door|Throw it.|et_desert_thrown||1||et_shield_blast=1|
 DIALOGUE_REPLY|0|et_desert_door|Back.|et_desert_hello||1|||
-DIALOGUE|0|et_desert_thrown|KEMP|Done. Go on. Don't come back through here with that light on.|et_desert_thrown
+DIALOGUE|0|et_desert_thrown|KEMP|There, it's open. Go on. And don't come back in here with that light on.|et_desert_thrown
 DIALOGUE_REPLY|0|et_desert_thrown|...|||1|||
-DIALOGUE|0|et_desert_west|KEMP|And leave him? He'd come looking. He always comes looking for whoever had the radio on.|et_desert_west
+DIALOGUE|0|et_desert_west|KEMP|And leave him on his own? He'd come looking for me. He always comes looking.|et_desert_west
 DIALOGUE_REPLY|0|et_desert_west|Back.|et_desert_hello||1|||
 EMITTER|0|17.5|6.5|-11.65|0.32|0.32|2.9499996|0.083333336|0.013|0.004|24|4|0.6
 CREATURE|0|7|4.05|20.7|-999|||et_store_harris

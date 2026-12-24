@@ -31,7 +31,7 @@
     for(const auto& a:layers)if(z>=a.elevation-.04f)id=a.id;return id;
   }
   float bottomLayerElevation() const {for(const auto& a:floorLayers())if(a.id==0)return a.elevation;return 0;}
-  static bool relativeNativeHeight(const std::string& kind){return kind=="FIXTURE"||kind=="DOOR"||kind=="TERMINAL"||kind=="PICKUP";}
+  static bool relativeNativeHeight(const std::string& kind){return kind=="FIXTURE"||kind=="DOOR"||kind=="TERMINAL"||kind=="PICKUP"||kind=="STATION";}
   void addAuthored(const std::vector<std::string>& f){
     int schema=schemaFor(f);
     if(schema>=0&&schemas[size_t(schema)].scoped&&f.size()>1&&f[1]==std::to_string(map)&&f[0]!="MAP"&&f[0]!="LAYER"&&f[0]!="ROW"&&f[0]!="TIMED_SEQUENCE"&&f[0]!="SURFACE")doc.addOnLayer(f,layer);else doc.add(f);
@@ -259,7 +259,7 @@
     }
     auto guides=selectionGuides();auto hover=hoverGuides();guides.insert(guides.end(),hover.begin(),hover.end());
     if(!playing)guides.insert(guides.end(),ghostGuideList.begin(),ghostGuideList.end()); // the placing tool's ghost (NativeGhost.inc)
-    if(!playing){emitterGuides(guides);filmGuides(guides);spawnGuides(guides);padGuides(guides);} // ... and the controller's cursor (NativePad.inc) // the picked emitter's carry, the picked camera's view, the spawns' figures
+    if(!playing){emitterGuides(guides);filmGuides(guides);spawnGuides(guides);decisionGuides(guides);padGuides(guides);} // ... and the controller's cursor (NativePad.inc) // the picked emitter's carry, the picked camera's view, the spawns' figures
     if(guides.size()>512)guides.resize(512); // the picture reads at most 512 (EditorPreview.cpp)
     out<<guides.size()<<'\n';
     for(const auto& g:guides)out<<g.ax<<' '<<g.ay<<' '<<g.az<<' '<<g.bx<<' '<<g.by<<' '<<g.bz<<' '<<g.kind<<'\n';

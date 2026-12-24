@@ -4,6 +4,67 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.19 - Shoes optional (2026-12-24)
+
+- She can swim. Deep water carries her now. Look down and push to go under. A bar appears when the breath starts to matter, and when it is gone the water does not care who you are. Some water is going somewhere, and it will take you along.
+- Some rooms have no air in them. You will notice at the door. Hold your breath, or find out what runs the pumps.
+- Ladders are for climbing. Walk into one and look where you want to go. What hunts you never learned how.
+- Do not get comfortable up there. The strong ones pick things up and throw them. If there is something solid between you, it helps.
+- A man who is knocked down is not always finished. Give him a few seconds. He gets his hands under him and stands up, and he remembers.
+- Metal keeps what you do to it. Drums and steel doors take the shape of every blow, and hold it in your saves.
+- A wooden door burns. It takes about a minute, and then it is a doorway. Stand too close to a fire and you are part of it: get to water, or keep moving until it goes out. Oil you spilled is still there when you come back, burning or not.
+- The dead lie where they fell, even across the line between one place and the next, and drop when what they were lying on breaks.
+- Rivers go round corners. Anything floating used to stop at the first bend.
+- Photo mode is in the pause menu. The world holds its breath, and you can walk out of your own head and look back at it. Not in VR yet.
+- In co-op and deathmatch, everyone can push, burn, dent and be thrown at. What a guest carries in VR is solid to everyone, and hunters, drones and grenades come for guests on other floors too. Everyone in a match needs this version.
+- Both Starter Maps have a new building, the Waterworks, with all of this in it, and a small working mine at the back for the crew. There are two people in there to practise on if you come alone. On the museum map, go straight across the park from where you start. On the old one, it is through the south door of the Physics room.
+- Some maps have a new rule about dying. You do not, at first. You bleed, on your feet, with a clock running, and only somebody else's medkit stops it. After that you lie where you fell until someone comes back for you and drags you to a bed. Bring friends. Be the kind worth dragging.
+- There is work to do down here. Pick up what is worth something, put it in the cart, and watch the clock. Miss the quota and you get a warning. There are only so many warnings, and something is counting them.
+- If there is nobody left standing, the company sends for you. They are not nurses. You get dragged back, you get mended, and the crew gets a warning for it. Miss three quotas and there is no fourth: it is over for everybody, and tomorrow starts with nothing.
+- The supervisor talks to you now. When the clock starts, when it is nearly out, when somebody is on the floor. He is very encouraging. He would like you to eat something. Listen to how he says it.
+- He minds the company store as well. He will remind you that you have credit there. He will notice what you buy. He will not say why he noticed.
+- Come late to a shift and you wait it out over somebody's shoulder. You are in at the next one.
+- A shift that ends is written down. The host can close the door for the night and open the same run again later, warnings and credit and pockets and all.
+- Make the quota and the company remembers it, as credit, for one shelf in one room. It is open between shifts. There is a can that makes you quick, a meal that keeps you running, a bandage, and a beer.
+- About the beer. For a while nothing hurts. It is not that nothing is happening. When it wears off, you get all of it.
+- You will find the same things lying about the plant, on desks and in drawers, where people left them.
+- What hunts you in there pays attention. If you run, it learns to go on ahead. If you creep, it learns to look close by. If you have a favourite locker, choose another one. And if there are two of them and you can only hear one, that is on purpose.
+- Nobody to play deathmatch with? The host can ask for company, up to fifteen of them, and say how well they shoot. When a person joins, one of them leaves without being asked.
+- A power cell in a generator runs the lights, the door and the air, for a while. Mind which side of the door you are on.
+- Everyone down here has been told what to say again, and asked to mean it. The soldiers talk to each other like people who have worked the same shift too long. Some people who only had words at the bottom of the screen have found their voices.
+- What they say stays on the screen until they have finished saying it.
+- The map, the health, the hands: everything drawn over the world costs about half what it did. The faster your machine, the more of that you get back.
+- The place used to catch its breath when you came round a corner. It gets ready before you arrive now. Keep walking.
+- In the big woods, the trees ahead are put up a few at a time now, before you get there. You used to be able to feel it.
+- The great door is still shut.
+- For map makers: ladders are in the Shape tool. Water takes a current and a heading. A room can have no air until something switches it on. Doors can be made of wood. Drums and steel doors can start bent. A creature can throw often, sometimes or never. A person can get up after a set time, or not at all. Pickups can come back. A terminal can take the player's eyes and show them something, with a shot you frame yourself in the Builder.
+- For map makers: the Crew kit tool places med beds, medkits, power cells, generators, chargers, ore, the cart that counts it and the lever that starts the clock. Drag a cable from a generator to a lamp, a door or a lift, and it is wired. The Multiplayer page has the shift and the bleeding. A trigger can count what is lying in its area, and who is standing in it.
+- For map makers: the Crew kit puts things up for sale. Any item can be made to do something when it is used: heal, hurry, feed, numb, or stop somebody bleeding. A map can say how long people can run, and an AI zone can be told to learn.
+- For map makers: the Animator poses people and creatures one joint at a time: shoulders, elbows, hips, knees, feet, chest, waist and head, on top of whatever they were already doing.
+- For map makers: History is in the menu. It lists what you did in plain words, and a click takes you back to it, or forward again.
+- For map makers: a thing told to float now floats, whatever it is made of.
+- Fixed: on the museum map you could step down into the Science Hall, the galleries and the showcase rooms from outside, and then not back up. There are steps now.
+- Fixed: you could stand on a handrail, along its top, like a cat. Claire's feet slid when she turned on the spot. Moving cars had no shadow. The light took a small step where two places meet. And the game could stop dead, once in a long while, as the minimap drew a place it had not drawn before.
+- For map makers: the outline of what you are about to put down is where it says it is again, in every shape of window. Hold still for a moment and you see the thing itself. F2 is the plan, F4 is the room, F3 is both.
+- For map makers: a plant you put on a floor breaks the floor, the way a plant would. There is a switch on it if you would rather it did not. The rooms you have already made are as you left them.
+- For map makers: in the AI & Entity Manager, the lamps and the sound of a block are picked from a list by name. On a gamepad, LB and RB undo and redo from inside the panels too, not only on the map.
+- For map makers: undo no longer lets go of what you had picked.
+- Fixed: the other one's claws were longer than the guns could stand. They have been trimmed. There were no complaints, or none you could understand.
+- Fixed: the shelves in a rack are shelves. Things stand on them, light comes through them, and nothing is stuck inside them any more.
+- Fixed: an open door had an elbow. It stuck out of the wall on the wrong side of the hinge, where nobody could see it, and stopped anyone walking along that wall. It has been told.
+- The computer players have stopped standing still to be shot at. They look round corners, change guns, run away to reload, and come back from the other side. They miss, too. Some of them are braver than is good for them. It is always the same ones.
+- New in the Campaign Builder: What next. Put down a place to think and the things there are to do from it. Computer players, guards and creatures choose for themselves. You will not know which, and neither will they.
+- For map makers: paint grass and it comes up. Paint cracks and they run. Dirt gathers, soil turns over, and you can sit and watch it, and then it is still. Your map keeps only how it ends. If you would rather not wait, the switch is in the Light menu.
+- For map makers: the supervisor's lines are yours to write, or to take away. They are on the Multiplayer page, with a list of moments and a list of voices. He can have a line for each thing on the shelf.
+- Fixed: paint on a floor in the Builder could lose a race with the light and not show until you touched the map again.
+- Fixed: guards could only find their way on the top floor of a building. Everyone below had been getting by on luck. They know the ground floor now, and the doors.
+- Fixed: the mine timbers held up the roof and everybody who tried to walk under it. You can go through now.
+- Fixed: the heavy doors had two sheets of concrete standing on their heads, holding up the ceiling and touching nothing else. If there is a wall, the wall goes on over the door. If there is not, there is a door.
+- Fixed: a person in an authored animation faced the wrong way.
+- Fixed: small hitches while the next place was being got ready, one as you came through each door, and one the first time the game had something to tell you.
+- Fixed: a wet floor lost its shine wherever a shadow fell on it. Shadows are dark again, and the water under them still works.
+- Fixed: in co-op, the world stopped for everyone when the host died. A guest who picked up health, or ate something, lost it again at the next scratch.
+
 ## v1.9.18 - Let your eyes adjust (2026-12-22)
 
 - Some rooms down here have no light at all. Stand still in one. After a quarter of a minute the black turns to grey, and the grey turns into a doorway, a shelf, something that might be a coat. Look straight at it and it goes soft. A torch takes it all away again. If you would rather not wait, or do not like the shimmer, both are under Settings, Video.

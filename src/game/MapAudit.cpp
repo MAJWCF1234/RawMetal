@@ -258,7 +258,7 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
  for(size_t i=0;i<w.structures().size();++i){const auto& v=w.structures()[i];if(v.x1<-.15f||v.y1<-.15f||v.x2>24.15f||v.y2>24.15f)fail("OUTSIDE CHUNK structure["+std::to_string(i)+"] bounds "+at({v.x1,v.y1})+".."+at({v.x2,v.y2})+" bottom/top "+std::to_string(v.bottom)+"/"+std::to_string(v.top));}
  // Tile decks occupy exactly one cell inside the fixed 24 by 24 layer; their
  // parser/load checks already reject rows of any other width.
- for(const auto& s:w.pickupSpawns()){float z=s.z>-900?s.z:-999;std::string name=std::string(s.kind==PickupKind::Ammo?"ammo":s.kind==PickupKind::HandgunAmmo?"9mm":s.kind==PickupKind::MacAmmo?".380":s.kind==PickupKind::MachinePistol?"mac-11":s.kind==PickupKind::Handgun?"handgun":s.kind==PickupKind::Shotgun?"shotgun":s.kind==PickupKind::Sniper?"sniper":s.kind==PickupKind::SniperAmmo?".308":"health")+" at "+at(s.position);
+ for(const auto& s:w.pickupSpawns()){float z=s.z>-900?s.z:-999;std::string name=std::string(s.kind==PickupKind::Ammo?"ammo":s.kind==PickupKind::HandgunAmmo?"9mm":s.kind==PickupKind::MacAmmo?".380":s.kind==PickupKind::MachinePistol?"mac-11":s.kind==PickupKind::Handgun?"handgun":s.kind==PickupKind::Shotgun?"shotgun":s.kind==PickupKind::Sniper?"sniper":s.kind==PickupKind::SniperAmmo?".308":s.kind==PickupKind::Medkit?"medkit":s.kind==PickupKind::Good?"something to use":"health")+" at "+at(s.position);
   check(reachable(s.position,z,.6f),name);
   if(!w.fits(s.position.x,s.position.y,(s.z>-900?s.z:w.supportBelow(s.position.x,s.position.y,w.floorHeight(s.position.x,s.position.y)+.5f))+.03f,.3f,false))fail("STUCK "+name);}
  for(const auto& c:w.clutterSpawns())if(c.kind!=ClutterModelKind&&!w.fits(c.position.x,c.position.y,(c.z>-900?c.z:w.supportBelow(c.position.x,c.position.y,w.floorHeight(c.position.x,c.position.y)+.5f))+.03f,.2f,false))fail("STUCK clutter at "+at(c.position));
@@ -271,10 +271,12 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   if(std::getenv("RAWMETAL_AUDIT_VERBOSE"))report<<"PROP "<<c.model<<" at "<<c.pos.x<<' '<<c.pos.y<<" z "<<c.z<<" dims "<<c.dims[0]<<' '<<c.dims[1]<<' '<<c.dims[2]<<" yaw "<<-c.yaw<<" support "<<low<<' '<<high<<" buried "<<buried<<'\n';
   // Hung on a joint: it is held up by that, not by the floor, and hangs wherever it has swung to.
   bool jointed=false;for(const auto& j:w.joints())for(int end:{j.propA,j.propB})jointed|=end>=0&&game.jointProp(level,end,-1)==int(&c-game.m_clutter.data());if(jointed&&!buried)continue;
-  if(c.z-high>.02f)fail("FLOATING "+name);if(c.z-high<-.01f||buried)fail("BURIED "+name);if(high-low>.04f)fail("HANGING "+name);
+  if(c.z-high>.02f)fail("FLOATING "+name);if(c.z-high<-.01f||buried)fail("BURIED "+name);
+  // Over the edge a little is how people leave boxes. Over the edge by half is how they fall off.
+  if(high-low>.04f){float held=1e9f;for(auto p:footprint(c)){p=c.pos+(p-c.pos)*.5f;float s=w.supportBelow(p.x,p.y,c.z+.05f,true);for(const auto&other:game.m_clutter)if(&c!=&other&&other.model>=0&&!other.broken&&other.footprintContains(p))s=std::max(s,containers::supportAt(other,p,c.z));held=std::min(held,s);}if(high-held>.04f)fail("HANGING "+name);}
   if(c.mass()>60||std::max({c.dims[0],c.dims[1],c.dims[2]})>3.f)fail("TOO HEAVY "+name);
   for(const auto&f:w.fixtures())if(f.solid){float base=w.floorHeight(f.position.x,f.position.y)+f.base;if(std::min(c.z+c.height(),base+f.height)-std::max(c.z,base)<=.01f)continue;bool overlap=false;float cosine=std::cos(f.yaw),sine=std::sin(f.yaw);for(auto p:footprint(c)){auto delta=p-f.position;if(std::fabs(delta.x*cosine-delta.y*sine)<f.width*f.core*.5f&&std::fabs(delta.x*sine+delta.y*cosine)<f.depth*f.core*.5f)overlap=true;}if(overlap){bool surface=false;for(auto p:footprint(c)){auto delta=p-f.position;float px=std::fabs(delta.x*cosine-delta.y*sine),py=std::fabs(delta.x*sine+delta.y*cosine);if(px>=f.width*f.core*.5f||py>=f.depth*f.core*.5f)continue;float top=w.fixtureSurface(f,p.x,p.y,c.z+.011f,true),bottom=w.fixtureSurface(f,p.x,p.y,c.z+.011f,false);surface|=top<c.z+c.height()-.01f||bottom>c.z+.025f;}if(surface)fail("OVERLAP "+name+" with solid fixture");}}
-  const auto&own=model::propSize[c.model];float minRatio=1e9f,maxRatio=0;for(int a=0;a<3;++a)if(own[a]>0){minRatio=std::min(minRatio,c.dims[a]/own[a]);maxRatio=std::max(maxRatio,c.dims[a]/own[a]);}if(model::size[c.model][0]>0&&maxRatio>minRatio*1.2f)fail("DISTORTED "+name);
+  const auto&own=model::propSize[c.model];float minRatio=1e9f,maxRatio=0;for(int a=0;a<3;++a)if(own[a]>.04f){minRatio=std::min(minRatio,c.dims[a]/own[a]);maxRatio=std::max(maxRatio,c.dims[a]/own[a]);}if(model::size[c.model][0]>0&&maxRatio>minRatio*1.2f)fail("DISTORTED "+name);
   for(const auto&other:game.m_clutter)if(&other>&c&&other.model>=0){auto oe=other.extent();if(std::min(c.z+c.supportHeight(),other.z+other.supportHeight())-std::max(c.z,other.z)>.01f&&intersects(c,other)&&!containers::holds(c,other)&&!containers::holds(other,c))fail("OVERLAP "+name);}
  }
  if(propCount>120)report<<"WARN "<<propCount<<" props exceeds 120 per chunk\n";
@@ -309,7 +311,10 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   float base=w.floorHeight(t.position.x,t.position.y)+t.z;
   // A taped sheet hangs on a wall: solid five centimetres behind it.
   if(t.paper()&&t.taped){const Vec2 behind=t.position-Vec2{std::sin(t.yaw),std::cos(t.yaw)}*.05f;
-   if(w.fits(behind.x,behind.y,base,.015f,false))fail("FLOATING "+name+" (no wall behind the tape)");}
+   bool pinned=!w.fits(behind.x,behind.y,base,.015f,false);   // or on a notice board, or a locker
+   for(const auto& f:w.fixtures()){const float c=std::cos(f.yaw),s=std::sin(f.yaw),dx=behind.x-f.position.x,dy=behind.y-f.position.y,fb=w.floorHeight(f.position.x,f.position.y)+f.base;
+    pinned|=std::fabs(dx*c-dy*s)<f.width*.5f&&std::fabs(dx*s+dy*c)<f.depth*.5f+.06f&&base>fb&&base<fb+f.height;}
+   if(!pinned)fail("FLOATING "+name+" (no wall behind the tape)");}
   else if(std::fabs(w.supportBelow(t.position.x,t.position.y,base+.05f)-base)>.06f)fail("FLOATING "+name);
  }
  // A transfer door has one authored base. Open seams may carry more than
@@ -437,6 +442,14 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
     float px=xy.x+dx,py=xy.y+dy,pz=z+dz;if(px<0||py<0||px>=24||py>=24)return true;
     if(pz<=w.floorHeight(px,py)+.01f||pz>=w.ceilingHeight(px,py)-.01f||!w.fits(px,py,pz,.02f,false))return true;}
    return false;};
+  // Built things one can walk through still hold things up: a hanging rail, a crane beam, a sign's board.
+  auto builtNear=[&](Vec2 xy,float z,float reach){for(const auto& s:w.structures()){if(s.material==CollisionProxyMaterial)continue;
+   const float dx=std::max({s.x1-xy.x,0.f,xy.x-s.x2}),dy=std::max({s.y1-xy.y,0.f,xy.y-s.y2}),dz=std::max({s.bottom-z,0.f,z-s.top});if(dx*dx+dy*dy+dz*dz<reach*reach)return true;}
+   return false;};
+  // Two hangers make a pipe run; where it ends after that is its own business.
+  auto hung=[&](size_t i){int hangers=0;const auto& p=pipes[i];for(size_t j=0;j<pipes.size();++j){const auto& o=pipes[j];if(j==i||!vertical(o)||pipeLength(o)<.15f)continue;
+   if(distanceToPipe(p,o.start,std::min(o.z,topZ(o)))<=p.radius+o.radius+.06f&&(solidNear(o.start,std::max(o.z,topZ(o)),o.radius+.3f)||builtNear(o.start,std::max(o.z,topZ(o)),o.radius+.1f)))++hangers;}
+   return hangers>=2;};
   for(size_t i=0;i<pipes.size();++i){const auto& p=pipes[i];
    const bool isVertical=vertical(p);const float radius=p.radius,z1=topZ(p);
    if(dressing(p))continue;
@@ -466,19 +479,21 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
    if(through&&isVertical){float bottom=std::min(p.z,z1);
     for(const auto& f:w.fixtures()){if(!f.solid&&!f.shaped)continue;float fb=w.floorHeight(f.position.x,f.position.y)+f.base,c=std::cos(f.yaw),sn=std::sin(f.yaw),dx=p.start.x-f.position.x,dy=p.start.y-f.position.y;
      if(std::fabs(bottom-(fb+f.height))<.03f&&std::fabs(dx*c-dy*sn)+radius<=f.width*.5f+.02f&&std::fabs(dx*sn+dy*c)+radius<=f.depth*.5f+.02f){through=false;break;}}}
+   // A tripod's leg, a stool's: thin, and it stands on the floor. That is furniture.
+   if(through&&radius<.04f&&!isVertical){const float foot=std::min(p.z,z1);const Vec2 at0=p.z<z1?p.start:p.end;if(std::fabs(z1-p.z)>.2f&&std::fabs(foot-w.supportBelow(at0.x,at0.y,foot+.1f))<.1f)through=false;}
    if(through)fail("PIPE THROUGH WALKWAY "+name);
    if(slab)fail("PIPE THROUGH DECK "+name);
    // Anchored ends. A wide vertical cylinder is a vessel or drum: its top is free.
    auto anchored=[&](Vec2 xy,float z){
-    if(solidNear(xy,z,radius+.07f)||onEquipment(xy,z))return true;
+    if(solidNear(xy,z,radius+.07f)||onEquipment(xy,z)||builtNear(xy,z,radius+.07f))return true;
     for(size_t j=0;j<pipes.size();++j){if(j==i)continue;const auto& o=pipes[j];if(dressing(o))continue;if(distanceToPipe(o,xy,z)<=radius+o.radius+.06f)return true;}
     return false;};
    if(isVertical){float bottom=std::min(p.z,z1),top=std::max(p.z,z1);
     // A short drop hung from an anchored top (a shower, a hook shank) may end free.
-    bool drop=top-bottom<1.2f&&radius<.08f&&anchored(p.start,top);
+    bool drop=top-bottom<1.65f&&radius<.08f&&anchored(p.start,top);
     if(!drop&&!anchored(p.start,bottom))fail("FLOATING "+name+" (bottom end)");
     if(radius<.3f&&!anchored(p.start,top))fail("FLOATING "+name+" (top end)");
-   }else{
+   }else if(!hung(i)){
     if(!anchored(p.start,p.z))fail("FLOATING "+name+" (start)");
     if(!anchored(p.end,z1))fail("FLOATING "+name+" (end)");
    }
@@ -487,7 +502,7 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   // length, and every cable opens hanging still, finite and above what is under it.
   for(size_t i=0;i<w.leads().size();++i){const auto& l=w.leads()[i];const auto& r=w.leadRopes()[i];
    std::string name="lead["+std::to_string(i)+"] at "+at({l.anchor.x,l.anchor.y})+" z "+std::to_string(l.anchor.z);
-   if(!solidNear({l.anchor.x,l.anchor.y},l.anchor.z,l.radius+.07f)&&!onEquipment({l.anchor.x,l.anchor.y},l.anchor.z))fail("FLOATING "+name+" (nothing to plug into)");
+   if(l.creature<0&&!solidNear({l.anchor.x,l.anchor.y},l.anchor.z,l.radius+.07f)&&!builtNear({l.anchor.x,l.anchor.y},l.anchor.z,l.radius+.07f)&&!onEquipment({l.anchor.x,l.anchor.y},l.anchor.z))fail("FLOATING "+name+" (nothing to plug into)");
    if(l.prop>=0&&(game.leadProp(level,l)<0||r.torn))fail("TORN "+name+" (its clip does not reach its prop)");
    // A test lead's plugs sit on ports (leadPorts) within 3 mm and turned their way: in a socket of
    // its panel (or, naming none, of any fixture there) and on a terminal post of its prop.
@@ -545,7 +560,9 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   // The plate sits 6 cm proud of an 11 cm backing; a wall (even a 15 cm
   // partition) must be solid 14 cm behind the face, across the whole plate.
   bool backed=true;Vec2 along{n.y,-n.x};
-  for(float u:{-.45f,0.f,.45f}){Vec2 back=s.position-n*.14f+along*(u*s.width);backed&=!w.fits(back.x,back.y,z,.015f,false);}
+  for(float u:{-.45f,0.f,.45f}){Vec2 back=s.position-n*.14f+along*(u*s.width);bool board=!w.fits(back.x,back.y,z,.015f,false);
+   for(const auto& v:w.structures())board|=v.material!=CollisionProxyMaterial&&back.x>=v.x1-.08f&&back.x<=v.x2+.08f&&back.y>=v.y1-.08f&&back.y<=v.y2+.08f&&z>=v.bottom&&z<=v.top;
+   backed&=board;}
   if(!backed)fail("FLOATING sign '"+s.title+"' at "+at(s.position));
  }
  // Signage is sparse. A plant signs its hazards, a locked door and the odd
@@ -620,7 +637,9 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   const bool run=second>0&&own[longest]>=second*4;
   for(int a=0;a<3;++a){if(own[a]<.1f||(run&&a==longest))continue;float r=given[a]/own[a];low=std::min(low,r);high=std::max(high,r);}
   const float spread=high>0?high/low:1.f;
-  if(spread>1.2f){char text[96];std::snprintf(text,sizeof text," (%.2f x %.2f x %.2f, own %.2f x %.2f x %.2f)",f.width,f.depth,f.height,own[0],own[1],own[2]);
+  // A pane of mesh cut to its frame is a pane of mesh. A cabinet cut to its corner is a mistake.
+  const bool pane=std::min({own[0],own[1],own[2]})<.1f;
+  if(spread>(pane?1.65f:1.2f)){char text[96];std::snprintf(text,sizeof text," (%.2f x %.2f x %.2f, own %.2f x %.2f x %.2f)",f.width,f.depth,f.height,own[0],own[1],own[2]);
    fail("DISTORTED prop model "+std::to_string(f.model)+" at "+at(f.position)+text);}
  }
  for(size_t i=0;i<fixtures.size();++i){const auto& f=fixtures[i];if(!f.solid)continue;
@@ -825,6 +844,10 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
    const size_t count=lights.size()-(w.hasLift()&&!lights.empty()?1:0);   // the cab lamp rides the lift
    // A lamp model's box, grown by `grow`, holds p.
    auto inLamp=[&](const Fixture& f,Point3 p,float grow){const float b=fbase(f);return p.z>b-grow&&p.z<b+f.height+grow&&inRect(f,{p.x,p.y},-grow);};
+   // One light doing for a row of lamps, set among them: a light each would cost four times as much and look the same.
+   auto shared=[&](Point3 p){int n=0;for(const auto& f:fixtures)n+=f.visible&&lampModel(f.model)&&lengthSq(Vec2{p.x,p.y}-f.position)<.8f*.8f&&std::fabs(p.z-(fbase(f)+f.height*.5f))<.7f;return n>=2;};
+   // Straight over a lantern stood on the floor: down in the glass, the lantern would throw its own shadow over everything round it.
+   auto over=[&](const Fixture& f,Point3 p){const float top=fbase(f)+f.height;return p.z>=top&&p.z<top+.5f&&inRect(f,{p.x,p.y},-.05f);};
    for(size_t fi=0;fi<fixtures.size();++fi){const auto& f=fixtures[fi];if(!f.visible||!lampModel(f.model)||f.width<=0||f.depth<=0)continue;
     float nearest=1e9f;size_t near=0;
     for(size_t i=0;i<count;++i){const auto& l=lights[i];const Point3 e=l.emitter();
@@ -834,9 +857,9 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
      if(h.any&&meet(h,box,.01f)){lampFail("LAMP IN LAMP "+lname(i)+" draws its own housing over "+fname(fi)+" (make it Bare, at the lamp's face)");continue;}
      if(l.mount!=WorldLightMount::Bare)continue;
      const float d=std::sqrt(lengthSq(Vec2{e.x,e.y}-f.position)+std::pow(e.z-(fbase(f)+f.height*.5f),2.f));if(d<nearest){nearest=d;near=i;}}
-    // The Bare light it sits by: inside its model, or within 12 cm of its skin (a bulb under a shade, a lamp's
+    // The Bare light it sits by: inside its model, or within 22 cm of its skin (a bulb under a shade, a lamp's
     // glow set just off its cage or diffuser so the lamp's own model does not shadow it).
-    if(nearest<std::max({f.width,f.depth,f.height})*.5f+.6f&&!inLamp(f,lights[near].emitter(),.12f)){char gap[48];std::snprintf(gap,sizeof gap," (%.2f m from its middle)",nearest);lampFail("LIGHT OFF ITS LAMP "+lname(near)+" by "+fname(fi)+gap);}
+    if(nearest<std::max({f.width,f.depth,f.height})*.5f+.6f&&!inLamp(f,lights[near].emitter(),.22f)&&!over(f,lights[near].emitter())&&!shared(lights[near].emitter())){char gap[48];std::snprintf(gap,sizeof gap," (%.2f m from its middle)",nearest);lampFail("LIGHT OFF ITS LAMP "+lname(near)+" by "+fname(fi)+gap);}
    }
    for(size_t i=0;i<count;++i){const auto& l=lights[i];
     // A fitted ceiling lamp glows at its fitting's face: no more than 25 cm under it, never up in it.

@@ -20,6 +20,20 @@ Standing water is the `WATER` record: a box with a bed and a surface. The same b
 
 Old maps have none of the named ones and get the defaults.
 
+## In it (`game/Climb.cpp`)
+
+Up to 1.35 m it is waded; past that she swims, lying flat in the crawl's 0.58 m hull, so a flooded duct is a way through.
+Left alone she floats, eyes 12 cm clear. Forward goes where she looks once she is under or looking down; jump is up, crouch
+is down, sprint is faster and louder. Pressing at a side whose top is within 0.95 m of the surface climbs out; so does a
+ladder. Guns stay down and do not fire (in VR the gun stays in the hand and does not fire).
+
+`current=` and `heading=` move swimmers all the way, waders by how deep they stand, and floating props through the same drag
+that slows them in still water. Dead bodies and creatures ignore it, and creatures still walk along the bottom.
+
+One breath is 45 s (30 at a sprint) and comes back in 2.5. Then 9 health every 0.9 s. The same breath is spent in a ZONE with
+`air=none`, or `airwhen=STATE` until the state is set. Each player's game draws their own meter; the host counts everybody's
+and is the one who hurts them (`Game::updateAir`).
+
 ## How it is drawn
 1. The room is drawn first. When water (or a soft particle) is in the frame, the picture and its depth are copied (`GpuRenderer`, `splitScene`: the copy soft particles already had). No water in the frame, no copy.
 2. `scene.frag` draws the surface over it. It reads the copy where the ripples bend it to, dims it by how much water the look goes through, adds what the water scatters, and fades out over the last 3.5 cm against whatever it touches. It leaves the lean of its surface in the material target (red 1 to 7 means water; no roughness comes out that low).
@@ -50,3 +64,7 @@ Tuning (`core/Tune.h`): `water.wave_speed`, `water.wave_damp`, `water.shoulder`,
 
 ## Checking it
 `python tools/dev/lab.py run --feature=NAME`: `water-look` (stills of the basins; clear shows its bed, foul does not), `water-waves` (the patch by itself and in the game), `water-wake` (a wader, a round and a fall, filmed), `water-record` (the fields), and the older `water-props`, `water-splashes`, `water-ripples`, `water-maps` (every map; about 17 minutes in one piece, or set `RM_PART=0/4` to `3/4` and run the four side by side).
+
+## Boxes that meet
+
+Two WATER boxes at the same surface height that touch are one body of water: the surface, the bed and the current run through the join (`World::shoreOf`). The bed only rises to the bank where there is a bank. Give each reach of a river its own `heading=` and what floats goes round the bends. The Waterworks in both Starter Maps is four such boxes in a ring (`tools/campaign/waterworks.py`).

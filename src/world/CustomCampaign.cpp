@@ -133,7 +133,12 @@ void readMultiplayerRecord(const std::string& tag,const NamedFields& named,Multi
    else if(k=="fraglimit")mp.fragLimit=int(multiplayerValue(f,0,999,true));
    else if(k=="timelimit")mp.timeLimitMinutes=float(multiplayerValue(f,0,120,false));
    else if(k=="friendlyfire")mp.friendlyFire=multiplayerFlag(f);
-   else throw std::runtime_error("MULTIPLAYER has no field "+k+" (it takes deathmatch, coop, dmmap, maxplayers, fraglimit, timelimit, friendlyfire)");}
+   else if(k=="downed"){if(f.value!="bleed"&&f.value!="respawn")throw std::runtime_error("MULTIPLAYER downed="+f.value+" is not bleed or respawn");mp.bleeds=f.value=="bleed";}
+   else if(k=="bots")mp.bots=int(multiplayerValue(f,0,15,true));
+   else if(k=="botskill")mp.botSkill=int(multiplayerValue(f,0,2,true));
+   else if(k=="stamina")mp.stamina=float(multiplayerValue(f,0,600,false));
+   else if(k=="bleed")mp.bleed=float(multiplayerValue(f,5,600,false));
+   else throw std::runtime_error("MULTIPLAYER has no field "+k+" (it takes deathmatch, coop, dmmap, maxplayers, fraglimit, timelimit, friendlyfire, downed, bleed, stamina, bots, botskill)");}
   return;}
  for(const char* key:{"map","x","y"})if(!has(key))throw std::runtime_error(std::string("SPAWN needs ")+key+"= (map, x and y; z, yaw and team may be left out)");
  if(mp.spawns.size()>=size_t(MultiplayerSpawnLimit))throw std::runtime_error("too many SPAWN records (at most "+std::to_string(MultiplayerSpawnLimit)+")");
@@ -204,7 +209,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
  struct PrefabLine {int line;std::string text;};std::map<std::string,std::vector<PrefabLine>> prefabs;std::string openPrefab;
  // After a record is read: its named fields kept by key, its name filed, its overrides attached.
  auto noteRecord=[&](const std::string& tag,const std::vector<std::string>& f,const NamedFields& namedFields){
-  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN";
+  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN"||tag=="SHIFT"||tag=="SHIFT_SAY";
   if(global){if(namedFields.empty())++campaignOrdinals[tag];else{const int ordinal=campaignOrdinals[tag]++;
     campaignFields.emplace_back(tag=="SIGN_ART"?recordFieldKey(tag,"*",0)+"/"+decode(f[1]):recordFieldKey(tag,"*",ordinal),namedFields);
     if(findNamedField(namedFields,"name"))throw std::runtime_error("a campaign-wide record takes no name");parseEntityTraits(tag,namedFields);}
@@ -229,7 +234,12 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    namedEntities.push_back({map,mapIndex,traits,"#"+kind+":"+std::to_string(ordinal)});}
   const bool overrides=traits->looks()||traits->physical()||traits->body()||traits->scale!=1||traits->solid>=0;
   // Things whose systems read overrides carry them; every record keeps its fields and name.
-  if(tag=="FIXTURE")map->fixtures.back().traits=traits;else if(tag=="CLUTTER")map->clutterSpawns.back().traits=traits;
+  if(tag=="FIXTURE"){auto& plant=map->fixtures.back();plant.traits=traits;
+   // Nothing grows out of clean concrete. The slab round it is broken and there is soil in the hole, as under the Growth brush.
+   if(traits->rooted&&plant.base>-1.5f&&plant.base<.25f&&map->wearMarks.size()<size_t(WearMark::Limit)){WearMark m;m.kind=WearMark::Decay;m.x1=m.x2=plant.position.x;m.y1=m.y2=plant.position.y;
+    m.width=std::clamp(std::max(plant.width,plant.depth)*traits->scale*2.6f+.5f,1.1f,5.f);m.amount=.92f;   // the stroke fades at its rim, and a break you cannot see past the leaves is no break
+    m.roots=true;map->wearMarks.push_back(m);}}
+  else if(tag=="CLUTTER")map->clutterSpawns.back().traits=traits;
   else if(tag=="CREATURE"){map->creatureSpawns.back().traits=traits;
    if(traits->model>=0&&map->creatureSpawns.back().kind!=CreatureKind::Transformed)throw std::runtime_error("body= is for the Transformed (creature kind 7)");}
   else if(tag=="ACTOR")map->actorTracks.back().traits=traits;
@@ -283,7 +293,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    auto skySwitch=[&](const char* key,int& value){const auto* field=findNamedField(namedFields,key);if(!field)return;
     if(field->value!="0"&&field->value!="1")throw std::runtime_error(std::string(key)+"="+field->value+" is not 1 or 0");value=field->value=="1";};
    skyNumber("sun_turn",map->definition.sunTurn,-360,360);skyNumber("sun_height",map->definition.sunHeight,1,90);skyNumber("sun_strength",map->definition.sunStrength,0,6);
-   skySwitch("clouds",map->definition.clouds);skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);skyNumber("grade",map->definition.grade,0,1);skyNumber("dark_vision",map->definition.darkVision,0,1);
+   skySwitch("clouds",map->definition.clouds);skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);skyNumber("grade",map->definition.grade,0,1);skyNumber("dark_vision",map->definition.darkVision,0,1);skyNumber("stamina",map->definition.stamina,0,600);
    if(const auto* field=findNamedField(namedFields,"sun_colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
     unsigned value=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),value,16);
     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())throw std::runtime_error("sun_colour="+field->value+" is not a colour; use RRGGBB, like FFD9A0");
@@ -392,7 +402,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(ai.x1<0||ai.y1<0||ai.x2>World::Width||ai.y2>World::Height||ai.x1>=ai.x2||ai.y1>=ai.y2||ai.bottom>=ai.top)throw std::runtime_error("AI "+ai.name+": its zone is outside the map or empty");
    auto knob=[&](const char* key,float& value,float lo,float hi){if(const auto* field=findNamedField(namedFields,key)){float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=lo&&v<=hi))throw std::runtime_error("AI "+ai.name+": "+key+"="+t+" must be "+std::to_string(lo)+" to "+std::to_string(hi));value=v;}};
-   knob("pressure",ai.pressure,0,1);knob("calm",ai.calm,2,600);knob("peak",ai.peak,5,1800);float lights=1;knob("lights",lights,0,1);ai.lights=lights>=.5f;
+   knob("pressure",ai.pressure,0,1);knob("calm",ai.calm,2,600);knob("peak",ai.peak,5,1800);knob("learns",ai.learns,0,1);float lights=1;knob("lights",lights,0,1);ai.lights=lights>=.5f;
    if(ai.peak<ai.calm)throw std::runtime_error("AI "+ai.name+": peak= must be at least calm=");
    ai.tension=stateId(ai.name+"_tension");ai.inside=stateId(ai.name+"_inside");ai.beat=stateId(ai.name+"_beat");ai.quiet=stateId(ai.name+"_quiet");
    ai.pulse=stateId(ai.name+"_pulse");ai.mood=stateId(ai.name+"_mood");
@@ -420,7 +430,16 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    auto plain=[](const std::string&s){return std::all_of(s.begin(),s.end(),[](unsigned char c){return c>=32&&c<=126;});};
    if(name.empty()||name.size()>28||text.size()>140||!plain(name)||!plain(text)||!(kg>=0&&kg<=100))throw std::runtime_error("invalid ITEM_TEXT; a name of 1 to 28 and text of up to 140 plain characters, and 0 to 100 kilograms");
    for(const auto&other:maps)if(other)for(const auto&t:other->itemTexts)if(t.id==id)throw std::runtime_error("duplicate item name");
-   if(map->itemTexts.size()>=64)throw std::runtime_error("too many item texts");map->itemTexts.push_back({id,std::move(name),std::move(text),kg});
+   if(map->itemTexts.size()>=64)throw std::runtime_error("too many item texts");ItemText item{id,std::move(name),std::move(text),kg};
+   for(const auto& n:namedFields){const auto& k=n.key;
+    if(k=="verb"){item.verb=decode(n.value);if(item.verb.empty()||item.verb.size()>9||!plain(item.verb))throw std::runtime_error("ITEM_TEXT verb= is one word of up to 9 characters");}
+    else if(k=="health")item.health=float(multiplayerValue(n,0,100,false));else if(k=="speed")item.speed=float(multiplayerValue(n,1,1.5,false));
+    else if(k=="stamina")item.stamina=float(multiplayerValue(n,1,10,false));else if(k=="seconds")item.seconds=float(multiplayerValue(n,0,3600,false));
+    else if(k=="numb")item.numb=multiplayerFlag(n);else if(k=="mends")item.mends=multiplayerFlag(n);
+    else if(k=="price")item.price=int(multiplayerValue(n,0,100000,true));else if(k=="look")item.look=int(multiplayerValue(n,0,FacilityModelCount-1,true));
+    else throw std::runtime_error("ITEM_TEXT has no field "+k+" (it takes verb, health, speed, stamina, numb, mends, seconds, price, look)");}
+   if((item.speed>1||item.stamina>1||item.numb)&&item.seconds<=0)throw std::runtime_error("ITEM_TEXT speed=, stamina= and numb= need seconds=, how long it lasts");
+   map->itemTexts.push_back(std::move(item));
   }else if(tag=="SCRIPT_EVENT"){
    if(f.size()!=12)throw std::runtime_error("malformed SCRIPT_EVENT record");auto map=mapAt(maps,f);ScriptEvent event;event.id=scriptName(f,2,"script event name");event.level=integer(f,1,"map index");
    for(const auto&other:maps)if(other)for(const auto&previous:other->scriptEvents)if(previous.id==event.id)throw std::runtime_error("duplicate script event name");
@@ -443,7 +462,11 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     if(c.source==S::State||squad.empty())throw std::runtime_error("unknown squad count "+name+"; use @squad_killed:NAME, @squad_alive:NAME or @squad_away:NAME");c.id=stateField(squad);}
    // @entity.key (map format 2): a named record's property, resolved once every name is read.
    else if(propertyRef(name)){c.id=1;propertyRefs.push_back({map,integer(f,1,"map index"),size_t(event-map->scriptEvents.begin()),event->conditions.size(),false,name,lineNumber});}
-   else if(!name.empty()&&name[0]=='@')throw std::runtime_error("unknown SCRIPT_REQUIRE value; use a state name, @kills, @remaining, @health or @map");
+   // @props:GROUP and @worth:GROUP count what lies in the event's box (no group: anything loose); the rest count people.
+   else if(name=="@props"||name.starts_with("@props:")||name=="@worth"||name.starts_with("@worth:")){c.source=name[1]=='p'?S::Props:S::Worth;if(name.size()>7)c.id=stateField(name.substr(7));}
+   else if(name=="@players")c.source=S::Players;else if(name=="@players_here")c.source=S::PlayersHere;
+   else if(name=="@crew_up")c.source=S::CrewUp;else if(name=="@crew_hurt")c.source=S::CrewHurt;else if(name=="@crew_down")c.source=S::CrewDown;
+   else if(!name.empty()&&name[0]=='@')throw std::runtime_error("unknown SCRIPT_REQUIRE value; use a state name, @kills, @remaining, @health, @map, @props:GROUP, @worth:GROUP, @players, @players_here, @crew_up, @crew_hurt or @crew_down");
    else c.id=scriptName(f,3,"require state");
    const auto op=decode(f[4]);
    if(op=="="||op=="==")c.op=O::Equal;else if(op=="!=")c.op=O::NotEqual;else if(op=="<")c.op=O::Less;else if(op=="<=")c.op=O::LessEqual;else if(op==">")c.op=O::Greater;else if(op==">=")c.op=O::GreaterEqual;
@@ -494,8 +517,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     // NOISE|sound|gain|where|heard: a bank sound near the player (behind, ahead) that monsters within heard metres hear.
     if(f.size()!=8)throw std::runtime_error("malformed NOISE SCRIPT_ACTION record");action.type=ScriptAction::Type::Noise;
     const auto* row=bankSound(decode(f[4]));if(!row)throw std::runtime_error("unknown NOISE sound "+decode(f[4]));action.sound=row->sound;
-    action.amount=number(f,5,"NOISE gain");const auto where=decode(f[6]);action.index=where=="behind"?0:where=="ahead"?1:where=="lead"?2:where=="haunt"?3:-1;action.value=integer(f,7,"NOISE heard metres");
-    if(action.index<0||action.amount<=0||action.amount>4||action.value<0||action.value>60)throw std::runtime_error("invalid NOISE; gain 0-4, where behind, ahead, lead or haunt, heard 0-60 m");
+    action.amount=number(f,5,"NOISE gain");const auto where=decode(f[6]);action.index=where=="behind"?0:where=="ahead"?1:where=="lead"?2:where=="haunt"?3:where=="nook"?4:where=="alone"?5:-1;action.value=integer(f,7,"NOISE heard metres");
+    if(action.index<0||action.amount<=0||action.amount>4||action.value<0||action.value>60)throw std::runtime_error("invalid NOISE; gain 0-4, where behind, ahead, lead, haunt, nook or alone, heard 0-60 m");
    }else if(kind=="LATER"){
     // LATER|state|value|seconds: sets the state to the value that many seconds after the event fires.
     if(f.size()!=7)throw std::runtime_error("malformed LATER SCRIPT_ACTION record");action.type=ScriptAction::Type::Later;action.id=scriptName(f,4,"LATER state");
@@ -550,6 +573,59 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(a.mode==AmbientEmitter::Loop&&!row->loop)throw std::runtime_error("AMBIENT sound "+std::string(row->name)+" is a single sound, not a loop (use mode 1 or 2)");
    if(a.mode==AmbientEmitter::OnState&&!a.state)throw std::runtime_error("AMBIENT mode 2 needs a state");
    map->ambients.push_back(a);
+  }else if(tag=="SHOT"){
+   // SHOT|map|name|ax|ay|az|turn|tilt|seconds|bx|by|bz|bturn|btilt[|claire]|when=STATE[|zoom=|zoomto=|bars=no]: what the player
+   // is shown when STATE turns on. Written by the Builder as a film camera (# EDITOR_FILM|...); degrees, 0 east, 90 south.
+   if(f.size()<14||f.size()>15)throw std::runtime_error("malformed SHOT record");auto map=mapAt(maps,f);ShotCamera s;s.name=decode(f[2]);
+   auto angle=[&](int at,const char* what){return number(f,at,what)*kPi/180;};
+   s.from={number(f,3,"shot x"),number(f,4,"shot y"),number(f,5,"shot height")};s.fromTurn=angle(6,"shot turn");s.fromTilt=angle(7,"shot tilt");s.seconds=number(f,8,"shot seconds");
+   s.to={number(f,9,"shot end x"),number(f,10,"shot end y"),number(f,11,"shot end height")};s.toTurn=angle(12,"shot end turn");s.toTilt=angle(13,"shot end tilt");s.claire=given(14)&&integer(f,14,"shot claire")!=0;
+   auto word=[&](const char* key){const auto* field=findNamedField(namedFields,key);return field?decode(field->value):std::string();};
+   auto lens=[&](const char* key,float otherwise){const auto w=word(key);if(w.empty())return otherwise;float v=0;const auto r=std::from_chars(w.data(),w.data()+w.size(),v);if(r.ec!=std::errc{}||r.ptr!=w.data()+w.size()||v<.7f||v>4.5f)throw std::runtime_error(std::string("a SHOT's ")+key+" is 0.7 to 4.5");return v;};
+   const auto when=word("when");if(when.empty())throw std::runtime_error("a SHOT needs when=, the state that starts it");s.when=stateId(when);
+   if(s.seconds==0)s.seconds=3;if(!(s.seconds>=.1f&&s.seconds<=60))throw std::runtime_error("a SHOT lasts 0.1 to 60 seconds");if(std::fabs(s.fromTilt)>1.5f||std::fabs(s.toTilt)>1.5f)throw std::runtime_error("a SHOT tilts at most 85 degrees");
+   s.zoom=lens("zoom",1);s.zoomTo=lens("zoomto",0);s.bars=word("bars")!="no";map->shotCameras.push_back(s);
+  }else if(tag=="STATION"){
+   // STATION|map|kind|x|y|z|yaw and named fields: something a crew uses (World.h Station; Operations.cpp).
+   if(f.size()<5||f.size()>7)throw std::runtime_error("malformed STATION record: STATION|map|kind|x|y|z|yaw and then named fields");auto map=mapAt(maps,f);Station s;
+   const auto kind=decode(f[2]);const auto word=std::find_if(stationWords.begin(),stationWords.end(),[&](const char* w){return kind==w;});
+   if(word==stationWords.end())throw std::runtime_error("a STATION is a medbay, socket, charger, dropoff, teammate or store, not "+kind);s.kind=Station::Kind(word-stationWords.begin());
+   s.position={number(f,3,"station x"),number(f,4,"station y")};if(given(5))s.z=number(f,5,"station z");if(given(6))s.yaw=number(f,6,"station turn");   // radians, like everything else you can turn
+   if(s.position.x<0||s.position.y<0||s.position.x>World::Width||s.position.y>World::Height||s.z<-10||s.z>30)throw std::runtime_error("a STATION stands inside its map");
+   for(const auto& n:namedFields){const auto& k=n.key;const auto text=[&]{const auto v=decode(n.value);if(v.empty())throw std::runtime_error("STATION "+k+"= names nothing");return v;};
+    if(k=="name")s.name=decode(n.value);else if(k=="sets")s.sets=stateField(text());else if(k=="takes")s.takes=stateField(text());else if(k=="sells")s.sells=stateField(text());else if(k=="price")s.price=int(multiplayerValue(n,0,100000,true));else if(k=="when")s.when=stateField(text());
+    else if(k=="seconds")s.seconds=float(multiplayerValue(n,0,3600,false));else if(k=="radius")s.radius=float(multiplayerValue(n,.3,12,false));
+    else if(k=="look"){if(n.value=="none")s.look=-1;else s.look=int(multiplayerValue(n,0,FacilityModelCount-1,true));}
+    else if(k=="display"){s.display=text();if(s.display.size()>24)throw std::runtime_error("a teammate's name is 1 to 24 characters");}
+    else if(k=="character")s.character=int(multiplayerValue(n,0,2,true));else if(k=="again")s.again=int(multiplayerValue(n,0,3600,true));
+    else if(k=="begins"){const auto v=decode(n.value);if(v!="fit"&&v!="hurt"&&v!="down")throw std::runtime_error("a teammate begins= fit, hurt or down");s.begins=v=="hurt"?1:v=="down"?2:0;}}
+   if((s.kind==Station::Kind::Socket||s.kind==Station::Kind::DropOff)&&!s.sets)throw std::runtime_error("a "+kind+" needs sets=, the state it runs");
+   if(s.kind==Station::Kind::Store&&!s.sells)throw std::runtime_error("a store needs sells=, the item that stands there");
+   if(map->stations.size()>=32)throw std::runtime_error("a map holds 32 stations");map->stations.push_back(std::move(s));
+  }else if(tag=="SHIFT"){
+   // SHIFT|start=STATE|seconds=600|quota=100|counts=STATE|warnings=3|lost=STATE|called=ORE (World.h ShiftRules).
+   if(f.size()!=1)throw std::runtime_error("malformed SHIFT record: it takes named fields only");if(campaign->shift.on)throw std::runtime_error("a campaign has one SHIFT");
+   ShiftRules s;s.on=true;s.start=stateId("shift_start");s.counts=stateId("shift_ore");s.credit=stateId("company_credit");s.lost=stateId("shift_lost");
+   for(const auto& n:namedFields){const auto& k=n.key;const auto text=[&]{const auto v=decode(n.value);if(v.empty())throw std::runtime_error("SHIFT "+k+"= names nothing");return v;};
+    if(k=="start")s.start=stateField(text());else if(k=="counts")s.counts=stateField(text());else if(k=="credit")s.credit=stateField(text());else if(k=="lost")s.lost=stateField(text());
+    else if(k=="seconds")s.seconds=float(multiplayerValue(n,10,7200,false));else if(k=="quota")s.quota=int(multiplayerValue(n,1,100000,true));else if(k=="chase")s.chase=float(multiplayerValue(n,0,7200,false));
+    else if(k=="warnings")s.warnings=int(multiplayerValue(n,1,9,true));else if(k=="called"){s.called=text();if(s.called.size()>16)throw std::runtime_error("SHIFT called= is at most 16 characters");}
+    else throw std::runtime_error("SHIFT has no field "+k+" (it takes start, seconds, quota, counts, warnings, lost, chase, credit, called)");}
+   campaign->shift=s;
+  }else if(tag=="SHIFT_SAY"){
+   // SHIFT_SAY|when=start|words=GOOD MORNING|voice=shift_start_1 (World.h ShiftSay). As many as you like, up to Limit.
+   if(f.size()!=1)throw std::runtime_error("malformed SHIFT_SAY record: it takes named fields only");if(campaign->shiftSays.size()>=ShiftSay::Limit)throw std::runtime_error("a campaign holds "+std::to_string(ShiftSay::Limit)+" SHIFT_SAY lines");
+   ShiftSay s;bool when=false;
+   for(const auto& n:namedFields){const auto v=decode(n.value);
+    if(n.key=="when"){for(size_t i=0;i<shiftSayWords.size();++i)if(v==shiftSayWords[i]){s.when=ShiftSay::When(i);when=true;}
+     if(!when)throw std::runtime_error("SHIFT_SAY when="+v+" is not a moment of a shift (start, quota, minute, met, missed, down, fetch, lost, outlast, over, spend, store, bought, short, closed)");}
+    else if(n.key=="words"){s.words=v;if(v.empty()||v.size()>112)throw std::runtime_error("SHIFT_SAY words= is 1 to 112 characters");}
+    else if(n.key=="voice")s.voice=v;
+    else if(n.key=="sells"){if(v.empty())throw std::runtime_error("SHIFT_SAY sells= names nothing");s.sells=v;}
+    else throw std::runtime_error("SHIFT_SAY has no field "+n.key+" (it takes when, words, voice, sells)");}
+   if(!when)throw std::runtime_error("SHIFT_SAY needs when=, the moment it is said");if(s.words.empty())throw std::runtime_error("SHIFT_SAY needs words=, or nobody deaf can play");
+   if(!s.sells.empty()&&s.when!=ShiftSay::When::Bought)throw std::runtime_error("SHIFT_SAY sells= is for when=bought: what they bought");
+   campaign->shiftSays.push_back(std::move(s));
   }else if(tag=="REVERB"){
    // REVERB|map|wet|seconds: this map's reverb, instead of the measure the game takes of the space.
    if(f.size()!=4)throw std::runtime_error("malformed REVERB record");auto map=mapAt(maps,f);map->reverbWet=number(f,2,"reverb wet");map->reverbSeconds=number(f,3,"reverb seconds");
@@ -595,7 +671,11 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(given(24))d.lock=integer(f,24,"door lock");
    // |follow: 1 the door is open exactly while its state (fields 11-12) holds; it needs that state.
    if(given(25)){d.follow=boolean(f,25,"door follow");if(d.follow&&!d.requireState)throw std::runtime_error("a following DOOR needs a state to follow (field 11)");}
-   if(f.size()>26||!(d.strength>=0&&d.strength<=10000)||d.lock<0||d.lock>3||d.maxOpen<=0||d.maxOpen>1||d.open<0||d.open>1||d.leaf<0||d.leaf>2||d.label.size()>24||d.locked.size()>40)throw std::runtime_error("malformed DOOR record");
+   if(f.size()>26||!(d.strength>=0&&d.strength<=10000)||d.lock<0||d.lock>3||d.maxOpen<=0||d.maxOpen>1||d.open<0||d.open>1||d.leaf<0||d.leaf>3||d.label.size()>24||d.locked.size()>40)throw std::runtime_error("malformed DOOR record");
+   if(d.leaf==3&&(!d.swinging||d.entry||d.transfer))throw std::runtime_error("a wooden DOOR (leaf 3) swings, and is not a seam door");
+   // burns=1|0, alight=1: whether the leaf takes fire (wood does), and whether it is burning when the map opens.
+   for(const auto& n:namedFields)if(n.key=="burns"||n.key=="alight"){if(n.value!="0"&&n.value!="1")throw std::runtime_error("door "+n.key+" is 1 or 0: "+n.value);if(n.key=="burns")d.burns=n.value=="1";else d.alight=n.value=="1";}
+   if(const auto* worn=findNamedField(namedFields,"battered");worn&&d.dentable()&&(worn->value=="1"||worn->value=="2")){d.battered=worn->value[0]-'0';d.dents=dents::worn(d.width(),.09f,d.swinging?Door::SwingHeight:Door::SlabHeight,worn->value[0]-'0',unsigned(int(d.left*64)*131+int(d.y*64)),true);}
    map->doors.push_back(d);
   }else if(tag=="STRUCT"){
    if(f.size()<10)throw std::runtime_error("malformed STRUCT record");auto map=mapAt(maps,f);map->structures.push_back({
@@ -730,7 +810,10 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(f.size()>=11&&!f[10].empty()){if(f.size()<14)throw std::runtime_error("a zone haze needs its red, green, blue and density");
     zone.haze={number(f,10,"zone haze red"),number(f,11,"zone haze green"),number(f,12,"zone haze blue"),number(f,13,"zone haze density")};
     if(zone.haze[3]<0||!validHaze(zone.haze))throw std::runtime_error("zone haze channels must be 0 through 1 and density 0 through 0.1");}
-   if(zone.x1>=zone.x2||zone.y1>=zone.y2||zone.bottom>=zone.top||(zone.name.empty()&&zone.title.empty()&&zone.haze[3]<0)||zone.name.size()>64||zone.title.size()>64)throw std::runtime_error("invalid ZONE bounds, name or title");
+   // air=none: nothing to breathe in it. airwhen=STATE: nothing until that is set (the pumps).
+   if(const auto* air=findNamedField(namedFields,"air")){if(air->value!="none"&&air->value!="yes")throw std::runtime_error("ZONE air="+air->value+" is not yes or none");zone.airless=air->value=="none";}
+   if(const auto* when=findNamedField(namedFields,"airwhen")){const auto name=decode(when->value);if(name.empty())throw std::runtime_error("ZONE airwhen= names no state");zone.airState=stateId(name);zone.airless=true;}
+   if(zone.x1>=zone.x2||zone.y1>=zone.y2||zone.bottom>=zone.top||(zone.name.empty()&&zone.title.empty()&&zone.haze[3]<0&&!zone.airless)||zone.name.size()>64||zone.title.size()>64)throw std::runtime_error("invalid ZONE bounds, name or title");
    map->zones.push_back(std::move(zone));
   }else if(tag=="TERMINAL"){
    // A terminal's z is height ABOVE THE FLOOR. Pickups and signs want the real height. Mix them up
@@ -837,6 +920,10 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(f.size()!=8)throw std::runtime_error("malformed SHELTER record");auto map=mapAt(maps,f);
    Shelter s{number(f,2,"shelter x1"),number(f,3,"shelter y1"),number(f,4,"shelter x2"),number(f,5,"shelter y2"),number(f,6,"shelter bottom"),number(f,7,"shelter top")};
    if(s.x2<=s.x1||s.y2<=s.y1||s.top<=s.bottom)throw std::runtime_error("empty SHELTER box");map->shelters.push_back(s);
+  }else if(tag=="ACTOR_RISE"){
+   // ACTOR_RISE|map|actor|seconds: how long he lies there when he is knocked over (0: he does not get up again).
+   if(f.size()!=4)throw std::runtime_error("malformed ACTOR_RISE record");auto map=mapAt(maps,f);int index=integer(f,2,"actor index");const float lies=number(f,3,"seconds on the floor");
+   if(index<0||index>=int(map->actorTracks.size()))throw std::runtime_error("ACTOR_RISE has no actor");if(!(lies>=0&&lies<=120))throw std::runtime_error("ACTOR_RISE is 0 to 120 seconds");map->actorTracks[size_t(index)].ai.riseSeconds=lies;
   }else if(tag=="ACTOR_STANCE"){
    // ACTOR_STANCE|map|actor|state: the state holding this squad's stance (0 declared, 1 hostile, 2 truce, 3 ally).
    if(f.size()!=4||f[3].empty())throw std::runtime_error("malformed ACTOR_STANCE record");auto map=mapAt(maps,f);int index=integer(f,2,"actor index");
@@ -940,9 +1027,13 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(f.size()>11||spawn.scale<.5f||spawn.scale>2||spawn.health<0||spawn.health>5000||spawn.prey<-1||spawn.prey>4096)throw std::runtime_error("creature parameters out of range");
    map->creatureSpawns.push_back(spawn);
   }else if(tag=="PICKUP"){
-   if(f.size()<5)throw std::runtime_error("malformed PICKUP record");auto map=mapAt(maps,f);int kind=integer(f,2,"pickup kind");if(kind<0||kind>int(PickupKind::SniperAmmo))throw std::runtime_error("invalid pickup kind");
+   if(f.size()<5)throw std::runtime_error("malformed PICKUP record");auto map=mapAt(maps,f);int kind=integer(f,2,"pickup kind");if(kind<0||kind>int(PickupKind::Good))throw std::runtime_error("invalid pickup kind");
    map->pickupSpawns.push_back({{number(f,3,"pickup x"),number(f,4,"pickup y")},PickupKind(kind)});
    if(given(5))map->pickupSpawns.back().z=number(f,5,"pickup z"); // absolute height (empty: on the floor)
+   if(const auto* field=findNamedField(namedFields,"respawn")){const float s=number({field->value},0,"pickup respawn");
+    if(!(s>=0&&s<=3600))throw std::runtime_error("PICKUP respawn="+field->value+" is not a number of seconds from 0 to 3600");map->pickupSpawns.back().respawn=s;}
+   if(const auto* field=findNamedField(namedFields,"item"))map->pickupSpawns.back().item=stateField(decode(field->value));
+   if((kind==int(PickupKind::Good))!=(map->pickupSpawns.back().item!=0))throw std::runtime_error("PICKUP kind 10 and item= go together: the kind says it is a thing to use, item= says which");
   }else if(tag=="CLUTTER"){
    if(f.size()<7)throw std::runtime_error("malformed CLUTTER record");auto map=mapAt(maps,f);int kind=integer(f,2,"clutter kind");if(kind<0||kind>7)throw std::runtime_error("invalid clutter kind");
    map->clutterSpawns.push_back({kind,{number(f,3,"clutter x"),number(f,4,"clutter y")},number(f,5,"clutter z"),number(f,6,"clutter yaw")});
@@ -1085,7 +1176,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    // ANIM_KEY|map|anim|channel|time|ease|a|b|c|d|e|f (Animation.h AnimChannel says what a..f move); channel state: |value|name.
    if(f.size()<7||f.size()>12)throw std::runtime_error("malformed ANIM_KEY record");auto map=mapAt(maps,f);(void)scriptName(f,2,"animation name");const auto name=decode(f[2]);
    AnimClip* clip=nullptr;for(auto& c:map->animClips)if(c.name==name)clip=&c;if(!clip)throw std::runtime_error("ANIM_KEY has no ANIM "+name+" above it");
-   const int channel=animChannel(decode(f[3]));if(channel<0)throw std::runtime_error("unknown animation channel "+decode(f[3])+"; use root head armL armR legL legR clip sound state shake view size");
+   const int channel=animChannel(decode(f[3]));if(channel<0)throw std::runtime_error("unknown animation channel "+decode(f[3])+"; use root head armL armR legL legR clip sound state shake view size, or a joint: chest waist shoulderL shoulderR elbowL elbowR hipL hipR kneeL kneeR footL footR");
    AnimKey k;k.channel=AnimChannel(channel);k.time=number(f,4,"key time");if(!(k.time>=0&&k.time<=600))throw std::runtime_error("key time must be 0 through 600");k.ease=boolean(f,5,"key ease");
    if(k.channel==AnimChannel::State){if(f.size()!=8)throw std::runtime_error("a state key is |value|name");k.v[0]=float(integer(f,6,"state value"));(void)scriptName(f,7,"state name");k.text=decode(f[7]);}
    else for(size_t i=6;i<f.size();++i)if(!f[i].empty())k.v[i-6]=number(f,i,"key value");
@@ -1125,7 +1216,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||c<0||c>20)throw std::runtime_error("cable="+t+" is not a cable material 0 to 20");v.material=c;}
    v.end={v.anchor.x,v.anchor.y+.05f,v.anchor.z-v.length};map->leads.push_back(v);
   }else if(tag=="WATER"){
-   // WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=|colour=|waves=|foam=]: murk 0 clear to 1 black, standing water.
+   // WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=|colour=|waves=|foam=|current=|heading=]: murk 0 clear to 1 black, standing water.
    if(f.size()<8||f.size()>9)throw std::runtime_error("malformed WATER record");auto map=mapAt(maps,f);map->waterVolumes.push_back({
     number(f,2,"water x1"),number(f,3,"water y1"),number(f,4,"water x2"),number(f,5,"water y2"),number(f,6,"water bed"),number(f,7,"water surface")});
    if(given(8)){const float murk=number(f,8,"water murk");if(!(murk>=0&&murk<=1))throw std::runtime_error("water murk is 0 to 1");map->waterVolumes.back().murk=murk;}
@@ -1134,7 +1225,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    auto knob=[&](const char* key,float& value,float lo,float hi){const auto* field=findNamedField(namedFields,key);if(!field)return;
     float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=lo&&v<=hi))throw std::runtime_error("WATER "+std::string(key)+"="+t+" is out of range");value=v;};
-   knob("clarity",water.clarity,.1f,60);knob("waves",water.waves,0,3);knob("foam",water.foam,0,2);
+   knob("clarity",water.clarity,.1f,60);knob("waves",water.waves,0,3);knob("foam",water.foam,0,2);knob("current",water.current,0,4);
+   {float degrees=0;knob("heading",degrees,-360,360);water.heading=degrees*kPi/180;}   // 0 east, 90 south, as every other turn on the plan
    if(const auto* field=findNamedField(namedFields,"colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
     int c=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),c,16);
     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())throw std::runtime_error("colour="+field->value+" is not a colour; use RRGGBB, like 3FA7B0");water.colour=c;}
@@ -1178,6 +1270,25 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   }else if(tag=="CRATE_RESET"){
    // CRATE_RESET|map|state: setting it sends every crate on the map home.
    if(f.size()!=3)throw std::runtime_error("malformed CRATE_RESET record");auto map=mapAt(maps,f);map->crateReset=given(2)?stateField(f[2]):0;
+  }else if(tag=="DECISION"){
+   // DECISION|map|id|x|y|z and who= radius= again=: whoever comes by here picks one of the CHOICEs with the same id.
+   if(f.size()<5||f.size()>6)throw std::runtime_error("malformed DECISION record: DECISION|map|id|x|y|z and then named fields");auto map=mapAt(maps,f);Decision d;
+   d.id=decode(f[2]);if(d.id.empty()||d.id.size()>32)throw std::runtime_error("a DECISION's id is 1 to 32 characters");d.position={number(f,3,"decision x"),number(f,4,"decision y")};if(given(5))d.z=number(f,5,"decision z");
+   if(d.position.x<0||d.position.y<0||d.position.x>World::Width||d.position.y>World::Height)throw std::runtime_error("a DECISION stands inside its map");
+   for(const auto& n:namedFields){const auto& k=n.key;if(k=="name")d.name=decode(n.value);else if(k=="radius")d.radius=float(multiplayerValue(n,.3,12,false));else if(k=="again")d.again=float(multiplayerValue(n,0,3600,false));
+    else if(k=="who"){const auto v=decode(n.value);const auto w=std::find_if(whoWords.begin(),whoWords.end(),[&](const char* p){return v==p;});if(w==whoWords.end())throw std::runtime_error("a DECISION is for who= everybody, players, guards or creatures");d.who=whoBits[size_t(w-whoWords.begin())];}}
+   if(map->decisions.size()>=128)throw std::runtime_error("a map holds 128 decision points");map->decisions.push_back(std::move(d));
+  }else if(tag=="CHOICE"){
+   // CHOICE|map|id|do|x|y|z|yaw and chance= seconds= only= when= sets=: one thing to do from the DECISION with that id.
+   if(f.size()<6||f.size()>8)throw std::runtime_error("malformed CHOICE record: CHOICE|map|id|do|x|y|z|yaw and then named fields");auto map=mapAt(maps,f);Choice c;
+   c.id=decode(f[2]);if(c.id.empty()||c.id.size()>32)throw std::runtime_error("a CHOICE names the DECISION it is for");const auto word=decode(f[3]);const auto at=std::find_if(choiceWords.begin(),choiceWords.end(),[&](const char* p){return word==p;});
+   if(at==choiceWords.end())throw std::runtime_error("a CHOICE is to walk, run, wait, hide, look or leave, not "+word);c.what=Choice::Do(at-choiceWords.begin());
+   c.position={number(f,4,"choice x"),number(f,5,"choice y")};if(given(6))c.z=number(f,6,"choice z");if(given(7))c.yaw=number(f,7,"choice turn");
+   if(c.position.x<0||c.position.y<0||c.position.x>World::Width||c.position.y>World::Height)throw std::runtime_error("a CHOICE stands inside its map");
+   c.seconds=c.what==Choice::Do::Wait?5.f:c.what==Choice::Do::Hide?10.f:c.what==Choice::Do::Look?3.f:0.f;
+   for(const auto& n:namedFields){const auto& k=n.key;if(k=="chance")c.chance=float(multiplayerValue(n,0,10,false));else if(k=="seconds")c.seconds=float(multiplayerValue(n,0,3600,false));else if(k=="when")c.when=stateField(decode(n.value));else if(k=="sets")c.sets=stateField(decode(n.value));
+    else if(k=="only"){const auto v=decode(n.value);const auto w=std::find_if(onlyWords.begin(),onlyWords.end(),[&](const char* p){return v==p;});if(w==onlyWords.end())throw std::runtime_error("a CHOICE is only= always, hurt, fit, hunting or calm");c.only=Choice::Only(w-onlyWords.begin());}}
+   if(map->choices.size()>=512)throw std::runtime_error("a map holds 512 choices");map->choices.push_back(std::move(c));
   }else if(tag=="NAV_HINT"){
    if(f.size()!=6)throw std::runtime_error("malformed NAV_HINT record");auto map=mapAt(maps,f);int hint=integer(f,5,"nav hint kind");
    if(hint<0||hint>1)throw std::runtime_error("invalid nav hint kind; use Path (0) or Cover (1)");
@@ -1186,7 +1297,10 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   noteRecord(tag,f,namedFields);
  };
  while(std::getline(stream,line)){
-  if(!line.empty()&&line.back()=='\r')line.pop_back();if(line.empty()||line[0]=='#'){++lineNumber;continue;}
+  if(!line.empty()&&line.back()=='\r')line.pop_back();
+  // The Builder's film cameras are its own business, until one is to be shown to the player.
+  if(line.rfind("# EDITOR_FILM|",0)==0&&line.find("|when=")!=std::string::npos)line.replace(0,13,"SHOT");
+  if(line.empty()||line[0]=='#'){++lineNumber;continue;}
   auto f=fields(line);if(f.empty()){++lineNumber;continue;}const std::string tag=f[0];
   ++lineNumber;try{
   if(tag=="FORMAT"){
@@ -1259,6 +1373,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   if(found==art.end())throw std::runtime_error("SIGN record names SIGN_ART "+sign.art+", which is not in the file");sign.picture=found->second;}
  for(auto& seat:seats)if(const auto error=seatTestLead(*seat.map,seat.map->leads[seat.lead],seat.panel,seat.socket,seat.terminal);!error.empty())throw std::runtime_error("LEAD record: "+error);
  for(const auto& map:maps)for(size_t i=0;i<map->leads.size();++i){const auto&l=map->leads[i];if(l.chain&&l.creature>=0&&l.creature>=int(map->creatureSpawns.size()))throw std::runtime_error("CHAIN record "+std::to_string(i)+" creature out of range");}
+ for(auto& map:maps)linkChoices(map->decisions,map->choices);
  for(const auto& target:guardTargets)if(maps[size_t(target.first)]->actorTracks[size_t(target.second)].ai.mode!=ActorAiMode::Guard)throw std::runtime_error("guard configuration, weapon or patrol requires Guard actor AI mode");
  if(!sawCampaign||campaign->name.empty())throw std::runtime_error("missing CAMPAIGN record");
  if(maps.empty()||maps.size()>WorldChunkCapacity)throw std::runtime_error("custom campaign has no maps or exceeds engine capacity");

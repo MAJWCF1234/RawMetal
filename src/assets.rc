@@ -2305,3 +2305,7 @@
 3613 RCDATA "assets/effects/weather_a.png"
 3614 RCDATA "assets/effects/weather_b.png"
 3615 RCDATA "assets/effects/fire.png"
+7293 RCDATA "assets/library/volt_can.obj"
+7294 RCDATA "assets/library/volt_can_volt_can.png"
+7295 RCDATA "assets/library/mre_pouch.obj"
+7296 RCDATA "assets/library/mre_pouch_mre_pouch.png"

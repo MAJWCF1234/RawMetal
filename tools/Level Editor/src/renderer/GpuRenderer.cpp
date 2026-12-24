@@ -157,7 +157,7 @@ static_assert(sizeof(ActorTriangle)==96&&sizeof(Vertex)*3==312);
 struct ActorLighting {std::array<std::array<float,4>,6> normalBrightness,light0,light1,surfaceNormal;std::array<float,4> originEye;};
 static_assert(sizeof(ActorLighting)==400);
 constexpr size_t MaxGpuActors=1024;
-struct Buffer {VkBuffer handle=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;void* mapped=nullptr;VkDeviceSize size=0;uint32_t firstPage=0,pageCount=0;};
+struct Buffer {VkBuffer handle=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;void* mapped=nullptr;VkDeviceSize size=0,window=0;uint32_t block=0,firstPage=0,pageCount=0;};
 struct Image {VkImage handle=VK_NULL_HANDLE;VkImageView view=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;};
 struct EmissionLevel {int width,height;std::vector<std::array<float,4>> pixels;};
 // Store-low / run-high: cart atlases stay small; Vulkan presents a bilinear-
@@ -491,63 +491,116 @@ struct GpuRenderer::Impl {
  std::array<std::vector<Buffer>,FrameCount> retiredBuffers{};
  // The CPU-visible VRAM heap ran out once; later geometry goes to system memory.
  bool deviceMappedFull=false;
- // Only lookahead geometry uses this bounded, mapped allocation. A slot
- // cannot be recycled until the same fence that retires the VkBuffer.
- static constexpr VkDeviceSize StreamPage=65536;
- static constexpr uint32_t BaseStreamPages=2048;
- static constexpr uint32_t MaxStreamPages=2*BaseStreamPages;
- uint32_t streamPages=0;
- VkDeviceMemory streamMemory=VK_NULL_HANDLE;
- void* streamBase=nullptr;
- uint32_t streamType=0;
- std::array<unsigned char,MaxStreamPages> streamUsed{};
- void reserveStreamMemory(){
+ // Without Resizable BAR the CPU sees only a 256 MB window of the card. Asking for the byte that does not fit costs a
+ // hundred and sixty milliseconds just to be told no, so we count what we put there and stop at three quarters.
+ // Zero is a card we can see all of.
+ VkDeviceSize windowRoom=0,windowUsed=0;uint32_t windowHeap=~0u;
+ // Geometry built ahead lives in blocks set aside once, before play. Windows takes about two thirds of a millisecond
+ // a megabyte to make a new allocation resident, and it does it on the card's queue: a 120 MB map walked into was an
+ // 85 ms frame with the CPU asleep and the GPU's own clocks reading 5 ms. Nobody allocates during play any more.
+ // A slot cannot be recycled until the same fence that retires the VkBuffer.
+ static constexpr VkDeviceSize StreamPage=16384;
+ static constexpr uint32_t BlockPages=16384;   // 256 MiB: the biggest map there is, with room beside it
+ struct StreamBlock {VkDeviceMemory memory=VK_NULL_HANDLE;void* base=nullptr;std::vector<unsigned char> used;uint32_t type=0;};
+ std::vector<StreamBlock> streamBlocks;
+ // Cards that only show the CPU a 256 MB window (no Resizable BAR) get their blocks in plain video memory and the bytes
+ // come through these: a worker fills a slot, the next frame copies it. One slot a frame is under a millisecond of GPU.
+ static constexpr VkDeviceSize StageSlot=8u<<20;
+ static constexpr int StageSlots=4;
+ struct Finishing;struct Stage {enum State{Free,Filling,Flying} state=Free;std::future<void> fill;Finishing* job=nullptr;bool index=false;VkDeviceSize at=0,size=0;int frame=0;};
+ std::array<Stage,StageSlots> stages;Buffer staging{};
+ bool stagedStreams()const{return !streamBlocks.empty()&&!streamBlocks[0].base;}
+ void reserveStreamMemory(bool testing=false){
   const auto& hw=retro::bootHardware();
-  if(!surface||vrMode||hw.totalMiB<8192||hw.availableMiB<3072||std::getenv("RM_NO_STREAM_POOL"))return;
+  if(!testing&&(!surface||vrMode||hw.totalMiB<8192||hw.availableMiB<3072||std::getenv("RM_NO_STREAM_POOL")))return;
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
-  if(QueryInformationJobObject(nullptr,JobObjectExtendedLimitInformation,&limit,sizeof(limit),nullptr)&&
+  if(!testing&&QueryInformationJobObject(nullptr,JobObjectExtendedLimitInformation,&limit,sizeof(limit),nullptr)&&
      (limit.BasicLimitInformation.LimitFlags&(JOB_OBJECT_LIMIT_PROCESS_MEMORY|JOB_OBJECT_LIMIT_JOB_MEMORY)))return;
   VkPhysicalDeviceMemoryProperties props{};vkGetPhysicalDeviceMemoryProperties(physical,&props);
-  constexpr VkMemoryPropertyFlags flags=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT|VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-  for(uint32_t i=0;i<props.memoryTypeCount;++i){
-   const auto& type=props.memoryTypes[i];
-   if((type.propertyFlags&flags)!=flags||props.memoryHeaps[type.heapIndex].size<(8ull<<30))continue;
-   VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-   // Three overlapping detailed chunks can occupy more than 180 MiB.
-   // On large host-visible VRAM heaps, spare the driver another mapped
-   // allocation while it is also servicing the submitted frame's fence.
-   const bool large=props.memoryHeaps[type.heapIndex].size>=(12ull<<30)&&
-                    hw.totalMiB>=15360&&hw.availableMiB>=6144;
-   allocation.memoryTypeIndex=i;
-   for(uint32_t pages=large?MaxStreamPages:BaseStreamPages;pages>=BaseStreamPages;pages/=2){
-    allocation.allocationSize=StreamPage*pages;
-    VkDeviceMemory memory=VK_NULL_HANDLE;
-    if(vkAllocateMemory(device,&allocation,nullptr,&memory)!=VK_SUCCESS)continue;
-    void* mapped=nullptr;
-    if(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped)!=VK_SUCCESS){vkFreeMemory(device,memory,nullptr);continue;}
-    streamMemory=memory;streamBase=mapped;streamType=i;streamPages=pages;
+  constexpr VkMemoryPropertyFlags seen=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT|VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+  static const bool noWindow=std::getenv("RM_STREAM_STAGED")!=nullptr;   // a Resizable BAR card can be asked to behave like one without
+  for(const bool direct:{true,false}){
+   if(direct&&(testing||noWindow))continue;
+   for(uint32_t i=0;i<props.memoryTypeCount;++i){
+    const auto& type=props.memoryTypes[i];const VkDeviceSize heap=props.memoryHeaps[type.heapIndex].size;
+    const VkMemoryPropertyFlags want=direct?seen:VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    // The 3.5 GB floor leaves a small card its textures. Without the window the type must not be the window itself.
+    if((type.propertyFlags&want)!=want||heap<(7ull<<29)||(!direct&&(type.propertyFlags&VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)))continue;
+    if(!direct){
+     VkBufferCreateInfo probe{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};probe.size=StreamPage;probe.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+     VkBuffer tried=VK_NULL_HANDLE;if(vkCreateBuffer(device,&probe,nullptr,&tried)!=VK_SUCCESS)return;
+     VkMemoryRequirements req;vkGetBufferMemoryRequirements(device,tried,&req);vkDestroyBuffer(device,tried,nullptr);if(!(req.memoryTypeBits&(1u<<i)))continue;}
+    const int blocks=testing?1:heap>=(11ull<<30)?5:heap>=(15ull<<29)?4:heap>=(11ull<<29)?2:1;   // an eighth of the card or so; the whole game is under three gigabytes
+    for(int n=0;n<blocks;++n){
+     VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};allocation.allocationSize=StreamPage*BlockPages;allocation.memoryTypeIndex=i;
+     StreamBlock block;if(vkAllocateMemory(device,&allocation,nullptr,&block.memory)!=VK_SUCCESS)break;
+     if(direct&&vkMapMemory(device,block.memory,0,VK_WHOLE_SIZE,0,&block.base)!=VK_SUCCESS){vkFreeMemory(device,block.memory,nullptr);break;}
+     block.used.assign(BlockPages,0);block.type=i;streamBlocks.push_back(std::move(block));}
+    if(streamBlocks.empty())continue;
+    if(!direct)try{makeBuffer(staging,StageSlot*StageSlots,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);}
+     catch(...){for(auto&block:streamBlocks)vkFreeMemory(device,block.memory,nullptr);streamBlocks.clear();return;}
+    // And half the window, for the small things that are written straight in: a shelf of bottles going to sleep.
+    if(!direct&&!testing)for(uint32_t k=0;k<props.memoryTypeCount;++k)if((props.memoryTypes[k].propertyFlags&seen)==seen&&props.memoryHeaps[props.memoryTypes[k].heapIndex].size>=(200ull<<20)){
+     VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};allocation.allocationSize=StreamPage*BlockPages/2;allocation.memoryTypeIndex=k;
+     StreamBlock block;if(vkAllocateMemory(device,&allocation,nullptr,&block.memory)!=VK_SUCCESS)break;
+     if(vkMapMemory(device,block.memory,0,VK_WHOLE_SIZE,0,&block.base)!=VK_SUCCESS){vkFreeMemory(device,block.memory,nullptr);break;}
+     block.used.assign(BlockPages/2,0);block.type=k;streamBlocks.push_back(std::move(block));windowUsed+=allocation.allocationSize;break;}
     return;
    }
-   return;
   }
  }
- bool bindStreamBuffer(Buffer& b,const VkMemoryRequirements& req,VkDeviceSize size){
-  if(!streamMemory||!(req.memoryTypeBits&(1u<<streamType))||req.size>StreamPage*streamPages)return false;
+ // Windows moves a block of memory onto the card the first time work that uses it is sent, the whole block, at two thirds of
+ // a millisecond a megabyte. Saved up for the first prop to land in it that was a hundred and sixty milliseconds in
+ // somebody's face, and once more for every block after. So each is touched here, behind the loading screen, and nobody
+ // waits for it: the card moves its furniture in while the CPU is busy reading models anyway.
+ VkCommandBuffer settleCommand=VK_NULL_HANDLE;VkFence settleFence=VK_NULL_HANDLE;std::vector<VkBuffer> touched;
+ void settleStreams(){
+  if(streamBlocks.empty())return;
+  VkCommandBufferAllocateInfo one{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};one.commandPool=pool;one.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;one.commandBufferCount=1;
+  VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+  check(vkAllocateCommandBuffers(device,&one,&settleCommand),"Allocate settling commands");check(vkCreateFence(device,&fence,nullptr,&settleFence),"Create settling fence");
+  VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;check(vkBeginCommandBuffer(settleCommand,&begin),"Begin settling");
+  for(auto&block:streamBlocks){VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};info.size=StreamPage;info.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+   VkBuffer b=VK_NULL_HANDLE;if(vkCreateBuffer(device,&info,nullptr,&b)!=VK_SUCCESS)break;touched.push_back(b);
+   VkMemoryRequirements need;vkGetBufferMemoryRequirements(device,b,&need);if(!(need.memoryTypeBits&(1u<<block.type))||vkBindBufferMemory(device,b,block.memory,0)!=VK_SUCCESS)break;
+   vkCmdFillBuffer(settleCommand,b,0,StreamPage,0);}
+  // Whatever is put at the head of a block next is put there after this, on the one queue there is.
+  VkMemoryBarrier after{VK_STRUCTURE_TYPE_MEMORY_BARRIER};after.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;after.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT|VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT|VK_ACCESS_INDEX_READ_BIT;
+  vkCmdPipelineBarrier(settleCommand,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT|VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,0,1,&after,0,nullptr,0,nullptr);
+  check(vkEndCommandBuffer(settleCommand),"End settling");
+  VkSubmitInfo info{VK_STRUCTURE_TYPE_SUBMIT_INFO};info.commandBufferCount=1;info.pCommandBuffers=&settleCommand;check(vkQueueSubmit(queue,1,&info,settleFence),"Submit settling");
+ }
+ // The first geometry written straight into a block must not be written under the fill.
+ void streamsSettled(){
+  if(!settleFence)return;
+  check(vkWaitForFences(device,1,&settleFence,VK_TRUE,5000000000ull),"Wait for geometry memory");
+  for(auto b:touched)vkDestroyBuffer(device,b,nullptr);touched.clear();
+  vkDestroyFence(device,settleFence,nullptr);settleFence=VK_NULL_HANDLE;vkFreeCommandBuffers(device,pool,1,&settleCommand);settleCommand=VK_NULL_HANDLE;
+ }
+ // written: the caller fills it through its mapping, so it must lie where the CPU can see it.
+ bool bindStreamBuffer(Buffer& b,const VkMemoryRequirements& req,VkDeviceSize size,bool written){
+  if(streamBlocks.empty()||StreamPage%req.alignment)return false;
+  streamsSettled();
   const uint32_t pages=uint32_t((req.size+StreamPage-1)/StreamPage);
-  for(uint32_t at=0;at+pages<=streamPages;){
-   const VkDeviceSize offset=StreamPage*at;
-   if(offset%req.alignment){++at;continue;}
-   uint32_t free=0;
-   while(free<pages&&!streamUsed[at+free])++free;
-   if(free<pages){at+=free+1;continue;}
-   check(vkBindBufferMemory(device,b.handle,streamMemory,offset),"Bind streaming geometry");
-   std::fill_n(streamUsed.begin()+at,pages,1);
-   b.mapped=static_cast<char*>(streamBase)+offset;b.size=size;b.firstPage=at;b.pageCount=pages;
-   return true;
-  }
+  const bool staged=stagedStreams();
+  for(size_t n=0;n<streamBlocks.size();++n){auto&block=streamBlocks[n];if(!(req.memoryTypeBits&(1u<<block.type))||(staged&&written!=(block.base!=nullptr)))continue;
+   for(uint32_t at=0;at+pages<=block.used.size();){
+    uint32_t free=0;
+    while(free<pages&&!block.used[at+free])++free;
+    if(free<pages){at+=free+1;continue;}
+    check(vkBindBufferMemory(device,b.handle,block.memory,StreamPage*at),"Bind streaming geometry");
+    std::fill_n(block.used.begin()+at,pages,(unsigned char)1);
+    b.mapped=block.base?static_cast<char*>(block.base)+StreamPage*at:nullptr;b.size=size;b.block=uint32_t(n);b.firstPage=at;b.pageCount=pages;
+    return true;
+   }}
   return false;
  }
- std::array<Buffer,FrameCount> overlayBuffers{};
+ // A frame slot's fence has passed: the copies it carried are over.
+ void landStages(){for(auto&s:stages)if(s.state==Stage::Flying&&s.frame==frameIndex)s.state=Stage::Free;}
+ void fillStages();
+ void pumpStages(VkCommandBuffer cmd);
+ void abandonStages(Finishing* job){for(auto&s:stages)if(s.job==job){if(s.fill.valid())s.fill.wait();s.job=nullptr;if(s.state!=Stage::Flying)s.state=Stage::Free;}}
+ std::array<Buffer,FrameCount> overlayBuffers{};std::vector<std::uint8_t> overlayRows;std::vector<VkBufferImageCopy> overlayStrips;
  std::array<VkSemaphore,FrameCount> acquiredSems{};
  // Per-frame composite descriptor sets (each frame references the same shared
  // render target images, but we need separate sets so we can update them while
@@ -746,7 +799,25 @@ struct GpuRenderer::Impl {
  // again reading the first round (the room's metals and glazes reflect it).
  struct ReflectionSlot {uint64_t key=0,used=0;int level=-1;float probe[9]{},away=1e9f;bool captured=false;int bounces=0;};
  std::array<ReflectionSlot,MaxReflections> reflectionSlots{};std::vector<int> activeReflections;uint64_t probeFrame=1;
- Buffer probeStaging;
+ // Probe grids and floor masks on their way to the card: they go in the frame that first draws with them. They used to be sent
+ // on their own, one at a time, and each stood there until the card had finished everything else it was doing.
+ struct ProbeCopy {VkImage image;VkDeviceSize at;uint32_t layer,layers;VkOffset3D offset;VkExtent3D extent;};
+ std::vector<ProbeCopy> probeCopies;std::vector<std::uint8_t> probeBytes;std::array<Buffer,FrameCount> probeUploads{};
+ std::uint8_t* probeRoom(size_t bytes,VkDeviceSize& at){at=(probeBytes.size()+15)&~size_t(15);probeBytes.resize(size_t(at)+bytes);return probeBytes.data()+at;}
+ void sendProbeCopies(VkCommandBuffer cmd){
+  if(probeCopies.empty())return;
+  auto& from=probeUploads[frameIndex];if(from.size<probeBytes.size()){destroy(from);makeBuffer(from,probeBytes.size(),VK_BUFFER_USAGE_TRANSFER_SRC_BIT);}
+  std::memcpy(from.mapped,probeBytes.data(),probeBytes.size());
+  for(const auto& c:probeCopies){
+   VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};b.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;b.image=c.image;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,c.layer,c.layers};b.srcAccessMask=VK_ACCESS_SHADER_READ_BIT;b.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+   vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&b);
+   VkBufferImageCopy copy{};copy.bufferOffset=c.at;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,c.layer,c.layers};copy.imageOffset=c.offset;copy.imageExtent=c.extent;
+   vkCmdCopyBufferToImage(cmd,from.handle,c.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+   std::swap(b.oldLayout,b.newLayout);std::swap(b.srcAccessMask,b.dstAccessMask);
+   vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,1,&b);
+  }
+  probeCopies.clear();probeBytes.clear();
+ }
  // Capture targets: the scene pass at 96 x 96 (same formats and samples), its own view block.
  Image captureColor,captureTarget,captureDepth,captureMaterialColor,captureMaterial;VkFramebuffer captureFrame=VK_NULL_HANDLE;
  std::array<Buffer,FrameCount> captureBuffers{};std::array<VkDescriptorSet,FrameCount> captureSets{};uint64_t reflectionCaptures=0;
@@ -880,41 +951,37 @@ struct GpuRenderer::Impl {
  void destroyProbeResources(){
   if(captureFrame)vkDestroyFramebuffer(device,captureFrame,nullptr);captureFrame=VK_NULL_HANDLE;
   for(auto* i:{&weatherMasks[0],&weatherMasks[1],&irradianceAtlas,&reflectionAtlas,&envBrdfImage,&wetAtlas,&waveImage,&captureColor,&captureTarget,&captureDepth,&captureMaterialColor,&captureMaterial})destroy(*i);
-  for(auto&b:captureBuffers)destroy(b);for(auto&b:waveUploads)destroy(b);destroy(probeStaging);
+  for(auto&b:captureBuffers)destroy(b);for(auto&b:waveUploads)destroy(b);for(auto&b:probeUploads)destroy(b);probeCopies.clear();probeBytes.clear();
   if(probeSampler)vkDestroySampler(device,probeSampler,nullptr);if(reflectionSampler)vkDestroySampler(device,reflectionSampler,nullptr);probeSampler=reflectionSampler=VK_NULL_HANDLE;
  }
  // One map's probe grid into its band of the irradiance atlas (half floats, six face blocks).
  void uploadIrradiance(int slot,const IrradianceVolume& v){
-  constexpr int W=IrradianceVolume::Width;const size_t bytes=size_t(ProbeAtlasWidth)*W*ProbeAtlasDepth*8;
-  if(probeStaging.size<bytes){destroy(probeStaging);makeBuffer(probeStaging,bytes,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);}
-  auto* out=static_cast<uint16_t*>(probeStaging.mapped);const int layers=std::clamp(v.nz,1,ProbeAtlasDepth);
+  constexpr int W=IrradianceVolume::Width;VkDeviceSize at=0;const int layers=std::clamp(v.nz,1,ProbeAtlasDepth);
+  auto* out=reinterpret_cast<uint16_t*>(probeRoom(size_t(ProbeAtlasWidth)*W*size_t(layers)*8,at));
   for(int z=0;z<layers;++z)for(int y=0;y<W;++y)for(int face=0;face<6;++face)for(int x=0;x<W;++x){
    const float* source=v.data.data()+v.index(std::min(x,v.nx-1),std::min(y,v.ny-1),std::min(z,v.nz-1))*IrradianceVolume::Stride+face*4;
    uint16_t* target=out+((size_t(z)*W+size_t(y))*ProbeAtlasWidth+size_t(face*W+x))*4;
    for(int c=0;c<4;++c)target[c]=emissionHalf(std::clamp(source[c],0.f,60000.f));}
-  startUploadCommands();
-  VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};b.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;b.image=irradianceAtlas.handle;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};b.srcAccessMask=VK_ACCESS_SHADER_READ_BIT;b.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
-  vkCmdPipelineBarrier(uploadCommand,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&b);
-  VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageOffset={0,slot*W,0};copy.imageExtent={uint32_t(ProbeAtlasWidth),uint32_t(W),uint32_t(layers)};
-  vkCmdCopyBufferToImage(uploadCommand,probeStaging.handle,irradianceAtlas.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
-  std::swap(b.oldLayout,b.newLayout);std::swap(b.srcAccessMask,b.dstAccessMask);
-  vkCmdPipelineBarrier(uploadCommand,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,1,&b);
-  submitUploadCommands();
+  probeCopies.push_back({irradianceAtlas.handle,at,0,1,{0,slot*W,0},{uint32_t(ProbeAtlasWidth),uint32_t(W),uint32_t(layers)}});
  }
  // One map's wetness mask (or its wear) into a layer of the wetness atlas.
- void uploadWetness(int slot,std::vector<std::uint32_t> texels,uint32_t layers=1){
-  constexpr int N=WetnessMask::Size;const size_t bytes=size_t(N)*N*4*layers;texels.resize(size_t(N)*N*layers,0u);
-  if(probeStaging.size<bytes){destroy(probeStaging);makeBuffer(probeStaging,bytes,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);}
-  std::memcpy(probeStaging.mapped,texels.data(),bytes);
-  startUploadCommands();
-  VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};b.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;b.image=wetAtlas.handle;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,uint32_t(slot),layers};b.srcAccessMask=VK_ACCESS_SHADER_READ_BIT;b.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
-  vkCmdPipelineBarrier(uploadCommand,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&b);
-  VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,uint32_t(slot),layers};copy.imageExtent={uint32_t(N),uint32_t(N),1};
-  vkCmdCopyBufferToImage(uploadCommand,probeStaging.handle,wetAtlas.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
-  std::swap(b.oldLayout,b.newLayout);std::swap(b.srcAccessMask,b.dstAccessMask);
-  vkCmdPipelineBarrier(uploadCommand,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,1,&b);
-  submitUploadCommands();
+ void uploadWetness(int slot,const std::vector<std::uint32_t>& texels,uint32_t layers=1){
+  constexpr int N=WetnessMask::Size;const size_t bytes=size_t(N)*N*4*layers,have=std::min(bytes,texels.size()*4);VkDeviceSize at=0;
+  auto* to=probeRoom(bytes,at);if(have)std::memcpy(to,texels.data(),have);std::memset(to+have,0,bytes-have);
+  probeCopies.push_back({wetAtlas.handle,at,uint32_t(slot),layers,{0,0,0},{uint32_t(N),uint32_t(N),1}});
  }
+ // Everything a floor remembers but where it is wet, or the part of it that moved: 1 wear, 2 climbing plants, 4 roots,
+ // 8 and 16 what was painted on the floor and up the walls.
+ void uploadGround(int slot,const GroundMasks& g,int what){
+  if(what&1)uploadWetness(ProbeSlots+slot,g.wear);
+  if(what&2)uploadWetness(2*ProbeSlots+slot*GrowthSlices,g.wallGrowth,GrowthSlices);
+  if(what&4)uploadWetness((2+GrowthSlices)*ProbeSlots+slot,g.roots);
+  // Only what somebody painted: the flags keep the shader off the rest of it.
+  if(what&8&&g.weather.flags&1)uploadWetness((3+GrowthSlices)*ProbeSlots+slot,g.weather.floor);
+  if(what&16&&g.weather.flags&2)uploadWetness((4+GrowthSlices)*ProbeSlots+slot*2*WeatherLevels,g.weather.walls,uint32_t(g.weather.flags&4?2*WeatherLevels:WeatherLevels));
+ }
+ struct LivePaint {int level=-1;bool moving=false;double at=0;GroundMasks shown,target;};
+ std::array<LivePaint,ProbeSlots> paint{};bool livePaint=false;
  // This frame's probes for the shaders: the volumes in use and the captured reflection probes.
  float roomAlbedo=-1.f;
  static void writeLook(float* tail){
@@ -1126,8 +1193,13 @@ struct GpuRenderer::Impl {
   std::vector<uint32_t> indices;
   std::future<void> work;
   bool copying=false;
+  // Through the staging slots: how far the vertices, then the indices, have been handed out and copied.
+  bool staged=false;VkDeviceSize given=0,copied=0;
+  VkDeviceSize vertexBytes()const{return cache->vertices.size()*sizeof(Vertex);}VkDeviceSize allBytes()const{return vertexBytes()+indices.size()*sizeof(uint32_t);}
   ~Finishing(){
-   if(work.valid())work.wait();
+   if(work.valid())work.wait();if(owner)owner->abandonStages(this);
+   // A copy into them may be on the queue: a staged pair waits out its fence like any other geometry.
+   if(owner&&cache&&staged){owner->retire(cache->buffer);owner->retire(cache->shadowIndices);}
    if(owner&&cache){owner->destroy(cache->buffer);owner->destroy(cache->shadowIndices);}
   }
  };
@@ -1151,14 +1223,14 @@ struct GpuRenderer::Impl {
  int width=0,height=0;VkFormat sceneFormat=VK_FORMAT_B8G8R8A8_UNORM;VkSampleCountFlagBits sceneSamples=VK_SAMPLE_COUNT_1_BIT;bool hdrScene=false;std::string name;
  ~Impl(){
   finishing.clear();
-  if(device){vkDeviceWaitIdle(device);if(timestamps)vkDestroyQueryPool(device,timestamps,nullptr);if(vrMode&&VrRuntime::active())VrRuntime::active()->shutdownGraphics();if(framebuffer)vkDestroyFramebuffer(device,framebuffer,nullptr);
+  if(device){vkDeviceWaitIdle(device);if(settleFence){for(auto b:touched)vkDestroyBuffer(device,b,nullptr);vkDestroyFence(device,settleFence,nullptr);}if(timestamps)vkDestroyQueryPool(device,timestamps,nullptr);if(vrMode&&VrRuntime::active())VrRuntime::active()->shutdownGraphics();if(framebuffer)vkDestroyFramebuffer(device,framebuffer,nullptr);
    for(auto f:swapFrames)vkDestroyFramebuffer(device,f,nullptr);for(auto v:swapViews)vkDestroyImageView(device,v,nullptr);for(auto&i:vrOutputs){i.view=VK_NULL_HANDLE;destroy(i);}if(swapchain)vkDestroySwapchainKHR(device,swapchain,nullptr);
    for(auto f:mirrorFrames)vkDestroyFramebuffer(device,f,nullptr);for(auto v:mirrorViews)vkDestroyImageView(device,v,nullptr);if(mirrorPipeline)vkDestroyPipeline(device,mirrorPipeline,nullptr);if(mirrorPass)vkDestroyRenderPass(device,mirrorPass,nullptr);
    for(auto&b:projectionBuffers)destroy(b);for(auto&b:actorBuffers)destroy(b);if(projectionPool)vkDestroyDescriptorPool(device,projectionPool,nullptr);if(projectionLayout)vkDestroyDescriptorSetLayout(device,projectionLayout,nullptr);
    destroyStage(occlusionStage);destroyStage(shadowStage);destroyStage(composeStage);destroyStage(darkStage);for(auto&b:meterBuffers)destroy(b);destroyTaaTargets();destroyStage(taaStage);
    for(auto&stage:bloomDown)destroyStage(stage);for(auto&stage:bloomUp)destroyStage(stage);
    for(int i=0;i<2;++i){if(exposureFrames[size_t(i)])vkDestroyFramebuffer(device,exposureFrames[size_t(i)],nullptr);destroy(exposureImages[size_t(i)]);}destroyStage(exposureStage);destroy(materialTarget);destroy(materialColor);
-   destroy(target);destroy(softDepth);destroy(sceneColor);destroy(depth);destroy(blackEmission);destroy(overlay);destroy(readback);destroy(dynamicUpload);destroy(atlasStaging);
+   destroy(target);destroy(softDepth);destroy(sceneColor);destroy(depth);destroy(blackEmission);destroy(overlay);destroy(readback);destroy(dynamicUpload);destroy(atlasStaging);destroy(staging);
    for(int i=0;i<FrameCount;++i){destroy(vertexBuffers[i]);destroy(actorVertexBuffers[i]);destroy(overlayBuffers[i]);}
    for(auto&entry:staticCaches){destroy(entry.second.buffer);destroy(entry.second.shadowIndices);}
    destroyShadowAtlas();destroyProbeResources();for(auto&b:lampBuffers)destroy(b);
@@ -1175,35 +1247,43 @@ struct GpuRenderer::Impl {
    for(auto sem:readySemaphores)vkDestroySemaphore(device,sem,nullptr);
    for(int i=0;i<FrameCount;++i){if(acquiredSems[i])vkDestroySemaphore(device,acquiredSems[i],nullptr);if(fences[i])vkDestroyFence(device,fences[i],nullptr);}
    if(uploadFence)vkDestroyFence(device,uploadFence,nullptr);
-   if(streamMemory){vkUnmapMemory(device,streamMemory);vkFreeMemory(device,streamMemory,nullptr);}
+   for(auto&block:streamBlocks){if(block.base)vkUnmapMemory(device,block.memory);vkFreeMemory(device,block.memory,nullptr);}
    if(pool)vkDestroyCommandPool(device,pool,nullptr);vkDestroyDevice(device,nullptr);
   }if(surface&&instance)vkDestroySurfaceKHR(instance,surface,nullptr);if(instance)vkDestroyInstance(instance,nullptr);
  }
  void destroy(Buffer& b){
   if(b.memory&&b.mapped)vkUnmapMemory(device,b.memory);
   if(b.handle)vkDestroyBuffer(device,b.handle,nullptr);
-  if(b.pageCount)std::fill_n(streamUsed.begin()+b.firstPage,b.pageCount,0);
+  if(b.pageCount)std::fill_n(streamBlocks[b.block].used.begin()+b.firstPage,b.pageCount,(unsigned char)0);
   if(b.memory)vkFreeMemory(device,b.memory,nullptr);
-  b={};
+  windowUsed-=b.window;b={};
  }
  // Retire geometry with this frame slot, never while the previous frame reads it.
  void retire(Buffer&b){if(b.handle){retiredBuffers[frameIndex].push_back(b);b={};}}
  void destroy(Image&i){if(i.view)vkDestroyImageView(device,i.view,nullptr);if(i.handle)vkDestroyImage(device,i.handle,nullptr);if(i.memory)vkFreeMemory(device,i.memory,nullptr);i={};}
  uint32_t memoryType(uint32_t bits,VkMemoryPropertyFlags flags,VkMemoryPropertyFlags preferred=0){VkPhysicalDeviceMemoryProperties props;vkGetPhysicalDeviceMemoryProperties(physical,&props);if(preferred)for(uint32_t i=0;i<props.memoryTypeCount;++i)if((bits&(1u<<i))&&(props.memoryTypes[i].propertyFlags&(flags|preferred))==(flags|preferred))return i;for(uint32_t i=0;i<props.memoryTypeCount;++i)if((bits&(1u<<i))&&(props.memoryTypes[i].propertyFlags&flags)==flags)return i;throw std::runtime_error("No compatible Vulkan memory type");}
- void makeBuffer(Buffer&b,VkDeviceSize size,VkBufferUsageFlags usage,bool streaming=false){
+ // Whose memory: its own, or a place in the blocks kept for geometry. The driver, asked for thirty kilobytes while it was
+ // busy after a load, took a hundred and eighty milliseconds over it. In play nobody asks the driver for anything.
+ enum class Room{Own,Written,Streamed};
+ void makeBuffer(Buffer&b,VkDeviceSize size,VkBufferUsageFlags usage,Room room=Room::Own){
   VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};info.size=size;info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;check(vkCreateBuffer(device,&info,nullptr,&b.handle),"Create buffer");
   VkMemoryRequirements req;vkGetBufferMemoryRequirements(device,b.handle,&req);
-  if(streaming&&bindStreamBuffer(b,req,size))return;
+  if(room!=Room::Own&&bindStreamBuffer(b,req,size,room==Room::Written))return;
   VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};alloc.allocationSize=req.size;
   const VkMemoryPropertyFlags mapped=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
   const bool vertices=usage&VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
-  alloc.memoryTypeIndex=memoryType(req.memoryTypeBits,mapped,vertices&&!deviceMappedFull?VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT:(usage&VK_BUFFER_USAGE_TRANSFER_DST_BIT)?VK_MEMORY_PROPERTY_HOST_CACHED_BIT:0); // CPU-read buffers want cached memory
+  if(windowHeap==~0u){windowHeap=0;VkPhysicalDeviceMemoryProperties props;vkGetPhysicalDeviceMemoryProperties(physical,&props);
+   constexpr VkMemoryPropertyFlags seen=VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT|VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+   for(uint32_t i=0;i<props.memoryTypeCount;++i)if((props.memoryTypes[i].propertyFlags&seen)==seen){windowHeap=props.memoryTypes[i].heapIndex;const VkDeviceSize all=props.memoryHeaps[windowHeap].size;if(all<(1ull<<30))windowRoom=all/4*3;break;}}
+  const bool onCard=vertices&&!deviceMappedFull&&(!windowRoom||windowUsed+req.size<=windowRoom);
+  alloc.memoryTypeIndex=memoryType(req.memoryTypeBits,mapped,onCard?VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT:(usage&VK_BUFFER_USAGE_TRANSFER_DST_BIT)?VK_MEMORY_PROPERTY_HOST_CACHED_BIT:0); // CPU-read buffers want cached memory
   VkResult result=vkAllocateMemory(device,&alloc,nullptr,&b.memory);
   // Without Resizable BAR the CPU-visible VRAM heap is only 256 MB, and the
   // chunk caches outgrow it on large campaigns. Geometry then lives in
   // system memory the GPU reads over the bus: slower, but still the GPU path,
   // never the software fallback.
-  if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY&&vertices&&!deviceMappedFull){deviceMappedFull=true;alloc.memoryTypeIndex=memoryType(req.memoryTypeBits,mapped);result=vkAllocateMemory(device,&alloc,nullptr,&b.memory);}
+  if(result==VK_SUCCESS&&onCard&&windowRoom)windowUsed+=b.window=req.size;
+  if(result==VK_ERROR_OUT_OF_DEVICE_MEMORY&&onCard){deviceMappedFull=true;alloc.memoryTypeIndex=memoryType(req.memoryTypeBits,mapped);result=vkAllocateMemory(device,&alloc,nullptr,&b.memory);}
   check(result,"Allocate mapped buffer");check(vkBindBufferMemory(device,b.handle,b.memory,0),"Bind buffer");check(vkMapMemory(device,b.memory,0,VK_WHOLE_SIZE,0,&b.mapped),"Map buffer");b.size=size;
  }
  void makeImage(Image&i,int w,int h,int levels,VkFormat format,VkImageUsageFlags usage,VkImageAspectFlags aspect,VkSampleCountFlagBits samples=VK_SAMPLE_COUNT_1_BIT){
@@ -1452,6 +1532,7 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
  VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
  for(int i=0;i<Impl::FrameCount;++i)check(vkCreateFence(m->device,&fenceInfo,nullptr,&m->fences[i]),"Create frame fence");
  check(vkCreateFence(m->device,&fenceInfo,nullptr,&m->uploadFence),"Create upload fence");
+ m->settleStreams();
  VkDescriptorSetLayoutBinding bindings[4]{};for(uint32_t i=0;i<4;++i){bindings[i].binding=i;bindings[i].descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;bindings[i].descriptorCount=1;bindings[i].stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT;}
  VkDescriptorSetLayoutCreateInfo set{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};set.bindingCount=4;set.pBindings=bindings;check(vkCreateDescriptorSetLayout(m->device,&set,nullptr,&m->setLayout),"Create material layout");VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,8192};VkDescriptorPoolCreateInfo descriptors{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};descriptors.maxSets=2048;descriptors.poolSizeCount=1;descriptors.pPoolSizes=&poolSize;check(vkCreateDescriptorPool(m->device,&descriptors,nullptr,&m->descriptors),"Create descriptor pool");
  VkPushConstantRange viewPush{VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,32*sizeof(float)};
@@ -1620,6 +1701,9 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
   input.vertexAttributeDescriptionCount=9;input.pVertexAttributeDescriptions=actorAttrs;
   blend.blendEnable=VK_FALSE;blend.srcColorBlendFactor=blend.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;depthState.depthWriteEnable=VK_TRUE;
   syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->actorOpaque),"Create opaque actor pipeline");
+  // Alpha is how far away the pixel is, not how solid. The water above left it set to overwrite, so everybody's shadow at 24% told
+  // the reflections it was 24 cm from the eye, and a wet floor lost its shine wherever anybody stood.
+  blend.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;blend.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
   blend.blendEnable=VK_TRUE;depthState.depthWriteEnable=VK_FALSE;syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->actorAdditive),"Create additive actor pipeline");
   blend.srcColorBlendFactor=VK_BLEND_FACTOR_SRC_ALPHA;blend.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->actorTransparent),"Create transparent actor pipeline");
  }catch(...){if(vert)vkDestroyShaderModule(m->device,vert,nullptr);if(frag)vkDestroyShaderModule(m->device,frag,nullptr);if(actorVert)vkDestroyShaderModule(m->device,actorVert,nullptr);throw;}vkDestroyShaderModule(m->device,vert,nullptr);vkDestroyShaderModule(m->device,frag,nullptr);vkDestroyShaderModule(m->device,actorVert,nullptr);
@@ -1750,6 +1834,7 @@ void GpuRenderer::beginReuse(){
   perf::costs[perf::FenceWait]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waitStart).count();
   m->frameInFlight[m->frameIndex]=false;m->readStamps(m->frameIndex);m->readMeter(m->frameIndex);
  }
+ m->landStages();
  for(auto&buffer:m->retiredBuffers[m->frameIndex])m->destroy(buffer);m->retiredBuffers[m->frameIndex].clear();
  m->batches=m->vrBatches;m->capturing=false;m->captureSlot=-1;
 }
@@ -1764,6 +1849,7 @@ void GpuRenderer::begin(int width,int height){
   perf::costs[perf::FenceWait]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waitStart).count();
   m->frameInFlight[m->frameIndex]=false;m->readStamps(m->frameIndex);m->readMeter(m->frameIndex);
  }
+ m->landStages();
  for(auto&buffer:m->retiredBuffers[m->frameIndex])m->destroy(buffer);m->retiredBuffers[m->frameIndex].clear();
  m->vertices.clear();m->actorVertices.clear();m->batches.clear();m->actorLights.clear();m->actorTriangles=0;m->capturing=false;m->captureSlot=-1;m->renderingViewmodel=false;
  m->activeProbes.clear();m->activeReflections.clear();++m->probeFrame;
@@ -1894,7 +1980,7 @@ bool GpuRenderer::hasStaticMesh(int slot)const{
 }
 bool GpuRenderer::drawCached(int slot){auto found=m->staticCaches.find(slot);if(found==m->staticCaches.end()||!found->second.buffer.handle||(m->capturing&&m->captureSlot==slot))return false;Impl::Batch marker{};marker.cache=true;marker.cacheSlot=slot;m->batches.push_back(marker);return true;}
 bool GpuRenderer::beginStaticCache(int slot,std::uint64_t key){
- if(auto job=m->finishing.find(slot);job!=m->finishing.end()){if(job->second->cache->key==key){job->second->work.wait();m->installFinished(slot);}else m->finishing.erase(job);}
+ if(auto job=m->finishing.find(slot);job!=m->finishing.end()){if(job->second->cache->key==key){if(job->second->work.valid())job->second->work.wait();m->installFinished(slot);}else m->finishing.erase(job);}
  auto found=m->staticCaches.find(slot);
  if(found!=m->staticCaches.end()&&found->second.key==key){++m->cacheHits;Impl::Batch marker{};marker.cache=true;marker.cacheSlot=slot;m->batches.push_back(marker);return false;}
  auto&cache=m->staticCaches[slot];if(cache.shadowIndices.handle)m->shadowDirtyBounds.push_back(cache.bounds);m->retire(cache.buffer);m->retire(cache.shadowIndices);cache={};cache.key=key;
@@ -2035,11 +2121,11 @@ std::unordered_map<std::uint64_t,bool> GpuRenderer::Impl::castingMaterials(const
 }
 void GpuRenderer::Impl::uploadStaticCache(StaticCache&cache,const std::vector<uint32_t>&indices){
  if(cache.vertices.empty())return;
- size_t bytes=cache.vertices.size()*sizeof(Vertex);makeBuffer(cache.buffer,bytes,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);std::memcpy(cache.buffer.mapped,cache.vertices.data(),bytes);
+ size_t bytes=cache.vertices.size()*sizeof(Vertex);makeBuffer(cache.buffer,bytes,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,Room::Written);std::memcpy(cache.buffer.mapped,cache.vertices.data(),bytes);
  // The eye, reflection and shadow draws all use the uploaded buffer.
  // Never keep a second copy in system RAM for every resident room.
  std::vector<Vertex>().swap(cache.vertices);
- if(!indices.empty()){makeBuffer(cache.shadowIndices,indices.size()*4,VK_BUFFER_USAGE_INDEX_BUFFER_BIT);std::memcpy(cache.shadowIndices.mapped,indices.data(),indices.size()*4);}
+ if(!indices.empty()){makeBuffer(cache.shadowIndices,indices.size()*4,VK_BUFFER_USAGE_INDEX_BUFFER_BIT,Room::Written);std::memcpy(cache.shadowIndices.mapped,indices.data(),indices.size()*4);}
  if(!indices.empty())shadowDirtyBounds.push_back(cache.bounds);   // what casts nothing spoils no shadow
 }
 void GpuRenderer::endStaticCache(bool draw){
@@ -2062,19 +2148,28 @@ void GpuRenderer::endStaticCacheLater(){
 }
 bool GpuRenderer::cacheFinishing(int slot,std::uint64_t key)const{auto found=m->finishing.find(slot);return found!=m->finishing.end()&&found->second->cache->key==key;}
 bool GpuRenderer::pollStaticCache(int slot){
- auto found=m->finishing.find(slot);if(found==m->finishing.end()||found->second->work.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
- auto&job=*found->second;
+ auto found=m->finishing.find(slot);if(found==m->finishing.end())return false;
+ auto&job=*found->second;if(!job.staged&&job.work.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
+ if(job.staged){
+  // Every byte is in a command buffer already recorded, ahead of any draw that could use it.
+  if(job.copied<job.allBytes()){m->fillStages();return false;}
+  std::vector<Vertex>().swap(job.cache->vertices);std::vector<uint32_t>().swap(job.indices);
+  m->installFinished(slot);return true;
+ }
  if(!job.copying){
   // Sorting has published an immutable stream. Never expose a partial
   // stream to a draw, including a draw made on a sudden camera turn.
   job.work.get();
   auto&cache=*job.cache;
   if(!cache.vertices.empty()){
-   m->makeBuffer(cache.buffer,cache.vertices.size()*sizeof(Vertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,true);
-   if(!job.indices.empty())m->makeBuffer(cache.shadowIndices,job.indices.size()*sizeof(uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT,true);
+   const VkBufferUsageFlags through=m->stagedStreams()?VkBufferUsageFlags(VK_BUFFER_USAGE_TRANSFER_DST_BIT):0;
+   m->makeBuffer(cache.buffer,cache.vertices.size()*sizeof(Vertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|through,Impl::Room::Streamed);
+   if(!job.indices.empty())m->makeBuffer(cache.shadowIndices,job.indices.size()*sizeof(uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT|through,Impl::Room::Streamed);
    static const bool traceAllocation=std::getenv("RM_TRACE_CHUNKS")!=nullptr;
-   if(traceAllocation)std::ofstream("stream-buffers.csv",std::ios::app)<<slot<<','<<cache.buffer.size<<','<<cache.buffer.pageCount<<','<<cache.shadowIndices.size<<','<<cache.shadowIndices.pageCount<<'\n';
+   if(traceAllocation)std::ofstream("stream-buffers.csv",std::ios::app)<<slot<<','<<cache.buffer.size<<','<<cache.buffer.pageCount<<','<<cache.shadowIndices.size<<','<<cache.shadowIndices.pageCount<<','<<streamPagesUsed()<<'\n';
    job.copying=true;
+   if(!cache.buffer.mapped||(cache.shadowIndices.handle&&!cache.shadowIndices.mapped)){
+    job.staged=true;m->fillStages();return false;}
    job.work=std::async(std::launch::async,[dst=&cache,indices=&job.indices]{
     std::memcpy(dst->buffer.mapped,dst->vertices.data(),dst->vertices.size()*sizeof(Vertex));
     if(!indices->empty())std::memcpy(dst->shadowIndices.mapped,indices->data(),indices->size()*sizeof(uint32_t));
@@ -2086,8 +2181,35 @@ bool GpuRenderer::pollStaticCache(int slot){
  }
  m->installFinished(slot);return true;
 }
+// Hand the next pieces to workers. They read the job's own vectors, which nothing touches until every piece has landed.
+void GpuRenderer::Impl::fillStages(){
+ for(auto&entry:finishing){auto*job=entry.second.get();if(!job->staged)continue;
+  const VkDeviceSize split=job->vertexBytes(),all=job->allBytes();
+  for(auto&s:stages){if(job->given>=all)break;if(s.state!=Stage::Free)continue;
+   s.index=job->given>=split;const VkDeviceSize from=s.index?job->given-split:job->given;s.at=from;s.size=std::min(StageSlot,(s.index?all:split)-job->given);
+   const char* source=(s.index?reinterpret_cast<const char*>(job->indices.data()):reinterpret_cast<const char*>(job->cache->vertices.data()))+from;
+   char* into=static_cast<char*>(staging.mapped)+StageSlot*VkDeviceSize(&s-stages.data());
+   s.job=job;s.state=Stage::Filling;job->given+=s.size;
+   s.fill=std::async(std::launch::async,[into,source,size=size_t(s.size)]{std::memcpy(into,source,size);});}}
+}
+// One filled slot goes out with each frame, before anything is drawn.
+void GpuRenderer::Impl::pumpStages(VkCommandBuffer cmd){
+ if(!staging.handle)return;
+ for(auto&s:stages){
+  if(s.state!=Stage::Filling||!s.job||s.fill.wait_for(std::chrono::seconds(0))!=std::future_status::ready)continue;
+  s.fill.get();auto&cache=*s.job->cache;const VkBuffer into=s.index?cache.shadowIndices.handle:cache.buffer.handle;
+  VkBufferCopy copy{StageSlot*VkDeviceSize(&s-stages.data()),s.at,s.size};vkCmdCopyBuffer(cmd,staging.handle,into,1,&copy);
+  VkBufferMemoryBarrier done{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};done.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;done.dstAccessMask=VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT|VK_ACCESS_INDEX_READ_BIT;
+  done.srcQueueFamilyIndex=done.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;done.buffer=into;done.offset=s.at;done.size=s.size;
+  vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,0,0,nullptr,1,&done,0,nullptr);
+  s.job->copied+=s.size;s.job=nullptr;s.state=Stage::Flying;s.frame=frameIndex;break;}
+ fillStages();
+}
 void GpuRenderer::Impl::installFinished(int slot){
  auto found=finishing.find(slot);auto job=std::move(found->second);finishing.erase(found);if(job->work.valid())job->work.get();
+ // Wanted this instant with half of it still on the way (she turned round at the door): the CPU copy is whole, so it
+ // goes up in one piece like anything baked on the spot, and the half-filled blocks wait out their fence.
+ if(job->staged&&!job->cache->vertices.empty()){abandonStages(job.get());retire(job->cache->buffer);retire(job->cache->shadowIndices);job->copying=job->staged=false;}
  auto&cache=staticCaches[slot];if(cache.shadowIndices.handle)shadowDirtyBounds.push_back(cache.bounds);retire(cache.buffer);retire(cache.shadowIndices);
  cache=std::move(*job->cache);
  job->cache.reset(); // the live cache now owns both Vulkan allocations
@@ -2195,6 +2317,12 @@ template<class Slots> int nearestWins(const Slots& slots,std::uint64_t frame,flo
  float farthest=away+1.f;for(size_t i=0;i<slots.size();++i)if(slots[i].away>farthest){farthest=slots[i].away;best=int(i);}
  return best;}
 }
+void GpuRenderer::setLivePaint(bool on){if(m->livePaint==on)return;m->livePaint=on;
+ // Play while something is still creeping up a wall: it is done now.
+ for(auto& s:m->probeSlots)if(!on&&m->paint[size_t(&s-m->probeSlots.data())].moving)s.ground=0;
+ if(!on)forgetLivePaint();}
+void GpuRenderer::forgetLivePaint(){for(auto& p:m->paint)p=Impl::LivePaint{};}
+bool GpuRenderer::livePaintMoving()const{for(const auto& p:m->paint)if(p.moving)return true;return false;}
 void GpuRenderer::useProbes(int level,const ProbeBake* bake,std::uint64_t key,Vec2 offset){
  if(!bake||bake->volume.empty()||!m->irradianceAtlas.handle)return;const auto&v=bake->volume;
  int slot=-1;for(int i=0;i<Impl::ProbeSlots;++i)if(m->probeSlots[size_t(i)].level==level){slot=i;break;}
@@ -2204,12 +2332,16 @@ void GpuRenderer::useProbes(int level,const ProbeBake* bake,std::uint64_t key,Ve
  if(slot<0)return;
  auto&s=m->probeSlots[size_t(slot)];s.away=away;
  if(s.level!=level||s.key!=key){m->uploadIrradiance(slot,v);s.level=level;s.key=key;s.ground=0;}
- if(s.ground!=bake->ground.stamp){const auto& g=bake->ground;m->uploadWetness(slot,g.wet.texels);m->uploadWetness(Impl::ProbeSlots+slot,g.wear);
-  m->uploadWetness(2*Impl::ProbeSlots+slot*GrowthSlices,g.wallGrowth,GrowthSlices);m->uploadWetness((2+GrowthSlices)*Impl::ProbeSlots+slot,g.roots);
-  // Only what somebody painted: the flags keep the shader off the rest of it.
-  if(g.weather.flags&1)m->uploadWetness((3+GrowthSlices)*Impl::ProbeSlots+slot,g.weather.floor);
-  if(g.weather.flags&2)m->uploadWetness((4+GrowthSlices)*Impl::ProbeSlots+slot*2*WeatherLevels,g.weather.walls,uint32_t(g.weather.flags&4?2*WeatherLevels:WeatherLevels));
-  s.weather=g.weather.flags;s.ground=g.stamp;}
+ auto& paint=m->paint[size_t(slot)];
+ if(s.ground!=bake->ground.stamp){const auto& g=bake->ground;m->uploadWetness(slot,g.wet.texels);s.ground=g.stamp;
+  // Somebody is painting this map and we have seen it before: start from what is on the screen.
+  if(m->livePaint&&paint.level==level){paint.target=g;paint.moving=true;paint.at=std::max(paint.at,livePaintClock()-.1);}
+  else{m->uploadGround(slot,g,31);s.weather=g.weather.flags;paint=Impl::LivePaint{};if(m->livePaint){paint.level=level;paint.shown=g;}}}
+ if(paint.moving&&paint.level==level){const double now=livePaintClock();const float dt=float(std::clamp(now-paint.at,0.,.1));
+  if(dt>0){paint.at=now;auto& a=paint.shown;const auto& b=paint.target;const int flags=a.weather.flags|b.weather.flags;int what=0;
+   what|=growToward(a.wear,b.wear,dt)?1:0;what|=growToward(a.wallGrowth,b.wallGrowth,dt)?2:0;what|=growToward(a.roots,b.roots,dt)?4:0;
+   what|=growToward(a.weather.floor,b.weather.floor,dt)?8:0;what|=growToward(a.weather.walls,b.weather.walls,dt)?16:0;
+   a.weather.flags=what?flags:b.weather.flags;s.weather=a.weather.flags;if(what)m->uploadGround(slot,a,what);else{a=b;paint.moving=false;}}}
  s.origin[0]=v.origin.x+offset.x;s.origin[1]=v.origin.y+offset.y;s.origin[2]=v.origin.z;s.cellZ=v.cellZ;s.layers=std::clamp(v.nz,1,Impl::ProbeAtlasDepth);
  if(s.used!=m->probeFrame){s.used=m->probeFrame;m->activeProbes.push_back(slot);}
  for(size_t i=0;i<bake->reflections.size();++i){
@@ -2254,6 +2386,9 @@ bool GpuRenderer::shadowsPending()const{
  for(size_t i=0;i<std::min(m->lampDirty.size(),size_t(m->shadowCapacity));++i)if(m->lampDirty[i]&&m->lamps[i][7]>0)return true;
  return false;
 }
+bool GpuRenderer::streamsUnderway()const{for(const auto&entry:m->finishing)if(entry.second->staged&&entry.second->copied>0)return true;return false;}
+std::size_t GpuRenderer::streamPagesUsed()const{std::size_t used=0;for(const auto&block:m->streamBlocks)used+=size_t(std::count(block.used.begin(),block.used.end(),(unsigned char)1));return used;}
+bool GpuRenderer::useStagedStreams(){if(m->streamBlocks.empty())m->reserveStreamMemory(true);return m->stagedStreams();}
 void GpuRenderer::clearStaticCaches(){for(auto&entry:m->staticCaches){if(entry.second.shadowIndices.handle)m->shadowDirtyBounds.push_back(entry.second.bounds);m->retire(entry.second.buffer);m->retire(entry.second.shadowIndices);}m->staticCaches.clear();m->pendingCaches.clear();m->finishing.clear();m->capturing=false;m->captureSlot=-1;}
 // One slot's cache goes (its owner drew nothing there this frame): the shadow passes walk every cache, so a
 // cache left behind kept casting the shadow of what had gone.
@@ -2485,7 +2620,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
   }begin=end;
  }
  m->batches.swap(m->sortedBatches);
- m->startCommands();m->stamp(m->commands[m->frameIndex],0);
+ m->startCommands();m->pumpStages(m->commands[m->frameIndex]);m->sendProbeCopies(m->commands[m->frameIndex]);m->stamp(m->commands[m->frameIndex],0);
  if(!(m->vrMode&&m->vrEye==1)){m->renderLampShadows(m->commands[m->frameIndex]);m->renderSunShadows(m->commands[m->frameIndex]);
   // Reflection probes are captured once their lamps' shadows are drawn.
   if(!shadowsPending())m->captureReflections(m->commands[m->frameIndex]);}
@@ -2734,7 +2869,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
      <<st[0]<<','<<st[4]<<','<<st[5]<<','<<st[9]<<'\n';
  }
 }
-void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,int overlayHeight,bool underwater,float sceneDim,float damageFlash,float shotKick,float alarm){
+void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,int overlayHeight,bool underwater,float sceneDim,float damageFlash,float shotKick,float alarm,const std::uint8_t* rowsWithInk){
  if(!m->surface&&!m->vrMode)return;
  RECT client{};if(m->vrMode){client.right=m->swapExtent.width;client.bottom=m->swapExtent.height;}else GetClientRect(m->hwnd,&client);if(client.right<=0||client.bottom<=0){m->submitCommandsAsync();return;}
  if(!m->vrMode&&(client.right!=m->surfaceClientWidth||client.bottom!=m->surfaceClientHeight))m->recreatePresentation();
@@ -2746,18 +2881,24 @@ void GpuRenderer::present(const std::uint32_t* overlayPixels,int overlayWidth,in
   m->destroy(m->overlay);for(int i=0;i<Impl::FrameCount;++i)m->destroy(m->overlayBuffers[i]);
   m->makeImage(m->overlay,overlayWidth,overlayHeight,1,VK_FORMAT_B8G8R8A8_UNORM,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
   for(int i=0;i<Impl::FrameCount;++i)m->makeBuffer(m->overlayBuffers[i],VkDeviceSize(overlayWidth)*overlayHeight*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-  m->overlayWidth=overlayWidth;m->overlayHeight=overlayHeight;m->overlayInitialized=false;
+  m->overlayWidth=overlayWidth;m->overlayHeight=overlayHeight;m->overlayInitialized=false;m->overlayRows.clear();
  }
  // Write HUD pixels into this slot's staging buffer (safe — GPU is reading previous slot's).
- std::memcpy(ob.mapped,overlayPixels,size_t(overlayWidth)*overlayHeight*4);
+ // Only the rows with something on them, and the ones that had something last time and must be wiped.
+ std::vector<VkBufferImageCopy>& strips=m->overlayStrips;strips.clear();const size_t rowPixels=size_t(overlayWidth);
+ const bool partial=rowsWithInk&&m->overlayInitialized&&m->overlayRows.size()==size_t(overlayHeight);
+ for(int y=0;y<overlayHeight;){auto wanted=[&](int row){return !partial||rowsWithInk[row]||m->overlayRows[size_t(row)];};
+  if(!wanted(y)){++y;continue;}int end=y+1;while(end<overlayHeight&&wanted(end))++end;
+  std::memcpy(static_cast<std::uint32_t*>(ob.mapped)+size_t(y)*rowPixels,overlayPixels+size_t(y)*rowPixels,size_t(end-y)*rowPixels*4);
+  VkBufferImageCopy strip{};strip.bufferOffset=VkDeviceSize(y)*rowPixels*4;strip.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};strip.imageOffset={0,y,0};strip.imageExtent={uint32_t(overlayWidth),uint32_t(end-y),1};strips.push_back(strip);y=end;}
+ if(rowsWithInk)m->overlayRows.assign(rowsWithInk,rowsWithInk+overlayHeight);else m->overlayRows.clear();
  // Append overlay upload + composite pass to the still-open command buffer from finish().
  auto cmd=m->commands[m->frameIndex];
  VkImageLayout oldOverlay=m->overlayInitialized?(m->vrMode?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL):VK_IMAGE_LAYOUT_UNDEFINED;
  VkAccessFlags srcAccess=m->overlayInitialized?(m->vrMode?VK_ACCESS_TRANSFER_READ_BIT:VK_ACCESS_SHADER_READ_BIT):0;
  VkPipelineStageFlags srcStage=m->overlayInitialized?(m->vrMode?VK_PIPELINE_STAGE_TRANSFER_BIT:VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT):VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
  m->barrier(m->overlay,oldOverlay,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,srcAccess,VK_ACCESS_TRANSFER_WRITE_BIT,srcStage,VK_PIPELINE_STAGE_TRANSFER_BIT,1,cmd);
- VkBufferImageCopy upload{};upload.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};upload.imageExtent={uint32_t(overlayWidth),uint32_t(overlayHeight),1};
- vkCmdCopyBufferToImage(cmd,ob.handle,m->overlay.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&upload);
+ if(!strips.empty())vkCmdCopyBufferToImage(cmd,ob.handle,m->overlay.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,uint32_t(strips.size()),strips.data());
  m->barrier(m->overlay,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,1,cmd);
  m->overlayInitialized=true;
  m->barrier(m->finalImage(),VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,0,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,1,cmd);

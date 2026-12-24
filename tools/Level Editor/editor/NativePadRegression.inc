@@ -211,6 +211,49 @@
     require(!padPanels, "B did not come back from the panels to the map");
     require(listAt >= 0, "the panels found no list to change");
     pass("panels: " + std::to_string(controls.size()) + " controls in reading order, the D-pad walks them, left/right changes a list (control " + std::to_string(listAt) + "), B returns");
+    // The inspector's drag bars and the picture shelves, which came after the pad did. Every bar the desk shows is
+    // pushed right and left: something in its record has to move, and a push back has to put most of them back.
+    selectRecord(int(desk));
+    auto kindOf = [](HWND c) { wchar_t name[64]{}; GetClassNameW(c, name, 64); return std::wstring(name); };
+    tap(PadBack);
+    tap(PadA);
+    require(padPanels, "the panels did not open with something selected");
+    int bars = 0, pushed = 0;
+    {
+      for (size_t i = 0; i < padPanelControls().size() && i < 200; ++i) {   // asked again every time: an undo builds the whole list anew
+        if (kindOf(padPanelControls()[i]) != L"RawMetalBar") continue;
+        for (int guard = 0; padPanel != int(i) && guard < 250; ++guard) tap(PadDown);
+        const std::string before = doc.lines[desk];
+        ++bars;
+        tap(PadRight);
+        bool changed = doc.lines[desk] != before;
+        if (changed) tap(PadLB);
+        else {
+          tap(PadLeft);
+          changed = doc.lines[desk] != before;
+          if (changed) tap(PadLB);
+        }
+        pushed += changed;
+        if (doc.lines[desk] != before) throw std::runtime_error("undo did not put a drag bar's push back");
+        require(record == int(desk), "undo let go of what was selected");
+      }
+    }
+    require(bars >= 2 && pushed * 4 >= bars * 3, "the D-pad moved only " + std::to_string(pushed) + " of " + std::to_string(bars) + " drag bars");
+    tap(PadB);
+    int shelves = 0;
+    for (auto &[which, wants] : std::vector<std::pair<int, int>>{{0, NatureTool}, {1, 13}, {2, CreatureTool}}) {
+      selectRecord(-1);
+      tool = wants;
+      HWND shelf = galleries[which].grid.hwnd;
+      const int was = galleries[which].grid.selected;
+      if (galleries[which].grid.items.size() < 2) continue;
+      padPanelValue(shelf, was > 0 ? -1 : 1);
+      require(galleries[which].grid.selected != was, "the D-pad did not choose another picture on shelf " + std::to_string(which));
+      ++shelves;
+    }
+    require(shelves == 3, "only " + std::to_string(shelves) + " of the picture shelves have pictures");
+    tool = 0;
+    pass("drag bars: " + std::to_string(pushed) + " of " + std::to_string(bars) + " answer to left and right, and undo; plants, people and creatures are picked from their pictures");
 
     // A held D-pad repeats only after the delay: half a second is one press, a second and a half several.
     padLog.clear();

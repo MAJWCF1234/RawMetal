@@ -13,6 +13,12 @@ bool nearFloor(const World& world,Vec2 p,float& feet,float height){
  feet=world.supportBelow(p.x,p.y,float(World::TerrainMaxZ+1));
  return p.x>=.35f&&p.y>=.35f&&p.x<=23.65f&&p.y<=23.65f&&world.fits(p.x,p.y,feet,height);
 }
+// Every floor there is at p, top one first. (Asked only from the sky it answers with the roof, and for years nobody downstairs
+// in a building with an upstairs had a map of it.)
+template<class Each> void eachFloor(const World& world,Vec2 p,float height,const Each& each){
+ if(p.x<.35f||p.y<.35f||p.x>23.65f||p.y>23.65f)return;float top=float(World::TerrainMaxZ+1),last=1e9f;
+ for(int storey=0;storey<6;++storey){const float feet=world.supportBelow(p.x,p.y,top);if(feet<-90||feet>last-.05f)return;last=feet;top=feet-1.5f;if(world.fits(p.x,p.y,feet,height))each(feet);}
+}
 int addNode(NodeGraph& graph,Vec2 p,float feet,NodeHint hint){
  for(int i=0;i<int(graph.nodes.size());++i){
   auto&n=graph.nodes[size_t(i)];
@@ -43,15 +49,17 @@ void beginNodeGraph(NodeGraph& graph,const World& world,float height,std::span<c
   const std::array<Vec2,4> sides={{
    {s.x1-.75f,cy},{s.x2+.75f,cy},{cx,s.y1-.75f},{cx,s.y2+.75f}
   }};
-  for(auto side:sides){float feet=0;if(!nearFloor(world,side,feet,height))continue;
-   if(std::fabs(feet-s.bottom)>.45f&&std::fabs(feet)>.45f)continue;
-   addNode(graph,side,feet,NodeHint::Cover);
-  }
+  for(auto side:sides)eachFloor(world,side,height,[&](float feet){if(std::fabs(feet-s.bottom)<=.45f||std::fabs(feet)<=.45f)addNode(graph,side,feet,NodeHint::Cover);});
+ }
+ // Both sides of every door, and the sill. A two-metre lattice only finds a doorway by luck, and a room it misses is a box.
+ for(const auto&d:world.doors()){
+  const Vec2 mid=d.centre(),out=d.alongY?Vec2{1,0}:Vec2{0,1};
+  for(float step:{-.95f,0.f,.95f}){Vec2 p=mid+out*step;float feet=world.supportBelow(p.x,p.y,d.z+.5f);
+   if(p.x>=.35f&&p.y>=.35f&&p.x<=23.65f&&p.y<=23.65f&&std::fabs(feet-d.z)<.5f&&world.fits(p.x,p.y,feet,height))addNode(graph,p,feet,NodeHint::Path);}
  }
  // Coarse lattice keeps long pursuits connected when structures are sparse.
  for(int y=1;y<=22;y+=2)for(int x=1;x<=22;x+=2){
-  Vec2 p{x+.5f,y+.5f};float feet=0;if(!nearFloor(world,p,feet,height))continue;
-  addNode(graph,p,feet,NodeHint::Path);
+  const Vec2 p{x+.5f,y+.5f};eachFloor(world,p,height,[&](float feet){addNode(graph,p,feet,NodeHint::Path);});
  }
  graph.buckets.resize(graph.nodes.size());
 }

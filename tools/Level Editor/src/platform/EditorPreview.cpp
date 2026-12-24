@@ -307,14 +307,10 @@ int runEditorPreview(const EditorPreviewOptions& options){
  float pickOx=0,pickOy=0,pickOz=0,pickDx=0,pickDy=0,pickDz=0;
  auto formatPick=[&](bool held){std::ostringstream ray;ray.setf(std::ios::fixed);ray.precision(4);ray<<"PICK "<<pickSerial<<' '<<int(held)<<' '<<pickOx<<' '<<pickOy<<' '<<pickOz<<' '<<pickDx<<' '<<pickDy<<' '<<pickDz<<' '<<int((GetAsyncKeyState(VK_SHIFT)&0x8000)!=0);return ray.str();};
  auto cameraRay=[&](int px,int py,float& ox,float& oy,float& oz,float& dx,float& dy,float& dz){
-  const auto& v=scene->player();
-  const float ca=std::cos(v.angle),sa=std::sin(v.angle),cp=std::cos(v.pitch/140.f),sp=std::sin(v.pitch/140.f);
-  const float focal=Projection{float(DisplayHeight)/float(DisplayWidth)}.focal(float(DisplayWidth));
-  RECT client{};GetClientRect(window.handle(),&client);
-  const float aspect=float(std::max(1L,client.bottom))/float(std::max(1L,client.right));
-  const float nx=(px-DisplayWidth*.5f)/focal,ny=(DisplayHeight*.5f-py)/focal*aspect/(float(DisplayHeight)/DisplayWidth);
-  ox=v.pos.x;oy=v.pos.y;oz=v.z+v.eye;
-  dx=ca*cp-sa*nx-ca*sp*ny;dy=sa*cp+ca*nx-sa*sp*ny;dz=sp+cp*ny;
+  const auto& v=scene->player();RECT client{};GetClientRect(window.handle(),&client);
+  const EditorLens lens{v.pos.x,v.pos.y,v.z+v.eye,v.angle,v.pitch/140.f,Projection{float(DisplayHeight)/float(DisplayWidth)}.focal(float(DisplayWidth)),float(DisplayWidth),float(DisplayHeight),
+   float(std::max(1L,client.bottom))/float(std::max(1L,client.right))};
+  ox=lens.x;oy=lens.y;oz=lens.z;lens.ray(float(px),float(py),dx,dy,dz);
  };
  // A window the builder created is pumped on the builder's thread. Peeking
  // every message here would take that thread's input, and can close it.
@@ -407,6 +403,10 @@ int runEditorPreview(const EditorPreviewOptions& options){
   playing=play!=0&&valid;
   // Whoever is building a dark room gets to see it. Whoever is playing it does not, for about fourteen seconds.
   SoftwareRenderer::setDarkView(playing?SoftwareRenderer::DarkView::Live:SoftwareRenderer::DarkView::Off);
+  // Paint arrives while you watch: cracks run, dirt gathers, plants come up. Only in the picture somebody is building in;
+  // Play, a film, a capture and a frozen picture get the map as it ends. (RM_LIVE_PAINT=1: a hidden test wants to watch.)
+  {static const bool asked=[]{const char* v=std::getenv("RM_LIVE_PAINT");return v&&v[0]=='1';}();
+   renderer->setLivePainting(lookAnimate&&!playing&&!simulating&&((!filmOn&&options.capture.empty()&&!options.hidden)||asked));}
   // Over the shoulder in play when asked: the renderer draws her from outside only out of inspection.
   {const bool third=playing&&lookThird;if(third!=thirdShown){thirdShown=third;renderer->setEnvironmentInspection(!third);SoftwareRenderer::setThirdPerson(third);}}
   // The Animator's preview (anim.txt): "ANIM name time x y feet facing" holds that animation's pose there; "ANIM 0" none.

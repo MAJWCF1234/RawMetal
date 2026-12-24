@@ -40,7 +40,9 @@ PASSAGES = ('_arch', 'gateway', 'gate', 'doorway', 'door_frame', 'culvert', 'tun
 # so every hangar and shop was a wall. One way in is enough (no passage rule). A shut mesh stays solid by itself.
 BUILDING_BOXES = 900           # a building is bigger than an arch, and only the boxes near a body are tried
 BUILDINGS = ('ind_hall', 'ind_works', 'ind_shed', 'ind_tower', 'ind_cargo_open', 'container_open', 'gas_store', 'cottage',
-             'scrap_shack', 'scrap_foundry_shed', 'mine_entrance', 'mine_tunnel_straight', 'mine_timber_lining', 'bld_tunnel_cross')
+             'scrap_shack', 'scrap_foundry_shed', 'mine_entrance', 'mine_tunnel_straight', 'mine_tunnel_tee', 'mine_timber_lining', 'bld_tunnel_cross',
+             # two posts and a beam: people build these to walk under, and the name never said so
+             'mine_timber_set', 'mine_shoring_bay', 'mine_shield_ring')
 PASSAGE_HEIGHT = 1.4            # metres: a model lower than this is furniture, not a way through    # models whose name says they are climbed get ramps over their treads
 MAX_CELLS = 160               # per axis; a bigger model is voxelised coarser
 

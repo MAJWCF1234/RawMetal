@@ -28,7 +28,8 @@ with a clear corridor down the west side joining the rows:
               of Predator the ATRIUM: a storefront of mixed panes (GLAZING), a ragged hole
               (BREACH) with light through it, and the Growth brush's ivy, moss, creepers and grass;
               west of Physics the SHAPES: every PRIM kind in miniature, the ten newest at full
-              size, and a building of overlapping prims in four materials, its seams culled clean
+              size, and a building of overlapping prims in four materials, its seams culled clean;
+              south of Physics the WATERWORKS (waterworks.py): what is new since v1.9.18, two rooms of it
 
 Writes "custom maps/Starter Map (old).rmc" by default. The file is also the worked
 example for custom maps/GUIDE.html (tools/campaign/make_custom_map_guide.py).
@@ -89,6 +90,7 @@ MATERIALS = {0: 'default wall', 1: 'water (hidden)', 2: 'steel', 3: 'wall finish
 # Debug materials 54-80: the prototype grid colours and symbols (tools/library/debug_materials.py).
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
 import debug_materials  # noqa: E402
+import waterworks  # noqa: E402
 MATERIALS.update({debug_materials.FIRST_MATERIAL + i: name for i, (_, name) in enumerate(debug_materials.DEBUG)})
 SURFACES = ['concrete', 'pressure works', 'brick', 'clinic tile', 'lab panel', 'rock', 'corrugated', 'office plaster',
             'mine timber', 'ancient stone', 'clinic teal', 'clinic green', 'clinic maroon', 'foundry', 'pressure hall', 'gantry', 'service']
@@ -178,7 +180,7 @@ class Starter:
             tall = max((it['h'] for it in items), default=2)
             m = self.new_map('%s%s' % (title.title(), ' %d' % (n + 1) if n else ''), n, row,
                              ceiling=min(14.0, max(4.5, tall + 1.2)),
-                             surface=surface_cycle[(len(self.maps)) % len(surface_cycle)])
+                             surface=surface_cycle[len(self.maps) % min(13, len(surface_cycle))])   # thirteen finishes when these were hung
             if n == 0: self.zone(m, 0, 0, 24, 1.2, '', title)
             maps.append(m)
             return m
@@ -282,7 +284,7 @@ class Starter:
                                                 'brutal_wasteland' if m['outdoor'] else 'industrial_night',
                                                 int(north), int(south), int(west), int(east), 0, -1, 0, m.get('music', 0), spawn[2], 0, 0,
                                                 *m.get('haze', ('', '', '', '') if 'wetness' in m else ()),
-                                                *((m['wetness'],) if 'wetness' in m else ())]))
+                                                *((m['wetness'],) if 'wetness' in m else ())]) + waterworks.map_fields(m['name']))
             if m['surface'] is not None:
                 s = SURFACES.index(m['surface'])
                 out.append('SURFACE|%d|%d|%d|-1' % (i, s, s if s not in (3, 4, 10, 11, 12) else 0))
@@ -694,7 +696,41 @@ def build():
     demo_line(s, next(x for x in s.maps if x['name'] == 'Materials Hall'))
     open_house(s)
     interiors(s)
+    works(s, catalogue)         # south of Physics, on the forest's maps there (every number stays)
     return s
+
+
+def works(s, catalogue):
+    """SHOWCASE: THE WATERWORKS, in from Physics' south wall, two rooms deep: everything new since v1.9.18 (waterworks.py)."""
+
+    sized = {n: (i, *catalogue[n]) for i, n, *_ in models()}
+    physics = json.load(open(os.path.join(ROOT, 'tools', 'campaign', 'prop_physics.json')))
+    above = next(x for x in s.maps if x['name'] == 'Showcase Physics')
+    above['walls'] -= {(11, 23), (12, 23)}
+    rows = waterworks.walls(north=True, west=False)
+    rows = (*rows, waterworks.claim_walls())
+    cells = [(above['col'], above['row'] + 1), (above['col'], above['row'] + 2), (above['col'] + 1, above['row'] + 2)]
+    for n, (cell, name) in enumerate(zip(cells, ('Waterworks', 'Waterworks Yard', 'The Claim'))):
+        m = next(x for x in s.maps if (x['col'], x['row']) == cell)
+        i = m['index']
+        s.raised = [e for e in s.raised if e[0] is not m]
+        s.absolute = [e for e in s.absolute if e[0] is not m]
+        s.index = [e for e in s.index if e['map'] != i]
+        s.doors = {k: v for k, v in s.doors.items() if k[0] != i}
+        m.clear()
+        m.update(name=name, records=[], ceiling=waterworks.CEILING, surface='concrete', ambient=.3, walls=set(rows[n]), lights=False,
+                 index=i, col=cell[0], row=cell[1], outdoor=False, layers=[])
+        for other in s.maps:
+            there = (other['col'], other['row'])
+            if abs(there[0] - cell[0]) + abs(there[1] - cell[1]) == 1 and there not in cells and other is not above:
+                s.closed.add(frozenset((cell, there)))
+        k = house(s, m, *waterworks.MATERIALS)
+        room = waterworks.Room(lambda tag, *f, m=m: s.rec(m, tag, m['index'], *f), k, sized, physics)
+        if n == 0: waterworks.wet(room, north=True)
+        elif n == 1: waterworks.dry(room)
+        else: waterworks.claim(room)
+        s.index.append({'map': i, 'section': 'SHOWCASE', 'x': 12, 'y': 12, 'title': name.upper(), 'name': 'what is new since v1.9.18'})
+    s.sign(above, 12, 22.94, 3.4, 3.2, .5, 'THE WATERWORKS', 'everything new, through here', SHOW, PI)
 
 
 def prim_kinds():
@@ -1947,7 +1983,7 @@ def outdoors(s, slot, catalogue):
     # Multiplayer: deathmatch plays in this level yard. Eight spawns ring its middle (12, 12.5), 6.5 m
     # out between the ground squares, each facing the middle, on the pad (terrain walks 0.5 m over its level 0);
     # co-op starts where the campaign does.
-    s.multiplayer += ['MULTIPLAYER|deathmatch=1|coop=1|dmmap=%d|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0' % m['index']]
+    s.multiplayer += ['MULTIPLAYER|deathmatch=1|coop=1|dmmap=%d|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0' % m['index'] + waterworks.MULTIPLAYER, waterworks.SHIFT] + waterworks.shift_says()
     for k in range(8):
         a = math.radians(45 * k)
         x, y = 12 - 6.5 * math.cos(a), 12.5 - 6.5 * math.sin(a)

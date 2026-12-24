@@ -64,6 +64,13 @@ static_assert(GroundLayers==32,"scene.frag divides by this");
 // All of it. A few milliseconds, where the light takes the best part of a second.
 struct GroundMasks {WetnessMask wet;std::vector<std::uint32_t> wear,wallGrowth,roots;WeatherMasks weather;std::uint64_t stamp=0;};
 GroundMasks bakeGround(const World&,float originZ,float span);
+// The Builder's live painting: what is on screen creeps toward what was painted. The middle of a dab gets there first and
+// the rest follows, a texel at its own pace, so a crack runs, dirt gathers and a stain spreads. Wiping is quicker, as in
+// life. True while anything moved. The game never calls this: a map is loaded as it was left.
+bool growToward(std::vector<std::uint32_t>& shown,const std::vector<std::uint32_t>& target,float dt);
+// Seconds, for that and for sprouting plants. A test sets it (0 or more) and holds time in its hand.
+double& livePaintTime();
+double livePaintClock();
 // Rain on what sees the sky, outdoors (0 indoors): the map's wetness, or rainOverride when the lab
 // sets one (0 dry, 1 pouring).
 inline float& rainOverride(){static float v=-1;return v;}

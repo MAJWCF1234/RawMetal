@@ -12,6 +12,7 @@ META_CAMPAIGN_NAME: OBSERVATION RING / NORTH-EAST
 # CAMPAIGN_BASE|chunk=88|version=1.9.5|hash=124bec81962f906a315263bead48986dcdcfcf82126abafd0b16303216cd1c62
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
+FORMAT|2
 CAMPAIGN|OBSERVATION RING / NORTH-EAST|0
 
 # ==== Map 0: OBSERVATION RING / NORTH-EAST (campaign chunk 88, ENERGY TEST COMPLEX, sealed) ====
@@ -496,7 +497,7 @@ AMBIENT|0|mechanical|4.5|9.5|-999|0.36|12|0|8|8
 AMBIENT|0|metal_bang|12.5|21.5|-999|0.38|20|1|46|60
 REVERB|0|0.26|1.6
 TIMED_SEQUENCE|0|rg_clock_88|rg_clock_88_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|rg_sweep_seq|rg_sweep_contact|0|8.2|16|24|-100|100|15500|400|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|rg_sweep_seq|rg_sweep_contact|0|8.2|16|24|-100|100|19281|400|0|0|2|0.5|0.65|0
 ACTOR|0|rg_clock_88|4|1.6|0|0|0|1
 ACTOR_AI|0|0|3||1|2|6
 ACTOR_FACTION|0|0|4|rg_sweep
@@ -517,16 +518,17 @@ ACTOR_PATROL|0|1|10.4|12.2|-12|60000|3.1415927
 ACTOR_HEALTH|0|1|80|rg_sweep_b_damage|rg_sweep_b_dead
 ACTOR_KEY|0|1|0|10.4|12.2|-12|3.1415927|0|0|-1
 ACTOR_KEY|0|1|60000|10.4|12.2|-12|3.1415927|0|1|-1
-SEQUENCE_CUE|0|rg_sweep_seq|700|26|5.3|11.7|0.9|1|RADIO: Sweep Two. They're stood up behind the shutters. The visitors. All of them.|-11|rg_sweep_1
+SEQUENCE_CUE|0|rg_sweep_seq|700|26|5.3|11.7|0.9|1|RADIO: Sir, it's Sweep Two. The visitors, the tour group... they're standing behind the shutters. All of them. They're just standing there.|-11|rg_sweep_1
 SEQUENCE_CUE|0|rg_sweep_seq|6900|0|5.3|10.9|1|1||-10.7
-SEQUENCE_CUE|0|rg_sweep_seq|7400|26|5.3|11.7|0.9|1|RADIO: Contact! Visitors' rail!|-11|rg_sweep_2
-SEQUENCE_CUE|0|rg_sweep_seq|9800|26|5.3|11.7|0.9|1|INVESTIGATOR (RADIO): Then put them down. Nobody leaves the ring wearing a pass.|-11|rg_sweep_3
+SEQUENCE_CUE|0|rg_sweep_seq|10400|26|5.3|11.7|0.9|1|RADIO: They're coming over the rail! SHOOT!|-11|rg_sweep_2
+SEQUENCE_CUE|0|rg_sweep_seq|12950|26|5.3|11.7|0.9|1|INVESTIGATOR (RADIO): Then shoot them. Nobody with a visitor's pass leaves this floor.|-11|rg_sweep_3
 HAZARD|0|0|0|19|5|24|-21|-14|40||||2.7|0.6|0.6
 HAZARD|0|7|0|17|7|24|-28|-13|0
 EMITTER|0|5|19|-27.65|0.32|0.32|1.7500007|0.083333336|0.013|0.004|24|4|0.6
 CREATURE|0|7|18.4|3.3|-12|||rg_sweep_contact
 CREATURE|0|7|5|5.6|-12|||rg_sweep_contact
 PICKUP|0|1|2.2|12.9|-12
+PICKUP|0|10|20.17|12|-11.220|item=detta_beer
 CLUTTER|0|7|5.5|20.5|-28|-0.7|359|0.216|0.201|0.406|0|0|#0
 CLUTTER|0|7|3.6000004|17.6|-28|-2|359|0.216|0.201|0.406|1.5707964|0|#0
 CLUTTER|0|7|6.3999996|18.8|-28|-1.3|251|0.279|0.351|0.153|0|0|#0

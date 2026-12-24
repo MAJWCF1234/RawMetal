@@ -177,7 +177,75 @@ void setCreatureField(size_t index, const std::string &value) {
   else
     message(value.empty() ? L"An ordinary creature again: it can die." : L"A recurring animal: it cannot die, it runs and comes back. Ctrl+Z takes it back.");
 }
+// A picked guard, knocked over: how long he lies there (ACTOR_RISE). Nothing written is the game's own few seconds.
+static constexpr std::array guardRises{"", "1.5", "12", "0"};
+bool guardPicked() {
+  if (record < 0 || size_t(record) >= doc.lines.size())
+    return false;
+  const auto f = NativeDocument::fields(doc.lines[size_t(record)]);
+  if (f.size() < 4 || (f[0] != "ACTOR_KEY" && f[0] != "ACTOR_PATROL"))
+    return false;
+  bool guard = false;
+  for (auto i : doc.records("ACTOR_AI", int(number(f[1], 0))))
+    if (auto a = NativeDocument::fields(doc.lines[i]); a.size() > 3 && a[2] == f[2] && a[3] == "3")
+      guard = true;
+  if (guard)
+    for (auto i : doc.records("ACTOR", int(number(f[1], 0))))
+      if (auto a = NativeDocument::fields(doc.lines[i]); a.size() > 7 && a[7] == f[2]) {
+        const int body = int(number(a[3], 0)); // the squad's bodies and the Investigator: nobody else has learned to get up
+        return (body >= 4 && body <= 9) || body == 15;
+      }
+  return false;
+}
+std::string guardRise() {
+  const auto f = NativeDocument::fields(doc.lines[size_t(record)]);
+  for (auto i : doc.records("ACTOR_RISE", int(number(f[1], 0))))
+    if (auto a = NativeDocument::fields(doc.lines[i]); a.size() > 3 && a[2] == f[2])
+      return a[3];
+  return {};
+}
+void syncGuardRise() {
+  const auto now = guardRise();
+  SendMessageW(guardRiseList, CB_RESETCONTENT, 0, 0);
+  for (const wchar_t *text : {L"Gets up after a few seconds", L"Straight back up", L"Takes his time", L"Stays down"})
+    SendMessageW(guardRiseList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
+  int pick = -1;
+  for (size_t i = 0; i < guardRises.size(); ++i)
+    if (now == guardRises[i] || (!now.empty() && *guardRises[i] && number(now, -1) == number(guardRises[i], -2)))
+      pick = int(i);
+  if (pick < 0)
+    pick = int(SendMessageW(guardRiseList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>((L"Up after " + wide(now) + L" seconds").c_str())));
+  SendMessageW(guardRiseList, CB_SETCURSEL, pick, 0);
+}
+void setGuardRise(int choice) {
+  if (!guardPicked() || choice < 0 || choice >= int(guardRises.size()) || guardRise() == guardRises[size_t(choice)])
+    return;
+  if (!editableRecord(size_t(record))) {
+    message(L"Unlock and show this floor before editing its content.");
+    return;
+  }
+  const auto picked = doc.lines[size_t(record)];
+  const auto f = NativeDocument::fields(picked);
+  remember();
+  const auto old = doc.records("ACTOR_RISE", int(number(f[1], 0)));
+  for (auto i = old.rbegin(); i != old.rend(); ++i)
+    if (auto a = NativeDocument::fields(doc.lines[*i]); a.size() > 2 && a[2] == f[2])
+      doc.eraseRecord(*i);
+  if (choice)
+    addAuthored({"ACTOR_RISE", f[1], f[2], guardRises[size_t(choice)]});
+  record = int(std::find(doc.lines.begin(), doc.lines.end(), picked) - doc.lines.begin());
+  publish();
+  fillFields(false);
+  syncGuardRise();
+  InvalidateRect(plan, nullptr, FALSE);
+  message(choice == 3   ? L"Knock him over and he stays there, like a man who has been choked. Ctrl+Z takes it back."
+          : choice == 2 ? L"Knocked over, he lies there about twelve seconds. Ctrl+Z takes it back."
+          : choice == 1 ? L"Knocked over, he is on his feet again almost at once. Ctrl+Z takes it back."
+                        : L"Knocked over, he gets his breath back in a few seconds and comes looking for you.");
+}
 void creatureControlChanged(int id, int notification) {
+  if (id == GuardRiseList && notification == CBN_SELCHANGE)
+    setGuardRise(int(SendMessageW(guardRiseList, CB_GETCURSEL, 0, 0)));
   if (id == CreatureBodyList && notification == CBN_SELCHANGE)
     setCreatureBody(int(SendMessageW(creatureBodyList, CB_GETCURSEL, 0, 0)));
   if (id == PreyList && notification == CBN_SELCHANGE) {

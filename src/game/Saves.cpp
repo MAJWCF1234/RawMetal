@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include <optional>
 #include <thread>
 #include <chrono>
@@ -199,7 +200,7 @@ template<class A> void Game::archiveChunk(A& a,int version,int index,unsigned pa
    for(int door=0;door<doors;++door){float open=0;bool opening=false;a(open,opening);if(open<0||open>1)throw std::runtime_error("invalid door");
     // Version 24: where a hand left the leaf, and the battering it has taken.
     float rest=-1,damage=0;bool broken=false;if(version>=24){a(rest,damage,broken);if(rest>1||!(damage>=0&&damage<1e6f))throw std::runtime_error("invalid door");}
-    if(door<int(w.m_doors.size())){auto&d=w.m_doors[door];d.open=open;d.opening=opening;d.rest=rest<0?-1.f:std::min(rest,d.maxOpen);d.damage=damage;d.broken=broken&&d.breakable();}}
+    if(door<int(w.m_doors.size())){auto&d=w.m_doors[door];d.open=open;d.opening=opening;d.rest=rest<0?-1.f:std::min(rest,d.maxOpen);d.damage=damage;d.broken=broken&&(d.breakable()||d.flammable());}}
   }else for(auto&d:w.m_doors){a(d.open,d.opening);if(d.open<0||d.open>1)throw std::runtime_error("invalid door");if(version>=24)a(d.rest,d.damage,d.broken);}
  }
  if(parts&ChunkCreatures)
@@ -213,7 +214,10 @@ template<class A> void Game::archiveChunk(A& a,int version,int index,unsigned pa
  if(parts&ChunkPickups)
   // The MAC-11's box and the gun itself came with the pickups section's version 2 (t_pickupSection); a positional
   // archive or a version 1 section holds at most the 9 mm box.
-  list(c.pickups,[&](Pickup&v){vec(v.pos);a(v.kind,v.active);if(int(v.kind)>(t_pickupSection>=3?int(PickupKind::SniperAmmo):t_pickupSection>=2?int(PickupKind::MachinePistol):version>=19?int(PickupKind::HandgunAmmo):int(PickupKind::Ammo)))throw std::runtime_error("invalid pickup");});
+  {auto pickup=[&](Pickup&v){vec(v.pos);a(v.kind,v.active);if(t_pickupSection>=5)a(v.item);if(int(v.kind)>(t_pickupSection>=5?int(PickupKind::Good):t_pickupSection>=4?int(PickupKind::Medkit):t_pickupSection>=3?int(PickupKind::SniperAmmo):t_pickupSection>=2?int(PickupKind::MachinePistol):version>=19?int(PickupKind::HandgunAmmo):int(PickupKind::Ammo)))throw std::runtime_error("invalid pickup");};
+  // An old format has no word for a drink. Writing one down anyway made a save that nobody could read back, us included.
+  bool written=false;if constexpr(!A::reading)if(t_pickupSection<5){auto known=c.pickups;std::erase_if(known,[](const Pickup& v){return v.kind==PickupKind::Good;});list(known,pickup);written=true;}
+  if(!written)list(c.pickups,pickup);}
  if(parts&ChunkProps){
   // A save older than version 17 had no physics props: one written in that form leaves them out.
   std::vector<Clutter> olderClutter;
@@ -345,7 +349,18 @@ std::vector<SaveSection> Game::builtInSaveSections(){
   t_pickupSection=part==ChunkPickups?sectionVersion:0;struct Clear{~Clear(){t_pickupSection=0;}} clear;
   for(int index=0;index<count;++index)try{g.archiveChunk(a,SaveVersion,index,part);}catch(const std::exception& error){throw std::runtime_error("map "+std::to_string(index)+": "+error.what());}},version);};
  // The pickups' version 2: the MAC-11's .380 box and the MAC-11 itself (PickupKind 3 and 4); version 3: the handgun and the shotgun (5 and 6).
- chunks("world",ChunkWorld);chunks("creatures",ChunkCreatures);chunks("pickups",ChunkPickups,3);chunks("props",ChunkProps);
+ chunks("world",ChunkWorld);chunks("creatures",ChunkCreatures);chunks("pickups",ChunkPickups,5);chunks("props",ChunkProps);
+ // How long each taken pickup with a respawn= has been gone. Optional: an older build skips it, and a save without it
+ // starts the wait over. Not in "pickups": that one is core, and a newer core section makes older builds refuse the save.
+ add("pickup_clocks",false,[](Game& g,auto& a,int){
+  constexpr bool reading=std::decay_t<decltype(a)>::reading;
+  auto counting=[](const Pickup& p){return !p.active&&p.respawn>0&&p.away>0;};
+  std::vector<std::pair<int,int>> held;
+  if constexpr(!reading){for(int level=0;level<g.chunkCount();++level){const auto& list=g.m_chunks[size_t(level)].pickups;for(int i=0;i<int(list.size());++i)if(counting(list[size_t(i)]))held.push_back({level,i});}if(held.empty())return;}
+  int count=int(held.size());a(count);if(count<0||count>65536)throw std::runtime_error("invalid pickup clock count");
+  for(int k=0;k<count;++k){int level=0,index=0;float away=0;if constexpr(!reading){level=held[size_t(k)].first;index=held[size_t(k)].second;away=g.m_chunks[size_t(level)].pickups[size_t(index)].away;}
+   a(level,index,away);
+   if constexpr(reading){if(level<0||level>=g.chunkCount()||index<0||size_t(index)>=g.m_chunks[size_t(level)].pickups.size()||!(away>=0&&away<=3600))throw std::runtime_error("invalid pickup clock");g.m_chunks[size_t(level)].pickups[size_t(index)].away=away;}}});
  // Runtime changes to entities' properties (the map's named entities and their `p.` properties).
  add("entities",false,[](Game& g,auto& a,int){auto&store=g.m_saveStore.entities;if constexpr(!std::decay_t<decltype(a)>::reading)if(store.empty())return; // an empty store is not written
   int count=int(store.size());a(count);
@@ -620,7 +635,7 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
     // Elevation belongs to authored geometry, while collection belongs to the
     // save. This also upgrades old saves without changing the save format.
     auto pickup=spawn;
-    if(match>=0){pickupUsed[match]=true;pickup.active=oldPickups[match].active;}
+    if(match>=0){pickupUsed[match]=true;pickup.active=oldPickups[match].active;pickup.away=pickup.active?0:oldPickups[match].away;}
     saved.pickups.push_back(pickup);
    }
 
@@ -667,6 +682,10 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
   p.eye=std::clamp(p.eye,.1f,2.6f);p.pitch=std::clamp(p.pitch,-220.f,220.f);p.health=std::min(p.health,100.f);
   if(next.m_level<0||next.m_level>=next.chunkCount()||next.m_elapsed<0||next.m_reloadTimer<0||next.m_reloadTimer>8||p.health>100||p.pos.x<-2||p.pos.x>26||p.pos.y<-2||p.pos.y>26||p.z<-100||p.z>100||p.eye<.1f||p.eye>2.6f||std::fabs(p.pitch)>220.f||next.m_medkits<0)return refuse("player or map out of range (map "+std::to_string(next.m_level)+", health "+std::to_string(p.health)+", at "+std::to_string(p.pos.x)+","+std::to_string(p.pos.y)+","+std::to_string(p.z)+")");
   for(int i=0;i<int(next.m_itemCells.size());++i){int cell=next.m_itemCells[size_t(i)],width=i==0?4:i==2?2:1;if(cell<0||cell/6+2>5||cell%6+width>6)return refuse("invalid inventory cell");}
+  // The numbers props go by are the map's record numbers, not something to save: a prop is told its own again from where it
+  // started. Without it a power cell came back from a save as a stranger, and its charger spat it out.
+  {std::unordered_multimap<int,const Clutter*> was;for(int l=0;l<authored.chunkCount();++l)for(const auto&spawn:authored.m_chunks[l].clutter)if(spawn.model>=0&&spawn.authored)was.emplace(spawn.model,&spawn);
+   for(int l=0;l<next.chunkCount();++l)for(auto&prop:next.m_chunks[l].clutter)if(prop.model>=0&&prop.authored&&!prop.netId)for(auto [at,end]=was.equal_range(prop.model);at!=end;++at)if(sameProp(*at->second,prop)){prop.netId=at->second->netId;break;}}
   next.ensureChunk(next.m_level);auto&c=next.m_chunks[next.m_level];next.m_world=c.world;next.m_enemies=c.enemies;next.m_pickups=c.pickups;next.m_clutter=c.clutter;next.m_kills=c.kills;
   if(next.m_world.hasLift()&&!next.m_hazmat.initialized)next.m_hazmat.seed(next.m_world);
   next.updateHungSuits(0);
@@ -1317,12 +1336,17 @@ bool Game::testSaveFormat(std::ostream& report,int parts){
     const auto copy=dir/(std::to_string(++tested)+"-"+entry.path().filename().string());std::filesystem::copy_file(entry.path(),copy,ignored);
     const auto data=get(copy);const auto t0=clock::now();Game loaded;const bool ok=loaded.decodeSave(data);const std::string why=ok?std::string():lastLoadFailure();
     const int from=ok?loaded.loadedSaveVersion():0;const auto refit=ok?loaded.refitSaveFile(copy,data):SaveRefit{};const auto now=get(copy);
-    Game second;const bool again=ok&&second.decodeSave(now);const bool exact=again&&encode(second)==now;
+    Game second;const bool again=ok&&second.decodeSave(now);const auto mine=again?encode(second):std::string();
+    // A save of this format from an older build is left as it lies, so ours differs from it by whatever its sections have learned
+    // since. It still has to settle: what we write, we read back and write the same. And nothing taken comes back.
+    Game third;const bool exact=again&&(mine==now||(!refit.rewritten&&third.decodeSave(mine)&&encode(third)==mine));
+    auto taken=[](const Game& g){int n=0;for(const auto& c:g.m_chunks)for(const auto& p:c.pickups)n+=!p.active;return n;};
+    const int before=again?taken(loaded):0,after=again&&mine!=now&&exact?taken(third):before;
     const bool same=again&&second.m_level==loaded.m_level&&second.m_player.health==loaded.m_player.health&&second.m_elapsed==loaded.m_elapsed&&second.m_player.pools==loaded.m_player.pools&&
      std::equal(second.m_states.begin(),second.m_states.end(),loaded.m_states.begin(),loaded.m_states.end(),[](const StateValue&a,const StateValue&b){return a.id==b.id&&a.value==b.value;})&&
      std::equal(second.m_questItems.begin(),second.m_questItems.end(),loaded.m_questItems.begin(),loaded.m_questItems.end(),[](const QuestItemStack&a,const QuestItemStack&b){return a.id==b.id&&a.count==b.count;});
-    const bool refitted=from>=SaveVersion||(refit.rewritten&&get(refit.backup)==data);const bool good=ok&&refitted&&exact&&same;
-    std::ostringstream detail;detail<<entry.path().string()<<", "<<header(data)<<", "<<data.size()<<" -> "<<now.size()<<" bytes, map "<<loaded.m_level<<", "<<loaded.m_states.size()<<" states, "<<std::fixed<<std::setprecision(2)<<seconds(t0)<<" s"<<(why.empty()?"":", refused: "+why)<<(refit.note.empty()?"":", "+refit.note);
+    const bool refitted=from>=SaveVersion||(refit.rewritten&&get(refit.backup)==data);const bool good=ok&&refitted&&exact&&same&&before==after;
+    std::ostringstream detail;detail<<entry.path().string()<<", "<<header(data)<<", "<<data.size()<<" -> "<<now.size()<<" bytes, map "<<loaded.m_level<<", "<<loaded.m_states.size()<<" states, "<<before<<" pickups taken"<<(mine==now?"":", older sections")<<(exact?"":", NOT STABLE")<<(same?"":", NOT THE SAME GAME")<<(before==after?"":", PICKUPS CAME BACK")<<", "<<std::fixed<<std::setprecision(2)<<seconds(t0)<<" s"<<(why.empty()?"":", refused: "+why)<<(refit.note.empty()?"":", "+refit.note);
     check(good,"Real save "+entry.path().filename().string()+" (format "+std::to_string(from)+") loads, refits, re-saves byte-exact and keeps its game",detail.str());}}
   check(tested>0,"Real saves were found to test",std::to_string(tested)+" distinct saves");
   bool untouched=true;for(const auto& o:originals){untouched&=get(o.path)==o.bytes&&std::filesystem::last_write_time(o.path,ignored)==o.time;
@@ -1358,6 +1382,17 @@ bool Game::testSaveFormat(std::ostream& report,int parts){
   {Game later(campaign);const bool loaded=later.decodeSave(wrap(rebuild(data,[](std::string& name,int& version,std::uint16_t&,std::string&){if(name=="variables")version=7;return true;})));
    check(loaded&&!later.mapVariable(-1,"probe")&&later.player().health==71,"A newer layout of an optional section is skipped like an unknown one",loaded?"":lastLoadFailure());}
  }
+
+ // ---- 5b. A pickup on its way back keeps its place in the wait ----
+ {std::string text="--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|Clocks|0\nMAP|0|R|0|0|4|12|0|0|4|0.6|industrial_night|0|0|0|0|0|-1|0|0|0\nLAYER|0|0|Floor|0|0\n";
+  for(int y=0;y<24;++y)text+="ROW|0|0|"+std::to_string(y)+"|"+std::string(24,'.')+"\n";
+  const auto timed=loadCustomCampaignText(text+"PICKUP|0|0|5|5|respawn=10\nPICKUP|0|0|7|5\n--- CUSTOM_CAMPAIGN_DATA_END ---\n","clocks.rmc");
+  Game g(timed);const auto untouched=encode(g);for(auto& p:g.m_pickups)p.active=false;auto run=[](Game& of,float s){for(int i=0,n=int(std::lround(s*20));i<n;++i)of.restockPickups(.05f,0,true);};
+  run(g,4);const auto bytes=encode(g);Game back(timed);const bool loaded=back.decodeSave(bytes);
+  check(loaded&&has(bytes,"pickup_clocks")&&!has(untouched,"pickup_clocks")&&encode(back)==bytes,"Pickup clocks are written only while one is counting, and round-trip",loaded?"":lastLoadFailure());
+  if(loaded){run(back,5.5f);const bool gone=!back.m_pickups[0].active;run(back,1);check(gone&&back.m_pickups[0].active&&!back.m_pickups[1].active,"A 10 s pickup saved after 4 s is back 6 s after the load; one without a time stays gone");}
+  Game old(timed);const bool without=old.decodeSave(wrap(rebuild(bytes,[](std::string& name,int&,std::uint16_t&,std::string&){return name!="pickup_clocks";})));
+  if(without)run(old,9);const bool waits=without&&!old.m_pickups[0].active;if(without)run(old,1.2f);check(waits&&old.m_pickups[0].active,"A save from before the clocks starts the wait over",without?"":lastLoadFailure());}
 
  // ---- 6. The section API: the entity and variable stores, a registered section, the physics hook ----
  {Game g(campaign);const auto plain=encode(g);
@@ -1406,7 +1441,7 @@ bool Game::testSaveFormat(std::ostream& report,int parts){
    auto camp=regression::campaign(map);Game cloth(camp);cloth.stepCloth(1.f/60);
    std::vector<Point3> before,shoved,after;int cols=0,rows=0;float bead=0;
    const bool built=cloth.clothCount()>=1&&cloth.clothBeads(0,before,cols,rows,bead)&&!before.empty();
-   if(built){cloth.shootCloth({8,8,2.2f},{8,8,.4f});for(int i=0;i<30;++i)cloth.stepCloth(1.f/60);cloth.clothBeads(0,shoved,cols,rows,bead);}
+   if(built){const Point3 at=before[size_t(rows/2*cols+cols/2)];cloth.shootCloth({at.x,at.y-2,at.z},{at.x,at.y+2,at.z});for(int i=0;i<8;++i)cloth.stepCloth(1.f/60);cloth.clothBeads(0,shoved,cols,rows,bead);}
    float drift=0;if(built&&shoved.size()==before.size())for(size_t i=0;i<before.size();++i){const auto d=shoved[i]-before[i];drift=std::max(drift,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));}
    const auto bytes=built?encode(cloth):std::string();Game back(camp);const bool ok=built&&back.decodeSave(bytes);if(ok){back.stepCloth(0);back.clothBeads(0,after,cols,rows,bead);}
    float err=1e9f;if(ok&&after.size()==shoved.size()){err=0;for(size_t i=0;i<after.size();++i){const auto d=after[i]-shoved[i];err=std::max(err,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));}}

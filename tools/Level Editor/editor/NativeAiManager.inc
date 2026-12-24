@@ -7,6 +7,7 @@
   int aiPadTyping = 0, aiPadCharacter = 0;
   int aiChipLine = -1, aiChipField = -1;
   int aiPadChip = 0;
+  bool aiPadForced = false;   // the self-test drives the pad while another program is in front
   std::vector<std::string> aiChipOptions;
   bool aiChipListed = false;   // the setting open now is picked from a fixed list (aiChoices)
   unsigned long long aiTraceSerial = 0;
@@ -30,7 +31,10 @@
     L"✦ Lights & sound  /  Fake voice", L"● Player  /  When everyone enters",
     L"♥ Companion  /  Make it a companion", L"♥ Companion  /  Make it a part",
     L"♥ Companion  /  Only while it is working", L"♥ Companion  /  Give it an order",
-    L"♥ Companion  /  It says", L"♥ Companion  /  Wreck it"
+    L"♥ Companion  /  It says", L"♥ Companion  /  Wreck it",
+    L"● Player  /  If they mostly run", L"● Player  /  If they mostly creep",
+    L"● Player  /  If they hide in lockers", L"● Player  /  If their torch is on",
+    L"✦ Lights & sound  /  Lure it to whoever is alone"
   };
 
   HWND aiControl(int id) const { return GetDlgItem(aiManagerWindow, id); }
@@ -478,23 +482,38 @@
       if (const auto name = aiNamed(line, "editortarget"); !name.empty()) return wide(name);
     }
     if (auto name = aiCompanionState(state); !name.empty()) return name;
+    for (const auto &[tail, says] : {std::pair<const char *, const wchar_t *>{"_runs", L"How much they run"}, {"_creeps", L"How much they creep"},
+                                     {"_hides", L"How much they hide in lockers"}, {"_torch", L"How much their torch is on"}})
+      if (state.starts_with("director") && state.ends_with(tail)) return says;
     auto name = wide(state);
     std::replace(name.begin(), name.end(), L'_', L' ');
     return name;
   }
-  // The settings that can only be one of a known set are picked, never typed: what a lamp does, which
-  // sound plays (the bank's one-off sounds; a loop would never end) and where it comes from.
+  // The settings that can only be one of a known set are picked, never typed: whose lamps change (a Director's:
+  // the engine changes the lamps in its zone) and how, which sound plays (the bank's one-off sounds; a loop
+  // would never end) and where it comes from.
   using AiChoice = std::pair<std::string, std::wstring>;   // what the record holds, what the list says
   std::vector<AiChoice> aiChoices(const std::vector<std::string> &f, int field) const {
     if (f.size() == 6 && f[0] == "SCRIPT_ACTION" && f[3] == "STATE" && field == 5)
       for (const auto &one : aiCompanions())
         if (f[4] == one.orders) return {{"1", L"Follow"}, {"2", L"Stay here"}, {"3", L"Watch your back"}};
     if (f.size() < 7 || f[0] != "SCRIPT_ACTION") return {};
+    if (f[3] == "LIGHTS" && field == 4) {
+      std::vector<AiChoice> zones;
+      for (auto line : doc.records("AI", map)) {
+        const auto director = NativeDocument::fields(doc.lines[line]);
+        if (director.size() > 2)
+          zones.push_back({decoded(director[2]),
+                           L"Lamps of " + aiLabel(line, L"Director " + std::to_wstring(zones.size() + 1))});
+      }
+      return zones;
+    }
     if (f[3] == "LIGHTS" && field == 5)
       return {{"normal", L"Normal"}, {"flicker", L"Flicker"}, {"dark", L"Dark"}, {"red", L"Emergency red"}};
     if (f[3] == "NOISE" && field == 6)
       return {{"behind", L"Behind the player"}, {"ahead", L"Ahead of the player"},
-              {"lead", L"Where you were last heard"}, {"haunt", L"Where you are heard most"}};
+              {"lead", L"Where you were last heard"}, {"haunt", L"Where you are heard most"},
+              {"nook", L"Where you hide most"}, {"alone", L"Whoever is on their own"}};
     if (f[3] == "NOISE" && field == 4) {
       std::vector<AiChoice> sounds;
       const auto current = decoded(f[4]);
@@ -527,6 +546,7 @@
     }
     if (f.size() < 6 || f[0] != "SCRIPT_ACTION") return {};
     if (f[3] == "NOISE" && f.size() > 6) return {{4, aiChoiceLabel(f, 4)}, {6, aiChoiceLabel(f, 6)}};
+    if (f[3] == "LIGHTS" && f.size() > 6) return {{4, aiChoiceLabel(f, 4)}, {5, aiChoiceLabel(f, 5)}};
     if (f[3] == "STATE")
       for (const auto &one : aiCompanions()) {
         if (f[4] == one.orders) return {{-4, wide(one.name)}, {5, aiChoiceLabel(f, 5)}};
@@ -537,7 +557,6 @@
       const int field = aiTargetKind(f,target) ? -3 : -4;
       if (f[3]=="LATER"&&f.size()>6) return {{field,wide(target)},{6,wide(f[6])+L" s"}};
       if (f[3]=="STATE"&&target!="Vent fans") return {{field,wide(target)},{5,f[5]=="1"?L"On":L"Off"}};
-      if (f[3]=="LIGHTS"&&f.size()>6) return {{field,wide(target)},{5,aiChoiceLabel(f,5)}};
       return {{field,wide(target)}};
     }
     if (f[3] == "STATE") {
@@ -547,7 +566,6 @@
     }
     if (f[3] == "MESSAGE") return {{4, wide(decoded(f[4]))}, {5, wide(f[5]) + L" s"}};
     if (f[3] == "LATER" && f.size() > 6) return {{6, wide(f[6]) + L" s"}};
-    if (f[3] == "LIGHTS" && f.size() > 6) return {{5, aiChoiceLabel(f, 5)}};
     return {};
   }
   // Chips sit on the block's one line, straight after its sentence; drawing and clicking share these.
@@ -612,7 +630,7 @@
         const auto target=NativeDocument::fields(doc.lines[record]);
         const bool raw=fields[3]=="RAW";
         const size_t flag=std::string_view(kind)=="DOOR"?11:std::string_view(kind)=="CREATURE"?8:
-                          std::string_view(kind)=="TERMINAL"?9:target.size()>=2?target.size()-2:0;
+                          std::string_view(kind)=="TERMINAL"?9:std::string_view(kind)=="AMBIENT"?11:target.size()>=2?target.size()-2:0;
         const auto wake=std::string_view(kind)=="FIXTURE"?aiNamed(record,"skinbot.wake"):std::string{};
         if (!raw&&wake.empty()&&(flag>=target.size()||target[flag].empty()||std::string_view(kind)=="FIXTURE")) {++at;continue;}
         const auto label=aiLabel(record,plainKind(kind)+L" "+std::to_wstring(at+1));
@@ -642,10 +660,21 @@
       if (index < 0 || size_t(index) >= aiChipOptions.size()) return;
       auto fields = NativeDocument::fields(doc.lines[size_t(aiChipLine)]);
       const auto &value = aiChipOptions[size_t(index)];
-      if (size_t(aiChipField) >= fields.size() || fields[size_t(aiChipField)] == value) return;
+      if (size_t(aiChipField) >= fields.size() || fields[size_t(aiChipField)] == value) {
+        // Nothing to change: still close the list, or a controller stays inside it.
+        aiChipLine = -1;
+        for (int id : {AiTarget, AiChipApply}) ShowWindow(aiControl(id), SW_HIDE);
+        SetFocus(aiControl(AiSteps));
+        return;
+      }
+      auto named = NativeDocument::named(doc.lines[size_t(aiChipLine)]);
+      // A lamp nickname written for the old Director would now name the wrong lamps.
+      const bool lamps = fields[3] == "LIGHTS" && aiChipField == 4;
+      if (lamps) std::erase_if(named, [](const auto &pair) { return pair.first == "editortarget"; });
       fields[size_t(aiChipField)] = value;
       remember();
-      doc.replace(size_t(aiChipLine), fields);
+      if (lamps) doc.replaceNamed(size_t(aiChipLine), fields, named);
+      else doc.replace(size_t(aiChipLine), fields);
       aiManagerChanged();
       return;
     }
@@ -694,7 +723,8 @@
         if (encoded != "normal" && encoded != "flicker" && encoded != "dark" && encoded != "red")
           throw std::runtime_error("Use normal, flicker, dark or red.");
       } else if (action == "NOISE") {
-        if (encoded != "behind" && encoded != "ahead") throw std::runtime_error("Use behind or ahead.");
+        if (encoded != "behind" && encoded != "ahead" && encoded != "lead" && encoded != "haunt" && encoded != "nook" && encoded != "alone")
+          throw std::runtime_error("Use behind, ahead, lead, haunt, nook or alone.");
       } else if (action == "LATER" || (action == "MESSAGE" && aiChipField == 5)) {
         size_t tail = 0;
         const float seconds = std::stof(encoded, &tail);
@@ -1103,6 +1133,20 @@
       block = action({"STATE", one.wrecked, "1"});
       break;
     }
+    case 22: case 23: case 24: case 25: {
+      auto directors = doc.records("AI", map);
+      const int owner = aiListRecord(AiOwners);
+      if (owner < 0 || std::find(directors.begin(), directors.end(), size_t(owner)) == directors.end())
+        throw std::runtime_error("Pick the Director that has been watching them.");
+      int count = 0;
+      for (auto line : doc.records("SCRIPT_REQUIRE", map))
+        if (NativeDocument::fields(doc.lines[line])[2] == rule) ++count;
+      if (count >= 8) throw std::runtime_error("A rule can have eight conditions.");
+      static constexpr const char *habits[] = {"_runs", "_creeps", "_hides", "_torch"};
+      block = {"SCRIPT_REQUIRE", mi, rule, NativeDocument::fields(doc.lines[size_t(owner)])[2] + habits[choice - 22], ">=", "50"};
+      break;
+    }
+    case 26: block = action({"NOISE", "metal_drag", "0.6", "alone", "22"}); break;
     default: return;
     }
     remember();
@@ -1378,16 +1422,79 @@
     verifyAiPickLists(folder);
     verifyAiCompanions(folder);
   }
+  void aiPickRow(size_t line) {
+    const int rows = int(SendMessageW(aiControl(AiSteps), LB_GETCOUNT, 0, 0));
+    for (int row = 0; row < rows; ++row) {
+      SendMessageW(aiControl(AiSteps), LB_SETCURSEL, row, 0);
+      if (aiListRecord(AiSteps) == int(line)) return;
+    }
+    throw std::runtime_error("The graph has no row for that block");
+  }
+  // The pad's own buttons: A opens a lamp list, down moves, A applies, B leaves one alone.
+  void verifyAiPickPad(const fs::path &folder) {
+    std::ofstream report(folder / L"pick-lists.txt", std::ios::app);
+    ShowWindow(aiManagerWindow, SW_SHOW);
+    aiPadForced = true;
+    int frame = 0;
+    size_t line = 0;
+    for (auto record : doc.records("SCRIPT_ACTION", 0))
+      if (NativeDocument::fields(doc.lines[record])[3] == "LIGHTS") line = record;
+    refreshAiManager();
+    aiPickRow(line);
+    auto press = [&](WORD button) {
+      PadSample sample{};
+      padStep(sample, .016f);
+      sample.buttons = button;
+      padStep(sample, .016f);
+      sample.buttons = 0;
+      padStep(sample, .016f);
+      wchar_t name[32];
+      swprintf_s(name, L"pad-%02d.bmp", ++frame);
+      captureEditorWindow(folder / name, aiManagerWindow);
+    };
+    const auto start = doc.text();
+    HWND combo = aiControl(AiTarget);
+    aiManagerFocus = 3;   // the rule's blocks
+    aiPadChip = 0;
+    press(PadA);
+    if (!IsWindowVisible(combo) || SendMessageW(combo, CB_GETCOUNT, 0, 0) != 2)
+      throw std::runtime_error("Pad A did not open the lamp list");
+    press(PadDown);
+    press(PadA);
+    if (NativeDocument::fields(doc.lines[line])[4] != "back_rooms")
+      throw std::runtime_error("Pad did not pick the second Director's lamps");
+    press(PadLB);
+    if (doc.text() != start) throw std::runtime_error("Pad undo did not restore the lamps");
+    aiPickRow(line);
+    aiManagerFocus = 3;
+    aiPadChip = 0;
+    press(PadA);
+    press(PadDown);
+    press(PadB);
+    if (IsWindowVisible(combo) || doc.text() != start) throw std::runtime_error("Pad B did not leave the list alone");
+    aiPadChip = 0;
+    press(PadA);
+    press(PadA);   // the value already set
+    if (IsWindowVisible(combo) || doc.text() != start) throw std::runtime_error("Pad stayed stuck in the list");
+    aiPadForced = false;
+    report << "PAD: A opens, D-pad moves, A picks, LB undoes, B leaves, same value closes\n";
+  }
   // The lamp and sound settings are picked from lists: every choice a list offers is one the engine loads.
   void verifyAiPickLists(const fs::path &folder) {
     const auto before = doc.text();
     const std::string event = NativeDocument::fields(doc.lines[doc.records("SCRIPT_EVENT", 0).front()])[2];
     const std::string director = NativeDocument::fields(doc.lines[doc.records("AI", 0).front()])[2];
+    doc.add({"AI", "0", "back_rooms", "director", "0", "0", "24", "24", "-100", "100"});
+    const auto second = doc.records("AI", 0).back();
+    doc.replaceNamed(second, NativeDocument::fields(doc.lines[second]), {{"editorlabel", "Back Rooms Director"}});
     doc.add({"SCRIPT_ACTION", "0", event, "LIGHTS", director, "flicker", "2"});
+    const auto lampLine = doc.records("SCRIPT_ACTION", 0).back();
+    doc.replaceNamed(lampLine, NativeDocument::fields(doc.lines[lampLine]), {{"editortarget", "Hall lamps"}});
     doc.add({"SCRIPT_ACTION", "0", event, "NOISE", "metal_drag", "1", "behind", "10"});
     aiManagerChanged();
     struct Pick { const char *kind; int field; const wchar_t *choose; const char *wrote; const wchar_t *shot; };
-    const Pick picks[] = {{"LIGHTS", 5, L"Emergency red", "red", L"pick-lamp.bmp"},
+    const Pick picks[] = {{"LIGHTS", 4, L"Lamps of Back Rooms Director", "back_rooms", L"pick-which-lamps.bmp"},
+                          {"LIGHTS", 5, L"Emergency red", "red", L"pick-lamp.bmp"},
                           {"NOISE", 4, nullptr, nullptr, L"pick-sound.bmp"},
                           {"NOISE", 6, L"Ahead of the player", "ahead", L"pick-where.bmp"}};
     for (const auto &pick : picks) {
@@ -1434,7 +1541,14 @@
       // The list itself, dropped open, for the same choice.
       SendMessageW(combo, CB_SHOWDROPDOWN, TRUE, 0);
       if (COMBOBOXINFO info{sizeof(info)}; GetComboBoxInfo(combo, &info) && info.hwndList)
-        captureEditorWindow(folder / (std::wstring(L"list-") + pick.shot), info.hwndList);
+        {
+          captureEditorWindow(folder / (std::wstring(L"list-") + pick.shot), info.hwndList);
+          RECT popup{}, owner{};
+          GetWindowRect(info.hwndList, &popup);
+          GetWindowRect(aiManagerWindow, &owner);
+          std::ofstream(folder / (std::wstring(L"list-") + pick.shot + L".at"))
+              << popup.left - owner.left << ' ' << popup.top - owner.top;
+        }
       SendMessageW(combo, CB_SHOWDROPDOWN, FALSE, 0);
       SendMessageW(combo, CB_SETCURSEL, choose, 0);
       const auto unchanged = doc.text();
@@ -1445,7 +1559,27 @@
           << pick.kind << " field " << pick.field << ": " << count << " choices, every one loads; picked " << expected << '\n';
       aiManagerCommand(AiUndo, 0);
       if (doc.text() != unchanged) throw std::runtime_error("Undo did not restore the setting");
+      if (pick.field == 4 && pick.kind == std::string_view("LIGHTS")) {
+        aiManagerCommand(AiRedo, 0);
+        if (!aiNamed(line, "editortarget").empty()) throw std::runtime_error("The old lamp nickname stayed");
+        aiManagerCommand(AiUndo, 0);
+        if (aiNamed(line, "editortarget") != "Hall lamps") throw std::runtime_error("Undo lost the lamp nickname");
+      }
     }
+    verifyAiPickPad(folder);
+    // A switched-off sound's picker offers only sounds that have a switch to set.
+    doc.add({"AMBIENT", "0", "fan_large", "5", "5", "0", "0.5", "8"});
+    doc.add({"AMBIENT", "0", "fan_large", "9", "9", "0", "0.5", "8", "0", "0", "0", "pumps_on", "0"});
+    doc.add({"SCRIPT_ACTION", "0", event, "STATE", "pumps_on", "1"});
+    const auto fanLine = doc.records("SCRIPT_ACTION", 0).back();
+    doc.replaceNamed(fanLine, NativeDocument::fields(doc.lines[fanLine]), {{"editortarget", "Vent fans"}});
+    refreshAiManager();
+    aiPickRow(fanLine);
+    aiBeginChip(0);
+    if (aiChipOptions != std::vector<std::string>{"pumps_on"})
+      throw std::runtime_error("The sound picker offered a sound that has no switch");
+    std::ofstream(folder / L"pick-lists.txt", std::ios::app) << "AMBIENT picker: only the switched sound offered\n";
+    aiChipLine = -1;
     doc.loadText(before);
     refreshAiManager();
   }

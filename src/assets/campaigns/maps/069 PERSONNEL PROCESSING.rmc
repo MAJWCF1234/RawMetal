@@ -432,17 +432,17 @@ ACTOR_PATROL|0|0|1.9|6.75|-12|60000|1.5707964
 ACTOR_HEALTH|0|0|60|rf_proc_private_damage|rf_proc_private_dead
 ACTOR_KEY|0|0|0|1.9|6.75|-12|1.5707964|0|0|-1
 ACTOR_KEY|0|0|60000|1.9|6.75|-12|1.5707964|0|1|-1
-DIALOGUE|0|proc_hello|WOUNDED CLEANUP PRIVATE|Don't. I'm not going to shoot you. I can't lift it.|proc_hello
+DIALOGUE|0|proc_hello|WOUNDED CLEANUP PRIVATE|Don't shoot. I'm not going to hurt you. I can't even lift the thing.|proc_hello
 DIALOGUE_REPLY|0|proc_hello|Who's giving your orders down here?|proc_who||1|rf_proc_heard||
 DIALOGUE_REPLY|0|proc_hello|Where is this Investigator now?|proc_admin|rf_proc_heard|1|rf_proc_hint||
 DIALOGUE_REPLY|0|proc_hello|What happened to your squad?|proc_squad||1|||
 DIALOGUE_REPLY|0|proc_hello|Where's Administration?|proc_admin||1|rf_proc_heard||
 DIALOGUE_REPLY|0|proc_hello|I'll leave you be.|||1|||
-DIALOGUE|0|proc_who|WOUNDED CLEANUP PRIVATE|The Investigator. Company man. Came down the service lift at three forty, and every radio's been his since. He doesn't count us. He counts what we've seen.|proc_who
+DIALOGUE|0|proc_who|WOUNDED CLEANUP PRIVATE|They call him the Investigator. The company sent him down at twenty to four, and we all answer to him now. He's here to get rid of anyone who saw what happened.|proc_who
 DIALOGUE_REPLY|0|proc_who|Back.|proc_hello||1||rf_proc_heard=1|
-DIALOGUE|0|proc_squad|WOUNDED CLEANUP PRIVATE|Booth sweep at Medical. He said treat them as exposed. They were nurses. I stopped following orders about then. So did my leg.|proc_squad
+DIALOGUE|0|proc_squad|WOUNDED CLEANUP PRIVATE|He told us to clear out Medical. He said they were exposed. They were nurses. I wouldn't do it. So my own squad shot me in the leg.|proc_squad
 DIALOGUE_REPLY|0|proc_squad|Back.|proc_hello||1|||
-DIALOGUE|0|proc_admin|WOUNDED CLEANUP PRIVATE|West. The clearance desk's in there. He was in Records an hour ago, reading cards. Looking for somebody.|proc_admin
+DIALOGUE|0|proc_admin|WOUNDED CLEANUP PRIVATE|Administration's through the west door. An hour ago he was in there, going through the staff cards. He's looking for one person. I don't know who.|proc_admin
 DIALOGUE_REPLY|0|proc_admin|Thanks.|||1||rf_proc_hint=1|
 EMITTER|0|5.6|16.8|-8.84|0|0|0|0.5|0.008|0|2|6
 EMITTER|0|20.2|22.71|-10.71|0|0|0|0.5|0.008|0|1|6
@@ -454,6 +454,7 @@ PICKUP|0|2|8.95|7.35|-11.37
 PICKUP|0|2|15.05|8.45|-11.37
 PICKUP|0|0|21.1|21.62|-12
 PICKUP|0|2|1.9|17.9|-12
+PICKUP|0|10|15.65|17.33|-11.250|item=bandage
 CLUTTER|0|7|9|4.4|-12|-0.3|59|0.5|0.5|0.62|0|0|#0
 CLUTTER|0|7|13.7|6.4|-11.71|-0|347|0.55|0.55|0.55|0|0|#0
 CLUTTER|0|7|13.7|7.6|-12|-0|346|0.5|0.5|0.25|0|0|#0

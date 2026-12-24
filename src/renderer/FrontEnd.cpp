@@ -26,7 +26,7 @@ const char* weaponWord(int weapon){return weapon==1?"SHOTGUN":weapon==2?"9MM":we
 std::string upper(std::string s){for(auto& c:s)c=char(std::toupper(static_cast<unsigned char>(c)));return s;}
 }
 
-const char* SoftwareRenderer::titleBuild(){return "V1.9.18  CHAPTER 1";}   // the build line on the title and every menu
+const char* SoftwareRenderer::titleBuild(){return "V1.9.19  CHAPTER 1";}   // the build line on the title and every menu
 void SoftwareRenderer::drawTitle(const Game& game){
  static unsigned tick=0;++tick;const bool blink=(tick/30)%2==0;
  if(!hardwarePresentsWindow()){const float exposure=titleExposure(game);for(auto&p:m_pixels)p=shade(p,exposure);}
@@ -327,10 +327,10 @@ void SoftwareRenderer::drawPauseMenu(const Game& game){
  if(match)studyPlate(net::modeName(game.matchView().mode),"Multiplayer","Clock running","Match options",keys);
  else studyPlate(place.c_str(),"Single player","On hold","Paused",keys);
  const int rows=PauseMenuLayout::rows(match);
- static const char* labels[]={"RESUME","SETTINGS","SAVE GAME","LOAD GAME","RESTART","QUIT TO TITLE"};
+ static const char* labels[]={"RESUME","SETTINGS","SAVE GAME","LOAD GAME","PHOTO MODE","RESTART","QUIT TO TITLE"};
  const int armed=game.menuArmed();
  for(int row=0;row<rows;++row){
-  std::string label=match?(row==0?"RESUME":row==1?"SETTINGS":row==2?"JOIN CODE":"LEAVE MATCH"):labels[row];
+  std::string label=match?(row==0?"RESUME":row==1?"SETTINGS":row==PauseMatchPhoto?"PHOTO MODE":row==PauseMatchCode?"JOIN CODE":"LEAVE MATCH"):labels[row];
   if(armed==row)label=row==PauseRestart?"RESTART: AGAIN":"QUIT: AGAIN";
   char index[4];std::snprintf(index,sizeof index,"%02d",row+1);
   std::string code;if(match&&row==PauseMatchCode)code=game.matchView().joinCode.empty()?"------":game.matchView().joinCode;

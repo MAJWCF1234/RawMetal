@@ -67,6 +67,9 @@ player jump/crouch gravity (`vv`/`grounded`/`crouched`): crouch under low
 clearance, defensive cover, or a crouched followed player; hop ledges up to
 ~1.05 m when the walk step cannot.
 
+The lattice covers every floor of a map, not only the top one, and puts a point on both sides of every
+door. (Until v1.9.19 it only saw the top floor, so nobody under an upstairs could plan a route.)
+
 `GuardCtx` and `friendly/Mind.h` (`CivilianMindView`) expose typed accessors
 over the same `friendlyKey` save keys. Creature schedule fields on `Enemy`
 remain ephemeral and rebuild after load.

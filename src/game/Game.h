@@ -55,6 +55,7 @@ struct LoadJob;
 constexpr int DisplayWidth=640,DisplayHeight=360;
 // Zero denotes an older animation bank whose legacy simulation clocks remain valid.
 float cleanupAnimationDuration(ActorVisual visual,int clip);
+Point3 cleanupPelvis(ActorVisual visual,int clip,float phase);   // where the clip has his hips, in the mesh's metres
 int guardTreatmentDuration(const ActorTrack& track);
 
 
@@ -134,10 +135,13 @@ struct Enemy {
     Vec2 hideAt{};bool hideSet=false;int fades=0;
     // The Pointer's, not archived: going to a light (on all fours) and not to a noise (upright), the light, where it has
     // worked out it can stand, and how long it remembers being lit, so it roars at the first light and not at every one.
+    float ponder=0;int cameFrom=-1,wentTo=-1;bool mulled=false;   // a DECISION: seconds until it thinks again, the point it left, the CHOICE it took
     bool lure=false;Vec2 lureAt{},lureStand{};float lureStandZ=0,lureClock=0,litMemory=0;
     // No route to its goal: it ambles a cell at a time instead of re-planning
     // every frame. Not archived.
     bool lostPath=false;
+    // PropUse.cpp, not archived: what it has in its hands and for how long, and how soon it will want another.
+    int liftProp=-1,liftModel=-1;float liftClock=0,propRest=0,clearRest=0,propGrace=0,propWish=0;
     // Presentation transitions are rebuilt after loading; gameplay clocks stay authoritative.
     int visualClip=-1,previousVisualClip=0;float visualPhase=0,previousVisualPhase=0,visualTransition=1;
     // Ephemeral MaintainSchedule mind. Rebuilt from state after load; not archived.
@@ -147,6 +151,11 @@ struct Enemy {
     // The locker it knows its prey is shut in (fixture+1), and the stun after
     // being thrown off those doors (LockerCapture.cpp). Not archived.
     int lockerHunt=0;float lockerStun=0;
+    // Where it has thought of looking since it last had somebody (Habits.cpp): how many places, the locker it is on its way
+    // to and the last two it tried, which way they were going, how long it has stood here wondering. Not archived.
+    int hunches=0,hunchLocker=-1;std::array<int,2> hunchTried{-1,-1};Vec2 hunchTrail{};float hunchWait=0;
+    // Going round the other side while its partner makes the noise (Game::goRound): the cells left to walk, and for how long.
+    std::vector<Vec2> round;Vec2 roundFor{};float roundLeft=0,roundRest=0;
     StateId wakeState=0;      // Dormant, blind and deaf until this state is set or it is hurt.
     float homeZ=-999;         // The floor it walks back to; -999 (an older save) uses its last known floor.
     float scale=1;            // Authored size: its body, hull and reach grow with it.
@@ -218,6 +227,9 @@ struct Pickup {
     Kind kind = Kind::Health;
     bool active = true;
     float z = -999;
+    float respawn = 0; // the map's seconds until it is back once taken; 0 never
+    StateId item = 0;  // which one, for a Good
+    float away = 0;    // seconds since it was taken
 };
 enum class GuardState {Patrol,Suspicious,Investigate,Search,Alert};
 // step: a footstep, heard however far its floor and gait carry it (Game::stepHeard).
@@ -322,8 +334,13 @@ struct Clutter {
  // Held where it was put: anchored, or frozen (a named prop's `frozen` property, which a script
  // may clear). Game::refreshPinnedClutter sets it each step; the solver leaves it be.
  bool pinned=false;
+ // A power cell standing in its socket (Operations.cpp): held like a pinned prop, but a hand can take it out again.
+ bool seated=false;
+ float blowCap=0;   // a creature threw it: the most it may do to a person, or every crate is a kill. 0 once it lands
  // Liquid in it (Liquids.h: a bottle's water, oil or chemical, its sloshing surface, a hole): saved in the "liquids" section.
  liquid::State liquid;
+ std::vector<Dent> dents;   // where it has been hit (Dents.cpp), in its own frame, metres from its middle
+ bool bends()const;float sheet()const;
  heat::State heat;   // how hot it is, whether it burns and how much of it is left (Heat.h)
  // A match's name for it (docs/Systems/multiplayer.md "Props"): (map+1)<<16 | its CLUTTER record+1 for an
  // authored prop (seedClutter, the same on every machine), (map+1)<<16 | 0x8000+n for one the host spawned,
@@ -459,10 +476,18 @@ struct MenuLayout {
 // PAUSE (SettingsMenu.cpp; drawn by renderer/FrontEnd.cpp) in the title's language: grouped rows from X,Y. Out of a
 // match: RESUME, SETTINGS | SAVE GAME, LOAD GAME | RESTART, QUIT TO TITLE. In a match: RESUME, SETTINGS | JOIN CODE |
 // LEAVE MATCH. rowY and rowAt are shared by the pointer and the renderer.
-enum PauseRow:int{PauseResume=0,PauseSettings=1,PauseSave=2,PauseLoad=3,PauseRestart=4,PauseQuit=5,PauseMatchCode=2,PauseMatchLeave=3};
+enum PauseRow:int{PauseResume=0,PauseSettings=1,PauseSave=2,PauseLoad=3,PausePhoto=4,PauseRestart=5,PauseQuit=6,PauseMatchPhoto=2,PauseMatchCode=3,PauseMatchLeave=4};
+// A place for the camera and how long until the next (Photo.cpp). Radians; zoom 1 is the game's own lens; cut: it is just there.
+// One thing's dents as the host tells them: a prop by its name, or a door by its place in the map.
+struct DentsTold{bool door=false;std::uint32_t id=0;std::vector<Dent> dents;};
+struct CameraKey{Point3 at{};float angle=0,pitch=0,zoom=1,seconds=0;bool cut=false;};
+// Photo mode, while it is open. soft: how blurred the background is (0-2). settle: opened this frame.
+struct PhotoMode{bool on=false,settle=false,help=true,her=true,shoot=false,playing=false;int soft=0;CameraKey now;float zoomTo=1,clock=0,saidFor=0;Point3 drift{};std::vector<CameraKey> marks;std::string said;InputState last{};};
+// A map's own shots, while they have the screen.
+struct ShotRun{bool on=false,bars=true;int level=-1;float time=0,length=0;std::vector<CameraKey> keys;};
 struct PauseMenuLayout {
  static constexpr int X=85,Y=251,Width=500,RowHeight=56,Step=61,Gap=7;   // study pixels; the last row stands off by Gap
- static constexpr int rows(bool match){return match?4:6;}
+ static constexpr int rows(bool match){return match?5:7;}
  static constexpr int rowY(int row,bool match){return Y+row*Step+(row==rows(match)-1?Gap:0);}
  static constexpr int rowAt(int y,bool match){for(int r=0;r<rows(match);++r)if(y>=rowY(r,match)&&y<rowY(r,match)+RowHeight)return r;return -1;}
  static constexpr int clickX(){return pointerFromStudy(X+100);}
@@ -546,6 +571,18 @@ public:
     bool titleScreen()const{return m_titleScreen;}
     // A camera placed for an inspection or test shot, not a player in play: no body under it.
     bool inspectionCamera()const{return m_inspectionCamera;}
+    // The camera out of her head (Photo.cpp): photo mode and the shots a map shows. photoSaved: the platform's answer to
+    // photo().shoot, the saved file's name or nothing.
+    const PhotoMode& photo()const{return m_photo;}
+    const ShotRun& shot()const{return m_shot;}
+    bool cameraAway()const;
+    float lensZoom()const;
+    bool openPhoto();
+    void closePhoto();
+    void photoSaved(const std::string& name);
+    static CameraKey cameraAt(const std::vector<CameraKey>& keys,float t);
+    static float cameraLength(const std::vector<CameraKey>& keys);
+    bool shotShields(int level)const;
     // 0..1 beacon level from any running sequence whose repeating sound is the
     // Alarm klaxon: peaks on each blast and decays until the next.
     float alarmPulse()const;
@@ -564,7 +601,42 @@ public:
     void setNetSession(net::Session* session){m_netSession=session;if(session&&!m_settings.playerName.empty())session->setDisplayName(m_settings.playerName);}
     net::Session* netSession()const{return m_netSession;}
     net::Match* match()const{return m_match.get();}
-    const std::vector<net::RemotePlayer>& remotePlayers()const{return m_remotePlayers;}
+    const std::vector<net::RemotePlayer>& remotePlayers()const{return m_match||m_crewDrawn.empty()?m_remotePlayers:m_crewDrawn;}
+    // ----- Operations (Operations.cpp): the crew, what they use, and the shift they are on -----
+    // Everything the host decides is a named state (crew_c_ID and its friends), so guests, saves and scripts all read the
+    // same thing and nobody needed a new packet for it.
+    enum class CrewState {Fit,Hurt,Down,Waiting};   // waiting: joined a shift that was already going wrong, in on the next one
+    struct CrewMember {int id=0,level=0;Point3 at{};float angle=0;CrewState state=CrewState::Fit;std::string name;bool practice=false;};   // at: world metres
+    static constexpr int CrewSeats=24,CrewPractice=16;   // 0 to 15 are players, the rest are practice teammates
+    static constexpr float CrewHurtHealth=20;            // what is left in you while you bleed
+    bool crewRule()const;                                // MULTIPLAYER downed=bleed
+    CrewState crewState(int id)const;
+    int crewSeconds(int id)const;                        // left to bleed
+    int netSlot()const{return m_netSlot;}
+    int crewDragger(int id)const;                        // who has hold of them, or -1
+    std::vector<CrewMember> crew()const;                 // everyone, this player first
+    int crewDragging()const;                             // who this player is dragging, or -1
+    int nearbyCrew()const;                               // the one hurt or down teammate in front of you, or -1
+    bool crewFetching()const;                            // the collection units are out
+    size_t fetcherCount()const{return m_fetchers.size();}const skinbot::Walker& fetcher(size_t i)const{return m_fetchers[i].walker;}
+    std::string runLabel(const CustomCampaign& campaign)const;   // "SHIFT 4, 1 WARNING" for a run this machine saved, or nothing
+    bool crewWatching()const{return m_watch>=0;}         // down, and looking over somebody's shoulder
+    // What the HUD says about all of it.
+    struct OpsLine {std::string text;bool bad=false;};
+    struct OpsView {bool shift=false;std::string title,clock,count;float part=0;int warned=0,warnings=0;bool lost=false,hurry=false;std::vector<OpsLine> crew;std::string self;bool over=false;std::vector<std::string> overLines;float dark=0;};
+    OpsView opsView()const;
+    // Store.cpp: what the company sells, and what it does to you.
+    enum class Effect {Fast,Fed,Numb};
+    const ItemText* itemText(StateId id)const;
+    std::vector<const ItemText*> goods()const;             // every item here that a person can use up
+    int goodsCarried(int who,StateId item)const;
+    int effectLeft(int who,Effect e)const;                 // seconds
+    float effectBy(int who,Effect e)const;                 // 1 when it is not on them
+    StateId creditState()const;
+    bool storeOpen()const;
+    int nearbyGood()const;                                 // the store station you are looking at, or -1
+    float stamina()const{return m_stamina;}bool winded()const{return m_winded;}
+    static float sober(float health,float owed);           // what is left of you when a drink wears off
     const net::MatchView& matchView()const{return m_matchView;}
     bool inMatch()const{return m_matchView.active;}
     // Chat in a match (SettingsMenu.cpp keeps the typing, MatchChat.cpp the lines): T opens the line, Enter sends,
@@ -646,7 +718,7 @@ public:
     bool browseHideFull()const{return m_browseHideFull;}
     int browseScroll()const{return m_browseScroll;}
     bool browseSearched()const{return m_browseSearched;}
-    struct HostDraft{net::Mode mode=net::Mode::Deathmatch;int map=0,maxPlayers=8;bool privateGame=false;std::string name;};
+    struct HostDraft{net::Mode mode=net::Mode::Deathmatch;int map=0,maxPlayers=8,bots=-1,botSkill=1;bool privateGame=false,resume=true;std::string name;};
     const HostDraft& hostDraft()const{return m_hostDraft;}
     // The loaded custom campaigns whose MULTIPLAYER record allows the mode, by index in customCampaigns order.
     static constexpr int MainCampaignChoice=-2;   // the host page's MAP row: the campaign, not a custom file
@@ -748,6 +820,7 @@ public:
     World previewChunkWorld(int level)const;
     const World& chunkWorld(int level)const{return level==m_level?m_world:m_chunks.at(size_t(level)).world;}
     const std::vector<Enemy>& chunkEnemies(int level)const{return level==m_level?m_enemies:m_chunks.at(size_t(level)).enemies;}
+    std::vector<Pickup>& chunkPickupsMutable(int level){return level==m_level?m_pickups:m_chunks.at(size_t(level)).pickups;}
     const std::vector<Pickup>& chunkPickups(int level)const{return level==m_level?m_pickups:m_chunks.at(size_t(level)).pickups;}
     const std::vector<Clutter>& chunkClutter(int level)const{return level==m_level?m_clutter:m_chunks.at(size_t(level)).clutter;}
     // Soft padding (SoftBodies.cpp): the awake pad of a fixture or a prop (one of the two, the other -1),
@@ -767,6 +840,14 @@ public:
     void restoreEditorCamera(const Player& camera);
     Vec2 playerVelocity()const{return m_velocity;}
     float bodyGait()const{return m_bodyGait;}
+    // Climb.cpp: ladders, deep water, and what she is breathing. air() runs 1 to 0; breathDim() darkens the last of it.
+    bool climbing()const{return m_climbing||m_haul.on;}
+    bool swimming()const{return m_swimming;}
+    float air()const{return m_air;}
+    float breathDim()const;
+    bool eyesUnder()const;
+    // The velocity her legs should be drawn at: on the rungs they walk, though she goes nowhere.
+    Vec2 legVelocity()const{return m_climbing?Vec2{std::cos(m_player.angle),std::sin(m_player.angle)}*std::min(1.9f,std::fabs(m_climbSpeed)):m_velocity;}
     bool bodySprinting()const{return m_bodySprint;}
     const Ragdoll& hazmat()const{return m_hazmat;}
     const std::vector<Ragdoll>& hungSuits(int level)const{static const std::vector<Ragdoll> none;return level>=0&&size_t(level)<m_hungSuits.size()?m_hungSuits[size_t(level)]:none;}
@@ -835,6 +916,7 @@ public:
     // its pose back from here. (Kept by the game so a save holds them; written from the renderer's const view.)
     using CorpsePoses=std::map<std::tuple<bool,int,std::uint64_t>,CorpsePose>;
     CorpsePoses& corpsePoses()const{return m_corpsePoses;}
+    bool mapsJoined(int a,int b)const{return stitchedTo(a,b);}
     // The bodies themselves, lent by whoever draws them so the props' solver can step them (physics/BodyGuest.h). `ready`: he
     // has a clock the game may turn (not one still being settled off screen before anybody saw him).
     void publishBody(int level,std::uint64_t key,bool ready,std::weak_ptr<vectra::BodyGuest> body)const;
@@ -851,6 +933,15 @@ public:
     Point3 bodyGrabTarget()const;
     void reportBodyGrab(const BodyGrabReport& report)const{m_bodyGrabReport=report;}
     // A knocked-out man who has been taken hold of is a ragdoll from then on, not his lying clip.
+    // Winded: down, and up again by himself (GetUp.cpp). Lying: how the ragdoll really lies, from whoever draws it.
+    struct Lying {Point3 hips{},chest{},front{};bool faceDown=false;int level=-1;float seen=-9;};
+    void reportLying(size_t actor,const Lying& how)const{m_lying[actor]=how;}
+    bool npcWinded(size_t actor)const{return actor<m_friendlyActors.size()&&npcIncapacitated(actor)&&state(friendlyKey(actor,"winded_ms"))>0;}
+    bool npcRising(size_t actor)const;
+    const Lying* npcLying(size_t actor)const{const auto it=m_lying.find(actor);return it==m_lying.end()?nullptr:&it->second;}
+    void windNpc(size_t actor,float speed);
+    void keepDown(size_t actor){if(npcWinded(actor)&&state(friendlyKey(actor,"winded_ms"))<1200)setState(friendlyKey(actor,"winded_ms"),1200);}   // somebody has hold of him
+    int npcDowns(size_t actor)const{const auto it=m_downs.find(actor);return it==m_downs.end()?0:it->second;}   // times he has been knocked over
     bool npcLimp(size_t actor)const{return (m_bodyGrab.active&&m_bodyGrab.npc==int(actor))||std::find(m_limpNpcs.begin(),m_limpNpcs.end(),int(actor))!=m_limpNpcs.end();}
     // The match's: poses this machine's hand is making (the renderer fills it, the match sends and empties it), and
     // the newest of each body someone else is dragging, by (creature, slot).
@@ -903,9 +994,12 @@ public:
     // Liquids (Liquids.cpp): drops in the air and the puddles they made, this map's, in its own coordinates.
     // level: the map (chunk) it was spilt in; its places are that map's own, and it is drawn and kept only there.
     struct LiquidDrop {Point3 p{},v{};liquid::Kind kind=liquid::Kind::Water;float volume=0;int stream=0;int level=0;};   // stream: the mouth or hole it ran from (0: a spill), drops of one stream in the order they left
-    struct Puddle {Point3 at{};liquid::Kind kind=liquid::Kind::Water;float volume=0,radius=0;int level=0;float alight=0;};   // alight: seconds it has been burning (oil: Heat.cpp)
+    struct Puddle {Point3 at{};liquid::Kind kind=liquid::Kind::Water;float volume=0,radius=0;int level=0;float alight=0,made=-99;};   // alight: seconds it has been burning (oil: Heat.cpp)
     const std::vector<LiquidDrop>& liquidDrops()const{return m_liquidDrops;}
     const std::vector<Puddle>& puddles()const{return m_puddles;}
+    static float puddleRadius(liquid::Kind kind,float volume);
+    // A match guest: what the host says is lying on that map's floors (MatchWorld.cpp).
+    void hearPuddles(int level,const std::vector<Puddle>& told);
     // Heat and fire (Heat.cpp): what burns now, every map's; heat put into a prop (joules); a prop, or the oil round a
     // point, set alight (true if it caught).
     const std::vector<heat::Fire>& fires()const;
@@ -914,12 +1008,18 @@ public:
     // Somebody or a hanging cloth, set alight; how burnt somebody is (0 to 1), and a cloth bead by bead (null: not at all).
     // (level: a figure's or a creature's map; a person has only his place in npcActors.)
     bool igniteFlesh(heat::Flesh kind,int level,int index);bool fleshAlight(heat::Flesh kind,int level,int index)const;float fleshBurnt(heat::Flesh kind,int level,int index)const;
+    bool igniteDoor(int level,int index);const heat::State* doorHeat(int level,int index)const;   // null: it has never been near a fire
     bool igniteCloth(int index,int bead);const std::vector<float>* clothBurnt(int index)const;
     bool igniteOil(int level,Point3 at,float reach);
     // How a man who has been shoved, shot or knocked is keeping his feet (Balance.cpp): null when he simply is.
     const balance::Pose* npcBalance(size_t actor)const;
     // Fill a prop with liquid (a vessel only); a round holing it at a world point.
     bool fillLiquid(Clutter& c,liquid::Kind kind,float level);void holeLiquid(Clutter& c,Point3 at);
+    static void registerAirSave();
+    static void registerDentSave();
+    const std::vector<Dent>& doorDents(int level,int index)const;
+    std::vector<DentsTold> dentsTold(int level)const;
+    void hearDents(int level,const DentsTold& told);
     static void registerLiquidSave();   // the "liquids" save section (at start-up)
     Point3 vrHandTracked(int hand)const{return m_vrHandPosition[size_t(hand&1)];}
     Point3 vrHandOffset(int hand)const{const size_t h=size_t(hand&1);return m_vrHandProxySet[h]?m_vrHandProxy[h]-m_vrHandPosition[h]:Point3{};}   // drawn hand minus tracked hand
@@ -1099,6 +1199,8 @@ public:
     // when this one is gone (the builder's preview builds them one after another).
     std::uint64_t renderSerial()const{return m_renderSerial.value;}
     static bool testPickups();
+    static bool testOperations(std::ostream& report);
+    static bool testDecisions(std::ostream& report);   // PonderTest.cpp
     static bool testMovement();
     static bool testProgression();
     static bool testAI();
@@ -1310,6 +1412,67 @@ public:
     int nearbyBody()const;
     void dropBody();
     bool draggingBody()const{return m_draggedNpc>=0;}
+    struct Haul {bool on=false;int level=0;Point3 from,to;float t=0,seconds=1,eye=1.42f;};
+    struct Breath {float air=1,choke=0;};
+    bool m_climbing=false,m_climbLatch=false,m_climbSpent=false,m_swimming=false,m_gasped=false;
+    float m_climbRest=0,m_climbSpeed=0,m_climbStep=0,m_strokeWay=0,m_air=1,m_choke=0,m_gaspTimer=0;Haul m_haul;std::map<int,Breath> m_guestAir;
+    bool ladderAt(Vec2 p,float z,World::Ladder& out)const;
+    bool landingAt(Vec2 p,Vec2 dir,float lo,float hi,float tall,Point3& out)const;
+    void startHaul(Point3 to,float seconds);bool updateHaul(float dt);
+    bool updateClimb(const InputState& input,Vec2 wish,float ahead,float dt);
+    bool updateSwim(const InputState& input,Vec2 wish,float ahead,float dt);
+    Vec2 currentAt(Vec2 p,float z)const;
+    bool breathable(int level,Vec2 p,float eye)const;
+    void updateAir(float dt);
+    // Operations.cpp. updateCrew runs on every machine; only the host (or a lone player) decides anything.
+    bool opsHost()const{return !m_netScriptsOff;}
+    void updateCrew(float dt);
+    void updateStations(float dt);
+    void updateShift(float dt);
+    bool crewFall(int id);           // out of health: true if they are only bleeding, for now
+    void crewDown(int id);           // on the floor until a med bay
+    void crewMend(int id);           // the bleeding stops
+    void crewClear(int id);          // as new
+    bool crewMendBy(int by,int id,StateId with=0,bool own=false);  // a medkit (or that item), by a teammate near enough to use it
+    const char* storeHint()const;const char* goodRefused(const ItemText& item)const;StateId dressing()const;
+    bool buy(int who,int level,int station);bool storeInteract();int priceOf(const Station& s)const;
+    void useGood(StateId id);bool consume(int who,StateId id,bool own);
+    bool numbs(int who,float amount);void wearOff(int who);void updateGoods(float dt);
+    void effectLines(std::vector<OpsLine>& out)const;bool spendStamina(bool running,float dt);
+    std::array<std::array<float,CrewPractice>,3> m_effectClock{};std::array<float,CrewPractice> m_owed{};std::array<bool,CrewPractice> m_seatTaken{};
+    bool m_wasDrunk=false,m_winded=false;float m_stamina=1,m_staminaRest=0;
+    void crewGrab(int by,int id);    // take hold of someone who is down, or let go of them (id -1)
+    bool crewInteract();             // E, on the teammate in front of you
+    void freshStart();
+    void applyMates();
+    int propTally(const ScriptEvent& event,StateId group,bool worth)const;
+    int peopleTally(const ScriptEvent& event,ScriptCondition::Source source)const;
+    void tellAll(std::string text,float seconds=4);
+    // The host's own copy goes through a script action, a guest's through the wire; both end up here, words and voice.
+    void showMessage(std::string text,float seconds,std::string_view voice);
+    // The supervisor (SHIFT_SAY). One thing at a time: whatever just happened is worth more than what he was about to say.
+    void shiftSay(ShiftSay::When when,int turn=0,float wait=2.6f,StateId item=0);void updateSays(float dt);
+    // And about the company store (Store.cpp). m_sayQuiet: how long before small talk is allowed again.
+    void storeTalk(ShiftSay::When when,float wait,StateId item=0);void updateStoreTalk(float dt);
+    std::vector<StateId> m_storeSaid;int m_storePart=-1;float m_storeClock=0,m_sayQuiet=0;bool m_shopped=false;
+    int m_sayNext=-1,m_sayCount=-1;float m_sayWait=0;bool m_saidDown=false;std::string m_lastSaid;
+    Player watchBody()const;
+    // What only the Match can do to somebody else's body; it takes these after the frame. Alone, they are done on the spot.
+    struct CrewOrder {enum class Kind {Health,Heal,Settle,Drop,Raise,Move,Fresh,Bench};Kind kind;int id=0,level=0;Point3 at{};float health=0;};
+    void order(const CrewOrder& o);
+    std::vector<CrewOrder> m_crewOrders;
+    std::vector<net::RemotePlayer> m_crewDrawn;          // the practice teammates, drawn as players are
+    struct Mate {int level=0;Point3 at{};float angle=0,since=0;int again=0,character=0;std::string name;float down=0;};
+    std::vector<Mate> m_mates;unsigned m_matesFor=~0u;
+    std::array<float,CrewSeats> m_crewClock{},m_crewDrip{},m_crewTreat{};
+    std::map<StateId,float> m_cellClock;
+    float m_shiftClock=0,m_huntOver=0,m_huntTell=0,m_crewGrace=0;int m_watch=-1;
+    // CrewRun.cpp: the collection units, waiting for the next shift, the end of a run, and a run saved for another evening.
+    bool crewMustWait()const;void crewWait(int id);bool bayFor(int level,Vec2 from,int& bayLevel,Point3& at)const;
+    void startFetch(bool cost);void endFetch();void endShift(bool allDown);void startOver();bool updateRun(float dt,int up,int people);void updateFetchers(float dt);
+    std::filesystem::path runFile(const CustomCampaign& campaign)const;void saveRun();void forgetRun();bool resumeRun();void seatPockets();void runView(OpsView& v)const;
+    struct Fetcher {skinbot::Walker walker;int who=-1;};std::vector<Fetcher> m_fetchers;
+    std::map<int,std::vector<std::pair<StateId,int>>> m_runPockets;float m_fetchClock=0,m_fetchSeen=0,m_overClock=0,m_lostClock=0,m_takenFor=0,m_takenAngle=0;bool m_runDue=false;
     // Hiding in a steel locker (Stealth.cpp). The fixture the player is shut
     // in (-1 when out; state "player_locker", so it saves), the one in front of
     // them they could climb into, and getting in and out. A guard who saw them
@@ -1428,7 +1591,7 @@ public:
         enum class Kind {None,Creature,Guard};Kind kind=Kind::None;
         enum class Stage {Pin,March,Kneel,Verdict};Stage stage=Stage::Pin;
         int who=-1,locker=-1,line=0,teamLine=0,foot=0;
-        const char* caption=nullptr;float captionAge=10; // what was just said over the prisoner (actorCaption)
+        const char* caption=nullptr;float captionAge=10,captionHold=3; // what was just said over the prisoner (actorCaption)
         float age=0,stageAge=0,struggle=0,bite=0,talk=0,team=0,walked=0;
         bool called=false,march=false,lastUse=true;
         Vec2 spot{},dir{};
@@ -1441,6 +1604,8 @@ public:
     static bool lockerHunter(CreatureKind kind);
     void creaturesWatchLocker(int index,const Player& before);
     void creatureLockerSense(Enemy& e);
+    bool goRound(Enemy& e,Vec2& goal,float& goalZ,bool visible,float dt);   // two of them after one of you (Habits.cpp)
+    bool creatureHunch(Enemy& e);   // the trail is cold: does it know this crew well enough to try somewhere else (Habits.cpp)
     bool creatureLockerHold(Enemy& e,float dt);
     void beginCreatureGrapple(int self,int index);
     void beginGuardCapture(size_t actor,int index);
@@ -1668,7 +1833,7 @@ public:
     int selectedItem()const{return m_selectedItem;}
     int itemCell(int item)const{return m_itemCells[item];}
     // The backpack (Inventory.cpp): one list of everything carried, its places, and the layout the clicks and the picture share.
-    struct InvItem {int key=0;StateId quest=0;std::string name,text;int w=1,h=1,count=1,cell=-1;float weight=0;bool weapon=false,held=false,smallArm=false;int slot=-1;};
+    struct InvItem {int key=0;StateId quest=0;std::string name,text;int w=1,h=1,count=1,cell=-1;float weight=0;bool weapon=false,held=false,smallArm=false;int slot=-1,look=-1;std::string verb;};   // look, verb: something to use up (Store.cpp)
     struct InvRect {int x=0,y=0,w=0,h=0;};
     // The pack, in the interface study's 1600 x 900 (the renderer draws it there): a long-gun mount and a sidearm
     // mount, a 7 x 8 grid of 62, the inspection panel with DRAW and STOW. The pointer comes in at 640 x 360, so
@@ -1855,7 +2020,7 @@ private:
     // Every AI keeps what it decides in states (saved with the rest); these are only the fractions a state's
     // whole number cannot hold, rebuilt from the states after a load.
     std::vector<AiAgent> m_aiAgents;
-    struct AiMind {float tension=0,quiet=0;bool seeded=false;};std::vector<AiMind> m_aiMinds;
+    struct AiMind {float tension=0,quiet=0;bool seeded=false,studied=false;std::array<float,4> habits{};std::uint64_t hidden=0;};std::vector<AiMind> m_aiMinds;
     // Each map owns its Skinbot. The named hunt switch is saved in the map states; the current search is transient.
     struct SkinbotState {
         enum class Mode {Patrol, Watch, Pursue, Investigate, Listen, Search, Retreat, WindUp, Lunge, Hook, Recover};
@@ -1905,7 +2070,11 @@ private:
     void hitSkinbot(int level,SkinbotState& bot,float impact,Vec2 direction);
     void soundSkinbot(int level,SoundEvent event);
     // The middle of the patch the AI last heard someone in (or, haunt, hears them in most), if it has heard anyone.
-    bool aiRemembered(bool haunt,Vec2& at,float& z)const;
+    enum class Habit {Runs,Creeps,Hides,Torch};
+    int habit(const AiAgent& ai,Habit which)const;   // 0 never .. 100 always
+    void learnHabits(float dt);
+    std::vector<std::pair<StateId,int>> rememberedHabits()const;
+    bool aiRemembered(int which,Vec2& at,float& z)const;
     // The Lights block: per AI, a mode (0 as authored, 1 flicker, 2 dark, 3 red) and the tenths of a second left
     // (0 until changed), in states AI_lights and AI_lights_left; the Later block: a state per Later action
     // counting tenths down (Game::laterKey).
@@ -2080,6 +2249,7 @@ private:
     // finding his feet after, held where the shove leaves him (`at`), his gun down till he has; a
     // creature's flinch (its clip 3, through painFlash) from `flinch` down. Not saved.
     struct BodyKnock {int level=0;bool enemy=false;size_t index=0;Vec2 velocity{};float time=0;float stumble=0,slide=0,age=0,flinch=0;Vec2 at{},push{};bool placed=false;};
+    std::unordered_map<size_t,int> m_downs;mutable std::unordered_map<size_t,Lying> m_lying;bool beginRise(size_t actor,ActorPose& pose);bool updateRise(size_t actor,ActorPose& pose,float dt);
     std::vector<BodyKnock> m_bodyKnocks;
     void updateBodyKnocks(float dt);
     // After everyone has moved this frame: the knocked play their stumble (RigidClutter.cpp).
@@ -2115,14 +2285,25 @@ private:
     void applyClothPoses(int level);     // put saved beads back onto m_cloths after they are built
     std::vector<std::shared_ptr<ClothRun>> m_cloths;const void* m_clothMap=nullptr;int m_clothLevel=-1;Point3 m_clothPlayerAt{};bool m_clothPlayerSeen=false;
     std::vector<ClothPose> m_clothPoses;  // physics layout 5: curtains/straps/cables across maps
+    // A co-op host's other occupied maps: their cloth hangs here while it is not their frame (turnCloths, ChunkFrame).
+    // clothsOn: a map's cloth wherever it is just now; null if nobody stands there or it has none.
+    struct ClothHang {std::vector<std::shared_ptr<ClothRun>> cloths;const void* map=nullptr;Point3 playerAt{};bool playerSeen=false;};
+    std::map<int,ClothHang> m_clothShelf;
+    void turnCloths(int level);bool clothStirs(int level);
+    const std::vector<std::shared_ptr<ClothRun>>* clothsOn(int level)const;
     // What the last rigid step did (the lab's perf and debug views).
     struct RigidStats {int bodies=0,awake=0,manifolds=0,worldManifolds=0,steps=0,ccdSweeps=0;double ms=0,worldMs=0,pairMs=0,solveMs=0,buildMs=0,preMs=0,postMs=0,ccdMs=0;std::vector<vectra::ContactEvent> events;std::vector<vectra::Manifold> manifoldsSeen;} m_rigidStats;
     void updateSoftBodies(float dt);
     // The player on a soft prop (a floor mattress, a bedroll): its pressed top under p, or `height`.
     float softGround(Vec2 p,float feet,float height,float radius)const;
     void knockClutter(int level,size_t index,Point3 at,Point3 impulse);
+    void dentProp(int level,size_t index,Point3 at,Point3 way,float joules,float radius=0);
+    void dentDoor(int level,Point3 at,Point3 way,float joules,float radius=0);
+    void blastDoors(Point3 origin);
+    std::map<std::pair<int,int>,std::vector<Dent>> m_doorDents;   // map, door
     bool damageClutter(int level,size_t index,float amount,Point3 at,Point3 direction);
     void breakClutter(int level,size_t index,Point3 direction);
+    void rouseBodies(int level,Point3 lo,Point3 hi);   // something in that box is gone: the dead asleep on it, or against it, wake
     // Pieces of props broken this frame (level, shard), added to their lists once nothing holds a reference into them.
     std::vector<std::pair<int,Clutter>> m_pendingShards;void landShards();
     bool tryMove(Vec2 delta,Player* moving=nullptr);
@@ -2160,6 +2341,13 @@ private:
     bool receiveDamage(float amount,Vec2 source,bool blockable=true,bool shieldable=true);
     bool shieldBlow(float amount,Vec2 source);
     void updateEnemies(float dt);
+    bool propScreens(Vec2 a,float az,Vec2 b,float bz)const;
+    void behindProps(const Enemy& e,Vec2 eye,float within,std::vector<Vec2>& out)const;
+    bool creatureThrows(Enemy& e,Vec2 target,float feet,float hull,Vec2 running,bool visible,bool sameLevel,Vec2& goal,float& goalZ,float dt);
+    void creatureClears(Enemy& e,float dt);
+    void creaturePonders(Enemy& e,float dt);   // Ponder.cpp: a DECISION, and what was picked there
+    bool guardPonders(size_t actor,int level,ActorPose& pose,int ms,Vec2& goal,float& goalZ,bool& wantsMove);
+    void updateThrownProps();
     // The player a creature hunts (EnemyAI.cpp), chosen each think from players() by threat: seen now (its own
     // sight and the stealth rules), who wounded it lately, where it last knew someone, nearness; it keeps its
     // prey unless another is clearly better and never within a second; a pack spreads; the downed are dropped.
@@ -2312,6 +2500,7 @@ private:
     void updateFriendlyActors(float dt,bool guards=false);
     void updateNpcVoices(float dt);
     bool npcVoice(size_t actor,NpcVoiceCue cue);
+    float npcLine(size_t actor,std::string_view line);   // this very line, in his own voice; how long it runs, or 0 if he never recorded it
     bool npcHasVoice(size_t actor)const;
     // A scripted person shot: a gasp, or the death cry of his (her) voice once he is killed.
     void scriptedPersonCry(const ActorTrack& track,size_t index,Vec2 at,float feet,bool killed);
@@ -2343,7 +2532,7 @@ private:
     int nearbyTalkingCreature()const;
     void updateCreatureTalk(const InputState& input);
     // A recorded line (NpcVoiceClips by its line name) from a spot in this map.
-    void speakLine(std::string_view line,Point3 at);
+    float speakLine(std::string_view line,Point3 at);   // how long it runs
     void updateDialogue(const InputState& input,float dt);
     void closeDialogue();
     std::vector<int> dialogueReplies()const;
@@ -2355,6 +2544,7 @@ private:
     void damageFriendly(size_t actor,float amount,Vec2 source,AiTargetRef attacker={});
     void migrateEnemiesAcrossChunks();
     void updatePickups();
+    void restockPickups(float dt,float otherwise,bool truth);
     // Records where a downed carrier's pistol fell and lets the player take it.
     void updateSidearms();
     // The round count a downed carrier's pistol gives: his magazine, 6-12.
@@ -2455,6 +2645,17 @@ private:
     // it (touching on the grid; maps of a custom campaign may share an origin and are then not in each other's).
     bool inPlayerFrame(int level)const;
     bool stitchedTo(int a,int b)const;
+    // Whose frame runs a loose thing (a grenade, a drone) on that map: its own if it has one, else the host's if he is on it
+    // or beside it, else an occupied map's beside it. Exactly one frame says yes.
+    int frameFor(int level)const;
+    // A guest walked over a seam: what was hunting them comes through after them, as it does after the local player.
+    void chaseThrough(int player,int from,int to,Vec2 global,float z);
+    static bool atHeels(const Enemy& e,Vec2 prey);void sendAfter(Enemy& e,int from,Vec2 local,Vec2 crossing);
+    // The hands of a match's VR players, on the host: they push loose props as the local player's do (VrHands.cpp).
+    struct NetReach {int id=-1,hand=0,level=0;Point3 at{},now{};bool stepped=false;};   // the map's own coordinates
+    std::vector<NetReach> m_netReaches;
+    bool netReachNear(const std::vector<Clutter>& list,int level)const;
+    void addNetReaches(vectra::Space& space,const std::vector<Clutter>& list,int level,float h);
     // A person thinks in this update's frame: the host's own frame takes everyone not on a map that has its own.
     bool actorInFrame(int level)const{if(m_foreignFrame)return level==m_level;return level<0||size_t(level)>=m_netForeign.size()||!m_netForeign[size_t(level)];}
     // To another map keeping every map's state (the Match's teleports): the active chunk is stored and that one
@@ -2466,12 +2667,18 @@ private:
     // m_netPropsHost: breaks are queued for the guests (m_netPropEvents). m_netPropApply: the Match is applying the
     // host's word (or a guest's intent on the host). m_propSimulating: inside the solver's own step.
     bool m_netPropsRemote=false,m_netPropsHost=false,m_netPropApply=false,m_propSimulating=false;
-    struct NetPropIntent {int type=0,level=0;std::uint32_t id=0;Point3 at{},v{};float amount=0;};   // type 0 knock (v impulse), 1 damage (v way)
+    struct NetPropIntent {int type=0,level=0;std::uint32_t id=0;Point3 at{},v{};float amount=0;};   // type 0 knock (v impulse), 1 damage (v way), 2 a door dented (id its place, v the way)
     std::vector<NetPropIntent> m_netPropIntents;
     struct NetPropEvent {int level=0;std::uint32_t id=0;Point3 way{};};   // a prop the host broke
     std::vector<NetPropEvent> m_netPropEvents;
     void updateNet();                              // the Session's frame: makes and drops the Match
     void updateFrame(const InputState& input,float dt);
+    void updatePhoto(const InputState& input,float dt);
+    void updateShots(float dt);
+    bool lensFits(Point3 p)const;
+    Player cameraBody(const CameraKey& k)const;
+    PhotoMode m_photo;ShotRun m_shot;bool m_cameraFeeding=false;
+    std::map<std::pair<int,StateId>,bool> m_shotSeen;std::map<int,float> m_shotShield;   // each shot's state as last looked at; seconds nobody there can be hurt
     std::vector<Enemy> m_enemies;
     std::vector<FriendlyActor> m_friendlyActors;
     std::vector<AiStimulus> m_guardShots;

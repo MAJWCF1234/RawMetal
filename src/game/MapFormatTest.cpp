@@ -383,10 +383,19 @@ bool Game::testMapFormat(){
   {const std::string body="PICKUP|0|5|8|8\nPICKUP|0|6|9|8|3.5\nPICKUP|0|0|10|8|3.5\n";
    auto c=loadCustomCampaignText(room("FORMAT|2\n",body),"drops.rmc");const auto& p=c->maps[0]->pickupSpawns;
    check(p.size()==3&&p[0].kind==PickupKind::Handgun&&p[1].kind==PickupKind::Shotgun&&p[1].z==3.5f&&p[0].z<-900&&p[2].z==3.5f,"PICKUP kinds 5 (the handgun) and 6 (the shotgun) load, and an optional z puts one on an upper floor");
-   bool refused=false;try{loadCustomCampaignText(room("FORMAT|2\n","PICKUP|0|9|8|8\n"),"drops-bad.rmc");}catch(const std::exception&){refused=true;}
-   check(refused,"a pickup kind past the .308 box is refused");
+   bool refused=false;try{loadCustomCampaignText(room("FORMAT|2\n","PICKUP|0|11|8|8\n"),"drops-bad.rmc");}catch(const std::exception&){refused=true;}
+   check(refused,"a pickup kind past the last of them is refused");
    const auto text=exportRmc("Drops",{{c->maps[0],-1}}).text;auto again=loadCustomCampaignText(text,"drops-again.rmc");const auto& q=again->maps[0]->pickupSpawns;
    check(q.size()==3&&q[0].kind==PickupKind::Handgun&&q[1].kind==PickupKind::Shotgun&&q[1].z==3.5f,"weapon drops and their heights export and load back the same");}
+
+  // ---- respawn= on a PICKUP: seconds until it is back ----
+  {const std::string body="PICKUP|0|0|8|8|respawn=300\nPICKUP|0|0|9|8\nPICKUP|0|0|10|8|2.5|respawn=0\nPREFAB|box\nPICKUP|@|1|0|0|respawn=45\nPREFAB_END\nPREFAB_PLACE|0|box|12|8|0|0|a_\n";
+   auto c=loadCustomCampaignText(room("FORMAT|2\n",body),"respawn.rmc");const auto& p=c->maps[0]->pickupSpawns;
+   check(p.size()==4&&p[0].respawn==300&&p[1].respawn==0&&p[2].respawn==0&&p[2].z==2.5f&&p[3].respawn==45,"PICKUP respawn= is its seconds, 0 or left out is never, and a prefab keeps it");
+   for(const char* bad:{"-1","3601","soon"}){std::string why;try{loadCustomCampaignText(room("FORMAT|2\n","PICKUP|0|0|8|8|respawn="+std::string(bad)+"\n"),"respawn-bad.rmc");why="loaded";}catch(const std::exception& e){why=e.what();}
+    check(why.find("respawn")!=std::string::npos,"PICKUP respawn="+std::string(bad)+" is refused by name ("+why+")");}
+   auto again=loadCustomCampaignText(exportRmc("Respawn",{{c->maps[0],-1}}).text,"respawn-again.rmc");const auto diffs=compareAuthoredMaps(*c->maps[0],*again->maps[0],false);
+   check(diffs.empty()&&again->maps[0]->pickupSpawns.at(0).respawn==300,"respawn= exports and loads back the same"+(diffs.empty()?std::string():": "+diffs.front()));}
 
   // ---- Multiplayer: MULTIPLAYER and SPAWN (docs/Systems/multiplayer.md), named fields only ----
   {for(const char* head:{"","FORMAT|2\n"}){auto plain=loadCustomCampaignText(room(head,""),"plain.rmc");const auto& mp=plain->multiplayer;const auto text=exportRmc(plain->name,{{plain->maps[0],-1}},0).text;

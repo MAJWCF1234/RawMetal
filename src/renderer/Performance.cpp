@@ -1,4 +1,5 @@
 #include "Projection.h"
+#include "Ink.h"
 #include "SoftwareRenderer.h"
 #include "GpuRenderer.h"
 #include "ElectricFx.h"
@@ -437,6 +438,20 @@ __declspec(noinline) bool SoftwareRenderer::testHardware(bool glazingOnly){
   auto actual=finish();
   check(fresh&&pending&&resumed&&drawn&&actual==expected&&expected!=0,"Paged cache resumes and publishes a complete Vulkan draw");
   g.dropStaticCache(slot);
+  // The same mesh through the staging slots, at a size that takes several: the picture may not differ by a bit. Then again,
+  // wanted at once with half of it on the way, and once more thrown away half way, which must leave the blocks as they were.
+  if(g.useStagedStreams()){
+   const auto stream=[&](std::uint64_t key){begin();g.beginStaticCache(slot,key);for(int i=0;i<90000;++i)triangle(red,2);triangle(red,1);g.endStaticCacheLater();finish();};
+   const auto frames=[&](int most){for(int i=0;i<most;++i){begin();const bool ready=g.pollStaticCache(slot);finish();if(ready)return i+1;std::this_thread::sleep_for(std::chrono::milliseconds(2));}return 0;};
+   stream(973);const int took=frames(2000);begin();const bool shown=g.drawCached(slot);const auto staged=finish();
+   check(took>3&&shown&&staged==expected,"A map streamed to the card in pieces draws the same picture");
+   stream(974);bool rushed=true;for(int i=0;i<400&&!g.streamsUnderway();++i){begin();rushed&=!g.pollStaticCache(slot);finish();std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+   begin();rushed&=!g.beginStaticCache(slot,974);const auto hurried=finish();
+   check(rushed&&hurried==expected,"Wanted half way, it goes up in one piece and is whole");
+   stream(975);for(int i=0;i<400&&!g.streamsUnderway();++i){begin();g.pollStaticCache(slot);finish();std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+   g.clearStaticCaches();for(int i=0;i<4;++i){begin();triangle(red,1);finish();}
+   check(g.streamPagesUsed()==0,"Thrown away half way, it gives its memory back");
+  }else report<<"No plain video memory for streams on this card: skipped\n";
  }
  // Real glazing uses its texture alpha even with a strong specular highlight.
  Texture white{1,1,{0xffffffffu}};begin();triangle(white,2);auto directGlassBackground=finish();
@@ -724,6 +739,12 @@ bool SoftwareRenderer::testVisibility(){
   renderer.rect(bounds[0],bounds[1],bounds[2],bounds[3],0xff765432u);passed&=reference==renderer.m_pixels;
  }
  report<<(passed?"PASS":"FAIL")<<": row rectangle fills match scalar clipping across 10 edge/empty/large-extent cases\n";
+ // The blend as it was first written, one channel at a time. Ink.h does three at once and may not differ by a single step.
+ {bool inkMatches=true;std::uint32_t seed=2463534242u;auto roll=[&]{seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;};
+  for(int i=0;i<400000&&inkMatches;++i){const std::uint32_t c=roll();std::uint32_t d=roll();if(i%5==0)d=0;else if(i%5==1)d|=0xff000000u;const float alpha=i%7==0?float(roll()%1000+1)*1e-7f:i%7==1?1.f:float(roll()%100000+1)*1e-5f;
+   const float below=float(d>>24)/255.f*(1-alpha),out=alpha+below;auto channel=[&](int shift){return std::uint32_t(std::clamp((float((c>>shift)&255)*alpha+float((d>>shift)&255)*below)/std::max(out,1e-4f),0.f,255.f)+.5f);};
+   inkMatches=inkOver(d,inkOf(c),alpha)==((std::uint32_t(out*255.f+.5f)<<24)|(channel(16)<<16)|(channel(8)<<8)|channel(0));}
+  passed&=inkMatches;report<<(inkMatches?"PASS":"FAIL")<<": interface ink matches the one-channel sums on 400,000 random blends\n";}
  // Compare against the original per-pixel path, including translucent content
  // beneath the fade and tiny alpha values below blend's normalization floor.
  bool gradientsMatch=true;int gradientCases=0;

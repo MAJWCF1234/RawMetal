@@ -14,6 +14,7 @@
 #include "world/Primitives.h"
 #include "world/CustomCampaign.h"
 #include "lab/LabFixture.h"
+#include "renderer/MinimapCache.h"
 #include <algorithm>
 namespace retro {bool testDoorLeaves();} // game/Movement.cpp
 namespace retro {bool testSkyboxes();}
@@ -56,6 +57,15 @@ const bool registered=[]{
   return ok;
  });
  engine("net-loopback","--net-loopback-test: the in-memory session hub: lobbies, codes, quick match, host hand-over, packets",+[]{std::ofstream r("net-loopback-test.txt");return net::testLoopback(r);});
+ engine("decisions","a guard, a creature and a computer player pick what to do next at a placed decision point",+[]{std::ofstream r("decisions-test.txt");return Game::testDecisions(r);});
+ engine("operations","the crew rule, power cells, drop-offs and the shift, alone and with two guests",+[]{std::ofstream r("operations-test.txt");return Game::testOperations(r);});
+ engine("minimap","the drawn plan is what the collision says, and stays put while its neighbours are asked for",MinimapCache::test);
+ // Computer players against each other on the maps people play them on.
+ {static const auto bots=+[](const char* file,int skill){std::ofstream r("bots-test.txt");return net::testBots(r,std::filesystem::path(labRoot())/"custom maps"/file,8,180,skill);};
+ engine("bots-arena","eight computer players in the Prototype Arena",+[]{return bots("Prototype Arena.rmc",1);});
+ engine("bots-industry","eight computer players in Industry Deathmatch",+[]{return bots("IndustryDeathmatch.rmc",1);});
+ engine("bots-easy","eight of the easy ones",+[]{return bots("Prototype Arena.rmc",0);});
+ engine("bots-deadly","eight of the deadly ones",+[]{return bots("IndustryDeathmatch.rmc",2);});}
  engine("net","--net-test: matches over the loopback hub: several Games in one process play deathmatch and co-op",+[]{std::ofstream r("net-test.txt");return net::testMatch(r);});
  engine("eos","--eos-test: signs in to Epic's Dev sandbox, hosts a lobby, finds it, leaves (needs the internet and baked keys)",+[]{std::ofstream r("eos-test.txt");return net::testEos(r);});
  engine("vr","--vr-test: the avatar's solve, arms and mirror chain, the fore-end snap, comfort maths and menu, hand hardening (no headset)",+[]{std::ofstream r("vr-test.txt");return VrRuntime::testAll(r);});
@@ -102,11 +112,17 @@ const bool registered=[]{
    r<<(loaded?"PASS ":"FAIL ")<<f.path().filename().string()<<" ("<<data.substr(0,data.find('\n'))<<")";if(loaded)r<<" map "<<g.level();else r<<": "<<Game::lastLoadFailure();r<<'\n';r.flush();}
   r<<n<<" saves\n";return ok&&n>0;});
  // The map audit (--map-audit) over campaign maps RM_AUDIT_MAPS=a-b (default all): map-audit-N.txt each.
- engine("map-audit","--map-audit over campaign maps (RM_AUDIT_MAPS=a-b); every map-audit-N.txt in the job folder",+[]{
+ {
+ // In quarters, side by side: all of it in one go is seventeen minutes, and nobody ever let it finish.
+ static const auto quarter=+[](int which){
   int first=0,last=CampaignChunkCount-1;if(const char* r=std::getenv("RM_AUDIT_MAPS"))std::sscanf(r,"%d-%d",&first,&last);
   bool all=true;std::ofstream sum("map-audit-summary.txt");
-  for(int level=std::max(0,first);level<=last&&level<CampaignChunkCount;++level){bool ok=false;try{ok=Game::auditMap(level);}catch(const std::exception& e){sum<<"map "<<level<<" threw "<<e.what()<<'\n';}all&=ok;sum<<"map "<<level<<(ok?" PASS":" FAIL")<<'\n';sum.flush();}
-  return all;});
+  for(int level=std::max(0,first);level<=last&&level<CampaignChunkCount;++level){if(level%4!=which)continue;bool ok=false;try{ok=Game::auditMap(level);}catch(const std::exception& e){sum<<"map "<<level<<" threw "<<e.what()<<'\n';}all&=ok;sum<<"map "<<level<<(ok?" PASS":" FAIL")<<'\n';sum.flush();}
+  return all;};
+ engine("map-audit-1","--map-audit over every fourth campaign map from 0 (RM_AUDIT_MAPS=a-b); every map-audit-N.txt in the job folder",+[]{return quarter(0);});
+ engine("map-audit-2","the same from map 1",+[]{return quarter(1);});
+ engine("map-audit-3","the same from map 2",+[]{return quarter(2);});
+ engine("map-audit-4","the same from map 3",+[]{return quarter(3);});}
  // The same audit over the custom maps (the Starter Map and the others in "custom maps", or the .rmc files
  // RM_AUDIT_CUSTOM=a.rmc;b.rmc names): each campaign in a folder of its own, map-audit-N.txt for each map.
  engine("map-audit-custom","--map-audit over every map of the custom campaigns in \"custom maps\" (RM_AUDIT_CUSTOM=file;file narrows)",+[]{

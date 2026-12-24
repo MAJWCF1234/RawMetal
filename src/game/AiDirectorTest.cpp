@@ -2,6 +2,7 @@
 // and one outside, and a block wired to the Director's beat: the lamps go dark for two seconds, a noise behind the
 // player that monsters within 10 m hear, and a door state set a second and a half later. The player walks in, the
 // menace climbs, a beat comes after the calm, the blocks act on it, and it all comes back from a save.
+#include "../world/ModelIds.h"
 #include "Game.h"
 #include "../world/CampaignExport.h"
 #include "../world/CustomCampaign.h"
@@ -72,6 +73,38 @@ bool Game::testAiDirector(){
    check(g.m_sounds.size()==none,"with nothing remembered it makes no sound");}
   // A SEAL record writes back as SEAL.
   {const auto text=exportRmc("Director",{{campaign->maps.at(0)}}).text;check((text.find("|SEAL|engineering_open|0")!=std::string::npos||text.find("|SEAL|#"+std::to_string(stateId("engineering_open"))+"|0")!=std::string::npos),"the exporter writes the SEAL block by name");}
+  // ----- What it learns about how they get about (Habits.cpp), and what a creature does with it. -----
+  {std::string h="--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|Habits|0\nMAP|0|Hall|0|0|4|4|0|0|6|0.8|industrial_night|0|0|0|0|0\nLAYER|0|0|Floor|0|0\n";
+   for(int y=0;y<24;++y)h+="ROW|0|0|"+std::to_string(y)+"|"+(y==0||y==23?std::string(24,'#'):"#"+std::string(22,'.')+"#")+'\n';
+   h+="AI|0|director|director|1|1|23|23|-5|10|learns=1\nFIXTURE|0|"+std::to_string(model::psx_locker)+"|20|12|0|0.6|0.6|2|3.14159|1\n--- CUSTOM_CAMPAIGN_DATA_END ---\n";
+   Game q(loadCustomCampaignText(h,"habits.rmc"));q.m_enemies.clear();q.m_god=true;const auto S=[&](const char* n){return q.state(stateId(n));};
+   auto go=[&](float seconds,float speed,bool low){for(int i=0;i<int(seconds*60);++i){q.m_player.pos={4,4};q.m_player.crouched=low;q.m_velocity={0,0};q.m_velocity.x=speed;q.learnHabits(1.f/60);}};
+   go(60,5,false);const int ran=S("director_runs"),crept=S("director_creeps");check(ran>60&&crept<5,"a minute of running and it knows they run ("+std::to_string(ran)+")");
+   go(60,0,false);check(S("director_runs")==ran,"standing still teaches it nothing");
+   go(60,1,true);check(S("director_creeps")>60&&S("director_runs")<ran/2,"a minute of creeping and it has changed its mind (creeps "+std::to_string(S("director_creeps"))+", runs "+std::to_string(S("director_runs"))+")");
+   Enemy lost{};lost.kind=CreatureKind::Mutant;lost.alive=true;lost.pos=lost.lastKnown={15,12};lost.hp=100;lost.awareness=3;lost.hunchTrail={5,0};
+   const auto know=[&](float r,float c,float hd){auto& m=q.m_aiMinds.at(0).habits;m={r,c,hd,0};q.learnHabits(0);};
+   auto e=lost;know(0,0,0);check(!q.creatureHunch(e)&&e.awareness==3,"a creature that knows nothing about them gives up where it stands");
+   e=lost;know(0,0,80);check(q.creatureHunch(e)&&e.hunchLocker==0&&length(e.lastKnown-Vec2{20,12})<1.6f,"they hide: it goes to try the locker ("+std::to_string(e.lastKnown.x)+", "+std::to_string(e.lastKnown.y)+")");
+   e.pos=e.lastKnown;const bool more=q.creatureHunch(e);check(!more||e.hunchLocker!=0,"and does not try the same one twice running");
+   e=lost;e.pos=e.lastKnown={6,18};know(80,0,0);check(q.creatureHunch(e)&&e.lastKnown.x>11&&std::fabs(e.lastKnown.y-18)<.1f,"they run: it goes on the way they were going ("+std::to_string(e.lastKnown.x)+")");
+   e=lost;e.pos=e.lastKnown={6,18};know(0,80,0);int tries=0;while(tries<9&&q.creatureHunch(e)){++tries;e.pos=e.lastKnown;}check(tries>=2&&tries<=4&&length(e.lastKnown-Vec2{6,18})<13,"they creep: it looks about close by, "+std::to_string(tries)+" places, and then lets it go");
+   know(70,20,40);q.setState(stateId("director_nook"),9);q.setState(stateId("a_door"),1);q.freshStart();
+   check(S("director_runs")==70&&S("director_hides")==40&&S("director_nook")==9&&S("a_door")==0,"a fresh start wipes the shift and not what it learnt");}
+  // Two of them after one player, round a block of wall: the near one straight on, the far one round the other side (Habits.cpp, goRound).
+  // Without an AI that learns there, both come the same way, as they always did.
+  for(const bool learns:{true,false}){std::string h="--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|Pair|0\nMAP|0|Ring|0|0|11.5|3.5|0|0|4|0.8|industrial_night|0|0|0|0|0\nLAYER|0|0|Floor|0|0\n";
+   for(int y=0;y<24;++y){std::string row=y==0||y>17?std::string(24,'#'):"####"+std::string(16,'.')+"####";if(y>=7&&y<=13)row.replace(8,7,7,'#');h+="ROW|0|0|"+std::to_string(y)+"|"+row+'\n';}
+   if(learns)h+="AI|0|director|director|1|1|23|23|-5|10|learns=1\n";
+   Game q(loadCustomCampaignText(h+"--- CUSTOM_CAMPAIGN_DATA_END ---\n","pair.rmc"));q.m_god=true;q.m_enemies.clear();
+   for(const Vec2 at:{Vec2{5.5f,8.5f},Vec2{5.5f,14.5f}}){Enemy c{};c.kind=CreatureKind::Mutant;c.alive=true;c.pos=c.home=at;c.hp=100;c.lastKnown={11.5f,3.5f};c.awareness=10;c.state=Enemy::State::Chase;q.m_enemies.push_back(c);}
+   Vec2 in[2]{};bool here[2]{};float quietest=9;
+   for(int i=0;i<60*20&&!(here[0]&&here[1]);++i){q.m_player.pos={11.5f,3.5f};q.m_player.z=0;q.m_velocity={};q.update({},1.f/60);
+    for(int k=0;k<2;++k){auto& c=q.m_enemies[size_t(k)];if(!here[k]){c.lastKnown={11.5f,3.5f};c.awareness=std::max(c.awareness,5.f);if(length(c.pos-q.m_player.pos)<3.3f){here[k]=true;in[k]=c.pos;}}if(k==1&&c.roundLeft>0)quietest=std::min(quietest,c.voiceTimer);}}
+   const std::string where="near one in at "+std::to_string(in[0].x)+", "+std::to_string(in[0].y)+", far one at "+std::to_string(in[1].x)+", "+std::to_string(in[1].y);
+   check(here[0]&&here[1],"both of them get there ("+where+")");
+   if(learns){check(in[0].x<11.5f&&in[1].x>11.5f,"the far one comes in from the other side");check(quietest<9&&quietest>=0,"and it was quiet about it");}
+   else check(in[0].x<11.5f&&in[1].x<11.5f,"with nothing that learns, they queue up as before");}
  }catch(const std::exception& e){check(false,std::string("exception: ")+e.what());}
  report<<(failed?"FAIL":"PASS")<<'\n';return failed==0;
 }

@@ -434,7 +434,7 @@ AMBIENT|0|mechanical|3.2|5.53|-999|0.45|11|0|8|8
 AMBIENT|0|debris|21.5|21.5|-999|0.4|12|1|42|50
 TIMED_SEQUENCE|0|dr_lab_clock|dr_lab_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|dr_lab_exec|dr_lab_exec_done|13.4|5.3|20.5|8.6|-100|100|15000|14000|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|dr_lab_call|dr_lab_call_done|-2|-2|-1|-1|-100|100|7600|7000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|dr_lab_call|dr_lab_call_done|-2|-2|-1|-1|-100|100|10125|9825|0|0|2|0.5|0.65|0
 ACTOR|0|dr_lab_clock|4|1.7|0|0|0
 ACTOR_KEY|0|0|0|15|3.4|-15|1.9|4|1|-1
 ACTOR_KEY|0|0|1000|15|3.4|-15|1.9|4|1|-1
@@ -498,23 +498,23 @@ ACTOR_TALK|0|5|.bed
 ACTOR_KEY|0|5|0|17.25|21.35|-15|2.701197|5|0|-1
 ACTOR_KEY|0|5|60000|17.25|21.35|-15|2.701197|5|1|-1
 SEQUENCE_CUE|0|dr_lab_exec|250|28|19.3|16.25|0.7|1||-13.8
-SEQUENCE_CUE|0|dr_lab_exec|600|26|18.75|13.1|0.85|1|HALE: Help me! I did what he said, I boxed them!|-13.5|dr_lab_exec_600
-SEQUENCE_CUE|0|dr_lab_exec|2400|26|12.9|16.9|0.8|1|CLEANUP: Doctor. Stop.|-13.5|dr_lab_exec_2400
+SEQUENCE_CUE|0|dr_lab_exec|600|26|18.75|13.1|0.85|1|FENN: Help! I did what he asked!|-13.5|dr_lab_exec_600
+SEQUENCE_CUE|0|dr_lab_exec|2400|26|12.9|16.9|0.8|1|CLEANUP: Stop running, Doctor.|-13.5|dr_lab_exec_2400
 SEQUENCE_CUE|0|dr_lab_exec|3900|0|15.5|14.7|1|1||-13.7
-SEQUENCE_CUE|0|dr_lab_exec|7800|26|17.65|11.7|0.75|1|CLEANUP (HANDSET): Materials. One more. The lab's clear but the two of ours.|-13.5|dr_lab_exec_7800
-SEQUENCE_CUE|0|dr_lab_call|300|26|18.9|17.6|0.85|1|OKAFOR (CALLING OUT): Mendez! The guard's with me. She's not his. Let her by!|-13.6|dr_lab_call_300
-SEQUENCE_CUE|0|dr_lab_call|4950|26|21|11.5|0.8|1|CLEANUP: ...Doc says let her by. Lower it.|-13.4|dr_lab_call_3300
-DIALOGUE|0|.bed|D. OKAFOR, MATERIALS|Shut the door. Did he see you? The one who did Hale.|dr_lab_okafor
-DIALOGUE_REPLY|0|.bed|Who was Hale?|dr_lab_okafor_hale||1|dr_lab_heard_hale||
+SEQUENCE_CUE|0|dr_lab_exec|7800|26|17.65|11.7|0.75|1|CLEANUP (HANDSET): Materials Lab. We got the last one. It's just the two of us up here now.|-13.5|dr_lab_exec_7800
+SEQUENCE_CUE|0|dr_lab_call|300|26|18.9|17.6|0.85|1|OKAFOR (CALLING OUT): Mendez! The guard's with me! She's not one of his! Let her through!|-13.6|dr_lab_call_300
+SEQUENCE_CUE|0|dr_lab_call|5350|26|21|11.5|0.8|1|CLEANUP: You heard the doc. Let her through. Lower your gun.|-13.4|dr_lab_call_3300
+DIALOGUE|0|.bed|D. OKAFOR, MATERIALS|Shut the door! Did he see you? The one who shot Fenn?|dr_lab_okafor
+DIALOGUE_REPLY|0|.bed|Who was Fenn?|dr_lab_okafor_hale||1|dr_lab_heard_hale||
 DIALOGUE_REPLY|0|.bed|The two out there. Will they let me pass?|dr_lab_okafor_two||1|dr_lab_word||
 DIALOGUE_REPLY|0|.bed|Come with me.|dr_lab_okafor_stay||1|dr_lab_heard_stay||
 DIALOGUE_REPLY|0|.bed|Stay down.|||1|||
-DIALOGUE|0|dr_lab_okafor_hale|D. OKAFOR, MATERIALS|Materials. He boxed the D-series for the lift, like he was told. Then he asked where the lift goes.|
+DIALOGUE|0|dr_lab_okafor_hale|D. OKAFOR, MATERIALS|He worked with me. They told him to box up our samples for the lift, and he did it. Then he asked where the lift was going. That's all he did.|
 DIALOGUE_REPLY|0|dr_lab_okafor_hale|Back.|.bed||1||dr_lab_heard_hale=1|
-DIALOGUE|0|dr_lab_okafor_two|D. OKAFOR, MATERIALS|Mendez and the boy. They drink my coffee. They might take my word.|
+DIALOGUE|0|dr_lab_okafor_two|D. OKAFOR, MATERIALS|Mendez and the young one? I've been making them coffee all week. They might let you by, if I ask them.|
 DIALOGUE_REPLY|0|dr_lab_okafor_two|Tell them.|||1||dr_lab_word=1|
 DIALOGUE_REPLY|0|dr_lab_okafor_two|Back.|.bed||1|||
-DIALOGUE|0|dr_lab_okafor_stay|D. OKAFOR, MATERIALS|Past that? I'll keep the bed warm. Go on.|
+DIALOGUE|0|dr_lab_okafor_stay|D. OKAFOR, MATERIALS|Out there? With them? No. I'm fine under this bed, thank you. You go.|
 DIALOGUE_REPLY|0|dr_lab_okafor_stay|Back.|.bed||1||dr_lab_heard_stay=1|
 HAZARD|0|7|10.5|9.6|13.5|12.4|-15|-12|4
 EMITTER|0|5|21.2|-9.04|0|0|0|0.5|0.008|0|1|6
@@ -524,6 +524,7 @@ CREATURE|0|7|5.5|19.6|-999|body=distilled
 PICKUP|0|1|19.2|4.2|-15
 PICKUP|0|0|17.4|21.2|-15
 PICKUP|0|2|22|13.6|-15
+PICKUP|0|10|18.43|21.6|-14.250|item=volt_mine
 CLUTTER|0|7|14.2|2.6|-15|-2.1|350|0.114|0.376|0.046|0|0|#0
 CLUTTER|0|7|17.2|4.3|-15|-0.3|347|0.73|0.725|0.726|0|0|#0
 CLUTTER|0|7|7.3|3.5|-15|-0|346|0.727|0.72|0.367|0|0|#0

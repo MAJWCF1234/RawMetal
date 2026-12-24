@@ -352,7 +352,7 @@ AMBIENT|0|pa_system_lockdown|13.9|20.6|-999|0.5|18|1|126|80
 TIMED_SEQUENCE|0|dr_ext_clock|dr_ext_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|dr_fin|dr_fin_order|9.4|10.2|14.6|12.4|-100|100|10200|3600|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|dr_fin_drop|dr_fin_sealed|-2|-2|-1|-1|-100|100|1600|1150|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|dr_fin_radio|dr_fin_done|-2|-2|-1|-1|-100|100|16200|15600|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|dr_fin_radio|dr_fin_done|-2|-2|-1|-1|-100|100|22344|22044|0|0|2|0.5|0.65|0
 ACTOR|0|dr_ext_clock|12|1.7|0|0|0
 ACTOR_KEY|0|0|0|11|6.2|-14.988|2.4|4|1|-1
 ACTOR_KEY|0|0|1000|11|6.2|-14.988|2.4|4|1|-1
@@ -369,15 +369,15 @@ ACTOR_KEY|0|1|6400|12|22.35|-15|0|1|0|-1
 ACTOR_KEY|0|1|7300|12|23|-15|0|1|1|-1
 ACTOR_KEY|0|1|7500|12|23|-19|0|0|0|-1
 ACTOR_KEY|0|1|10200|12|23|-19|0|0|1|-1
-SEQUENCE_CUE|0|dr_fin|200|78|12|22.35|0.9|1|INVESTIGATOR: Mine head. She is at the interface.|-13.4|dr_fin_1
-SEQUENCE_CUE|0|dr_fin|3400|26|12|22.35|0.9|1|INVESTIGATOR: Close it.|-13.4|dr_fin_2
+SEQUENCE_CUE|0|dr_fin|200|78|12|22.35|0.9|1|INVESTIGATOR: Mine gate. The guard is right behind me.|-13.4|dr_fin_1
+SEQUENCE_CUE|0|dr_fin|3550|26|12|22.35|0.9|1|INVESTIGATOR: Close it.|-13.4|dr_fin_2
 SEQUENCE_CUE|0|dr_fin_drop|1|108|12|21.5|1|1||-13.4
 SEQUENCE_CUE|0|dr_fin_drop|1150|107|12|21.5|1|1||-14
-SEQUENCE_CUE|0|dr_fin_radio|700|78|15.45|20.25|0.9|1|RADIO: Mine head to control. Gate is down and pinned.|-14.1|dr_fin_radio_1
-SEQUENCE_CUE|0|dr_fin_radio|3800|26|15.45|20.25|0.9|1|RADIO: Sir, there are lamps lit on the survey drift.|-14.1|dr_fin_radio_2
-SEQUENCE_CUE|0|dr_fin_radio|7300|26|15.45|20.25|0.9|1|RADIO: They are not ours.|-14.1|dr_fin_radio_3
-SEQUENCE_CUE|0|dr_fin_radio|9300|78|15.45|20.25|0.9|1|INVESTIGATOR (RADIO): They are hers. Leave them lit.|-14.1|dr_fin_radio_4
-SEQUENCE_CUE|0|dr_fin_radio|12200|26|15.45|20.25|0.9|1|INVESTIGATOR (RADIO): She is going where we are going.|-14.1|dr_fin_radio_5
+SEQUENCE_CUE|0|dr_fin_radio|700|78|15.45|20.25|0.9|1|RADIO: Mine gate here. It's shut and locked. She can't follow you.|-14.1|dr_fin_radio_1
+SEQUENCE_CUE|0|dr_fin_radio|4600|26|15.45|20.25|0.9|1|RADIO: Sir, somebody's left lamps burning, all the way down the old tunnel.|-14.1|dr_fin_radio_2
+SEQUENCE_CUE|0|dr_fin_radio|9950|26|15.45|20.25|0.9|1|RADIO: It wasn't any of us.|-14.1|dr_fin_radio_3
+SEQUENCE_CUE|0|dr_fin_radio|12400|78|15.45|20.25|0.9|1|INVESTIGATOR (RADIO): No. It was the woman from Lab 4. Leave them lit.|-14.1|dr_fin_radio_4
+SEQUENCE_CUE|0|dr_fin_radio|16950|26|15.45|20.25|0.9|1|INVESTIGATOR (RADIO): She's going to the same place we are. She'll get there first.|-14.1|dr_fin_radio_5
 HAZARD|0|0|13|7|14.6|8.2|-15|-12.8|25||||2.4|0.6
 HAZARD|0|7|13.599999|13.3|16.8|16.6|-23|-21|4
 EMITTER|0|12.6|7.72|-14.638|0.32|0.32|1.6579998|0.083333336|0.013|0.004|24|4|0.6

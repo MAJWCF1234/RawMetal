@@ -671,7 +671,7 @@ AMBIENT|0|metal_creak|14.5|2.5|-999|0.3|16|1|44|50
 AMBIENT|0|crying|9.5|10.5|-999|0.3|14|0|8|8
 TIMED_SEQUENCE|0|medw_s_clock|medw_s_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 TIMED_SEQUENCE|0|medw_fail|medw_fail_done|-9|-9|-8|-8|-100|100|4000|2600|0|0|2|0.5|0.65|0
-TIMED_SEQUENCE|0|medw_dark_clock|medw_wake_b|-9|-9|-8|-8|-100|100|60000|7000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|medw_dark_clock|medw_wake_b|-9|-9|-8|-8|-100|100|60000|9450|0|0|2|0.5|0.65|0
 ACTOR|0|medw_s_clock|4|1.7|0|0|0
 ACTOR_KEY|0|0|0|12.5|17.1|-12|2.2|4|1|-1
 ACTOR_KEY|0|0|1000|12.5|17.1|-12|2.2|4|1|-1
@@ -680,10 +680,10 @@ SEQUENCE_CUE|0|medw_fail|1900|24|12|10.5|0.5|1||-9.3
 SEQUENCE_CUE|0|medw_dark_clock|350|32|12|13.5|0.7|1||-9.3
 SEQUENCE_CUE|0|medw_dark_clock|1300|28|14.95|19.1|0.9|1||-10.8
 SEQUENCE_CUE|0|medw_dark_clock|2600|78|13.25|16.4|0.8|1||-11.9
-SEQUENCE_CUE|0|medw_dark_clock|3000|26|13.25|16.4|0.9|1|INVESTIGATOR (RADIO): Ward C is dark.|-11.9|medw_dark_1
+SEQUENCE_CUE|0|medw_dark_clock|3000|26|13.25|16.4|0.9|1|INVESTIGATOR (RADIO): The lights are out in Ward C.|-11.9|medw_dark_1
 SEQUENCE_CUE|0|medw_dark_clock|5300|78|13.25|16.4|0.8|1||-11.9
-SEQUENCE_CUE|0|medw_dark_clock|5700|26|13.25|16.4|0.9|1|INVESTIGATOR (RADIO): Leave it dark. They know what to do.|-11.9|medw_dark_2
-SEQUENCE_CUE|0|medw_dark_clock|6900|41|13.7|16.95|0.8|1||-10.6
+SEQUENCE_CUE|0|medw_dark_clock|5700|26|13.25|16.4|0.9|1|INVESTIGATOR (RADIO): Leave them off. The patients will see to the rest.|-11.9|medw_dark_2
+SEQUENCE_CUE|0|medw_dark_clock|9350|41|13.7|16.95|0.8|1||-10.6
 SEQUENCE_CUE|0|medw_s_clock|6000|41|16.1|20|0.09|1||-10.5
 SEQUENCE_CUE|0|medw_s_clock|26000|41|16.1|20|0.09|1||-10.5
 SEQUENCE_CUE|0|medw_s_clock|44000|41|16.1|20|0.09|1||-10.5

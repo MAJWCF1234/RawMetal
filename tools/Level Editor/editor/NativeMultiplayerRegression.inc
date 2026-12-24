@@ -14,6 +14,84 @@
   //     writes the MULTIPLAYER and SPAWN records back as they are.
   // Earlier checks in --editing-test leave state behind (a parts search, the plan's fit, a tool), so
   // this starts from a known one: a new document, the plan fitted, the search cleared, Select.
+  // The Crew kit tool and the crew's half of the page (NativeCrewTool.inc), before the rest: every thing in the list goes
+  // down with one click as the ghost showed it, takes one Ctrl+Z, and the engine's own reader takes the lot.
+  template <class Pass, class Require> void verifyCrew(Pass &&pass, Require &&require) {
+    auto chooseRow = [&](HWND list, int id, int row) { SendMessageW(list, CB_SETCURSEL, row, 0); SendMessageW(window, WM_COMMAND, MAKEWPARAM(id, CBN_SELCHANGE), reinterpret_cast<LPARAM>(list)); };
+    SendMessageW(window, WM_COMMAND, ToolBase + CrewTool, 0);
+    require(tool == CrewTool && SendMessageW(crewKindList, CB_GETCOUNT, 0, 0) == CrewThings, "the Crew kit's list is not one line for each thing in it");
+    for (int k = 0; k < CrewThings; ++k)
+      for (int how = 0; how < int(crewChoices(k).size()); ++how) {
+        chooseRow(crewKindList, CrewKindList, k), chooseRow(crewHowList, CrewHowList, how);
+        const float x = 3.f + float(k) * 1.8f, y = 4.f + float(how) * 3.5f;
+        const auto before = doc.text();
+        remember();
+        const int made = authorCrew(x, y);
+        require(made >= 0, "nothing was placed for the Crew kit's thing " + std::to_string(k));
+        const auto f = NativeDocument::fields(doc.lines[size_t(made)]);
+        require(creationBox(f).has_value() || f[2] == "teammate" || f[0] == "TERMINAL", "a " + f[0] + " " + f[2] + " has no size to pick it by");
+        publish(false);
+        const auto after = doc.text();
+        SendMessageW(window, WM_COMMAND, Undo, 0);
+        require(doc.text() == before, "Ctrl+Z did not take a crew thing back");
+        SendMessageW(window, WM_COMMAND, Redo, 0);
+        require(doc.text() == after, "Ctrl+Y did not bring a crew thing back");
+      }
+    // A cable from the socket to a lamp is the wiring.
+    addAuthored({"LIGHT", "0", "16", "20", "2.5", "0", "0", "1", "6", "4000", "0"});
+    for (auto i : doc.records("STATION", 0))
+      if (const auto f = NativeDocument::fields(doc.lines[i]); f[2] == "socket") {
+        require(!runCable(number(f[3], 0) + .2f, number(f[4], 0), 16.3f, 20).empty(), "a cable from the socket to a lamp said nothing");
+        const auto lamp = NativeDocument::fields(doc.lines[doc.records("LIGHT", 0).back()]);
+        require(lamp.size() > 12 && lamp[11] == namedValue(doc.lines[i], "sets") && lamp[12] == "1", "a cable from the socket did not wire the lamp at its other end");
+        break;
+      }
+    require(shiftRecords().size() == 1, "the shift lever brought " + std::to_string(shiftRecords().size()) + " shifts with it");
+    storeMultiplayer([&] { auto c = multiplayerChoice(); c.bleeds = true, c.bleed = 90, c.stamina = 12; return c; }(), L"");
+    storeShift({300, 150, 2});
+    require(multiplayerChoice().bleeds && multiplayerChoice().bleed == 90 && multiplayerChoice().stamina == 12 && shiftChoice().quota == 150 && shiftChoice().warnings == 2 && shiftRecords().size() == 1, "the crew's half of the page does not read back what it wrote");
+    // Every box on the page, by the window's own message. Three of them once had numbers the window did not listen for, and
+    // looked perfectly well doing nothing.
+    SendMessageW(window, WM_COMMAND, MultiplayerTab, 0);
+    for (HWND box : shiftControls()) {
+      const int id = GetDlgCtrlID(box);
+      if (id == ShiftWordsBox || id == ShiftSayList || id == ShiftWhenList || id == ShiftItemList || id == ShiftVoiceList) continue;
+      require(GetDlgItem(window, id) == box, "two boxes answer to the number " + std::to_string(id));
+      const auto was = doc.text();
+      const int now = int(SendMessageW(box, CB_GETCURSEL, 0, 0)), last = int(SendMessageW(box, CB_GETCOUNT, 0, 0)) - 1;
+      chooseRow(box, id, now == last ? last - 1 : last);
+      require(doc.text() != was, "a box on the Multiplayer page writes nothing (" + std::to_string(id) + ")");
+      SendMessageW(window, WM_COMMAND, Undo, 0);
+      require(doc.text() == was, "Ctrl+Z did not take a box on the Multiplayer page back");
+    }
+    // The supervisor.
+    const auto quiet = doc.text();
+    chooseRow(shiftSayList, ShiftSayList, 1);
+    require(shiftRecords("SHIFT_SAY").size() == retro::stockSays().size() && validateDocument(), "the supervisor's stock lines did not go in, or the engine does not like them");
+    chooseRow(shiftSayList, ShiftSayList, 3);
+    chooseRow(shiftWhenList, ShiftWhenList, 9), chooseRow(shiftVoiceList, ShiftVoiceList, 0);
+    layout(); // the window is hidden, so relayout() does not bother
+    require(!sayAboutItem() && !(GetWindowLongW(shiftItemList, GWL_STYLE) & WS_VISIBLE), "a line about the end of the game asks what was bought");
+    SetWindowTextW(shiftWordsBox, L"SUPERVISOR: SOUP | TODAY"), SendMessageW(window, WM_COMMAND, MAKEWPARAM(ShiftWordsBox, EN_KILLFOCUS), reinterpret_cast<LPARAM>(shiftWordsBox));
+    require(doc.lines[shiftRecords("SHIFT_SAY")[3]].starts_with("SHIFT_SAY|when=over|words=SUPERVISOR: SOUP %7C TODAY") && namedValue(doc.lines[shiftRecords("SHIFT_SAY")[3]], "voice").empty(), "a line of the supervisor's is not what was typed: " + doc.lines[shiftRecords("SHIFT_SAY")[3]]);
+    chooseRow(shiftSayList, ShiftSayList, int(retro::stockSays().size()));
+    require(shiftRecords("SHIFT_SAY").size() == retro::stockSays().size() + 1 && sayPicked == int(retro::stockSays().size()) && validateDocument(), "another line did not go in after the rest");
+    SetWindowTextW(shiftWordsBox, L""), SendMessageW(window, WM_COMMAND, MAKEWPARAM(ShiftWordsBox, EN_KILLFOCUS), reinterpret_cast<LPARAM>(shiftWordsBox));
+    require(shiftRecords("SHIFT_SAY").size() == retro::stockSays().size(), "emptying the words did not take the line out");
+    // One about a particular thing somebody bought.
+    chooseRow(shiftSayList, ShiftSayList, 3);
+    chooseRow(shiftWhenList, ShiftWhenList, SayBought);
+    layout();
+    require(sayAboutItem() && (GetWindowLongW(shiftItemList, GWL_STYLE) & WS_VISIBLE), "a line about buying does not ask what");
+    chooseRow(shiftItemList, ShiftItemList, 1);
+    require(namedValue(doc.lines[shiftRecords("SHIFT_SAY")[3]], "sells") == utf8(crewChoices(CrewSale)[0].value) && validateDocument(), "which thing they bought is not what was picked, or the engine does not like it");
+    for (int i = 0; i < 8; ++i) SendMessageW(window, WM_COMMAND, Undo, 0);
+    require(doc.text() == quiet, "Ctrl+Z did not take the supervisor back, a step for each change");
+    chooseRow(shiftSayList, ShiftSayList, 1); // and he stays, for the engine to read with the rest
+    pass("the crew's boxes all write what they say, and the supervisor's lines go in, change, and come out, a Ctrl+Z each");
+    require(doc.records("STATION", 0).size() == 14 + stockGoods().size() && validateDocument(), "the engine refused what the Crew kit wrote");
+    pass("the Crew kit: all " + std::to_string(int(CrewThings)) + " things in every way they come, one click and one Ctrl+Z each, and the engine reads them, the shift and the bleeding rule");
+  }
   void verifyMultiplayer(bool pictures) {
     std::ofstream report(root / L"native-editor-multiplayer-test.txt");
     auto pass = [&](const std::string &line) { report << "PASS: " << line << "\n" << std::flush; };
@@ -48,6 +126,17 @@
       return false;
     };
     auto shown = [](HWND h) { return h && (GetWindowLongW(h, GWL_STYLE) & WS_VISIBLE) != 0; };
+    {
+      const auto keep = doc.text();
+      verifyCrew(pass, require);
+      verifyDecisions(pass, require);
+      NativeDocument again;
+      again.loadText(keep);
+      adoptDocument(std::move(again), {}, true);
+      fitPlan();
+      SendMessageW(window, WM_COMMAND, ToolBase + 0, 0);
+      selectRecord(-1);
+    }
     auto recordText = [&] { const int at = multiplayerLine(); return at < 0 ? std::string() : strip(doc.lines[size_t(at)]); };
 
     // ---- 1. The page ----
@@ -379,6 +468,19 @@
     refreshGhost();
     capture(L"multiplayer-spawn", film);
     report << "multiplayer-spawn.bmp: the Spawn tool: its team row and spawn count, a picked spawn (team 2), and the ghost figure at the pointer facing north (R), on the plan and in 3D\n";
+    // What next: a point and four things to do from it, the fifth in hand.
+    hoverInside = false;
+    press(ToolBase + DecisionTool);
+    selectRecord(-1);
+    const auto pick = [&](int row) { SendMessageW(decisionDoList, CB_SETCURSEL, row, 0); SendMessageW(window, WM_COMMAND, MAKEWPARAM(DecisionDoList, CBN_SELCHANGE), reinterpret_cast<LPARAM>(decisionDoList)); };
+    pick(0);
+    selectRecord(authorDecision(11.5f, 14.f));
+    for (const auto &[row, px, py] : {std::tuple{1, 7.f, 9.f}, std::tuple{2, 16.f, 9.f}, std::tuple{4, 17.f, 15.f}, std::tuple{5, 11.5f, 7.f}}) pick(row), authorDecision(px, py);
+    pick(3);
+    hoverInside = true, hoverX = 6.f, hoverY = 14.f;
+    refreshGhost();
+    capture(L"what-next", film);
+    report << "what-next.bmp: the What next tool: a point, four flags joined to it, a fifth following the pointer, on the plan and in 3D\n";
     hoverInside = false;
     clearGhost();
     doc.loadText(keep);

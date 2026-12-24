@@ -18,5 +18,6 @@ aliases: [Systems]
 - [[Systems/water|Water]] (WATER fields, see-through drawing, waves, caustics, underwater)
 - [[Systems/dark-vision|Dark vision]] (the dark as an eye has it: adapting, shimmer, eyes in the torch, `dark_vision=`, `eyeshine=`)
 - [[Systems/minimap|The minimap]] (floor plans from collision, what is marked, settings, how to check it)
+- [[Systems/frame-pacing|Frame pacing]] (why it does not stutter: reserved memory, slices, how to measure a walk)
 - [[Systems/shipping|Shipping]]
 - [[Systems/console|Developer console]] (summon, allegiances, kill, freeze, ai)

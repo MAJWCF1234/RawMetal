@@ -1,3 +1,4 @@
+#include "platform/Picture.h"
 #include "world/SkinbotWalker.h"
 #include "renderer/RenderProfile.h"
 #include "core/FrameProfile.h"
@@ -316,6 +317,7 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
  if(!list){report<<"ERROR: cannot open scene list "<<listPath.string()<<'\n';return 21;}
  const bool bare=args.find(L"--perf-bare")!=nullptr,render=args.find(L"--perf-norender")==nullptr,software=args.find(L"--perf-software")!=nullptr;
  retro::perf::leafTimers=args.find(L"--perf-leaf")!=nullptr;
+ retro::MinimapCache::sliced=true;   // as in play. Without it the map was drawn whole in one frame, which nobody playing ever sees
  // The game's own present path: a (hidden) window of the game's size that
  // Vulkan presents to, or that the software frame is blitted into.
  // --perf-offscreen renders without a window (Vulkan reads the frame back).
@@ -2279,7 +2281,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
           return passed;
          }},
          {"projection",retro::SoftwareRenderer::testProjection},{"command-arguments",commandArgumentsTest},{"content-integrity",contentIntegrityTest},{"load-validation",loadValidationTest},
-         {"skyboxes",retro::testSkyboxes},
+         {"skyboxes",retro::testSkyboxes},{"operations",[]{std::ofstream r("operations-test.txt");return retro::Game::testOperations(r);}},
          {"hazmat",retro::Game::testHazmat},{"creature-animation",retro::SoftwareRenderer::testCreatureAnimation},{"cleanup-tank-aim",retro::Mesh::testCleanupTankAim},
          {"combat",retro::Game::testCombat},{"weapon-motion",retro::Game::testWeaponMotion},{"audio-events",retro::Game::testAudioEvents},
          {"settings",retro::Game::testSettings},{"inventory",retro::Game::testInventory},{"flashlight",retro::Game::testFlashlight},
@@ -2739,7 +2741,11 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
         if(handoff&&!game.editorRequested()&&commandArguments().find(L"--menu-editor-test")&&++menuTestFrames>90){handoff->edit=true;handoff->fresh=true;handoff->project.clear();break;}
         if(handoff&&game.editorRequested()){handoff->edit=true;handoff->fresh=game.editorStartsFresh();handoff->project=game.editorProject();break;}
         if(game.quitRequested())break;
+        // The picture is the frame on the screen, as big as the window, without the keys along the bottom.
+        const bool picture=game.photo().shoot&&!vrRuntime;std::vector<std::uint32_t> taken;if(picture&&renderer.hardwarePresentsWindow())renderer.grabPresented(&taken);
         audio.update(game,vrMode||window.focused()); if(vrRuntime){renderer.renderVrEye(game,0);renderer.renderVrEye(game,1);}else {renderer.prepareMapDiagnostics(game);renderer.render(game);} if(!renderer.hardwarePresentsWindow())window.present(renderer.pixels(),renderer.width(),renderer.height());
+        if(picture){renderer.grabPresented(nullptr);RECT area{};GetClientRect(window.handle(),&area);const bool whole=!taken.empty()&&taken.size()==size_t(area.right)*size_t(area.bottom);
+            game.photoSaved(whole?retro::savePicture(taken.data(),area.right,area.bottom):renderer.hardwarePresentsWindow()?std::string():retro::savePicture(renderer.pixels(),renderer.width(),renderer.height()));}
         // Which screen are we on, and how fast is it? Asked once a second, in case the window gets dragged.
         hzTimer+=dt;if(hzTimer>=1.f){hzTimer=0;MONITORINFOEXW screen{};screen.cbSize=sizeof screen;DEVMODEW mode{};mode.dmSize=sizeof mode;
             if(GetMonitorInfoW(MonitorFromWindow(window.handle(),MONITOR_DEFAULTTONEAREST),&screen)&&EnumDisplaySettingsW(screen.szDevice,ENUM_CURRENT_SETTINGS,&mode)&&mode.dmDisplayFrequency>1)screenHz=int(mode.dmDisplayFrequency);}

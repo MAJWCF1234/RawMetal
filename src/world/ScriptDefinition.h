@@ -18,7 +18,10 @@ enum class ObjectiveStatus { Hidden, Active, Complete, Failed };
 struct StateValue {StateId id=0;int value=0;};
 struct ObjectiveText {StateId id=0;std::string text;};
 // What a quest item is called and said to be in the backpack (ITEM_TEXT), and what it weighs in kilograms.
-struct ItemText {StateId id=0;std::string name,text;float weight=.1f;};
+// Named fields make it something a person can use up (Store.cpp): what it does, for how long, and what the company asks for it.
+struct ItemText {StateId id=0;std::string name,text;float weight=.1f;
+ std::string verb;float health=0,speed=1,stamina=1,seconds=0;bool numb=false,mends=false;int price=0,look=-1;
+ bool use()const{return health>0||speed>1||stamina>1||numb||mends;}};
 // A spatter laid by hand (DECAL): job is the sheet (BloodJob: pool, splat, burst, streak, drip, drops), fluid is
 // Fluid (blood, goo, ichor, oil). plane 0 lies on the floor and yaw spins it; plane 1 stands on a wall that faces
 // yaw. door >= 0 rides that door's leaf. tinted: rgb multiplies the fluid's own colour; alpha thins it.
@@ -87,7 +90,8 @@ struct ActorAiConfig {
  bool armed=false;int aimMs=650,recoveryMs=1000;float attackRange=9,attackDamage=18;
  AiFaction faction=AiFaction::Unspecified;StateId squad=0;
  // A state holding this actor's SquadStance (shared by the squad); 0: the faction is fixed.
- StateId stance=0;
+ StateId stance=0;float riseSeconds=-1;   // knocked over, how long he lies there (-1: as long as it takes; 0: he stays down)
+
  bool suppress=false;int grenades=0;
  GuardSquadRole role=GuardSquadRole::Default;
  int weapon=1;
@@ -186,7 +190,12 @@ struct ScriptAction {
 struct ScriptCondition {
  // Kills and Remaining count the event's own map. The Squad ones count the squad id of that map's actors: killed by
  // the player, still on their feet, and alive but gone to another map.
- enum class Source {State,Kills,Remaining,Health,Map,SquadKilled,SquadAlive,SquadAway};
+ // Props and Worth look at what is lying in the event's own box (the whole map when it is a map event) and belongs to
+ // group id: how many, and what it all adds up to. Players counts everyone, PlayersHere whoever is in the box, and the
+ // Crew ones who is on their feet, bleeding, or on the floor.
+ enum class Source {State,Kills,Remaining,Health,Map,SquadKilled,SquadAlive,SquadAway,Props,Worth,Players,PlayersHere,CrewUp,CrewHurt,CrewDown};
+ // These count something in the box, so nobody has to be standing in it.
+ bool counts()const{return source>=Source::Props;}
  enum class Op {Equal,NotEqual,Less,LessEqual,Greater,GreaterEqual};
  Source source=Source::State;StateId id=0;Op op=Op::Equal;int value=1;
 };
@@ -204,6 +213,7 @@ struct AiAgent {
  StateId id=0;std::string name;Kind kind=Kind::Director;int level=0;
  float x1=0,y1=0,x2=0,y2=0,bottom=-100,top=100;
  float pressure=.5f,calm=25,peak=90;bool lights=true;
+ float learns=.5f;   // how fast it learns how the crew gets about (Habits.cpp); 0 never
  StateId tension=0,inside=0,beat=0,quiet=0,pulse=0,mood=0;
  bool contains(float x,float y,float z)const{return x>=x1&&x<=x2&&y>=y1&&y<=y2&&z>=bottom&&z<=top;}
 };

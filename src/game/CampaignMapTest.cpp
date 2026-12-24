@@ -244,8 +244,8 @@ bool Game::testCampaignMaps(){
  }
  // Chapter 2's first beats, played on their clocks.
  {Game g;g.m_level=68;g.restart();g.m_player.pos={12.f,2.2f};g.m_player.z=g.world().floorHeight(12.f,2.2f);g.m_god=true;
-  for(int i=0;i<60*15;++i)g.update({},1.f/60);
-  check(g.state(stateId("rf_intake_sweep"))==1,"Research Intake: the Investigator's radio order sends the sweep (13 s after the vestibule)");}
+  for(int i=0;i<60*20;++i)g.update({},1.f/60);
+  check(g.state(stateId("rf_intake_sweep"))==1,"Research Intake: the Investigator's radio order sends the sweep (18 s after the vestibule, once the line before it is out)");}
  {Game g;g.m_level=69;g.restart();g.m_player.pos={12.f,2.f};g.m_player.z=g.world().floorHeight(12.f,2.f);
   for(int i=0;i<30;++i)g.update({},1.f/60);
   int talker=-1;for(size_t i=0;i<g.m_friendlyActors.size();++i)if(g.m_friendlyActors[i].track().talk==stateId("proc_hello"))talker=int(i);
@@ -451,14 +451,14 @@ bool Game::testCampaignMaps(){
    const int bed4=enemyNear(g,{8.4f,9.84f}),bed12=enemyNear(g,{13.7f,16.95f}),her=enemyNear(g,{16.1f,20.f}),bay=enemyNear(g,{21.4f,11.6f});
    const Vec2 bed{8.7f,20.9f};const bool fits=g.hullFits(bed,-12,Player::StandingHeight);put(g,bed,-12,kPi);
    float black=-1,wakeB=-1;bool quiet=false,dead=false;
-   for(int frame=1;frame<=60*12;++frame){g.update({},1.f/60);const float t=frame/60.f;
+   for(int frame=1;frame<=60*14;++frame){g.update({},1.f/60);const float t=frame/60.f;
     if(black<0&&g.state(dark))black=t;if(wakeB<0&&g.state("medw_wake_b"))wakeB=t;
     if(frame==150)quiet=!g.state(dark)&&on(g,{12.f,16.6f})&&g.darkness()<.01f&&dormant(g,bed4)&&dormant(g,bed12)&&dormant(g,her)&&dormant(g,bay)&&g.state("medw_dark_done")==1;
     if(frame==240)dead=g.darkness()>.99f&&off(g,{12.f,16.6f})&&on(g,{9.6f,18.98f})&&on(g,{20.6f,11.5f})&&awake(g,her)&&dormant(g,bed4)&&dormant(g,bay)&&opened(g,obs5)&&opened(g,recovery)&&opened(g,mortuary);}
    out<<"  76 blackout: fits="<<fits<<" lights_out_s="<<black<<" bed12_wakes_s="<<wakeB<<" quiet_at_2.5s="<<quiet<<" dark_at_4s="<<dead<<'\n';
    check(fits&&quiet&&black>=2.5f&&black<=2.8f,"Ward C south: at OBS 6's bed the checkpoint is taken and the ward stays lit 2.6 s, its patients asleep");
    check(dead,"Ward C south: then the tubes die and the ward is black, the reds and the theatre beacon burn, OBS 5 wakes, and the maglocks let go");
-   check(black>0&&wakeB>=black+6.7f&&wakeB<=black+7.2f&&awake(g,bed12),"Ward C south: bed 12 turns 7 s into the dark");
+   check(black>0&&wakeB>=black+9.2f&&wakeB<=black+9.7f&&awake(g,bed12),"Ward C south: bed 12 turns 9.5 s into the dark, once the radio has finished its sentence");
    g.setState(dark,0);run(g,.6f);const bool back=on(g,{12.f,16.6f})&&g.darkness()<.05f&&opened(g,obs5)&&opened(g,recovery)&&opened(g,mortuary);
    put(g,bed,-12,kPi);bool once=true;for(int i=0;i<240;++i){g.update({},1.f/60);once&=!g.state(dark);}
    check(back&&once&&opened(g,recovery)&&opened(g,mortuary),"Ward C south: power restored, the lamps return, the released doors stay open, and the blackout never comes again");}
@@ -857,7 +857,9 @@ bool Game::testMechanisms(){
  for(int i=0;i<290;++i)receiving.updateMechanisms(.01f);
  fighter=receiving.world().actorPose(0);bug=receiving.world().actorPose(2);forward={std::sin(fighter.yaw),std::cos(fighter.yaw)};toward=bug.position-fighter.position;
  check(fighter.clip==2&&dot(forward,toward)/std::max(.001f,length(toward))>.98f,"Worker turns toward the second wasp for the next strike");
- check(workerVoiceCount()==1,"Worker voice does not restart during the second attack");
+ // He has a second thing to say now. Two lines, two takes, once each: hearing the first one again is the bug this was written for.
+ std::vector<int> said;for(const auto& s:receiving.m_sounds)if(s.sound==Sound::WorkerDying)said.push_back(s.speech);
+ check(said.size()==2&&said[0]>=0&&said[1]>=0&&said[0]!=said[1],"The worker shouts a new line at the second attack, and does not repeat the first");
  Game receivingSave;check(receivingSave.decodeSave(receiving.encodeSave())&&receivingSave.state("receiving_worker_encounter_ms")==receiving.state("receiving_worker_encounter_ms"),"First worker encounter resumes from a saved skeletal timeline");
  receivingSave.loadLevel(14,false);for(int i=0;i<1200;++i)receivingSave.updateMechanisms(1.f/60);
  check(receivingSave.state("receiving_worker_encounter_complete"),"Receiving worker timeline continues across resident floor-level chunks");

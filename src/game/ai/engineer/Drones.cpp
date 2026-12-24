@@ -70,7 +70,7 @@ void Game::updateEngineerDrones(float dt){
  // Deployment belongs to an explicitly authored Engineer, is finite and must
  // begin with personal threat recognition. An existing fleet may continue
  // using confirmed memory, without acquiring hidden enemy coordinates.
- for(size_t owner=0;owner<m_friendlyActors.size();++owner){const auto&npc=m_friendlyActors[owner];const auto&t=npc.track();if(t.ai.mode!=ActorAiMode::Guard||t.ai.role!=GuardSquadRole::Engineer)continue;
+ for(size_t owner=0;owner<m_friendlyActors.size();++owner){const auto&npc=m_friendlyActors[owner];const auto&t=npc.track();if(t.ai.mode!=ActorAiMode::Guard||t.ai.role!=GuardSquadRole::Engineer||!actorInFrame(npc.level))continue;
   if(npcIncapacitated(owner)){
    for(const char*f:{"drone_repair_target","drone_repair_ms","drone_busy","drone_windup","guard_engineer_active","guard_engineer_goal","guard_engineer_wait","engineer_pad_stage","engineer_pad_ms"})setState(friendlyKey(owner,f),0);continue;
   }
@@ -111,7 +111,7 @@ void Game::updateEngineerDrones(float dt){
   if(ready&&animationReady&&get("drone_windup")>=1200&&m_npcNavBudget>0){--m_npcNavBudget;if(!deployEngineerDrone(owner)){put("drone_windup",0);put("drone_cooldown",1500);put("drone_busy",0);}}
  }
  for(int slot=0;slot<EngineerDroneSlots;++slot){auto get=[&](const char*f){return state(droneKey(slot,f));};auto put=[&](const char*f,int v){setState(droneKey(slot,f),v);};if(!get("active"))continue;int owner=get("owner")-1,level=get("level")-1;
-  if(owner<0||size_t(owner)>=m_friendlyActors.size()||level<0||level>=chunkCount()){put("active",0);continue;}const auto&npc=m_friendlyActors[size_t(owner)];const auto&t=npc.track();
+  if(owner<0||size_t(owner)>=m_friendlyActors.size()||level<0||level>=chunkCount()){put("active",0);continue;}if(frameFor(level)!=m_level)continue;const auto&npc=m_friendlyActors[size_t(owner)];const auto&t=npc.track();
   if(npcIncapacitated(size_t(owner))||t.ai.role!=GuardSquadRole::Engineer||!autonomousActor(t)||npc.pose.clip==4||(t.deadState&&state(t.deadState))){put("active",0);for(const char*f:{"drone_repair_target","drone_repair_ms","drone_busy","drone_windup","guard_engineer_active","guard_engineer_goal","guard_engineer_wait"})setState(friendlyKey(size_t(owner),f),0);continue;}
   int micros=get("fraction")+int(std::round(dt*1000000)),ms=micros/1000;put("fraction",micros%1000);put("cooldown",std::max(0,get("cooldown")-ms));put("flash",std::max(0,get("flash")-ms));put("repair",std::max(0,get("repair")-ms));
   if(!chunkResident(level)){if(m_npcNavBudget<=0)continue;--m_npcNavBudget;ensureChunk(level);}auto origin=chunkOffset(level),active=chunkOffset(m_level),shift=origin-active;

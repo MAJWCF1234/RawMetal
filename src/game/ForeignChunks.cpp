@@ -16,6 +16,15 @@ bool Game::stitchedTo(int a,int b)const{
  if(std::fabs(d.x)<.01f&&std::fabs(d.y)<.01f)return false;   // two maps on one origin: not side by side
  return std::max(0.f,std::fabs(d.x)-World::Width)<.5f&&std::max(0.f,std::fabs(d.y)-World::Height)<.5f;
 }
+int Game::frameFor(int level)const{
+ const int home=m_foreignFrame?m_foreignHome:m_level;
+ if(m_netForeign.empty()||level<0||level==home)return home;
+ auto occupied=[&](int l){return size_t(l)<m_netForeign.size()&&m_netForeign[size_t(l)]&&l!=home;};
+ if(occupied(level))return level;
+ if(stitchedTo(level,home))return home;
+ for(int l=0;l<int(m_netForeign.size());++l)if(occupied(l)&&stitchedTo(l,level))return l;
+ return home;
+}
 bool Game::inPlayerFrame(int level)const{return level==m_level||(chunkResident(level)&&stitchedTo(level,m_level));}
 
 Game::ChunkFrame::ChunkFrame(Game& game,int lvl):g(game),home(game.m_level),level(lvl){
@@ -34,7 +43,7 @@ Game::ChunkFrame::ChunkFrame(Game& game,int lvl):g(game),home(game.m_level),leve
  sounds.swap(g.m_sounds);noise=g.m_playerNoise;g.m_playerNoise={};
  // Bodies are kept in the active chunk's frame.
  delta=g.chunkOffset(home)-g.chunkOffset(lvl);for(auto& r:g.m_remoteBodies)r.body.pos+=delta;
- g.m_foreignFrame=true;g.m_foreignHome=home;
+ g.m_foreignFrame=true;g.m_foreignHome=home;g.turnCloths(level);
  g.m_foreignLocal=g.m_player;g.m_foreignLocal.pos+=delta;
 }
 Game::ChunkFrame::~ChunkFrame(){
@@ -46,7 +55,7 @@ Game::ChunkFrame::~ChunkFrame(){
  if(g.stitchedTo(home,level))for(auto s:there){if(s.spatial||std::isfinite(s.z))s.position=s.position-delta;g.m_sounds.push_back(s);}
  for(auto& r:g.m_remoteBodies)r.body.pos=r.body.pos-delta;
  g.m_playerNoise=noise;g.m_heldClutter=held;g.m_carryClutter=carry;
- g.m_foreignFrame=false;g.m_foreignHome=-1;g.m_level=home;a.resident=homeResident;
+ g.m_foreignFrame=false;g.m_foreignHome=-1;g.m_level=home;g.turnCloths(home);a.resident=homeResident;
  std::swap(g.m_world,f.world);std::swap(a.world,g.m_world);
  std::swap(g.m_enemies,f.enemies);std::swap(a.enemies,g.m_enemies);
  std::swap(g.m_pickups,f.pickups);std::swap(a.pickups,g.m_pickups);
@@ -67,12 +76,46 @@ void Game::updateForeignChunks(float dt){
   for(auto& e:m_enemies)if(!e.alive)e.deathTime+=dt;
   {perf::Scope profile(perf::Scripts);updateScripts(dt);}
   updateFriendlyActors(dt,false);updateFriendlyActors(dt,true);
+  updateEngineerDrones(dt);
   updateGuardCombat(dt);
   for(size_t actor=0;actor<m_friendlyActors.size();++actor)if(m_friendlyActors[actor].level==level&&m_friendlyActors[actor].track().ai.mode==ActorAiMode::Guard)finishGuardTask(actor);
+  updateTacticalGrenades(dt);
   updateEnemies(dt);
+  // Its curtains only while something is eating them: every guest swings his own, and the host cannot see these.
+  if(!m_world.cloths().empty()&&clothStirs(level))stepCloth(dt);
   // Crates somebody has set sliding here. (The shove being wound up is the host's own, on his own map.)
   {const float shove=m_crateShove;updatePushCrates(InputState{},dt);m_crateShove=shove;}
  }
+}
+
+// Something at that player's heels: near enough, awake, and not busy with a meal.
+bool Game::atHeels(const Enemy& e,Vec2 prey){
+ return (e.hunter||e.state==Enemy::State::Chase)&&e.alive&&e.awareness>0&&e.arrive<=0&&e.feeding<=0&&!e.wakeState&&e.stalkMode!=Enemy::StalkMode::Retreat&&length(e.pos-prey)<12.f;
+}
+// Puts it behind the seam in the new map's coordinates; it walks in at the crossing (hunterArrive), taking as long as
+// the distance it had to cover.
+void Game::sendAfter(Enemy& e,int from,Vec2 local,Vec2 crossing){
+ if(e.originLevel<0&&!e.scriptSpawned){e.originLevel=from;e.originHome=e.home;}
+ const Vec2 in=crossing.y<1?Vec2{0,1}:crossing.y>World::Height-1?Vec2{0,-1}:crossing.x<1?Vec2{1,0}:crossing.x>World::Width-1?Vec2{-1,0}:normalized(crossing-local);
+ e.pos=local;e.waypoint=crossing+in*.7f;e.arrive=std::clamp(length(local-e.waypoint)/std::max(1.f,creatureTraits(e.kind).speed*1.3f),.5f,8.f)+.5f;
+ e.lastKnown=crossing;e.home=e.waypoint;
+}
+// The open zone needs none of this: everything there walks over the seams by itself.
+void Game::chaseThrough(int player,int from,int to,Vec2 global,float z){
+ if(m_worldId==WorldId::Ashfall||from==to||!stitchedTo(from,to)||!chunkResident(from))return;
+ auto listOf=[&](int l)->std::vector<Enemy>&{return l==m_level?m_enemies:m_chunks[size_t(l)].enemies;};
+ const Vec2 there=global-chunkOffset(from),crossing=global-chunkOffset(to),shift=chunkOffset(from)-chunkOffset(to);
+ auto comes=[&](const Enemy& e){return e.target==player&&atHeels(e,there);};
+ if(std::none_of(listOf(from).begin(),listOf(from).end(),comes))return;
+ ensureChunk(to);auto& left=listOf(from);auto& joined=listOf(to);const World& ground=chunkWorld(to);
+ std::vector<Enemy> staying;std::vector<AiTargetRef> moved(left.size());
+ for(size_t i=0;i<left.size();++i){
+  if(!comes(left[i])){moved[i]={ShotKind::Enemy,from,int(staying.size())};staying.push_back(left[i]);continue;}
+  Enemy e=left[i];sendAfter(e,from,e.pos+shift,crossing);
+  e.z=ground.supportBelow(e.waypoint.x,e.waypoint.y,z+.25f);e.lastKnownZ=e.homeZ=e.z;
+  moved[i]={ShotKind::Enemy,to,int(joined.size())};joined.push_back(e);
+ }
+ left=std::move(staying);remapEnemyRefs(from,moved);
 }
 
 // The Match's teleport to another map: the map left keeps its state (a player may still be on it).
@@ -82,6 +125,6 @@ void Game::enterChunk(int level){
  ensureChunk(level);storeChunk();auto& chunk=m_chunks[size_t(level)];
  m_world=chunk.world;m_levelNav=std::move(chunk.nav);m_levelNavReady=chunk.navReady;chunk.nav={};chunk.navReady=false;
  m_enemies=chunk.enemies;m_pickups=chunk.pickups;m_clutter=chunk.clutter;m_kills=chunk.kills;m_level=level;
- m_casings.clear();m_sounds.clear();m_netSounds.clear();m_liquidDrops.clear();m_puddles.clear();m_activeLog=-1;m_logTime=0;m_capture={};
+ m_casings.clear();m_sounds.clear();m_netSounds.clear();std::erase_if(m_liquidDrops,[&](const auto& d){return !chunkResident(d.level);});std::erase_if(m_puddles,[&](const auto& p){return !chunkResident(p.level);});m_activeLog=-1;m_logTime=0;m_capture={};
 }
 }

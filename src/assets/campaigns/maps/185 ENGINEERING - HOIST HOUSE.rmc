@@ -426,7 +426,7 @@ FIXTURE|0|575|14.3|7.1|0|0.317|0.359|0.106|2.6|0
 FIXTURE|0|574|14.1|21.9|0|0.18|0.18|0.25|0.4|0
 FIXTURE|0|471|22|8.4|0|1.6|1.5|0.065|0.6|0
 FIXTURE|0|473|21.6|8.9|0|0.503|0.354|0.18|0.9|0
-FIXTURE|0|484|13.7|22.3|0|0.414|0.136|0.579|1.9|0
+FIXTURE|0|484|13.7|22.3|0|0.136|0.414|0.579|0.33|0
 # HOIST LAMP: the room light on a cord. It swings when the room is entered and whenever it is knocked, and the skin stealer keeps out of it.
 CLUTTER|0|7|10.1|9.9|-6.35|0|558|0.34|0.34|0.9|0|0||mass=5
 JOINT|0|rope|1|-1|10.1|9.9|-5.46|9|9.9|-4.2|radius=0.014

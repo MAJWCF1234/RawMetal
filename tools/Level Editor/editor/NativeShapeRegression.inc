@@ -52,7 +52,7 @@
         require(seen[size_t(k)] == 1, std::string("the palette shows ") + primKindName(k) + " " + std::to_string(seen[size_t(k)]) + " times");
       for (int s = 0; s < retro::prim::SectionCount; ++s)
         require(sections[s] > 0, std::string("the palette's group ") + retro::prim::sectionNames[s] + " is empty");
-      require(sections[retro::prim::NewShapes] == 10, "the new shapes' group holds " + std::to_string(sections[retro::prim::NewShapes]));
+      require(sections[retro::prim::NewShapes] == 11, "the new shapes' group holds " + std::to_string(sections[retro::prim::NewShapes]));
       require(SendMessageW(primList, CB_GETCOUNT, 0, 0) == retro::prim::kindCount, "the shape list is not the whole palette");
       pick(9);
       partTab = parts::Shapes;
@@ -69,7 +69,7 @@
       require(spiral >= 0, "the spiral stair is not on the Shapes page");
       pickPart(spiral, false);
       require(tool == 9 && listIndex(primList) == primKindIndex("spiral"), "a shape's picture does not pick the Shape tool and that shape");
-      pass("palette: all " + std::to_string(retro::prim::kindCount) + " kinds, each once, in six groups in plain words (the ten new ones in New shapes); a picture picks the tool and the shape");
+      pass("palette: all " + std::to_string(retro::prim::kindCount) + " kinds, each once, in six groups in plain words (the eleven new ones in New shapes); a picture picks the tool and the shape");
     }
     // ---- A click places the usual size; a drag sizes it, snapping softly ----
     {

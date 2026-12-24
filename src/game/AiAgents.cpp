@@ -167,6 +167,7 @@ void Game::seedAiAgents(){
 }
 void Game::updateAiAgents(float dt){
  if(m_aiMinds.size()!=m_aiAgents.size())m_aiMinds.assign(m_aiAgents.size(),{});
+ learnHabits(dt);
  for(size_t i=0;i<m_aiAgents.size();++i){const AiAgent& ai=m_aiAgents[i];AiMind& mind=m_aiMinds[i];
   // A beat's pulse lasts the one frame the blocks saw it.
   if(state(ai.pulse))setState(ai.pulse,0);
@@ -183,7 +184,9 @@ void Game::updateAiAgents(float dt){
     if(!best||state(count)>state(heardIn(ai,best-1)))setState(mostHeard(ai),patch+1);}}
   // The menace gauge: it climbs while someone is in the zone (by pressure, faster for a noisy one) and ebbs
   // when the zone is empty. Never a twitch: a footstep moves it a fraction of a point.
-  if(inside>0)mind.tension+=dt*(.6f+2.4f*ai.pressure)*(1.f+std::min(noise,12.f)/12.f);
+  // A crew with somebody bleeding has enough on.
+  bool struggling=false;if(crewRule())for(const auto& p:players())struggling|=crewState(p.id)!=CrewState::Fit;
+  if(inside>0)mind.tension+=dt*(.6f+2.4f*ai.pressure)*(1.f+std::min(noise,12.f)/12.f)*(struggling?.4f:1.f);
   else mind.tension-=dt*3.f;
   mind.tension=std::clamp(mind.tension,0.f,100.f);
   if(inside>0)mind.quiet+=dt;
@@ -981,9 +984,15 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
  }
 }
 
-bool Game::aiRemembered(bool haunt,Vec2& at,float& z)const{
+bool Game::aiRemembered(int which,Vec2& at,float& z)const{
+ // The one who wandered off: whoever is furthest from the nearest of the others, if that is far enough to matter.
+ if(which==5){float apart=8;int who=-1;Vec2 where{};for(const auto& p:players()){if(!p.alive()||p.level!=m_level)continue;float near_=1e9f;
+   for(const auto& q:players())if(q.id!=p.id&&q.alive())near_=std::min(near_,q.level==m_level?length(q.body->pos-p.body->pos):30.f);
+   if(near_<1e8f&&near_>apart){apart=near_;who=p.id;where=p.body->pos;}}
+  if(who>=0){const int patch=patchOf(where);at={(float(patch%6)+.5f)*Patch,(float(patch/6)+.5f)*Patch};z=m_world.floorHeight(at.x,at.y);return true;}
+  which=2;}
  // The AI over the map being played; its memory is in that map's frame.
- for(const auto& ai:m_aiAgents){if(ai.level!=m_level)continue;const int patch=state(haunt?mostHeard(ai):lastHeard(ai))-1;if(patch<0)continue;
+ for(const auto& ai:m_aiAgents){if(ai.level!=m_level)continue;const int patch=state(which==3?mostHeard(ai):which==4?stateId(ai.name+"_nook"):lastHeard(ai))-1;if(patch<0)continue;
   at={(float(patch%6)+.5f)*Patch,(float(patch/6)+.5f)*Patch};z=m_world.floorHeight(at.x,at.y);return true;}
  return false;
 }

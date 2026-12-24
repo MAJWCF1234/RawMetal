@@ -6,7 +6,7 @@
 int doorTurn = 0;            // quarter turns R gave the Door tool's next door
 bool doorToolSwings = false; // the Door tool fits a swinging door (else sliding)
 HWND doorToolList = nullptr, doorKindList = nullptr, doorAxisList = nullptr, doorSwingList = nullptr,
-     doorHingeList = nullptr, doorLockList = nullptr, doorStrengthList = nullptr, doorOpenSlider = nullptr;
+     doorHingeList = nullptr, doorLockList = nullptr, doorMadeList = nullptr, doorStrengthList = nullptr, doorOpenSlider = nullptr;
 
 // The door a Door click or drag fits. A drag runs along the gap: mostly down
 // the plan, the door stands along Y. A click finds the gap under the pointer:
@@ -143,6 +143,12 @@ void syncDoorControls() {
   else
     fill(doorSwingList, {L"Opens south (+y)", L"Opens north (-y)"}, d.swing < 0 ? 1 : 0),
         fill(doorHingeList, {L"West end (left)", L"East end (right)"}, d.hingeRight ? 1 : 0);
+  if (doorMadeList) {
+    if (d.swinging)
+      fill(doorMadeList, {L"Painted steel", L"Steel bars", L"Wood (it burns)"}, d.leaf == 3 ? 2 : d.leaf == 1 ? 1 : 0);
+    else
+      fill(doorMadeList, {L"Bulkhead", L"Steel bars", L"Painted panel"}, std::clamp(d.leaf, 0, 2));
+  }
   if (doorLockList)
     fill(doorLockList, {L"None", L"Keycard reader", L"Key", L"Power release"}, std::clamp(d.lock, 0, 3));
   // A number typed in the strength box is left alone until the box is left.
@@ -208,6 +214,8 @@ void doorControlChanged(int id, int notification) {
   auto n = d;
   if (id == DoorKindList) {
     n.swinging = listIndex(doorKindList) == 1;
+    if (n.leaf == 3 && !n.swinging)
+      n.leaf = 0; // nobody makes a sliding one of wood
     setPickedDoor(n, n.swinging ? L"It swings on its hinge now. Ctrl+Z takes it back." : L"It slides now. Ctrl+Z takes it back.");
   } else if (id == DoorAxisList) {
     // The other way about its centre, the same width; hinge end and swing side keep their numbers.
@@ -223,6 +231,15 @@ void doorControlChanged(int id, int notification) {
     float side = listIndex(doorSwingList) == 1 ? -1.f : 1.f;
     n.swing = side * std::abs(d.swing == 0 ? 1.f : d.swing);
     setPickedDoor(n, L"It opens to the other side now. Ctrl+Z takes it back.");
+  } else if (id == DoorMadeList) {
+    const int pick = listIndex(doorMadeList);
+    if (pick == 2 && d.swinging && d.seam)
+      message(L"The door between two maps is steel. It has enough to do.");
+    else
+      n.leaf = d.swinging && pick == 2 ? 3 : pick,
+      setPickedDoor(n, n.leaf == 3 ? L"Wood now: fire takes it, and in a minute or so it is a doorway. Ctrl+Z takes it back."
+                                   : n.leaf == 1 ? L"Steel bars now: seen, heard and shot through. Ctrl+Z takes it back."
+                                                 : L"Steel now. Ctrl+Z takes it back.");
   } else if (id == DoorLockList) {
     n.lock = listIndex(doorLockList);
     setPickedDoor(n, n.lock == 0 ? L"No lock shown. Ctrl+Z takes it back."

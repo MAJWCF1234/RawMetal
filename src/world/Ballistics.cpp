@@ -81,12 +81,12 @@ float World::shotFraction(Point3 from,Point3 to,Point3& normal,ShotTrace* trace)
   if(t.desk&&!t.control&&t.reactorAction<2){box({t.position.x-.48f,t.position.y-.36f,base+.74f},{t.position.x+.42f,t.position.y+.36f,base+.815f});oriented(t.position,.386509f,.53235f,base+.815f,base+1.32005f,t.yaw);}
   else oriented(t.position,.54f,.36f,base,base+.95f,t.yaw);
  }
- for(const auto&door:m_doors){const Vec2 centre=door.centre();float base=floorHeight(centre.x,centre.y)+door.z;
+ for(const auto&door:m_doors){if(door.burntOut)continue;const Vec2 centre=door.centre();float base=floorHeight(centre.x,centre.y)+door.z;
   // A round stops on the leaf's own faces (Door::SwingFace, SlabFace), where it is drawn: struck 15 cm out in
   // the air, a swinging leaf's holes hung off its enamel, and turned away from it as it swung.
   if(door.swinging){const Vec2 axis=door.leafAxis(door.open),hinge=door.hinge();const float width=door.width();oriented(hinge+axis*(width*.5f),width,Door::SwingFace*2,base+.015f,base+Door::SwingHeight,-std::atan2(axis.y,axis.x));}
   else{Vec2 lo,hi;door.box(door.left,door.right,door.y-Door::SlabFace,door.y+Door::SlabFace,lo,hi);const float bottom=base+door.open*Door::LiftHeight;box({lo.x,lo.y,bottom+.015f},{hi.x,hi.y,bottom+Door::SlabHeight});}
-  if(shapedGround){Vec2 lo,hi;door.box(door.left,door.right,door.y-.1f,door.y+.1f,lo,hi);box({lo.x,lo.y,base+2.5f},{hi.x,hi.y,ceilingHeight(centre.x,centre.y)});}
+  if(shapedGround){Vec2 lo,hi;door.box(door.left,door.right,door.y-.1f,door.y+.1f,lo,hi);box({lo.x,lo.y,base+2.5f},{hi.x,hi.y,doorHeadTop(door)});}
  }
  for(size_t i=0;i<actorTracks().size();++i)if(actorTracks()[i].platform){const auto&t=actorTracks()[i];const auto&p=m_actorPoses[i];box({p.position.x-t.footprint.x*.5f,p.position.y-t.footprint.y*.5f,p.z-t.thickness},{p.position.x+t.footprint.x*.5f,p.position.y+t.footprint.y*.5f,p.z});}
  {thread_local std::vector<ElevatorBox> cars;cars.clear();for(const auto& e:m_elevators)e.boxes(cars);

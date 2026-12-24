@@ -228,7 +228,7 @@ AMBIENT|0|pa_containment_breach|1.3|12|-999|0.5|18|1|95|80
 AMBIENT|0|pa_evacuate|1.3|12|-999|0.5|18|1|126|80
 AMBIENT|0|pa_system_lockdown|1.3|12|-999|0.5|18|1|157|80
 TIMED_SEQUENCE|0|cona_hub_clock|cona_hub_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
-TIMED_SEQUENCE|0|cona_hub_radio|cona_hub_radio_done|6|11|20|16|-100|100|22000|20000|0|0|2|0.5|0.65|0
+TIMED_SEQUENCE|0|cona_hub_radio|cona_hub_radio_done|6|11|20|16|-100|100|24300|22300|0|0|2|0.5|0.65|0
 TIMED_SEQUENCE|0|cona_hub_order|cona_hub_order_done|-9|-9|-8|-8|-100|100|12000|11600|0|0|2|0.5|0.65|0
 ACTOR|0|cona_hub_clock|4|1.7|0|0|0
 ACTOR_KEY|0|0|0|6.8|20.6|-15|2.2|4|1|-1
@@ -273,19 +273,19 @@ ACTOR_PATROL|0|4|4.6|10.4|-12|6000|0.6
 ACTOR_HEALTH|0|4|90|cona_hub_marks_damage|cona_hub_marks_dead
 ACTOR_KEY|0|4|0|4.6|14.6|-12|0.25|0|0|-1
 ACTOR_KEY|0|4|60000|4.6|14.6|-12|0.25|0|1|-1
-SEQUENCE_CUE|0|cona_hub_radio|900|26|12|15.6|0.9|1|INVESTIGATOR (RADIO): Intake detail. A contract security officer is loose in your sector. Female, armed, no clearance. Detain her.|-13.5|cona_hub_radio_1
-SEQUENCE_CUE|0|cona_hub_radio|10800|26|12|15.6|0.9|1|RADIO: Sir, we're four men on a door. We can't hold it and chase a guard.|-13.5|cona_hub_radio_2
-SEQUENCE_CUE|0|cona_hub_radio|16000|26|12|15.6|0.9|1|INVESTIGATOR (RADIO): Then hold the door.|-13.5|cona_hub_radio_3
-SEQUENCE_CUE|0|cona_hub_radio|17600|26|12|15.6|0.9|1|RADIO: ...Copy.|-13.5|cona_hub_radio_4
-SEQUENCE_CUE|0|cona_hub_order|600|26|12|15.6|0.9|1|INVESTIGATOR (RADIO): Intake detail. Door B has its feed. Nobody goes through it. Her least of all.|-13.5|cona_hub_order_1
-SEQUENCE_CUE|0|cona_hub_order|7900|26|12|15.6|0.9|1|RADIO: ...Copy. Sorry, miss. Hands where we can see them.|-13.5|cona_hub_order_2
-DIALOGUE|0|cona_hub_hello|INTAKE DETAIL|Gun down, stay out of our line, and we never saw each other. That door's all we're here for.|cona_hub_hello
+SEQUENCE_CUE|0|cona_hub_radio|900|26|12|15.6|0.9|1|INVESTIGATOR (RADIO): Intake team. There is a security guard loose in your sector. A woman. She's a contractor, she's armed, and she isn't cleared to be here. Stop her.|-13.5|cona_hub_radio_1
+SEQUENCE_CUE|0|cona_hub_radio|12000|26|12|15.6|0.9|1|RADIO: Sir, there's four of us and one door. We can't guard it AND go chasing after her.|-13.5|cona_hub_radio_2
+SEQUENCE_CUE|0|cona_hub_radio|18100|26|12|15.6|0.9|1|INVESTIGATOR (RADIO): Then guard the door.|-13.5|cona_hub_radio_3
+SEQUENCE_CUE|0|cona_hub_radio|19900|26|12|15.6|0.9|1|RADIO: ...Copy.|-13.5|cona_hub_radio_4
+SEQUENCE_CUE|0|cona_hub_order|600|26|12|15.6|0.9|1|INVESTIGATOR (RADIO): Intake team. Door B has power again. Nobody goes through it. And certainly not her.|-13.5|cona_hub_order_1
+SEQUENCE_CUE|0|cona_hub_order|7900|26|12|15.6|0.9|1|RADIO: ...Copy. Sorry, miss. Put your hands up.|-13.5|cona_hub_order_2
+DIALOGUE|0|cona_hub_hello|INTAKE DETAIL|Gun down, and stay out of our way. We're here to guard that door, that's all. You leave us alone, we never saw you.|cona_hub_hello
 DIALOGUE_REPLY|0|cona_hub_hello|What's behind door B?|cona_hub_b||1|||
 DIALOGUE_REPLY|0|cona_hub_hello|How do I get power to it?|cona_hub_power||1|||
 DIALOGUE_REPLY|0|cona_hub_hello|I'm going.|||1|||
-DIALOGUE|0|cona_hub_b|INTAKE DETAIL|Kessler's detail went in at two. Feed dropped at quarter past and the door held. We hear them on the radio. Not to us.|cona_hub_b
+DIALOGUE|0|cona_hub_b|INTAKE DETAIL|Kessler and five men. They went in at two. A quarter of an hour later the power went, and the door locked behind them. We can still hear them on the radio.|cona_hub_b
 DIALOGUE_REPLY|0|cona_hub_b|Back.|cona_hub_hello||1|||
-DIALOGUE|0|cona_hub_power|INTAKE DETAIL|Conversion lab. Up the gallery, round the ring, west. Somebody has to turn its output to containment. Not us.|cona_hub_power
+DIALOGUE|0|cona_hub_power|INTAKE DETAIL|The Conversion Lab. Go up the gallery and follow the ring round to the west. Somebody has to switch the power back to Containment. It won't be us.|cona_hub_power
 DIALOGUE_REPLY|0|cona_hub_power|Back.|cona_hub_hello||1|||
 EMITTER|0|17.8|8.1|-12.536999|0.32|0.32|1.4869983|0.083333336|0.013|0.004|24|4|0.6
 STAIR|0|6|3.3|10.48|4.8|-15|-12|16|0|0|1

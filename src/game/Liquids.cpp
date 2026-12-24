@@ -21,6 +21,7 @@ V3 v3(Point3 p){return {p.x,p.y,p.z};}
 Point3 p3(V3 v){return {v.x,v.y,v.z};}
 constexpr float Gravity=14.f;   // the props' own (vectra::Body::gravity)
 constexpr int MaxDrops=700,MaxPuddles=48;
+constexpr float MostSpilt=.05f;   // cubic metres in one puddle, as far as a save believes
 // Points through the inner cylinder (unit radius and height, about its middle): the volume below a plane is the share
 // of them under it. Deterministic, stratified.
 const std::vector<V3>& unitCylinder(){static const std::vector<V3> pts=[]{std::vector<V3> out;for(int k=0;k<10;++k)for(int i=0;i<24;++i){const float r=std::sqrt((float(i%6)+.5f)/6.f),a=(float(i/6)+.37f*float(k%4)+.5f)*kPi*.5f+float(i%6)*.7f;
@@ -58,6 +59,8 @@ void Game::spillLiquid(int level,Clutter& c,Point3 velocity,float share){
  if(!c.liquid.holds()||c.liquid.level<=0||level!=m_level)return;const float volume=c.liquid.level*share*liquid::capacity(c.model,c.size());const V3 m=vectra::propCentre(c);
  for(int i=0;i<24;++i){const float a=float(i)*2.399963f,r=.6f+.25f*float(i%4);emitLiquid(p3(m),velocity+Point3{std::cos(a)*r,std::sin(a)*r,.8f+.15f*float(i%5)},c.liquid.kind,volume/24.f,1);}
  c.liquid.level*=1-share;if(c.liquid.level<.002f)c.liquid.level=0;}
+// How far so much of it spreads. Oil lies thicker; nothing covers more floor than a man can jump.
+float Game::puddleRadius(liquid::Kind kind,float volume){return std::min(1.2f,std::sqrt(std::max(0.f,volume)/(kPi*(kind==liquid::Kind::Oil?.004f:.0025f)))+.03f);}
 void Game::updateLiquids(float dt){
  if(dt<=0)return;
  for(int index=0;index<int(m_clutter.size());++index){auto& c=m_clutter[size_t(index)];auto& L=c.liquid;if(!L.holds()||c.broken)continue;
@@ -111,15 +114,39 @@ void Game::updateLiquids(float dt){
   else if(next.z<=floor+.002f){
    // Pooled where it fell: into the nearest puddle of its kind within reach, or a new one.
    Puddle* into=nullptr;float best=1e9f;for(auto& p:m_puddles){if(p.level!=d.level||p.kind!=d.kind||std::fabs(p.at.z-floor)>.05f)continue;const float dd=length(Vec2{p.at.x-next.x,p.at.y-next.y});if(dd<p.radius+.12f&&dd<best){best=dd;into=&p;}}
-   if(!into&&int(m_puddles.size())<MaxPuddles){m_puddles.push_back({{next.x,next.y,floor},d.kind,0,0,d.level});into=&m_puddles.back();}
-   if(into){const float total=into->volume+d.volume;const float k=d.volume/std::max(total,1e-9f);into->at.x+=(next.x-into->at.x)*k*.5f;into->at.y+=(next.y-into->at.y)*k*.5f;into->volume=total;
-    const float thick=d.kind==liquid::Kind::Oil?.004f:.0025f;into->radius=std::min(1.2f,std::sqrt(total/(kPi*thick))+.03f);}
+   if(!into&&int(m_puddles.size())<MaxPuddles){m_puddles.push_back({{next.x,next.y,floor},d.kind,0,0,d.level,0,m_elapsed});into=&m_puddles.back();}
+   if(into){const float total=into->volume+d.volume;const float k=d.volume/std::max(total,1e-9f);into->at.x+=(next.x-into->at.x)*k*.5f;into->at.y+=(next.y-into->at.y)*k*.5f;into->volume=total;into->made=m_elapsed;
+    into->radius=puddleRadius(d.kind,total);}
    gone=true;}
   else if(next.z<-50)gone=true;
   if(gone){m_liquidDrops.erase(m_liquidDrops.begin()+long(i));continue;}   // (kept in order: a stream is drawn from them)
   d.p=next;++i;}
 }
+// The host's floors, for a guest. His own spill is kept for two seconds, while the host is still hearing about the bottle.
+void Game::hearPuddles(int level,const std::vector<Puddle>& told){
+ std::vector<char> known(m_puddles.size(),0);
+ for(auto p:told){Puddle* mine=nullptr;float best=.5f;size_t at=0;
+  for(size_t k=0;k<known.size();++k){auto& o=m_puddles[k];if(known[k]||o.level!=level||o.kind!=p.kind||std::fabs(o.at.z-p.at.z)>.1f)continue;const float d=length(Vec2{o.at.x-p.at.x,o.at.y-p.at.y});if(d<best){best=d;mine=&o;at=k;}}
+  if(mine){known[at]=1;mine->at=p.at;mine->volume=p.volume;mine->radius=puddleRadius(p.kind,p.volume);}
+  else if(int(m_puddles.size())<2*MaxPuddles){p.level=level;p.radius=puddleRadius(p.kind,p.volume);p.alight=0;p.made=-99;m_puddles.push_back(p);}}
+ size_t k=0;std::erase_if(m_puddles,[&](const Puddle& p){const size_t i=k++;return i<known.size()&&!known[i]&&p.level==level&&m_elapsed-p.made>2;});
+}
 void Game::registerLiquidSave(){
+ // "puddles": what lies on the floors, and whether it burns. A save made mid-pour keeps what was in the air too: it has
+ // landed by the time anybody loads it.
+ registerSaveSection({.name="puddles",.version=1,
+  .write=[](Game& g,SaveOut& out){auto all=g.m_puddles;
+   for(const auto& d:g.m_liquidDrops){if(!g.chunkResident(d.level))continue;const World& w=g.chunkWorld(d.level);const float floor=w.supportBelow(d.p.x,d.p.y,d.p.z+.02f,true);if(w.waterSurface(d.p.x,d.p.y)>floor)continue;
+    Puddle* into=nullptr;for(auto& p:all)if(p.level==d.level&&p.kind==d.kind&&std::fabs(p.at.z-floor)<.05f&&length(Vec2{p.at.x-d.p.x,p.at.y-d.p.y})<p.radius+.3f){into=&p;break;}
+    if(!into){if(int(all.size())>=MaxPuddles||floor<-50)continue;all.push_back({{d.p.x,d.p.y,floor},d.kind,0,.03f,d.level});into=&all.back();}into->volume+=d.volume;}
+   std::erase_if(all,[&](const Puddle& p){return !(p.volume>0)||p.level<0||p.level>=g.chunkCount();});
+   if(all.empty())return;int n=std::min(int(all.size()),MaxPuddles);out(n);
+   for(int k=0;k<n;++k){auto& p=all[size_t(k)];int kind=int(p.kind);float volume=std::min(p.volume,MostSpilt);out(p.level,kind,p.at.x,p.at.y,p.at.z,volume,p.alight);}},
+  .read=[](Game& g,SaveIn& in,int){g.m_puddles.clear();g.m_liquidDrops.clear();int n=0;in(n);if(n<0||n>MaxPuddles)throw std::runtime_error("invalid puddle count");
+   for(int k=0;k<n;++k){Puddle p;int kind=0;in(p.level,kind,p.at.x,p.at.y,p.at.z,p.volume,p.alight);
+    if(p.level<0||p.level>=g.chunkCount()||kind<0||kind>2||!(p.at.x>=-1&&p.at.x<=World::Width+1)||!(p.at.y>=-1&&p.at.y<=World::Height+1)||!(std::fabs(p.at.z)<1000)||!(p.volume>=0&&p.volume<=MostSpilt)||!(p.alight>=0&&p.alight<1e6f))throw std::runtime_error("invalid puddle");
+    p.kind=liquid::Kind(kind);p.radius=puddleRadius(p.kind,p.volume);g.m_puddles.push_back(p);}},
+  .absent=[](Game& g){g.m_puddles.clear();g.m_liquidDrops.clear();}});
  // "liquids", after "props" (it indexes their lists) and "physics": per chunk, each prop holding liquid by its place:
  // kind, level, the surface's normal (bottle frame) and offset, and a hole if it has one. A save without the section
  // (older) fills the map's bottles as authored.

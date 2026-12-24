@@ -375,7 +375,9 @@ void Game::guardBaseIntent(int level,size_t actor,const ActorTrack&track,ActorPo
   // Giving up on the player he had puts his squad on Caution.
   if(remaining==0&&get("guard_confirmed")&&get("guard_target_kind")==int(ShotKind::Player))startGuardCaution(actor);
   if(remaining==0){mode=GuardState::Patrol;put("guard_arrived",0);put("guard_pause",0);put("repath",0);put("guard_memory",0);put("guard_confirmed",0);put("guard_recognition",0);put("guard_return",level!=m_friendlyActors[actor].homeLevel);rememberGuardTarget(actor,{});}}
- if(mode==GuardState::Patrol){auto home=chunkOffset(m_friendlyActors[actor].homeLevel)-globalOrigin;const auto&patrol=config.patrol.at(size_t(point));goal=patrol.position+home;goalZ=patrol.z;
+ if(mode!=GuardState::Patrol&&get("choice"))put("choice",0);
+ if(mode==GuardState::Patrol&&!get("talking")&&guardPonders(actor,level,pose,ms,goal,goalZ,wantsMove)){if(wantsMove)guardRoute(level,actor,goal+globalOrigin,goalZ,ms,goal,goalZ);}
+ else if(mode==GuardState::Patrol){auto home=chunkOffset(m_friendlyActors[actor].homeLevel)-globalOrigin;const auto&patrol=config.patrol.at(size_t(point));goal=patrol.position+home;goalZ=patrol.z;
   bool arrived=lengthSq(goal-pose.position)<.25f*.25f&&std::fabs(goalZ-pose.z)<.3f;
   if(arrived){put("guard_return",0);int pause=get("guard_pause");if(!get("guard_arrived")){
    put("guard_arrived",1);put("guard_post_yaw",int(std::lround(std::remainder(pose.yaw,2*kPi)*10000)));

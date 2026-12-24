@@ -19,6 +19,10 @@
     bool deathmatch = true, coop = true, friendlyFire = false;
     int deathmatchMap = -1, maxPlayers = 8, fragLimit = 20; // -1: the start map; 0 frags: no limit
     float timeLimit = 10;                                   // minutes; 0: no limit
+    bool bleeds = false;                                    // co-op: hurt, then down, until a med bay
+    float bleed = 60;                                       // seconds
+    int bots = 0, botSkill = 1;                             // computer players in a deathmatch, and their aim
+    float stamina = 0;                                      // seconds of running flat out; 0 for ever
     bool operator==(const MultiplayerChoice &) const = default;
   };
 
@@ -38,6 +42,7 @@
     if (at < 0)
       return c;
     for (const auto &[key, value] : NativeDocument::named(doc.lines[size_t(at)])) {
+      if (key == "downed") c.bleeds = value == "bleed";
       const float v = number(value, -9999);
       if (v == -9999)
         continue;
@@ -48,6 +53,10 @@
       else if (key == "fraglimit") c.fragLimit = int(v);
       else if (key == "timelimit") c.timeLimit = v;
       else if (key == "friendlyfire") c.friendlyFire = v != 0;
+      else if (key == "bleed") c.bleed = v;
+      else if (key == "stamina") c.stamina = v;
+      else if (key == "bots") c.bots = int(v);
+      else if (key == "botskill") c.botSkill = int(v);
     }
     return c;
   }
@@ -56,7 +65,10 @@
     return "MULTIPLAYER|deathmatch=" + std::string(c.deathmatch ? "1" : "0") + "|coop=" + (c.coop ? "1" : "0") +
            "|dmmap=" + std::to_string(c.deathmatchMap) + "|maxplayers=" + std::to_string(c.maxPlayers) +
            "|fraglimit=" + std::to_string(c.fragLimit) + "|timelimit=" + nativeNumber(c.timeLimit) +
-           "|friendlyfire=" + (c.friendlyFire ? "1" : "0");
+           "|friendlyfire=" + (c.friendlyFire ? "1" : "0") +
+           (c.bleeds ? "|downed=bleed|bleed=" + nativeNumber(c.bleed) : std::string()) +
+           (c.stamina > 0 ? "|stamina=" + nativeNumber(c.stamina) : std::string()) +
+           (c.bots > 0 ? "|bots=" + std::to_string(c.bots) + "|botskill=" + std::to_string(c.botSkill) : std::string());
   }
   // Writes the record (one Ctrl+Z): in place, or under CAMPAIGN (and its STORM) where the game's
   // exporter puts it too. Named fields need FORMAT|2 at the top of the file.
@@ -221,6 +233,9 @@
     }
     EnableWindow(mpMapList, c.deathmatch);
     EnableWindow(mpFragList, c.deathmatch);
+    syncShiftRows(c.bleeds, c.bleed, c.stamina);
+    chooseValue(mpBotList, c.bots, std::to_wstring(c.bots) + L" players");
+    chooseValue(mpAimList, c.botSkill, L"Fair");
   }
   int deathmatchMapIndexFor(int chosen) const {
     if (chosen >= 0)
@@ -253,10 +268,28 @@
     row(mpPlayersList, L"Players");
     row(mpFragList, L"Win at");
     row(mpTimeList, L"Time limit");
+    row(mpBotList, L"Computer");
+    row(mpAimList, L"Their aim");
     placeControl(GetDlgItem(window, MpFriendlyFire), x, y, width, 32, TRUE);
     y += 36;
     caption(x, y, width, L"Co-op players' shots hurt each other.");
     y += 28;
+    caption(x, y, width, L"⚒  Crew and shift");
+    y += 24;
+    row(mpDownedList, L"When hurt");
+    row(mpBleedList, L"Bleeds for");
+    row(mpTireList, L"Can run");
+    row(shiftLengthList, L"A shift is");
+    row(shiftQuotaList, L"Quota");
+    row(shiftWarningList, L"Game over after");
+    row(shiftChaseList, L"The last hunt lasts");
+    row(shiftSayList, L"Supervisor");
+    row(shiftWhenList, L"Says it when");
+    if (sayAboutItem()) row(shiftItemList, L"Which one");
+    caption(x, y + 5, 96, L"Words");
+    placeControl(shiftWordsBox, x + 100, y, width - 100, 26, TRUE);
+    y += 34;
+    row(shiftVoiceList, L"Heard as");
     const int dm = deathmatchMapIndex();
     caption(x, y, width, std::to_wstring(spawnCount(dm)) + L" spawns on that map, " + std::to_wstring(spawnCount()) + L" in all.");
     y += 24;
@@ -280,6 +313,9 @@
     for (HWND h : multiplayerControls())
       if (h)
         ShowWindow(h, SW_SHOW);
+    for (HWND h : shiftControls())
+      if (h)
+        ShowWindow(h, h == shiftItemList && !sayAboutItem() ? SW_HIDE : SW_SHOW);
     (void)c;
   }
   void multiplayerCommand(int id, int notification) {
@@ -306,10 +342,45 @@
       SendMessageW(window, WM_COMMAND, ToolBase + SpawnTool, 0);
       return;
     }
+    if (sayCommand(id, notification))
+      return;
     if (notification != CBN_SELCHANGE)
       return;
     if (id == SpawnTeamList) {
       setSpawnTeam(listIndex(spawnTeamList));
+      return;
+    }
+    if (id == MpDownedList) {
+      c.bleeds = picked(mpDownedList) != 0;
+      storeMultiplayer(c, c.bleeds ? L"Out of health, a player bleeds; a teammate's medkit stops it. After that they lie there until someone drags them to a med bay." : L"A player who dies comes back in a moment.");
+      return;
+    }
+    if (id == MpBotList || id == MpAimList) {
+      c.bots = std::clamp(picked(mpBotList), 0, 15);
+      c.botSkill = std::clamp(picked(mpAimList), 0, 2);
+      storeMultiplayer(c, c.bots ? L"Hosting this map's deathmatch brings " + std::to_wstring(c.bots) + L" computer players. They start with nothing and hunt for guns like anybody, and step out as people join."
+                                 : std::wstring(L"Nobody in the deathmatch but people. Whoever hosts can still ask for some."));
+      return;
+    }
+    if (id == MpTireList) {
+      c.stamina = float(std::clamp(picked(mpTireList), 0, 600));
+      storeMultiplayer(c, c.stamina > 0 ? L"Running wears people out: after " + std::to_wstring(int(c.stamina)) + L" seconds they have to walk for a bit. A field meal doubles it." : std::wstring(L"Nobody gets tired."));
+      return;
+    }
+    if (id == MpBleedList) {
+      c.bleed = float(std::clamp(picked(mpBleedList), 5, 600));
+      storeMultiplayer(c, L"They bleed for " + std::to_wstring(int(c.bleed)) + L" seconds.");
+      return;
+    }
+    if (id == ShiftLengthList || id == ShiftQuotaList || id == ShiftWarningList || id == ShiftChaseList) {
+      auto s = shiftChoice();
+      if (id == ShiftLengthList) s.seconds = picked(shiftLengthList);
+      if (id == ShiftQuotaList) s.quota = std::max(1, picked(shiftQuotaList));
+      if (id == ShiftWarningList) s.warnings = std::clamp(picked(shiftWarningList), 1, 9);
+      if (id == ShiftChaseList) s.chase = std::max(0, picked(shiftChaseList));
+      storeShift(s);
+      message(!s.seconds ? std::wstring(L"No shifts in this campaign. Ctrl+Z takes it back.")
+                         : L"A shift is " + std::to_wstring(s.seconds / 60) + L" minutes to bring in " + std::to_wstring(s.quota) + L". The Crew kit tool has the lever that starts it and the cart that counts. Ctrl+Z takes it back.");
       return;
     }
     if (id == MpMapList) {

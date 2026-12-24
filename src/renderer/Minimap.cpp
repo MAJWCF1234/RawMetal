@@ -1,5 +1,7 @@
 #include "SoftwareRenderer.h"
 #include "MinimapCache.h"
+#include "Ink.h"
+#include "FrameWorker.h"
 #include "../game/Game.h"
 #include <algorithm>
 #include <cmath>
@@ -74,19 +76,47 @@ void SoftwareRenderer::drawMinimap(const Game& game){
   out={};};
  auto whole=[](float v){const int i=int(v);return i-(float(i)>v);}; // floor, without the library call: this runs twenty thousand times a frame
  const float step=4/scale; // plan cells under one HUD pixel
- for(int py=0;py<size;++py)for(int px=0;px<size;++px){const float u=px+.5f-r,v=py+.5f-r,d=std::hypot(u,v);const float rim=std::clamp(r-d,0.f,1.f);if(rim<=0)continue;
-  const float fade=rim*std::clamp((r-d)/7.f,.25f,1.f);const int sx=int(cx-r)+px,sy=int(cy-r)+py;
+ // The disc does not change shape. It used to be measured again every frame, twenty thousand square roots of it.
+ struct Glass {int size=0;std::vector<std::array<float,2>> rim;std::vector<Vec2> ring;};static thread_local Glass glass;
+ if(glass.size!=size){glass.size=size;glass.rim.clear();glass.ring.clear();
+  for(int py=0;py<size;++py)for(int px=0;px<size;++px){const float d=std::hypot(px+.5f-r,py+.5f-r),rim=std::clamp(r-d,0.f,1.f);glass.rim.push_back({rim,rim*std::clamp((r-d)/7.f,.25f,1.f)});}
+  for(int i=0;i<size*4;++i){const float a=i*6.2831853f/(size*4);glass.ring.push_back({std::cos(a),std::sin(a)});}}
+ // Every coat of a dot goes on at once, straight onto the canvas; blend() asks where the dot is every time.
+ const int left=int(cx-r),top=int(cy-r),wide=canvasW(),high=canvasH();const bool straight=m_ui!=1.f&&!m_wearOn&&!m_scanOn;
+ struct Span {int from,to;};static thread_local std::vector<Span> columns,lines;columns.resize(size_t(size));lines.resize(size_t(size));
+ if(straight)for(int i=0;i<size;++i){columns[size_t(i)]={std::max(0,this->cx(left+i)),std::min(wide,std::max(this->cx(left+i+1),this->cx(left+i)+1))};lines[size_t(i)]={std::max(0,this->cy(top+i)),std::min(high,std::max(this->cy(top+i+1),this->cy(top+i)+1))};}
+ // (Plain pointers for the helpers: a thread_local is somebody else's over there.)
+ auto disc=[&,rims=glass.rim.data(),columns=columns.data(),lines=lines.data()](int first,int last){
+ struct Coat {__m128 ink;std::uint32_t tone;float alpha;};std::array<Coat,4> coats;int coated=0;
+ const __m128 blackInk=inkOf(black),boneInk=inkOf(bone),waterInk=inkOf(water);
+ auto coat=[&](std::uint32_t tone,const __m128& ink,float alpha){if(alpha>0)coats[size_t(coated++)]={ink,tone,std::min(alpha,1.f)};};
+ for(int py=first;py<last;++py)for(int px=0;px<size;++px){const auto [rim,fade]=rims[size_t(py)*size+px];if(rim<=0)continue;
+  auto paint=[&]{
+   if(!straight){for(int i=0;i<coated;++i)blend(left+px,top+py,coats[size_t(i)].tone,coats[size_t(i)].alpha);return;}
+   std::uint32_t was=0,out=0;bool known=false;
+   for(int y=lines[py].from;y<lines[py].to;++y)for(int x=columns[px].from;x<columns[px].to;++x){auto& d=m_pixels[size_t(y)*wide+x];if(known&&d==was){d=out;continue;}auto now=was=d;
+    for(int i=0;i<coated;++i){const auto& k=coats[size_t(i)];now=k.alpha>=1.f||(now==0&&k.alpha>=1e-4f)?(std::uint32_t(k.alpha*255.f+.5f)<<24)|(k.tone&0xffffffu):inkOver(now,k.ink,k.alpha);}
+    d=out=now;known=true;}};
+  const float u=px+.5f-r,v=py+.5f-r;coated=0;
   const Vec2 w=centre+right*(u/scale)-forward*(v/scale);
   // Four samples round the pixel: how much of it is floor. Half and half is the foot of a wall, and that is the line.
   int open=0,low=0,wet=0;float rise=0;const float gx=w.x*4-.5f,gy=w.y*4-.5f;
-  for(int k=0;k<4;++k){Spot s;cell(whole(gx+(k&1?.5f:-.5f)*step+.5f),whole(gy+(k&2?.5f:-.5f)*step+.5f),s);if(s.kind){++open;rise+=s.rise;low+=s.kind==MinimapCache::Furniture;wet+=s.kind==MinimapCache::Water;}}
-  blend(sx,sy,black,(size==153?.42f:.62f)*rim);if(!open)continue;   // the instrument's iron shows through
+  const int xs[2]={whole(gx-.5f*step+.5f),whole(gx+.5f*step+.5f)},ys[2]={whole(gy-.5f*step+.5f),whole(gy+.5f*step+.5f)};
+  for(int k=0;k<4;++k){Spot s;cell(xs[k&1],ys[k>>1],s);if(s.kind){++open;rise+=s.rise;low+=s.kind==MinimapCache::Furniture;wet+=s.kind==MinimapCache::Water;}}
+  coat(black,blackInk,(size==153?.42f:.62f)*rim);if(!open){paint();continue;}   // the instrument's iron shows through
   rise/=open;const float lift=here.outdoors()?rise*.02f:rise*.10f;
-  blend(sx,sy,wet*2>=open&&wet?water:bone,std::clamp(.13f+lift+(wet?.12f:0.f),.05f,.30f)*fade);
-  if(low)blend(sx,sy,bone,.14f*low*fade/2);
-  if(open<4)blend(sx,sy,bone,(open==2?.80f:.55f)*fade);}
+  const bool pool=wet*2>=open&&wet;coat(pool?water:bone,pool?waterInk:boneInk,std::clamp(.13f+lift+(wet?.12f:0.f),.05f,.30f)*fade);
+  if(low)coat(bone,boneInk,.14f*low*fade/2);
+  if(open<4)coat(bone,boneInk,(open==2?.80f:.55f)*fade);
+  paint();}};
+ // In thirds, two of them on helpers. Under one canvas pixel a dot the thirds would share a row, so then it is one job.
+ if(straight&&m_ui>=1.f&&hardwarePresentsWindow()){
+  for(auto& helper:m_discWorkers)if(!helper)helper=std::make_unique<FrameWorker>();
+  const int a=size*3/8,b=size*5/8;m_discWorkers[0]->start([&]{disc(0,a);});m_discWorkers[1]->start([&]{disc(b,size);});disc(a,b);
+  for(auto& helper:m_discWorkers)helper->wait();
+ }else disc(0,size);
  // The rim, and north on it.
- const int around=size*4;for(int i=0;i<around;++i){const float a=i*6.2831853f/around;blend(int(cx+std::cos(a)*(r-.6f)),int(cy+std::sin(a)*(r-.6f)),bone,.10f);}
+ for(const auto& a:glass.ring)blend(int(cx+a.x*(r-.6f)),int(cy+a.y*(r-.6f)),bone,.10f);
  auto screen=[&](Vec2 world){const Vec2 d=world-centre;return Vec2{cx+(d.x*right.x+d.y*right.y)*scale,cy-(d.x*forward.x+d.y*forward.y)*scale};};
  auto inside=[&](Vec2 s,float margin){return std::hypot(s.x-cx,s.y-cy)<r-margin;};
  auto line=[&](Vec2 a,Vec2 b,std::uint32_t tone,float alpha,float margin=2){const int steps=std::max(1,int(std::ceil(std::max(std::fabs(b.x-a.x),std::fabs(b.y-a.y)))));int lx=-1,ly=-1;
@@ -127,6 +157,8 @@ bool MinimapCache::test(){
  check(p->at(12*4+2,8*4+2)==Nothing&&p->at(2*4,2*4)==Floor,"A wall is a wall and a floor is a floor");
  check(p->at(18,18)==Furniture,"A thing you can see over is furniture, not a wall");
  const auto builds=s_statistics.rebuilds;cache.plan(0,world,0);check(s_statistics.rebuilds==builds,"An unchanged map keeps its plan");
+ {MinimapCache wide;wide.begin();const Plan* first=wide.plan(0,world,0);const Plan was=*first;for(int level=1;level<12;++level)wide.plan(level,world,0);
+  check(wide.plan(0,world,0)==first&&same(first,was),"A plan stays where it is while its neighbours are asked for");}
  const bool cover=p->at(34,34)!=Floor;world.destroyTile(8,8);p=cache.plan(0,world,0);check(cover&&same(p,live(world,0))&&p->at(34,34)==Floor,"Cover blown away is gone from the next plan");
  check(p->at(18*4,4*4)==Floor,"Under a deck you are shown the ground");
  p=cache.plan(0,world,3);check(p->at(18*4,4*4)==Floor&&p->at(2*4,2*4)==Nothing,"On the deck you are shown the deck, and the ground is another storey");

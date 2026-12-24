@@ -214,6 +214,38 @@ Mesh::Mesh(int id,const char* nodeFilter,int animationResource,int anchorResourc
  if(id==2313||id==3359||id==3393||id==3418||id==3419||id==3420){   // Claire's arms on the pack's animated shotgun (2313) or pistol (3359, the MAC-11) rig: clips are posed by name
   for(auto*skin:m_scene->skin_deformers)for(auto&vertex:skin->vertices)vertex.dq_weight=1;
   m_bindScene=m_scene;ufbx_retain_scene(m_bindScene);}
+ if(id>=3417&&id<=3420){const auto corner=[&](uint32_t i)->Point3&{return triangles[i/3].v[i%3].p;};findNails(triangles.size()*3,corner);trimNails(corner);}
+ if(id==3410&&!m_creatureIndices.empty()&&m_creatureIndices.size()==triangles.size()*3){std::vector<Point3> rest;sampleCreatureClip(0,0,rest);
+  // The body's poses are a bank of shared vertices: a corner is its vertex there, and each is moved once.
+  findNails(m_creatureIndices.size(),[&](uint32_t i)->Point3&{return rest[m_creatureIndices[i]];});
+  for(auto& n:m_nails)for(auto* list:{&n.root,&n.tip,&n.all}){for(auto& i:*list)i=m_creatureIndices[i];std::sort(list->begin(),list->end());list->erase(std::unique(list->begin(),list->end()),list->end());}}
+}
+namespace {constexpr float NailKept=.6f;}   // of what is past the root
+// Every nail is an island of its own. The end further from any skin is the end that needs a word.
+template<class At> void Mesh::findNails(size_t corners,At&& at){
+ std::vector<uint32_t> parent(corners);std::vector<Point3> skin;std::map<std::array<int,3>,uint32_t> welded;Point3 low{1e9f,1e9f,1e9f},high{-1e9f,-1e9f,-1e9f};
+ for(uint32_t i=0;i<corners;++i){parent[i]=i;const Point3 p=at(i);low={std::min(low.x,p.x),std::min(low.y,p.y),std::min(low.z,p.z)};high={std::max(high.x,p.x),std::max(high.y,p.y),std::max(high.z,p.z)};}
+ const float size=std::max({high.x-low.x,high.y-low.y,high.z-low.z,1e-4f}),grain=size*2e-6f;
+ const auto top=[&](uint32_t i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+ const auto nail=[&](size_t t){const int part=triangles[t].part;return part>=0&&size_t(part)<materialNames.size()&&materialNames[size_t(part)].find("KitNails")!=std::string::npos;};
+ const auto skinned=[&](size_t t){const int part=triangles[t].part;return part>=0&&size_t(part)<materialNames.size()&&(materialNames[size_t(part)].find("KitHands")!=std::string::npos||materialNames[size_t(part)].find("KitBody")!=std::string::npos);};
+ for(size_t t=0;t*3+2<corners;++t){if(skinned(t))skin.push_back(at(uint32_t(t*3)));if(!nail(t))continue;
+  for(uint32_t c=0;c<3;++c){const uint32_t i=uint32_t(t*3)+c;const Point3 p=at(i);parent[top(i)]=top(uint32_t(t*3));
+   const auto [it,fresh]=welded.try_emplace({int(p.x/grain),int(p.y/grain),int(p.z/grain)},i);if(!fresh)parent[top(i)]=top(it->second);}}
+ std::map<uint32_t,std::vector<uint32_t>> islands;for(size_t t=0;t*3+2<corners;++t)if(nail(t))for(uint32_t c=0;c<3;++c)islands[top(uint32_t(t*3)+c)].push_back(uint32_t(t*3)+c);
+ const auto apart=[](Point3 a,Point3 b){const Point3 d=a-b;return d.x*d.x+d.y*d.y+d.z*d.z;};
+ const auto air=[&](Point3 p){float best=1e30f;for(const auto& s:skin)best=std::min(best,apart(p,s));return best;};
+ float longest=0;std::vector<std::pair<float,Nail>> found;
+ for(auto& [id,all]:islands){uint32_t a=all[0],b=all[0];float reach=-1;for(auto i:all)if(const float d=apart(at(all[0]),at(i));d>reach)reach=d,a=i;reach=-1;for(auto i:all)if(const float d=apart(at(a),at(i));d>reach)reach=d,b=i;
+  if(reach<=0)continue;if(air(at(a))>air(at(b)))std::swap(a,b);
+  Nail n;const Point3 root=at(a),way=at(b)-root;for(auto i:all){const Point3 d=at(i)-root;const float along=(d.x*way.x+d.y*way.y+d.z*way.z)/reach;if(along<.25f)n.root.push_back(i);if(along>.75f)n.tip.push_back(i);}
+  n.all=std::move(all);if(!n.root.empty()&&!n.tip.empty()){longest=std::max(longest,reach);found.push_back({reach,std::move(n)});}}
+ m_nails.clear();for(auto& [length2,n]:found)if(length2>longest*.3f)m_nails.push_back(std::move(n));   // the crumbs left over from her rings are not nails
+}
+template<class At> void Mesh::trimNails(At&& at)const{
+ for(const auto& n:m_nails){Point3 root{},tip{};for(auto i:n.root)root=root+at(i);for(auto i:n.tip)tip=tip+at(i);root=root*(1.f/n.root.size());tip=tip*(1.f/n.tip.size());
+  Point3 way=tip-root;const float l=std::sqrt(way.x*way.x+way.y*way.y+way.z*way.z);if(l<1e-7f)continue;way=way*(1/l);
+  for(auto i:n.all){Point3& p=at(i);const Point3 d=p-root;const float along=d.x*way.x+d.y*way.y+d.z*way.z;if(along>0)p=p-way*(along*(1-NailKept));}}
 }
 Mesh::~Mesh(){ufbx_free_scene(m_scene);ufbx_free_scene(m_bindScene);ufbx_free_scene(m_actionScene);}
 void Mesh::cacheFingerGrips(ufbx_scene* actions){
@@ -297,6 +329,7 @@ void Mesh::sampleCreatureClip(int clip,float phase,std::vector<Point3>& out)cons
   std::memcpy(destination+coordinate*4,&low,16);std::memcpy(destination+(coordinate+4)*4,&high,16);
  }
  for(;coordinate<count;++coordinate){int16_t x,y;std::memcpy(&x,first+coordinate*2,2);std::memcpy(&y,second+coordinate*2,2);float value=(x+(y-x)*blend)*.001f;std::memcpy(destination+coordinate*4,&value,4);}
+ if(!m_nails.empty())trimNails([&](uint32_t i)->Point3&{return out[i];});
 }
 CreatureLayerPose Mesh::sampleCreatureLayerPose(int clip,float phase)const{
  if(!hasCreatureLayerPose()||clip<0||clip>=int(m_creatureClips)||!std::isfinite(phase))throw std::runtime_error("Missing creature layer pose");
@@ -400,8 +433,8 @@ bool Mesh::testCleanupTankAim(){
   check(mesh.hasCreatureLayerPose(),"real RML1 joints are present",role);if(!mesh.hasCreatureLayerPose())continue;
   if(mesh.hasDirectCreatureMotion()){
    bool timed=true;
-   for(unsigned clip=0;clip<mesh.creatureClipCount();++clip){float seconds=mesh.creatureClipDuration(int(clip));timed&=std::isfinite(seconds)&&seconds>0&&float(mesh.m_creatureSampleCounts[clip]-1)/seconds>=23.9f;}
-   check(timed,"direct character clips retain at least 24 source samples per second",role);
+   for(unsigned clip=0;clip<mesh.creatureClipCount();++clip){float seconds=mesh.creatureClipDuration(int(clip));timed&=std::isfinite(seconds)&&seconds>0&&float(mesh.m_creatureSampleCounts[clip]-1)/seconds>=(clip+2>=mesh.creatureClipCount()?12.f:23.9f);}   // the two get-ups are baked at 12: four slow seconds each, and 24 would cost ten megabytes nobody can see
+   check(timed,"direct character clips retain at least 24 source samples per second (12 for the two get-ups)",role);
   }else check(mesh.creatureClipDuration(0)==0,"legacy banks retain their existing playback clock",role);
   const auto&bind=mesh.bindTriangles();auto calibration=loadResource(resources.skin);
   std::vector<Edge>handEdges,fingerEdges,headEdges,waistEdges;int hands[2]{};
@@ -723,6 +756,7 @@ void Mesh::extract(ufbx_scene* scene,bool positionsOnly){
   };
   triangles.resize(m_cachedTriangles.size());for(size_t i=0;i<triangles.size();++i){auto&source=m_cachedTriangles[i];triangles[i]=source.prototype;for(int c=0;c<3;++c)triangles[i].v[c].p=position(source.node,source.corners[c]);}
   openRings.resize(m_cachedRings.size());for(size_t i=0;i<openRings.size();++i){auto&source=m_cachedRings[i];auto&ring=openRings[i];ring.resize(source.corners.size());for(size_t j=0;j<ring.size();++j)ring[j]={position(source.node,source.corners[j]),0,0};}
+  if(!m_nails.empty())trimNails([&](uint32_t i)->Point3&{return triangles[i/3].v[i%3].p;});
   return;
  }
  triangles.clear();

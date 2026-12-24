@@ -35,7 +35,7 @@ enum class Environment { Interior, Outdoor };
 enum class FloorMaterial { Industrial, OfficeCarpet };
 // 24-38: OFFICE pack furniture and computers (assets/office, OFFICE-SOURCE.md).
 // 39-46: Mega Pack industrial set pieces (assets/facility/industrial).
-inline constexpr int FacilityModelCount=639;
+inline constexpr int FacilityModelCount=641;
 enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine, Miner, Pointer };
 inline constexpr int CreatureKindCount=int(CreatureKind::Pointer)+1;
 // One record per creature kind: what it is called, how much it takes, the
@@ -133,7 +133,7 @@ inline constexpr float HollowedRise=1.2f;
 // The area score a map plays; stitched maps share one so the loop carries on.
 // Silence: the map plays no score at all (held quiet for effect; its ambience carries it).
 enum class MusicCue { Default, Freight, Undercover, Subliminal, PitchBlack, Heat, Darkness, LastChapter, DeathClose, Research, Clinic, Silence, Count };
-enum class PickupKind { Health, Ammo, HandgunAmmo, MacAmmo, MachinePistol, Handgun, Shotgun, Sniper, SniperAmmo }; // Values retain the existing save format (HandgunAmmo from version 19; the handgun and the shotgun themselves from its version 3; the MAC-11's box and the gun itself from the pickups section's version 2).
+enum class PickupKind { Health, Ammo, HandgunAmmo, MacAmmo, MachinePistol, Handgun, Shotgun, Sniper, SniperAmmo, Medkit, Good }; // Values retain the existing save format (HandgunAmmo from version 19; the handgun and the shotgun themselves from its version 3; the MAC-11's box and the gun itself from the pickups section's version 2).
 // The air of a map or zone: linear RGB haze colour (0-1) and density per metre
 // (0-.1). A negative density leaves it to the environment, today's look:
 // interior .11,.15,.18 at .008, outdoors by sky (World::haze). Density also
@@ -174,6 +174,8 @@ struct ChunkDefinition {
     // How far the player's own eyes take over from the camera in the dark (MAP dark_vision=, renderer/DarkVision.h):
     // 0 not at all, 1 fully. Below zero: fully indoors, not at all outdoors (World::darkVision). A DARK box may say otherwise for itself.
     float darkVision=-1;
+    // Seconds anybody can run flat out in here before they have to walk. Below zero: whatever the campaign says (MULTIPLAYER stamina=, normally for ever).
+    float stamina=-1;
 };
 inline constexpr int CampaignChunkCount=204;
 inline constexpr int AshfallChunkCount=15;

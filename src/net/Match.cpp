@@ -50,7 +50,7 @@ Match::Match(Game& game):m_game(game),m_session(game.m_netSession){}
 Match::~Match(){clearWorld();if(m_skinbotHeld)m_game.m_grabbed=0;m_game.m_remoteBodies.clear();m_game.m_netSounds.clear();m_game.m_netHurts.clear();m_game.m_netUses.clear();m_game.m_scriptFx.clear();m_game.m_netPropIntents.clear();m_game.m_netPropEvents.clear();m_game.m_netForeign.clear();m_game.m_netKeep.clear();}
 
 void Match::send(const PeerId& to,std::uint8_t channel,const wire::Writer& w,bool reliable){
- if(!m_session||to.empty()||to==m_self)return;
+ if(!m_session||to.empty()||to==m_self||to.starts_with("bot:"))return;
  if(m_session->send(to,channel,w.b.data(),w.b.size(),reliable))m_bytesSent+=w.b.size();
 }
 // The host to every guest in the game (ready: playing the map); a guest to the host.
@@ -109,6 +109,7 @@ void Match::hostBegin(){
  if(!campaign||campaign->maps.empty()){end(lobby.map.empty()?"No custom map to play":"The map "+lobby.map+" is not installed");return;}
  const auto& rules=campaign->multiplayer;
  m_fragLimit=std::max(0,rules.fragLimit);m_timeLimit=std::max(0.f,rules.timeLimitMinutes)*60.f;m_friendlyFire=rules.friendlyFire;
+ m_botsWanted=m_game.m_hostDraft.bots>=0?m_game.m_hostDraft.bots:rules.bots;m_botSkill=m_game.m_hostDraft.bots>=0?m_game.m_hostDraft.botSkill:rules.botSkill;
  m_mapFile=campaign->sourceFile;
  const auto path=localMapFile(campaign->sourceFile);
  if(!path.empty()&&readBytes(path,m_mapBytes))m_mapHash=contentHash(m_mapBytes.data(),m_mapBytes.size());
@@ -118,10 +119,11 @@ void Match::hostBegin(){
  m_selfSlot=0;auto& me=m_slots[0];me=Slot{};me.used=me.ready=me.spawned=me.host=true;me.peer=m_self;me.name=m_session->displayName();me.character=m_game.m_settings.character;
  startWorld(campaign,m_mapLevel);
  if(m_mode==Mode::Deathmatch)respawn(0);
- else{me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;}
+ else{if(m_game.m_hostDraft.resume)m_game.resumeRun();me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;}
  m_rosterDirty=true;
 }
 
+std::string Match::selfName()const{return m_session->displayName();}
 void Match::guestHello(){
  wire::Writer w;w.u8(Hello).u16(ProtocolVersion).u8(unsigned(std::clamp(m_game.m_settings.character,0,255))).str(m_session->displayName())
   .u8(m_selfSlot>=0?unsigned(m_selfSlot):255u).u8(m_phase==Phase::Playing?1:0);
@@ -135,6 +137,7 @@ void Match::becomeHost(){
  for(int i=0;i<MaxSlots;++i){auto& s=m_slots[size_t(i)];if(!s.used||i==m_selfSlot)continue;
   if(std::find(members.begin(),members.end(),s.peer)==members.end()){if(s.host)oldName=s.name;s=Slot{};continue;}
   s.host=false;s.ready=true;s.acceptedAt=-1;s.life=s.latest.life;if(!s.alive&&s.respawnIn<0)s.respawnIn=3;}
+ if(m_mode==Mode::Deathmatch&&m_campaign){m_botsWanted=m_campaign->multiplayer.bots;m_botSkill=m_campaign->multiplayer.botSkill;}
  m_host=true;m_hostId=m_self;
  if(m_selfSlot>=0){auto& me=m_slots[size_t(m_selfSlot)];me.used=me.ready=me.spawned=me.host=true;me.peer=m_self;me.health=m_game.m_player.health;me.alive=!m_game.dead();me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;me.life=m_lifeLocal;
   if(!me.alive&&me.respawnIn<0)me.respawnIn=std::max(0.f,m_selfRespawnIn);}
@@ -206,11 +209,11 @@ void Match::handleControl(const Packet& p){
    {
     // The pickups already taken, on every map (a deathmatch's guns too).
     wire::Writer w;w.u8(PickupsInit);std::vector<std::pair<int,int>> taken;
-    for(int level=0;level<m_game.chunkCount();++level)if(m_game.chunkResident(level)){const auto& list=m_game.chunkPickups(level);for(size_t i=0;i<list.size();++i)if(!list[i].active)taken.push_back({level,int(i)});}
+    for(int level=0;level<m_game.chunkCount();++level){const auto& list=m_game.chunkPickups(level);for(size_t i=0;i<list.size();++i)if(!list[i].active)taken.push_back({level,int(i)});}
     w.u16(unsigned(taken.size()));for(auto [level,i]:taken)w.u8(unsigned(level)).u16(unsigned(i));send(p.from,Events,w,true);
     if(m_mode==Mode::Coop)sendStateSync(true,&p.from);   // the whole state store, as it stands (MatchCoop.cpp)
    }
-   if(already&&s.haveState)s.spawned=true;else respawn(slot);
+   if(already&&s.haveState)s.spawned=true;else{const bool wait=m_mode==Mode::Coop&&m_game.crewMustWait();respawn(slot);if(wait)m_game.crewWait(slot);}
    if(m_over){wire::Writer w;w.u8(RoundOver).str(m_winner);send(p.from,Events,w,true);}
    m_rosterDirty=true;
   }

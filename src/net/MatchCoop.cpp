@@ -1,3 +1,4 @@
+#include "../game/GetUp.h"
 #include "Match.h"
 #include "MatchProtocol.h"
 #include "Wire.h"
@@ -31,8 +32,8 @@ constexpr const char* ActorFields[]={"crouched","restraint","walking","weapon_ra
 constexpr int ActorFieldCount=int(sizeof(ActorFields)/sizeof(ActorFields[0])),RestraintField=1;
 void varint(wire::Writer& w,int v){std::uint32_t z=(std::uint32_t(v)<<1)^std::uint32_t(v>>31);while(z>=0x80){w.u8((z&0x7Fu)|0x80u);z>>=7;}w.u8(z);}
 int readVarint(wire::Reader& r){std::uint32_t z=0;for(int shift=0;shift<35;shift+=7){const unsigned b=r.u8();z|=std::uint32_t(b&0x7Fu)<<shift;if(!(b&0x80u))break;}return int(z>>1)^-int(z&1u);}
-void writeAction(wire::Writer& w,const ScriptAction& a){w.u8(unsigned(a.type)).u32(a.id).u32(std::uint32_t(a.value)).u16(unsigned(a.sound)).f32(a.amount).str(a.text);}
-ScriptAction readAction(wire::Reader& r){ScriptAction a;a.type=ScriptAction::Type(r.u8());a.id=r.u32();a.value=int(r.u32());a.sound=Sound(r.u16());a.amount=r.f32();a.text=r.str();return a;}
+void writeAction(wire::Writer& w,const ScriptAction& a){w.u8(unsigned(a.type)).u32(a.id).u32(std::uint32_t(a.value)).u16(unsigned(a.sound)).f32(a.amount).str(a.text).str(a.voice);}
+ScriptAction readAction(wire::Reader& r){ScriptAction a;a.type=ScriptAction::Type(r.u8());a.id=r.u32();a.value=int(r.u32());a.sound=Sound(r.u16());a.amount=r.f32();a.text=r.str();a.voice=r.str();return a;}
 // The states that tick every frame: sequence clocks, people's idle and step counters, the lift, the storm.
 void findClocks(const Game& g,std::vector<std::uint32_t>& out){
  for(int level=0;level<g.chunkCount();++level){const World& w=g.chunkWorld(level);
@@ -101,6 +102,9 @@ void Match::syncBodies(float dt){
  std::vector<Game::RemoteBody> next;
  for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i==m_selfSlot||!s.used||!s.ready||!s.spawned||!s.haveState)continue;
   Game::RemoteBody rb;for(const auto& old:bodies)if(old.id==i)rb=old;
+  // Over a seam on their own feet (not a respawn, not a teleport): what hunts them follows.
+  if(rb.id==i&&rb.level!=s.latest.level&&rb.life==s.life&&s.alive){const Vec2 now{s.latest.world.x,s.latest.world.y};
+   if(length(rb.body.pos+origin(g.m_level)-now)<2.f)g.chaseThrough(i,rb.level,s.latest.level,now,s.latest.world.z);}
   const auto& st=s.latest;const Vec2 o=origin(g.m_level);auto& b=rb.body;
   rb.id=i;rb.level=st.level;rb.life=s.life;b.pos={st.world.x-o.x,st.world.y-o.y};b.z=st.world.z;b.angle=st.angle;b.pitch=st.pitch*140.f;
   b.prone=st.prone;b.crouched=st.crouched||st.prone;b.grounded=st.grounded;b.eye=b.stanceEye();b.health=s.alive?std::max(s.health,.01f):0.f;
@@ -116,7 +120,7 @@ void Match::remoteFootstep(Slot& slot,const NetPlayerState& state,float dt,bool 
  auto& f=slot.feet;
  const World* world=worldOf(state.level);
  if(!state.alive||state.hidden||!world){f={};return;}
- const float walked=std::hypot(state.world.x-f.last.x,state.world.y-f.last.y);
+ const float rose=f.have?state.world.z-f.last.z:0;float walked=std::hypot(state.world.x-f.last.x,state.world.y-f.last.y);
  if(!f.have||f.life!=state.life||walked>2.f||std::fabs(state.world.z-f.last.z)>3.f){
   f={true,state.grounded,state.world,0.f,0.f,0,state.life};
   return;
@@ -144,11 +148,13 @@ void Match::remoteFootstep(Slot& slot,const NetPlayerState& state,float dt,bool 
  const bool low=state.crouched||state.prone;
  const bool sprint=!low&&length(state.velocity)>4.2f;
  const float stride=state.prone?.6f:low?.85f:sprint?1.45f:1.22f;
+ // Straight up is a ladder, and a ladder rings.
+ const bool rungs=std::fabs(rose)>walked*1.5f;if(rungs)walked=std::fabs(rose)*2.f;
  f.stride+=walked;
  if(f.stride<=stride)return;
  f.stride=0;
  const unsigned take=(f.take++*3)%4;
- const Sound base=Game::stepSoundAt(*world,feet-origin(state.level));
+ const Sound base=rungs?Sound::Metal1:Game::stepSoundAt(*world,feet-origin(state.level));
  const float gain=state.prone?.07f:low?.1f:sprint?.65f:.48f;
  const float radius=state.prone?6.f:low?8.f:sprint?22.f:17.f;
  emit(Sound(int(base)+int(take)),gain,.95f+float(take)*.035f,radius,Game::stepHeard(base,low,sprint));
@@ -258,7 +264,7 @@ bool Match::handleCoopEvent(int slot,unsigned type,wire::Reader& r){
  }
  if(type==ScriptFx){
   const ScriptAction a=readAction(r);if(r.bad||int(a.type)>int(ScriptAction::Type::ShowMessage))return true;
-  if(a.type==ScriptAction::Type::ShowMessage){g.m_pickupNotice=a.text;g.m_pickupNoticeTime=a.amount;}
+  if(a.type==ScriptAction::Type::ShowMessage)g.showMessage(a.text,a.amount,a.voice);
   else if(a.type!=ScriptAction::Type::SpawnEnemy&&a.type!=ScriptAction::Type::Checkpoint&&a.type!=ScriptAction::Type::EnterMainCampaign)g.executeScriptAction(a);
   return true;
  }
@@ -302,7 +308,8 @@ bool Match::handleCoopState(unsigned type,wire::Reader& r){
   const bool mine=(held==int(i)||dragged==int(i))&&values[RestraintField]!=0;
   if(mine){t.set=false;npc.level=level;for(int f=0;f<ActorFieldCount;++f)g.setState(g.friendlyKey(i,ActorFields[f]),values[f]);continue;}
   // A first sight, a change of map or a jump: put him there; otherwise he is eased toward it (smoothActors).
-  if(!t.set||npc.level!=level||length(npc.pose.position-pos)>3.f){npc.pose.position=pos;npc.pose.z=z;npc.pose.yaw=yaw;}
+  // (Getting up starts from his hips, not from his feet: that is a jump too, and easing it slid him along the floor.)
+  const auto body=npc.track().visual;if(!t.set||npc.level!=level||length(npc.pose.position-pos)>3.f||(getup::rising(body,clip)&&!getup::rising(body,npc.pose.clip))){npc.pose.position=pos;npc.pose.z=z;npc.pose.yaw=yaw;}
   t={true,level,pos,z,yaw};npc.level=level;npc.pose.clip=clip;npc.pose.phase=phase;
   for(int f=0;f<ActorFieldCount;++f)g.setState(g.friendlyKey(i,ActorFields[f]),values[f]);
  }

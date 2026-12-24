@@ -78,7 +78,8 @@ inline constexpr KindInfo kinds[]={
  {"chamfer","Bevelled block",NewShapes,1,1,1,Outline::Eight,"a block with its edges bevelled: a ruin stone, a bollard, a plinth"},
  {"octagon","Eight-sided pillar",NewShapes,.6f,.6f,3,Outline::Eight,"an octagonal pillar"},
  {"arcwall","Curved wall",NewShapes,4,1,3,Outline::Arc,"a wall on a circular arc: w the chord, d how far it bows toward facing; thick= its thickness"},
- {"catwalk","Catwalk",NewShapes,1.2f,4,GuardHeight,Outline::Box,"a grating walkway along facing on steel stringers, guard rails both sides; z is the deck you walk on; rails=left, right or none"}};
+ {"catwalk","Catwalk",NewShapes,1.2f,4,GuardHeight,Outline::Box,"a grating walkway along facing on steel stringers, guard rails both sides; z is the deck you walk on; rails=left, right or none"},
+ {"ladder","Ladder",NewShapes,.5f,.12f,3,Outline::Box,"steel rungs you climb, from the side it faces, up to whatever is at its top; put its back to the wall and make it as tall as the ledge. rails=none draws nothing: lay it over a ladder model"}};
 inline constexpr int kindCount=int(std::size(kinds));
 
 inline const KindInfo* find(std::string_view name){for(const auto& k:kinds)if(k.name==name)return &k;return nullptr;}

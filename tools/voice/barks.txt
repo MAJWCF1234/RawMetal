@@ -1,0 +1,234 @@
+assault-patrol-0|[bored, low] Nothing here. [exhales] Come on, keep moving.
+assault-patrol-1|[low, firm] Check your corners. And spread out a bit.
+assault-investigate-0|[alert, hushed] You hear that? I'll check it.
+assault-investigate-1|[whispers] Wait here. I'm going to take a look.
+assault-alert-0|[shouting] Contact! Right there! Move in!
+assault-alert-1|[shouting, urgent] Go left! Go LEFT! I'll keep them busy!
+assault-hurt-0|[grunts in pain] Agh! I'm hit!
+assault-hurt-1|[through gritted teeth] I'm okay! I'm still up!
+assault-down-0|[pained, strained] I'm down... don't stop for me, go!
+assault-retreat-0|[shouting, frightened] It's just me left! I'm falling back!
+assault-allydown-0|[angry shout] Man down! They got one of ours!
+sharpshooter-patrol-0|[calm, quiet] I've got the whole lane from here.
+sharpshooter-patrol-1|[calm, murmuring] Nothing moving. I'm staying put.
+sharpshooter-investigate-0|[whispers] I heard something. Nobody move.
+sharpshooter-investigate-1|[focused, low] Something moved, far end. Let me look.
+sharpshooter-alert-0|[cold, steady] I see them. Taking the shot.
+sharpshooter-alert-1|[firm, raised voice] Keep them out in the open! I've got the angle!
+sharpshooter-hurt-0|[sharp inhale] Ah! It's just a graze.
+sharpshooter-hurt-1|[pained] They know where I am! I'm moving!
+sharpshooter-down-0|[strained, fading] I'm hit bad... somebody take my lane...
+sharpshooter-retreat-0|[tense, breathing fast] They're too close! I'm pulling out!
+sharpshooter-allydown-0|[grim] We just lost one. Shot came from over there.
+rusher-patrol-0|[restless] Come on, come on, I hate standing around.
+rusher-patrol-1|[impatient] Quit bunching up, you're in my way.
+rusher-investigate-0|[eager] Something moved! I've got it!
+rusher-investigate-1|[excited whisper] Cover me. I'll chase it out to you.
+rusher-alert-0|[shouting] I see you! Get out of my way, I'm going in!
+rusher-alert-1|[yelling, aggressive] Come HERE!
+rusher-hurt-0|[grunts] Agh! That all you got?
+rusher-hurt-1|[out of breath, defiant] I'm fine! I'm fine, keep going!
+rusher-down-0|[gasping] My leg... I can't get up!
+rusher-retreat-0|[panicked shouting] Too many! Back up, back UP!
+rusher-allydown-0|[shouting] They're down! Keep moving or we're next!
+heavy-patrol-0|[deep, slow] Nobody gets through this door.
+heavy-patrol-1|[gruff] Stay behind me. That's what the armor's for.
+heavy-investigate-0|[low growl] I heard you. No use hiding.
+heavy-investigate-1|[firm, low] You look around. I'll hold the door.
+heavy-alert-0|[booming] Get behind me! I'm opening up!
+heavy-alert-1|[shouting] Keep your heads DOWN!
+heavy-hurt-0|[grunts] The plate's holding!
+heavy-hurt-1|[groans] Agh! That one went through!
+heavy-down-0|[heavy breathing] I'm down... I can't hold the door!
+heavy-retreat-0|[grim, out of breath] I'm the last one. Pulling back.
+heavy-allydown-0|[angry, low] They got one of my guys. Get behind me.
+engineer-patrol-0|[muttering to himself] Batteries, tape, spare fuse... okay. All there.
+engineer-patrol-1|[casual, satisfied] Wiring looks good here. For once.
+engineer-investigate-0|[curious] That could just be a loose wire. I'll check.
+engineer-investigate-1|[quietly] Watch my back a second, I want to look at this.
+engineer-alert-0|[startled shout] They're here! Somebody cover me!
+engineer-alert-1|[stressed, shouting] Keep them off me! I can't fix this AND shoot!
+engineer-deploy-0|[shouting] Drone's going up! Cover me!
+engineer-deploy-1|[focused] Drone's flying. Please don't shoot it.
+engineer-repair-0|[strained, working] Hold them off! I've nearly fixed it!
+engineer-support-0|[urgent] I'm checking the drone pad! Cover me!
+engineer-hurt-0|[pained laugh] Ow! That really hurt!
+engineer-hurt-1|[wincing] I'm hit! The kit's all right. I'm not.
+engineer-down-0|[weak] I'm down... somebody take my tools...
+engineer-retreat-0|[panicked] They're all dead! I'm getting out of here!
+engineer-allydown-0|[desperate] That's another one of us! We have to go!
+medic-patrol-0|[calm, soft] Quiet so far. Let's keep it that way.
+medic-patrol-1|[gentle] Is anyone hurt? Tell me now, not later.
+medic-investigate-0|[worried] That sounded like somebody falling.
+medic-investigate-1|[cautious] I'm going to check. Stay where I can see you.
+medic-alert-0|[shouting] They're shooting! Get down! Get DOWN!
+medic-alert-1|[urgent shout] Cover me! I've got wounded here!
+medic-treat-0|[soothing] Hold still. I've got you. You're going to be fine.
+medic-treat-1|[calm, focused] I'm pressing down now. Keep breathing. That's good.
+medic-hurt-0|[grunts] Ah! I'm hit! I can still work!
+medic-hurt-1|[pained] See to the others first. I can wait.
+medic-down-0|[strained, quiet] I'm down... it's all right... I know what to do.
+medic-retreat-0|[shaken] There's nobody left to save! I'm falling back!
+medic-allydown-0|[sad, heavy] That's one I couldn't save. Stay close, all of you.
+witness-follow-0|[nervous] Okay. I'm coming with you. [whispers] Please don't leave me.
+witness-follow-1|[shaky breath] Go on. I'm right behind you.
+witness-wait-0|[anxious] You want me to wait? All right. Please be quick.
+witness-wait-1|[reluctant] Here? On my own? [shaky] Okay. Come back for me.
+witness-danger-0|[terrified whisper] They're coming. Oh God, they're coming.
+witness-danger-1|[panicked] I can hear them! We have to go, now!
+witness-hurt-0|[crying out] Ah! Help! Help me!
+witness-hurt-1|[pained, pleading] I'm hurt! Wait, please, wait for me!
+zone-military-patrol-0|[bored, flat] Checkpoint's quiet. Nobody on the road.
+zone-military-patrol-1|[firm] Nobody goes up to the tower. I don't care who's asking.
+zone-military-investigate-0|[alert] Something's moving by the wire. I'll check it.
+zone-military-investigate-1|[low, tense] Hold on. There's something out there.
+zone-military-alert-0|[shouting] Contact! Open fire!
+zone-military-alert-1|[commanding shout] Intruder! At the checkpoint! Take them down!
+zone-military-hurt-0|[grunts in pain] Agh! I'm hit!
+zone-military-hurt-1|[shouting, pained] Medic! I need a MEDIC!
+zone-military-down-0|[gasping] I'm down... don't let them through...
+zone-military-retreat-0|[urgent shouting] There's too many! Back to the tower road!
+zone-military-allydown-0|[angry shout] They got one of ours! Keep shooting!
+zone-bandit-patrol-0|[sighs, lazy] Quiet today. [chuckles] I don't like quiet. Quiet's bad for business.
+zone-bandit-patrol-1|[muttering] Anybody touches my scrap, they're paying for it.
+zone-bandit-investigate-0|[suspicious] Hey. Who's there?
+zone-bandit-investigate-1|[gruff] There's somebody in the scrap pile. Go look.
+zone-bandit-alert-0|[laughs, shouting] Look at that backpack, boys! Get it!
+zone-bandit-alert-1|[aggressive yell] Shoot! What are you waiting for, SHOOT!
+zone-bandit-hurt-0|[angry, pained] Agh! You little rat!
+zone-bandit-hurt-1|[groans] They shot me! They SHOT me!
+zone-bandit-down-0|[weak, bitter] Ugh... over a pile of scrap...
+zone-bandit-retreat-0|[panicked] Forget the loot! Run! RUN!
+zone-bandit-allydown-0|[furious] They killed one of my boys! Get them!
+assault-witness-0|[low, menacing] I saw that.
+assault-witness-1|[whispers, cold] I saw you go in there.
+assault-checklockers-0|[low, firm] Check the lockers. All of them.
+assault-checklockers-1|[quiet, focused] Somebody in this one? Let's see.
+assault-found-0|[shouting] Got you! Get out here!
+assault-found-1|[startled, angry shout] Whoa! Out! Get OUT!
+assault-giveup-0|[sighs, irritated] There's nothing here. Let's go.
+assault-giveup-1|[tired, annoyed] Lost them. Keep your eyes open.
+sharpshooter-witness-0|[whispers] I saw that.
+sharpshooter-witness-1|[cold, quiet] I watched you climb in.
+sharpshooter-checklockers-0|[calm, low] The lockers. We'll go one at a time.
+sharpshooter-checklockers-1|[quiet, focused] Something's behind this door.
+sharpshooter-found-0|[sharp, cold] There you are. Out.
+sharpshooter-found-1|[sharp shout] Hey! Hands! Let me see your hands!
+sharpshooter-giveup-0|[flat, tired] Nothing. It was the vents.
+sharpshooter-giveup-1|[irritated, quiet] I lost them. Back to my spot.
+rusher-witness-0|[eager whisper] Oh, I saw that.
+rusher-witness-1|[quiet, grinning] Saw you! You've got nowhere to go.
+rusher-checklockers-0|[impatient, quiet] Is it this one? Let's open it up.
+rusher-checklockers-1|[eager, sing-song] Come on... which one are you in?
+rusher-found-0|[yelling, startled] Whoa! Got you! Out!
+rusher-found-1|[shouting] Gotcha! Out, out, move!
+rusher-giveup-0|[frustrated groan] There's nobody here! What a waste of time.
+rusher-giveup-1|[irritated, out of breath] Where'd they go? They were right here!
+heavy-witness-0|[low growl] I saw that.
+heavy-witness-1|[deep, slow, menacing] I saw you climb in there.
+heavy-checklockers-0|[gruff] Open the lockers. Every one.
+heavy-checklockers-1|[deep, slow] Now what's hiding in here?
+heavy-found-0|[booming, startled] Hey! Get out of there!
+heavy-found-1|[shouting, angry] Found you! Out! NOW!
+heavy-giveup-0|[tired sigh] It was just the pipes. Back to the door.
+heavy-giveup-1|[gruff, irritated] They slipped past us. Stay awake.
+engineer-witness-0|[quietly, amused] Oh... I saw that.
+engineer-witness-1|[muttering] You picked the locker? Really?
+engineer-checklockers-0|[muttering] We should probably check these lockers.
+engineer-checklockers-1|[curious, quiet] What have we got in here?
+engineer-found-0|[startled shout] Whoa! There's somebody in here!
+engineer-found-1|[startled, angry] Get out of there! Now!
+engineer-giveup-0|[sighs] Just the pipes knocking again. Back to work.
+engineer-giveup-1|[irritated mutter] They're gone. Keep a lookout.
+medic-witness-0|[quiet, cold] I saw that.
+medic-witness-1|[soft, ominous] I know you're in there. Come out slowly.
+medic-checklockers-0|[cautious] I'm going to check the lockers.
+medic-checklockers-1|[nervous, quiet] Easy now. Let's see who's in here.
+medic-found-0|[sharp, startled] Oh! There you are! Out!
+medic-found-1|[shouting] Out! Put your hands up!
+medic-giveup-0|[tired sigh] Nobody. I'm jumping at noises.
+medic-giveup-1|[uneasy] We lost them. Everybody stay close.
+zone-military-witness-0|[low, firm] I saw that.
+zone-military-witness-1|[quiet, menacing] I saw you. Stay right where you are.
+zone-military-checklockers-0|[firm] Search the lockers. All of them.
+zone-military-checklockers-1|[low, tense] Let's see what's in this one.
+zone-military-found-0|[commanding shout] Got you! Step out!
+zone-military-found-1|[shouting] Out! Down on the ground!
+zone-military-giveup-0|[bored, flat] Nothing. Back to the checkpoint.
+zone-military-giveup-1|[irritated] Lost them. Watch the road.
+zone-bandit-witness-0|[chuckles, quiet] Oh, I saw that.
+zone-bandit-witness-1|[low, amused] I see you, rookie. Bad place to hide.
+zone-bandit-checklockers-0|[gruff] Check the lockers, boys.
+zone-bandit-checklockers-1|[suspicious muttering] Now what have we got in here, eh?
+zone-bandit-found-0|[shouting, gleeful] Got you, rookie! Come on out!
+zone-bandit-found-1|[aggressive yell] Out! Out of there, now!
+zone-bandit-giveup-0|[sighs, lazy] Nothing. It's just rats.
+zone-bandit-giveup-1|[irritated grumble] They got away. Slippery little rats.
+zone-r1-greet-s3-m0-0|[warm, tired] Hey, you made it back. Good.
+zone-r1-greet-s2-m0-0|[wary, low] Easy. Nice and slow, and we're fine.
+zone-r1-warn-s2-m0-0|[sharp, tense] Put that down. Now.
+zone-r1-warn-s3-m0-0|[angry] Hey! Watch where you're pointing that!
+zone-r1-betrayed-s0-m0-0|[shouting, furious] That's it! The deal's off! Shoot!
+zone-r1-plead-s1-m3-0|[desperate, breathless] Stop! Stop shooting! We give up!
+zone-r2-greet-s2-m0-0|[muttering, wary] Oh good, another one. Hands where I can see them.
+zone-r2-warn-s2-m0-0|[nervous] Don't point that at me. Please.
+zone-r2-betrayed-s0-m0-0|[yelling, betrayed] You shot at us! We had a deal!
+zone-r2-plead-s1-m3-0|[panicked] Stop! Please! I've got nothing left!
+zone-r5-greet-s2-m0-0|[calm, quiet] You're not one of them. Good. Are you hurt?
+zone-r5-warn-s2-m0-0|[calm, firm] Put the gun down, friend. Nobody needs to get hurt.
+zone-r5-betrayed-s0-m0-0|[sharp, hurt] We let you walk in here! Shoot!
+zone-r5-plead-s1-m3-0|[shaking] Please, stop. Let me see to my men.
+zone-r6-greet-s2-m0-0|[jumpy] Who's that? [relieved] Oh. It's you again.
+zone-r6-warn-s2-m0-0|[jumpy, sharp] Gun down! Put the gun DOWN!
+zone-r6-betrayed-s0-m0-0|[shouting] You LIAR! Shoot!
+zone-r6-plead-s1-m3-0|[sobbing, frantic] I don't want to die out here! Please!
+zone-r9-greet-s2-m0-0|[smirking] There's still the matter of the toll, my friend.
+zone-r9-greet-s3-m0-0|[friendly, laughing] Hey! It's our favorite customer!
+zone-r9-warn-s2-m0-0|[threatening, low] You want to point that somewhere else.
+zone-r9-betrayed-s0-m0-0|[yelling] We had a deal! Get them, boys!
+zone-r9-plead-s1-m3-0|[panicked] Take it! Take all of it! Just let me go!
+zone-r8-plead-s1-m3-0|[panicked, shouting] Fall back! We can't hold this!
+assault-down-1|[screams in agony] AAAGH!
+assault-down-2|[choking, dying] Hhk... no... hhh.
+engineer-down-1|[cries out in sudden pain] Aah! AAH!
+engineer-down-2|[wheezing, fading out] Hhh... no... no... hhh...
+sharpshooter-down-1|[sharp, agonized cry] Nngh! AAGH!
+sharpshooter-down-2|[last breath, fading] Ghh... hhh.
+heavy-down-1|[deep roar of pain] RRAAGH!
+heavy-down-2|[heavy, dying groan] Uunnghh... hhh.
+medic-down-1|[screams, then chokes] AAAH! Hhk...
+medic-down-2|[weak, fading groan] Ohh... oh no... hhh...
+rusher-down-1|[yells in agony] AARGH! NO!
+rusher-down-2|[gasping, choking] Hhk... wait... hh.
+witness-down-0|[terrified scream] NO! AAAH!
+witness-down-1|[weak, crying, fading] Please... please... hhh...
+zone-military-down-1|[agonized scream] AAAGH!
+zone-military-down-2|[dying gasp] Hhh... uhh.
+zone-bandit-down-1|[guttural scream] GRAAAH!
+zone-bandit-down-2|[rattling last breath] Hhhhh... ghh.
+staff-man-down-0|[screams in terror and pain] AAAAH!
+staff-man-down-1|[agonized, choking] Ghh... ahh... hhh.
+staff-man-down-2|[cries out, then gurgles] AH! Oh God... hhk...
+staff-man-down-3|[short pained cry as he falls] Unh!
+staff-man-hurt-0|[grunts in pain] Ngh!
+staff-man-hurt-1|[pained gasp] Agh!
+staff-man-hurt-2|[yelps in pain] Ow! Ahh!
+staff-woman-down-0|[screams] AAAAH!
+staff-woman-down-1|[agonized, choking] Hhk... no... hhh.
+staff-woman-down-2|[terrified scream, cut short] NO! AAH!
+staff-woman-hurt-0|[sharp pained gasp] Ah!
+staff-woman-hurt-1|[cries out in pain] Ow! Ahh!
+assault-lastgasp-0|[gasping, weak] Control... I'm hit... I can't feel my legs...
+assault-lastgasp-1|[choking, faint] Tell them... it came out of the walls...
+assault-lastgasp-2|[struggling to breathe] He's still here... he's right... here...
+sharpshooter-lastgasp-0|[faint, fading] Don't... don't send anyone else down...
+heavy-lastgasp-0|[heavy, labored] I'm done... somebody get the door...
+rusher-lastgasp-0|[gasping, scared] Keep going... don't... don't stop for me...
+zone-guide-follow-0|[warm, dry] After you, rookie. I'm right behind you.
+zone-guide-follow-1|[calm] I'm with you. [serious] Watch the ground. If the air shimmers, walk around it.
+zone-guide-wait-0|[tired sigh] I'll wait here, then. Don't go too far.
+zone-guide-wait-1|[dry chuckle] Fine by me, my knees hurt. Shout if you need me.
+zone-guide-danger-0|[urgent shout] Mutants! Get behind me!
+zone-guide-danger-1|[whispers] Stop. There's something in the grass.
+zone-guide-hurt-0|[groans] Gah! That's my blood!
+zone-guide-hurt-1|[strained, stubborn] I'm still breathing. Keep going.

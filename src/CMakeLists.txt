@@ -100,6 +100,7 @@ add_executable(RawMetal WIN32
     net/MatchPlay.cpp
     net/MatchCoop.cpp
     net/MatchChat.cpp
+    net/MatchBots.cpp
     net/MatchProps.cpp
     net/MatchWorld.cpp
     net/MatchTest.cpp
@@ -113,6 +114,11 @@ add_executable(RawMetal WIN32
     game/Liquids.cpp
     game/Heat.cpp
     game/Balance.cpp
+    game/GetUp.cpp
+    game/Climb.cpp
+    game/Photo.cpp
+    game/Dents.cpp
+    platform/Picture.cpp
     game/physics/Vectra.cpp
     game/physics/Joints.cpp
     game/physics/PropBodies.cpp
@@ -120,6 +126,7 @@ add_executable(RawMetal WIN32
     game/physics/PropQueries.cpp
     game/Script.cpp
     game/AiAgents.cpp
+    game/Habits.cpp
     game/Animations.cpp
     game/Settings.cpp
     game/SettingsMenu.cpp
@@ -149,10 +156,13 @@ add_executable(RawMetal WIN32
     game/ActorTimeline.cpp
     game/ai/Hearing.cpp
     game/ai/Nodes.cpp
+    game/ai/Ponder.cpp
+    game/ai/PonderTest.cpp
     game/ai/NavGraph.cpp
     game/ai/RouteCache.cpp
     game/ai/enemy/EnemyAI.cpp
     game/ai/enemy/Pointer.cpp
+    game/ai/enemy/PropUse.cpp
     game/ai/enemy/TransformedBodies.cpp
     game/ai/enemy/Schedule.cpp
     game/ai/enemy/ScheduleTest.cpp
@@ -227,6 +237,10 @@ add_executable(RawMetal WIN32
     renderer/Minimap.cpp
     game/LockerDoors.cpp
     game/LockerCapture.cpp
+    game/Operations.cpp
+    game/CrewRun.cpp
+    game/Store.cpp
+    game/OperationsTest.cpp
     game/Ambience.cpp
     game/Crates.cpp
     game/ServiceMapTest.cpp
@@ -249,6 +263,7 @@ add_executable(RawMetal WIN32
     world/EntityTraits.cpp
     world/Elevator.cpp
     world/Openings.cpp
+    world/Decisions.cpp
     world/CampaignExport.cpp
     world/Primitives.cpp
     renderer/SoftwareRenderer.cpp

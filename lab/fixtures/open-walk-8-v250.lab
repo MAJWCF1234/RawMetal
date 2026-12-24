@@ -8,3 +8,5 @@ size 960 540
 frames 330
 walk 7
 view 250
+# A slow enough card passes any test of "no frame twice as slow as the rest". It did, at 172 ms.
+budget 45
