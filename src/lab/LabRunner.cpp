@@ -375,7 +375,11 @@ int main(int argc,char** argv){
      if(!CreateProcessW(nullptr,line.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)){results[next].spec=j;results[next].error="could not start a child";++next;continue;}
      running.push_back({pi,next,Clock::now()});++next;}
     std::vector<HANDLE> handles;for(auto& r:running)handles.push_back(r.pi.hProcess);
-    const DWORD w=WaitForMultipleObjects(DWORD(handles.size()),handles.data(),FALSE,600000);if(w==WAIT_TIMEOUT)throw std::runtime_error("lab: a child ran ten minutes");
+    const DWORD w=WaitForMultipleObjects(DWORD(handles.size()),handles.data(),FALSE,600000);if(w==WAIT_TIMEOUT){
+     // Ten minutes in which nobody finished. The hole checks take that long each, seven abreast, so this used to throw away the
+     // whole batch and walk off with the children still running and the exe still locked. Now only a job an hour old is dead.
+     for(const auto& r:running)if(since(r.t)>3600e3){for(auto& all:running){TerminateProcess(all.pi.hProcess,9);WaitForSingleObject(all.pi.hProcess,5000);}throw std::runtime_error("lab: "+p.jobs[r.index].id()+" ran for an hour");}
+     continue;}
     const size_t done=size_t(w-WAIT_OBJECT_0);auto rr=running[done];running.erase(running.begin()+long(done));CloseHandle(rr.pi.hThread);CloseHandle(rr.pi.hProcess);
     auto& res=results[rr.index];res.spec=p.jobs[rr.index];if(!readResult(fs::path(opt.out)/"jobs"/res.spec.id()/"result.txt",res)){res.status="error";res.error="the child left no result (crashed?)";}
     std::cout<<"  "<<(res.status=="skipped"?"SKIP":res.ok()?"PASS":"FAIL")<<" "<<res.spec.id()<<"  "<<num(res.wallMs/1000,2)<<" s (process "<<num(since(rr.t)/1000,2)<<" s)"<<(res.error.empty()?"":"  "+res.error)<<"\n";}}

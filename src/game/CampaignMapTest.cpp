@@ -254,9 +254,15 @@ bool Game::testCampaignMaps(){
   bool cast=false;for(const auto&t:g.world().actorTracks())cast|=t.visual==ActorVisual::Investigator;
   check(cast,"Research Administration: the Investigator is in the records office");
   check(g.doorLocked(g.world().doors()[1]),"Records stays shut while he is in it");
-  for(int i=0;i<60*28;++i)g.update({},1.f/60);
+  for(int i=0;i<60*17;++i)g.update({},1.f/60);
+  check(g.state(stateId("rf_admin_awake"))==0&&g.guardAlarm()==0,"Research Administration: nobody turns round while he is talking, so the scene is yours to watch");
+  for(int i=0;i<60*11;++i)g.update({},1.f/60);
+  check(g.state(stateId("rf_admin_awake"))==1,"Research Administration: once he has gone his men look at the door again");
   check(g.state(stateId("rf_admin_gone"))==1&&!g.doorLocked(g.world().doors()[1]),"He leaves by the far door, and records opens after");
-  check(g.world().doors()[2].open<.05f,"The far door shuts behind him");}
+  check(g.world().doors()[2].open<.05f,"The far door shuts behind him");
+  g.setObjective(stateId("rf_obj_race"),ObjectiveStatus::Active);const std::string told(g.activeObjectiveText());g.loadLevel(74,true);
+  check(!told.empty()&&g.activeObjectiveText()==told,"A goal is still your goal in the next room");
+  g.setObjective(stateId("rf_obj_race"),ObjectiveStatus::Complete);check(g.activeObjectiveText().empty(),"and gone once it is done");}
  // Seen from the atrium, out of reach: at the drawers through the hatch, at the
  // table through the south bay. A shot at him cracks the protective glass and
  // stops; he flinches and the scene carries on.

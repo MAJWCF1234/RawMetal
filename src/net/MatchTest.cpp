@@ -88,7 +88,7 @@ std::string coopText(){
  for(int row=0;row<24;++row){std::string r(24,'.');r.front()=r.back()='#';if(row==0||row==23)r=std::string(24,'#');if(row==12)for(int x=1;x<23;++x)if(x!=11&&x!=12)r[size_t(x)]='#';
   t+="ROW|0|0|"+std::to_string(row)+"|"+r+"\n";}
  t+="DOOR|0|17|19|6.5|0|0|0|0|0|-1\n";
- t+="SCRIPT_EVENT|0|pad|20|2|22|4|-10|10||1|0\nSCRIPT_ACTION|0|pad|STATE|pad_hit|1\nSCRIPT_ACTION|0|pad|MESSAGE|PAD PRESSED|3\nSCRIPT_ACTION|0|pad|RAW|4||0|0|0|0|0|0|0|0|\n";
+ t+="SCRIPT_EVENT|0|pad|20|2|22|4|-10|10||1|0\nSCRIPT_ACTION|0|pad|STATE|pad_hit|1\nSCRIPT_ACTION|0|pad|MESSAGE|PAD PRESSED|3\nSCRIPT_ACTION|0|pad|TIP|Somebody heard that.|9\nSCRIPT_ACTION|0|pad|RAW|4||0|0|0|0|0|0|0|0|\n";
  t+="SCRIPT_EVENT|0|gather|2|19|5|22|-10|10||1|0\nSCRIPT_TRIGGER|0|gather|box|all|0|players=all\nSCRIPT_ACTION|0|gather|STATE|gathered|1\n";
  t+="TERMINAL|0|12|20|0|0|Lever|Pull|it|lever_on|0\n";
  t+="TIMED_SEQUENCE|0|clock|done|0|0|24|24|-0.2|8|30000|30000|0|0|0|0|1|1\nACTOR|0|clock|4|1.6|0|0|0\n"
@@ -595,6 +595,7 @@ bool Match::selfTest(std::ostream& report){
   check(host->state(stateId("pad_hit"))==1&&!host->state(stateId("gathered")),"the guest stepping onto the pad fires its box trigger on the host (the host stands elsewhere)");
   check(guest->state(stateId("pad_hit"))==1,"the state it set reaches the guest");
   check(!host->world().doors().empty()&&host->world().doors()[0].opening&&!guest->world().doors().empty()&&guest->world().doors()[0].opening,"the door it opened opens on the guest too");
+  check(guest->infoLines().size()==1&&guest->infoLines()[0].text=="Somebody heard that.","its info line shows on the guest");
   check(guest->pickupNotice()=="PAD PRESSED","its caption shows on the guest (\""+guest->pickupNotice()+"\")");
   put(*host,*guest,{3.5f,20.5f});frames(30);
   const bool waited=!host->state(stateId("gathered"));

@@ -251,14 +251,10 @@ void Game::updateSummons(float dt){
   return found;};
  // A wrecked body (CREATURE wrecked=state): its parts come off and lie where it stood, and it hangs dead again until built.
  for(auto&e:m_enemies){if(!e.alive||!e.traits||!e.traits->wrecked||!state(e.traits->wrecked)||e.traits->parts.empty())continue;
-  int scattered=0;
-  for(const auto&part:e.traits->parts){setState(part.state,0);
-   if(part.name==e.traits->keeps){setState(stateId("kept_"+part.name),1);m_mutterClock=9;continue;}   // you have that one
-   for(auto&c:m_clutter)if(c.broken&&c.traits&&c.traits->part==part.name){c.broken=false;c.sleeping=false;c.restTime=0;c.projectile=false;c.yaw=float(scattered);c.pitch=c.roll=c.spin=c.pitchSpeed=c.rollSpeed=0;c.bodyImpactCooldown=1.5f;   // his own arm used to land on you for 40
-    const float a=float(scattered)*2.1f+.4f;c.pos=e.pos+Vec2{std::cos(a),std::sin(a)}*(.55f+.12f*float(scattered));c.z=e.z+.6f;c.velocity={std::cos(a)*1.4f,std::sin(a)*1.4f};c.vz=1.6f;++scattered;break;}}
+  for(const auto&part:e.traits->parts){setState(part.state,0);if(part.name==e.traits->keeps)setState(stateId("kept_"+part.name),1);}   // you have that one; the rest fall off below
   setState(e.traits->wrecked,0);e.wakeState=e.traits->parts.back().state;e.hp=e.maxHp;e.state=Enemy::State::Idle;e.moving=false;
   soundAt(Sound::OneMetalFall,{e.pos.x,e.pos.y,e.z+1.f},1.f,.9f);m_pickupNotice=(e.traits->display.empty()?std::string("IT"):e.traits->display)+" IS DOWN. PIECES ARE ON THE FLOOR."+(e.traits->keeps.empty()?"":" YOU HAVE THE "+upper(e.traits->keeps)+".");m_pickupNoticeTime=5;}
- updateSentFollowers();updateKeptParts(dt);
+ updateFittedParts();updateSentFollowers();updateKeptParts();
  // Spoken orders (CREATURE orders=state): 1 follow, 2 stay where it stands, 3 fight what comes near.
  for(auto&e:m_enemies){if(!e.alive||e.sleeping()||!e.traits||!e.traits->orders)continue;const int v=state(e.traits->orders);
   const SummonOrder want=v==2?SummonOrder::Guard:v==3?SummonOrder::Hunt:SummonOrder::Follow;
@@ -278,6 +274,13 @@ void Game::updateSummons(float dt){
   else if(order==SummonOrder::Follow&&unaware&&lengthSq(m_player.pos-e.home)>2.5f*2.5f){const Vec2 behind=m_player.pos-Vec2{std::cos(m_player.angle),std::sin(m_player.angle)}*1.6f;
    e.home={std::clamp(behind.x,1.f,float(World::Width)-1),std::clamp(behind.y,1.f,float(World::Height)-1)};e.homeZ=m_player.z;}
  }
+ // A companion a metre and a half wide follows you into a room with one door and stands in it. The chapter robot was in the
+ // cold store for sixteen minutes. Lean on him: he goes aside, or he backs out ahead of you. Sent to do something, he does that.
+ if(!m_netScriptsOff)for(auto& e:m_enemies){if(!e.companion()||!e.alive||e.sleeping()||e.frozen||e.arrive>0||(e.traits&&e.traits->orders&&state(e.traits->orders)>3))continue;
+  Vec2 ways[3];if(!leanedOnBy(m_level,e.pos,e.z,e.hull(),e.contactRadius()+.45f,ways))continue;
+  for(const Vec2 way:ways){const Vec2 next=e.pos+way*(1.8f*dt),probe=e.pos+way*.15f;const float z=groundHeight(next,e.z+.35f,e.radius());
+   if(std::fabs(z-e.z)>.35f||!hullFits(probe,z,e.hull(),e.radius(),false,true)||!hullFits(next,z,e.hull(),e.radius(),false,true))continue;
+   e.pos=e.home=e.waypoint=next;e.z=e.homeZ=z;e.moving=true;break;}}
  // Summoned men: their one patrol point is the order. Moving it moves them; when
  // they meet something hostile their own guard AI takes over until it is done.
  for(auto&r:m_summons){if(r.creature||!r.map)continue;const int i=findNpc(r.serial);if(i<0)continue;const auto&npc=m_friendlyActors[size_t(i)];

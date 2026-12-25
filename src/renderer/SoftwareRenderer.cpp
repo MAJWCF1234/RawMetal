@@ -347,7 +347,7 @@ bool SoftwareRenderer::temporalAA(){return g_temporalAA;}
 void SoftwareRenderer::setDetailLayer(int mode){g_detailLayer=mode;}
 int SoftwareRenderer::detailLayer(){return g_detailLayer;}
 bool SoftwareRenderer::enableHardware(void* window){
- if(m_gpu)return true;
+ if(m_gpu)return true;m_gpuWindow=window;
  // Delay-load the system Vulkan loader so unsupported machines can still run.
  static HMODULE loader=LoadLibraryW(L"vulkan-1.dll");
  if(!loader){m_gpuName="Software (Vulkan loader unavailable)";std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';return false;}
@@ -1265,6 +1265,7 @@ void SoftwareRenderer::wornPanel(int x,int y,int width,int height,bool recess,bo
  }}
 }
 void SoftwareRenderer::drawHud(const Game& game){
+ m_promptBoxes.clear();
  const auto&p=game.player();
  const auto paper=rgb(236,228,214),muted=rgb(146,138,128),amber=rgb(232,160,60),red=rgb(214,32,26);
  const char* zone=game.world().zoneName(p.pos,p.z);
@@ -1311,7 +1312,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  if(!game.unarmed()){const auto ammo=game.hudAmmo();
   // A magazine reads 0 until it seats: no prompt while the change is under way.
   if(ammo.loaded==0&&!game.reloading())uiText(m_width/2-uiTextWidth("RELOAD  [R]",0,12,2)/2,m_height/2+24,"RELOAD  [R]",red,0,12,hud,2);}
- std::snprintf(b,sizeof(b),"PURGED  %02d / %02d",game.kills(),int(game.enemies().size()));if(!game.enemies().empty())uiText(m_width/2-uiTextWidth(b,0,10,2)/2,m_height-20,b,muted,0,10,.8f*hud,2);
+ std::snprintf(b,sizeof(b),"PURGED  %02d / %02d",game.kills(),game.contactsMet());if(!game.enemies().empty()&&game.countsContacts())uiText(m_width/2-uiTextWidth(b,0,10,2)/2,m_height-20,b,muted,0,10,.8f*hud,2);
  if(game.hasFlashlight()){float jam=game.flashlightJam();const char* light=!game.state(stateId("flashlight_on"))?"LIGHT OFF":jam>=Game::FlashlightJamTime?"NO POWER":jam>0?"LIGHT FAILING":"LIGHT ON";uiText(m_width/2-uiTextWidth(light,0,10,2)/2,m_height-34,light,game.flashlightOn()?amber:muted,0,10,.8f*hud,2);}}
  auto cross=game.hitFlash()>0?red:paper;int cx=m_width/2,cy=m_height/2;
  // In third person the shot still leaves Claire's eye, not the lens over her
@@ -1342,7 +1343,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  }
  if(game.critFlash()>0)uiText(cx-uiTextWidth("HEAD",0,13,2)/2,cy+30,"HEAD",rgb(214,32,26),0,13,std::min(1.f,game.critFlash()),2);
  if(!locker&&game.scopeBlend()<=.2f){fill(cx-gap,cy,4,1,cross,.85f);fill(cx+gap-3,cy,4,1,cross,.85f);fill(cx,cy-gap,1,4,cross,.85f);fill(cx,cy+gap-3,1,4,cross,.85f);blend(cx,cy,cross,.6f);}
- if(auto target=shut?nullptr:game.targetEnemy();target&&target->chase<0){   // (what is chasing you does not come with a name tag)
+ if(auto target=shut?nullptr:game.targetEnemy();target&&target->chase<0&&target->staged<=0){   // (what is chasing you does not come with a name tag)
   int x=m_width/2-65,y=m_height-60;
   uiText(x,y-6,target->name(),paper,0,11,1,1);
   fill(x,y+8,130,3,bone,.15f);fill(x,y+8,int(130*std::max(0.f,target->hp)/target->maxHp),3,target->windup>0?amber:red,1);
@@ -1351,8 +1352,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  for(const auto& door:game.world().doors())if(door.transfer&&(door.requireEnemiesClear||door.requireControl||door.requireState)&&!game.doorLocked(door))transferReleased=true;
  if(shut)transferReleased=false;
  if(transferReleased){const char* m="TRANSFER INTERLOCK RELEASED";int w=uiTextWidth(m,0,11,2);gradient(cx-w/2-30,86,w/2+30,16,black,0.f,.7f,true);gradient(cx,86,w/2+30,16,black,.7f,0.f,true);uiText(cx-w/2,87,m,amber,0,11,1,2);}
- // The objective lives on the card at the top left now.
- // Under the objective: ALERT while a guard here has you, EVASION and its
+ // ALERT while a guard here has you, EVASION and its
  // clock while his squad still hunts you out of sight, then their CAUTION
  // clock running down while they keep looking.
  if(int alarm=game.guardAlarm();alarm&&!game.dead()&&!game.won()){
@@ -1430,6 +1430,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  // Held (LockerCapture.cpp): the struggle, a bar under the prompt that each press fills.
  if(const float struggle=game.captureStruggle();struggle>=0&&game.interactionHint()){const int w=188,x=cx-w/2,y=std::min((shut&&locker?m_height-10:m_height-88)+4,m_height-10); // under the prompt, clear of a caption above it
   fill(x,y,w,8,rgb(6,5,5),.78f);fill(x+1,y+1,int(std::round((w-2)*std::clamp(struggle,0.f,1.f))),6,struggle>.75f?amber:red,1);frame(x,y,w,8,rgb(236,228,214),.22f);}
+ if(!shut&&game.logTime()<=0)drawInfoLines(game);
  drawTerminal(game);
 }
 // The shift across the top, and whoever is in trouble down the left (Operations.cpp decides what it says).
@@ -1577,11 +1578,8 @@ void SoftwareRenderer::prepareVrDisplays(const Game& game){
  // Area titles fade in and out as on the desktop.
  const float titleAlpha=game.areaTitleAlpha();
  if(std::fabs(titleAlpha-m_vrTitleShown)>.01f){m_vrTitleShown=titleAlpha;stamp(m_vrTitleTexture,512,64,[&]{if(titleAlpha<=0)return;const char* title=game.areaTitle().c_str();const int size=34,track=10,width=uiTextWidth(title,1,size,track);uiText(256-width/2,10,title,rgb(250,248,242),1,size,titleAlpha,track);});}
- // Subtitles, or a new objective for six seconds.
- std::string objective(game.activeObjectiveText());
- if(objective!=m_vrObjective){m_vrObjective=objective;m_vrObjectiveTime=objective.empty()?0.f:6.f;}
- m_vrObjectiveTime=std::max(0.f,m_vrObjectiveTime-1.f/90.f);
- std::string caption(game.actorCaption());if(caption.empty()&&m_vrObjectiveTime>0)caption="OBJECTIVE: "+m_vrObjective;
+ // Subtitles, or the newest info line.
+ std::string caption(game.actorCaption());if(caption.empty()&&!game.infoLines().empty())caption=game.infoLines().back().text;
  if(caption.empty())caption=game.vrChatCaption();   // a match's newest chat line or notice (no chat box in a headset)
  // With nothing else to say, the strip carries the guards' alarm: ALERT, the Evasion clock, or the Caution clock.
  const int alarm=caption.empty()&&!game.dead()&&!game.won()?game.guardAlarm():0;
@@ -1944,7 +1942,7 @@ void SoftwareRenderer::sendWater(const Game& game){
   m_gpu->setWaves(texels.data(),waves.serial(),WaterField::N,WaterField::Cell,waves.x0(),waves.y0());}
  else m_gpu->setWaves(nullptr,0,WaterField::N,WaterField::Cell,0,0);
 }
-void SoftwareRenderer::forgetScene(){m_lightingGame=0;m_cullStats.clear();m_plants.forget();if(m_gpu)m_gpu->forgetLivePaint();}
+void SoftwareRenderer::forgetScene(){m_lightingGame=0;m_cullStats.clear();m_plants.forget();for(auto& r:m_lampRests)r.clear();if(m_gpu)m_gpu->forgetLivePaint();}
 void SoftwareRenderer::setLivePainting(bool on){m_livePainting=on;m_plants.setLive(on);if(m_gpu)m_gpu->setLivePaint(on);}
 bool SoftwareRenderer::livePaintingMoving()const{return m_plants.sprouting()||(m_gpu&&m_gpu->livePaintMoving());}
 void SoftwareRenderer::updatePlants(const Game& game){
@@ -1964,7 +1962,18 @@ void SoftwareRenderer::dropLighting(int level,bool lightOnly){
  std::erase_if(m_rubbish,[](const std::future<void>& f){return f.wait_for(std::chrono::seconds(0))==std::future_status::ready;});
  m_rubbish.push_back(std::async(std::launch::async,[old=std::move(old)]()mutable{old.reset();}));
 }
+void SoftwareRenderer::loseHardware(const char* why,const Game& game){
+ m_gpu.reset();m_gpuName="Software fallback: "+std::string(why);std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
+ // Mid-session fallbacks are rare and look like a sudden quality drop; keep an appended record for diagnosis.
+ std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<why<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";
+ if(++m_gpuLosses<=3)m_gpuAsk=std::chrono::steady_clock::now()+std::chrono::seconds(m_gpuLosses*m_gpuLosses);}
+void SoftwareRenderer::askHardwareAgain(){
+ if(m_gpu||m_gpuLosses<1||m_gpuLosses>3||std::chrono::steady_clock::now()<m_gpuAsk)return;
+ m_stages.clear();m_stageCells.clear();
+ if(enableHardware(m_gpuWindow))std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan is back\n";
+ else if(++m_gpuLosses<=3)m_gpuAsk=std::chrono::steady_clock::now()+std::chrono::seconds(m_gpuLosses*m_gpuLosses);}
 void SoftwareRenderer::render(const Game& game){
+ askHardwareAgain();
  // The sniper rifle's scope narrows the lens while it is at the eye; the game's own lens comes back after the frame.
  struct LensRestore{float was=Projection::horizontal;~LensRestore(){Projection::horizontal=was;}} lensRestore;
  if(!m_vrRendering&&game.scopeBlend()>0){const float k=game.scopeBlend();Projection::horizontal=Projection::gameHorizontal*(1.f+(kSniperZoom-1.f)*k*k*(3.f-2.f*k));}
@@ -2228,15 +2237,13 @@ void SoftwareRenderer::render(const Game& game){
    const float dx=m_view.pos.x-m_gradeX,dy=m_view.pos.y-m_gradeY;
    m_grade=m_grade<0||!(dt<1.f)||dx*dx+dy*dy>16.f?target:m_grade+(target-m_grade)*(1.f-std::exp(-dt/.6f));
    m_gradeAt=now;m_gradeX=m_view.pos.x;m_gradeY=m_view.pos.y;m_gpu->setGrade(m_grade);}
-  m_gpu->setAtmosphere(atmosphere);{const auto fade=game.viewFade(m_view.pos,m_view.angle,.9f);m_gpu->setViewFade(fade.start,fade.end,fade.voidTone);}m_gpu->setActorEmitCaching(m_actorEmitCaching);m_gpuFrame=true;auto a=std::chrono::steady_clock::now();perf::costs[perf::RenderSetup]+=std::chrono::duration<double,std::milli>(a-start).count();if(!m_vrReuseScene)scene();if(!m_vrReuseScene)updatePlants(game);m_gpu->setPlants(m_plants.gpu().data(),m_plants.gpu().size());auto b=std::chrono::steady_clock::now();
+  m_gpu->setAtmosphere(atmosphere);{const auto fade=game.viewFade(m_view.pos,m_view.angle,.9f);m_gpu->setViewFade(fade.start,fade.end,fade.voidTone);}m_gpu->setActorEmitCaching(m_actorEmitCaching);if(dropHardware){dropHardware=false;throw std::runtime_error("the lab asked for it");}m_gpuFrame=true;auto a=std::chrono::steady_clock::now();perf::costs[perf::RenderSetup]+=std::chrono::duration<double,std::milli>(a-start).count();if(!m_vrReuseScene)scene();if(!m_vrReuseScene)updatePlants(game);m_gpu->setPlants(m_plants.gpu().data(),m_plants.gpu().size());auto b=std::chrono::steady_clock::now();
   // The vertices are all in; packing and recording them needs nothing more from the game, and the HUD nothing from them.
   finishing=directPresentation&&m_animationWorker&&!m_vrRendering&&!m_environmentInspection&&!debuglayer::visible&&!m_editorMapDiagnostics;
   if(finishing)m_animationWorker->start([this,profiling=perf::enabled]{perf::enabled=profiling;perf::costs.fill(0);const auto from=std::chrono::steady_clock::now();m_gpu->finish(m_pixels);m_finishCosts=perf::costs;m_finishMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();});
   else m_gpu->finish(m_pixels);
   auto c=std::chrono::steady_clock::now();afterSubmission=c;m_sceneMs=std::chrono::duration<double,std::milli>(b-a).count();m_submitMs=std::chrono::duration<double,std::milli>(c-b).count();m_gpuFrame=false;}
-  catch(const std::exception&e){if(m_vrRendering)throw;m_gpuFrame=false;m_gpu.reset();m_gpuName="Software fallback: "+std::string(e.what());std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
-   // Mid-session fallbacks are rare and look like a sudden quality drop; keep an appended record for diagnosis.
-   std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<e.what()<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";m_width=logicalWidth;m_height=logicalHeight;m_pixels.resize(size_t(m_width*m_height));m_zbuffer.resize(size_t(m_width*m_height));directPresentation=false;nativeTarget=false;scene();}}
+  catch(const std::exception&e){if(m_vrRendering)throw;m_gpuFrame=false;loseHardware(e.what(),game);m_width=logicalWidth;m_height=logicalHeight;m_pixels.resize(size_t(m_width*m_height));m_zbuffer.resize(size_t(m_width*m_height));directPresentation=false;nativeTarget=false;scene();}}
  else scene();
  bool underwater=!game.titleScreen()&&game.world().waterSurface(m_view.pos.x,m_view.pos.y)>m_view.z+m_view.eye+.03f;
  if(!directPresentation&&underwater){
@@ -2298,8 +2305,7 @@ void SoftwareRenderer::render(const Game& game){
  if(game.showFps()){char info[96];std::snprintf(info,sizeof(info),"%s %dX%d RENDER %.1F MS / %.0F FPS",m_gpu?"VULKAN":"CPU",sceneWidth,sceneHeight,m_frameMs,1000.f/std::max(.01f,m_frameMs));text(12,m_height-50,info,rgb(225,200,130));}
  m_presentMs=0;
  if(finishing)try{const auto from=std::chrono::steady_clock::now();m_animationWorker->wait();perf::costs[perf::PoseWait]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();m_submitMs=m_finishMs;for(size_t i=0;i<m_finishCosts.size();++i)perf::costs[i]+=m_finishCosts[i];}
-  catch(const std::exception&e){m_gpu.reset();m_gpuName="Software fallback: "+std::string(e.what());std::ofstream("RawMetal-renderer.txt")<<m_gpuName<<'\n';
-   std::ofstream("RawMetal-renderer-events.txt",std::ios::app)<<"Vulkan frame failed, falling back to software: "<<e.what()<<" (map "<<game.level()<<" at "<<game.player().pos.x<<','<<game.player().pos.y<<")\n";directPresentation=false;}
+  catch(const std::exception&e){loseHardware(e.what(),game);directPresentation=false;}
  if(directPresentation){auto presentStart=std::chrono::steady_clock::now();float sceneDim=game.loading()?.08f:game.titleScreen()?titleExposure(game):game.paused()?.25f:game.inventoryOpen()?.22f:game.breathDim();float shotKick=std::max(std::clamp(1.f-game.shotAge()/.10f,0.f,1.f)*(game.weaponKick()>.85f&&!game.unarmed()?1.f:0.f),game.damageFlash()*.65f);if(canvasBack.on&&!m_vrRendering){const int cw=canvasW(),ch=canvasH();m_hudInk.assign(size_t(ch),0);for(int y=0;y<ch;++y){const auto* row=m_pixels.data()+size_t(y)*cw;int x=0;const __m128i none=_mm_setzero_si128();
    for(;x+16<=cw;x+=16){const auto* q=reinterpret_cast<const __m128i*>(row+x);if(_mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(_mm_or_si128(_mm_loadu_si128(q),_mm_loadu_si128(q+1)),_mm_or_si128(_mm_loadu_si128(q+2),_mm_loadu_si128(q+3))),none))!=0xffff)break;}
    if(x+16<=cw)m_hudInk[size_t(y)]=1;else for(;x<cw;++x)if(row[x]){m_hudInk[size_t(y)]=1;break;}}}

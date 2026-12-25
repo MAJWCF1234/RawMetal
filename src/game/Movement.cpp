@@ -43,7 +43,7 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
  // Heavy dressing blocks an approaching hull, but always permits retreat. (Not what hangs on a wall: eleven kilos of
  // extinguisher at shoulder height stopped the test player dead in a corridor he had walked for a year.)
  if(props)for(int level=0;level<chunkCount();++level)if(chunkResident(level)){auto shift=chunkOffset(level)-chunkOffset(m_level);const auto&items=chunkClutter(level);
-  for(int i=0;i<int(items.size());++i){const auto&c=items[i];if(c.model<0||c.broken||c.hung||c.mass()<8||c.blockedTime>=.5f||(&body==&m_player&&level==m_level&&i==m_heldClutter)||feet>=c.z+c.height()-softGive(c)||onJointedTop(level,i,p,feet)||feet+height<=c.z)continue;auto e=c.extent();auto at=c.pos+shift;auto penetration=[&](Vec2 q){return std::min(e[0]+radius-std::fabs(q.x-at.x),e[1]+radius-std::fabs(q.y-at.y));};if(penetration(p)>0&&penetration(p)>penetration(body.pos)+.00001f)return false;}
+  for(int i=0;i<int(items.size());++i){const auto&c=items[i];if(c.model<0||c.broken||c.hung||c.mass()<8||c.blockedTime>=.5f||(&body==&m_player&&level==m_level&&i==m_heldClutter)||feet>=c.z+c.height()-softGive(c)||underfoot(c,feet)||onJointedTop(level,i,p,feet)||feet+height<=c.z)continue;auto e=c.extent();auto at=c.pos+shift;auto penetration=[&](Vec2 q){return std::min(e[0]+radius-std::fabs(q.x-at.x),e[1]+radius-std::fabs(q.y-at.y));};if(penetration(p)>0&&penetration(p)>penetration(body.pos)+.00001f)return false;}
  }
   // Full footprint overlap also catches thin walls between the point samples.
  auto center=p;const auto&w=worldAt(center);
@@ -67,6 +67,15 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
    }
   }
  return true;
+}
+const Game::PlayerView* Game::leanedOnBy(int level,Vec2 at,float z,float tall,float reach,Vec2 (&ways)[3])const{
+ for(const auto& p:players()){if(!p.alive())continue;const Player& b=*p.body;const Vec2 away=at-(b.pos+chunkOffset(m_level)-chunkOffset(level));
+  bool leaning=p.local&&m_propPushAttempt;if(!p.local)for(const auto& r:m_remoteBodies)leaning|=r.id==p.id&&r.pushing;
+  if(!leaning||b.z>z+tall||b.z+b.hullHeight()<z||std::max(std::fabs(away.x),std::fabs(away.y))>reach)continue;
+  const Vec2 ahead{std::cos(b.angle),std::sin(b.angle)};if(dot(ahead,away)<0)continue;   // backing into somebody is your own problem
+  const Vec2 side=Vec2{-ahead.y,ahead.x}*(ahead.x*away.y-ahead.y*away.x<0?-1.f:1.f),out=normalized(away);
+  ways[0]=normalized(side+out*.1f);ways[1]=out;ways[2]=normalized(out-side*.8f);return &p;}
+ return nullptr;
 }
 // A shoulder caught on the edge of something by a hand's width: slip round it, as anybody does without thinking.
 // An open door's leaf covers the last few centimetres of its own doorway, so walking straight through the middle of a
@@ -269,7 +278,7 @@ float Game::vrInteractionDistance(Point3 target,float housingRadius)const{
  return distance;
 }
 int Game::nearbyInteractionDoor()const{
- if(!m_vrInputActive){const Vec2 look{std::cos(m_player.angle),std::sin(m_player.angle)};const int near=m_world.nearbyDoor(m_player.pos,look,m_player.z);if(near<0)return near;
+ if(!m_vrInputActive){const Vec2 look{std::cos(m_player.angle),std::sin(m_player.angle)};const int near=m_world.nearbyDoor(m_player.pos,look,m_player.z);if(near<0||m_world.doors()[size_t(near)].heldOpen())return -1;
   // A door is a big thing and used to take the key from whatever hung beside it. Look past the door at a board or a person
   // squared up in front of you, and that is what you meant.
   const auto& d=m_world.doors()[size_t(near)];for(float t=0;t<2.f;t+=.1f){const Vec2 p=m_player.pos+look*t;if(length(d.nearestOnLine(p)-p)<.3f)return near;}
@@ -277,7 +286,7 @@ int Game::nearbyInteractionDoor()const{
  if(!m_vrHandValid[m_vrInteractionHand])return -1;
  int best=-1;float nearest=1.8f;auto hand=m_vrHandPosition[m_vrInteractionHand];
  for(int i=0;i<int(m_world.doors().size());++i){const auto&d=m_world.doors()[i];const Vec2 centre=d.centre();float base=m_world.floorHeight(centre.x,centre.y)+d.z;
-  if(std::fabs(m_player.z-base)>1.25f)continue;
+  if(std::fabs(m_player.z-base)>1.25f||d.heldOpen())continue;
   const Vec2 on=d.nearestOnLine({hand.x,hand.y},.2f);Point3 target{on.x,on.y,std::clamp(hand.z,base+.45f,base+2.f)};
   float distance=vrInteractionDistance(target,.15f);if(distance<nearest){best=i;nearest=distance;}
  }return best;
@@ -344,7 +353,7 @@ const char* Game::interactionHint()const{
  if(int terminal=nearbyTerminal();terminal>=0){auto&t=m_world.terminals()[terminal];
   if(t.paper())return m_vrInputActive?"GRIP / READ":"E / READ";
   if(t.activateState){
-   if(t.requireState&&!state(t.requireState))return m_vrInputActive?"GRIP / READ WHY LOCKED":"E / READ WHY LOCKED";
+   if(t.requireState&&!state(t.requireState)&&!*t.info)return m_vrInputActive?"GRIP / READ WHY LOCKED":"E / READ WHY LOCKED";
    // A terminal that says what it does (TERMINAL prompt=).
    if(*t.prompt&&!state(t.activateState)){static thread_local std::string own;own=std::string(m_vrInputActive?"GRIP / ":"E / ")+t.prompt;return own.c_str();}
    return state(t.activateState)?(t.toggleState?(m_vrInputActive?"GRIP / RESUME MACHINERY":"E / RESUME MACHINERY"):(m_vrInputActive?"GRIP / READ COMPLETED CONTROL":"E / READ COMPLETED CONTROL")):(m_vrInputActive?"GRIP / OPERATE LOCAL CONTROL":"E / OPERATE LOCAL CONTROL");
@@ -436,6 +445,10 @@ void Game::updateInteraction(const InputState& input,float dt){
   else if(door>=0){if(!doorLocked(m_world.doors()[door])){useDoor(door);m_doorHand=input.vrTracked?-1:door;m_doorHandTime=0;}
    // A locked door's handle gives a turn and stops: heard, not a hint alone.
    else if(m_doorRattle<=0){const auto&d=m_world.doors()[door];const Vec2 c=d.centre();m_sounds.push_back({d.swinging?Sound::LockerLatch:Sound::Door,c,d.swinging?.4f:.3f,d.swinging?.72f:.6f,true,7,m_world.floorHeight(c.x,c.y)+d.z+1.f});m_doorRattle=.6f;}}
+  // A control that is dead (TERMINAL info=): the switch clunks, and what you make of it is an info line. No page to read.
+  else if(int terminal=nearbyTerminal();terminal>=0&&*m_world.terminals()[size_t(terminal)].info&&m_world.terminals()[size_t(terminal)].requireState&&!state(m_world.terminals()[size_t(terminal)].requireState)){
+   showInfo(m_world.terminals()[size_t(terminal)].info);sound(Sound::LockerLatch,.5f,.7f);
+   m_previousUse=true;m_world.updateDoors(dt);return;}   // (that was what the hand did; it does not also pick up the toolbox next to it)
   else if(int terminal=nearbyTerminal();terminal>=0){m_activeLog=terminal;m_logTime=9.f;
    const int done=operateTerminal(terminal,players().front().id);
    if(done&1){m_logTime=0;m_activeLog=-1;sound(Sound::Door,.8f,.7f);}

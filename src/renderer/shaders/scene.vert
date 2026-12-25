@@ -290,6 +290,8 @@ void main(){
  outLight1=adjustedLight1;
  outSurface=adjustedSurface;
  outAir=air;
- outWorldPos=worldPos;
+ // From the eye, not from the middle of the world. Three hundred metres out a float has nothing left for the difference
+ // between two pixels, and a wall that cannot tell which way it faces goes to corduroy under any light that skims it.
+ outWorldPos=worldPos-view.eyeYaw.xyz;
  outParallax=worldNormal.w;
 }

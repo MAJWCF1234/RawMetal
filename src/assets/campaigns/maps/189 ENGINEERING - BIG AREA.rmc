@@ -1,7 +1,7 @@
 META_LEVEL_ID: 0
-META_LEVEL_NAME: ENGINEERING / BIG AREA
+META_LEVEL_NAME: ENGINEERING / GENERATOR HALL
 META_DEFAULT_TARGET: CUSTOM
-META_CAMPAIGN_NAME: ENGINEERING / BIG AREA
+META_CAMPAIGN_NAME: ENGINEERING / GENERATOR HALL
 
 # Exported from the DepthWorks campaign by RawMetal.exe --export-rmc. Every record below
 # is the map's own data. States the map sources spell keep their names; "#1234567" is a
@@ -13,12 +13,12 @@ META_CAMPAIGN_NAME: ENGINEERING / BIG AREA
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
 FORMAT|2
-CAMPAIGN|ENGINEERING / BIG AREA|0
+CAMPAIGN|ENGINEERING / GENERATOR HALL|0
 
-# ==== Map 0: ENGINEERING / BIG AREA (campaign chunk 189, DEEP RESEARCH SERVICES, sealed) ====
-MAP|0|ENGINEERING / BIG AREA|73|1416|12|18|-15|0|-11.2|0.2|industrial_night|0|1|1|1|0|97|0|9|3.1415927|0|0|0.125|0.12|0.11|0.0125
+# ==== Map 0: ENGINEERING / GENERATOR HALL (campaign chunk 189, DEEP RESEARCH SERVICES, sealed) ====
+MAP|0|ENGINEERING / GENERATOR HALL|73|1416|12|18|-15|0|-11.2|0.2|industrial_night|0|1|1|1|0|97|0|9|3.1415927|0|0|0.125|0.12|0.11|0.0125
 SURFACE|0|2|0|6
-LAYER|0|0|ENGINEERING / BIG AREA|-15|0
+LAYER|0|0|ENGINEERING / GENERATOR HALL|-15|0
 ROW|0|0|0|##########....##########
 ROW|0|0|1|#......................#
 ROW|0|0|2|#......................#
@@ -265,8 +265,8 @@ FIXTURE|0|253|9|16.833334|0|2.4666665|0.06|2.6|1.5707964|0
 FIXTURE|0|253|9|19.3|0|2.4666665|0.06|2.6|1.5707964|0
 FIXTURE|0|253|9|21.766666|0|2.4666665|0.06|2.6|1.5707964|0
 FIXTURE|0|546|9.35|18.7|0|0.711|0.448|1.188|1.5707964|1
-FIXTURE|0|53|21|16.4|0|3|1.4|1.8|1.5707964|1
-FIXTURE|0|53|21|20.5|0|3|1.4|1.8|1.5707964|1
+FIXTURE|0|53|21|16.05|0|3|1.4|1.8|1.5707964|1
+FIXTURE|0|53|21|19.2|0|3|1.4|1.8|1.5707964|1
 FIXTURE|0|555|1.06|6|3.3000002|0.36|0.119|0.176|1.5707964|0
 FIXTURE|0|555|1.06|18|3.3000002|0.36|0.119|0.176|1.5707964|0
 FIXTURE|0|555|22.94|6|3.3000002|0.36|0.119|0.176|-1.5707964|0
@@ -275,10 +275,10 @@ FIXTURE|0|555|6|22.94|3.3000002|0.36|0.119|0.176|3.1415927|0
 FIXTURE|0|555|19|22.94|3.3000002|0.36|0.119|0.176|3.1415927|0
 FIXTURE|0|251|9.167155|20.56787|0|0.279|0.351|0.153|5.712389|0
 LIGHT|0|1.02|5.5|-12.5|1|0|0.34|4.2|3000|0|eng_power_restored||1|1.4|0.7|||||||1|0.12|0.06
-LIGHT|0|6|6|-11.8|0|0|1.04|15|6200|0
-LIGHT|0|18|6|-11.8|0|0|1.04|15|6200|0
-LIGHT|0|6|18|-11.8|0|0|1.04|15|6200|0
-LIGHT|0|18|18|-11.8|0|0|1.04|15|6200|0
+LIGHT|0|6|6|-11.8|0|0|0.25|15|6200|0
+LIGHT|0|18|6|-11.8|0|0|0.6|15|6200|0
+LIGHT|0|6|18|-11.8|0|0|0.6|15|6200|0
+LIGHT|0|18|18|-11.8|0|0|0.25|15|6200|0
 LIGHT|0|12|12|-11.8|0|0|1.04|15|6200|0
 LIGHT|0|1.3199999|6|-11.7|2|0|0.6|8|3600|0
 LIGHT|0|1.3199999|18|-11.7|2|0|0.6|8|3600|0
@@ -290,9 +290,9 @@ LIGHT|0|9.5|21.2|-11.5|0|0|0.72|5|6200|0|||||||0.45
 LIGHT|0|9.6|18.7|-12.4|0|0|1.5|6|2300||||||||0.15
 LIGHT|0|12|1.6|-12.2|0|0|1.2|6|3000||eng_blast_green|1|1||||0.4|||||1|0.55|0.1
 LIGHT|0|12|1.6|-12.2|2|0|1.7|8|3000||eng_blast_green|1|0|||||||||0.3|1|0.45
-ZONE|0|0|0|24|24|ENGINEERING / BIG AREA|-1000|1000||0.1|0.11|0.13|0.006
+ZONE|0|0|0|24|24|GENERATOR HALL|-1000|1000||0.1|0.11|0.13|0.006
 TERMINAL|0|15.2|1.3|0|0|SEAL NOTICE|CLOSED ON THE ORDER OF INTERNAL INVESTIGATIONS.|DO NOT BREAK THE SEAL. DO NOT RESTORE POWER.||0||0|1
-TERMINAL|0|9.6|17.94|0|0|GENERATOR / START|E: SEND D4 TO THE STARTING CRANK.|NEEDS: BREAKERS 1, 2 AND 3 ON. ONE TO HOLD THE CRANK, ONE TO THROW THE STARTERS.|eng_generator|0|eng_generator_ready|1.5707964|desk=1
+TERMINAL|0|9.6|17.94|0|0|GENERATOR / START|TWO-PERSON START. NEVER ATTEMPT IT ALONE.||eng_generator|0|eng_generator_ready|1.5707964|desk=1|prompt=START THE GENERATOR|info=It is dead. Nothing is feeding it.
 CLUTTER|0|7|11.385101|21.2963|-15|-5.6|544|0.6|0.34|0.45|0|1.5708|#0
 PIPE|0|0|1.6|24|1.6|-11.95|0.11|-11.95|3
 PIPE|0|0.35500002|1.6|0.445|1.6|-11.95|0.1452|-11.95|2
@@ -367,7 +367,6 @@ SCRIPT_REQUIRE|0|eng_generator_rule|eng_d4_crank|=|1
 SCRIPT_TRIGGER|0|eng_generator_rule|map|all|0
 SCRIPT_ACTION|0|eng_generator_rule|STATE|eng_power_restored|1
 SCRIPT_ACTION|0|eng_generator_rule|STATE|d4_order|1
-SCRIPT_ACTION|0|eng_generator_rule|OBJECTIVE|eng_obj_start|2
 SCRIPT_ACTION|0|eng_generator_rule|LATER|eng_ran_said|1|3
 SCRIPT_ACTION|0|eng_generator_rule|LATER|eng_door_said|1|10.5
 SCRIPT_ACTION|0|eng_generator_rule|SHAKE|0.3
@@ -383,17 +382,10 @@ SCRIPT_REQUIRE|0|d4_doom|eng_power_restored|=|1
 SCRIPT_REQUIRE|0|d4_doom|eng_d4_drive|=|1
 SCRIPT_TRIGGER|0|d4_doom|map|all|0
 SCRIPT_ACTION|0|d4_doom|STATE|skinroam_heard|190
-SCRIPT_ACTION|0|d4_doom|LATER|eng_d4_warn|1|19
-SCRIPT_ACTION|0|d4_doom|LATER|eng_d4_doom|1|55
 SCRIPT_EVENT|0|d4_warning|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|d4_warning|eng_d4_warn|=|1
 SCRIPT_TRIGGER|0|d4_warning|map|all|0
 SCRIPT_ACTION|0|d4_warning|MESSAGE|D4: SOMETHING IS COMING. STAY CLOSE TO ME. PLEASE DO NOT LEAVE ME HERE AGAIN.|6|voice=d4_warn
-SCRIPT_EVENT|0|d4_wrecked_beat|0|0|24|24|-100|100||1|0
-SCRIPT_REQUIRE|0|d4_wrecked_beat|eng_d4_doom|=|1
-SCRIPT_REQUIRE|0|d4_wrecked_beat|eng_d4_safe|=|0
-SCRIPT_TRIGGER|0|d4_wrecked_beat|map|all|0
-SCRIPT_ACTION|0|d4_wrecked_beat|STATE|eng_d4_wreck|1
 SCRIPT_EVENT|0|d4_generator|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|d4_generator|eng_d4_drive|=|1
 SCRIPT_TRIGGER|0|d4_generator|map|all|0
@@ -410,16 +402,12 @@ DECAL|0|1|3|0|10.40|18.20|-15.00|0.22|3.300
 DECAL|0|5|3|0|9.80|16.90|-15.00|0.50|0.200
 # DECALS end
 # ENG-PASS begin
-OBJECTIVE_TEXT|0|eng_obj_card|SEALED IN. THE SUBSTATION CAN POWER THE WAY OUT. ITS KEYCARD HANGS IN THE FOREMAN'S OFFICE.
-OBJECTIVE_TEXT|0|eng_obj_breakers|THROW THE BREAKERS IN THE SUBSTATION.
-OBJECTIVE_TEXT|0|eng_obj_part|BREAKER 3 IS MISSING A PART. THE LOCK-OUT TAG SAYS IT IS IN SCRAP.
-OBJECTIVE_TEXT|0|eng_obj_fit|TAKE THE PART BACK TO BREAKER 3 IN THE SUBSTATION.
-OBJECTIVE_TEXT|0|eng_obj_gen|THE BREAKERS ARE ON. START THE GENERATOR IN THE BIG HALL.
-OBJECTIVE_TEXT|0|eng_obj_out|POWER IS BACK. GO THROUGH THE BLAST DOOR.
+OBJECTIVE_TEXT|0|eng_obj_card|Sealed in. Get out of Engineering.
+OBJECTIVE_TEXT|0|eng_obj_out|The power is back. Get through the blast door.
 SCRIPT_EVENT|0|eng_obj_f|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|eng_obj_f|eng_power_restored|=|1
 SCRIPT_TRIGGER|0|eng_obj_f|map|all|0
-SCRIPT_ACTION|0|eng_obj_f|OBJECTIVE|eng_obj_gen|2
+SCRIPT_ACTION|0|eng_obj_f|OBJECTIVE|eng_obj_card|2
 SCRIPT_ACTION|0|eng_obj_f|OBJECTIVE|eng_obj_out|1
 REVERB|0|0.45|2.8
 AMBIENT|0|drone|6|7|-12.6|0.5|16|0
@@ -606,20 +594,19 @@ FIXTURE|0|220|12.5|6.5|0|0.5|0.5|0.01|0|0
 # START begin (tools/campaign/engineering_generator.py)
 FIXTURE|0|296|1.45|6.4|0|1.5|0.82|2.7|1.5707964|1
 FIXTURE|0|276|1.945|6.4|1.3|0.318|0.225|0.457|1.5707964|0
-TERMINAL|0|2.0|6.4|0|0|STARTER 1|E: THROW STARTER 1.|DEAD UNTIL THE CRANK IS TURNING.|eng_start_1|0|eng_d4_crank|1.5707964|desk=1
+TERMINAL|0|2.0|6.4|0|0|STARTER 1|STARTING AIR, BOTTLE 1.||eng_start_1|0|eng_d4_crank|1.5707964|desk=1|prompt=THROW THE STARTER|info=It clicks. The crank is not turning.
 LIGHT|0|2.1|6.4|-12.7|0|0|1.3|6|3000||eng_d4_crank|1|0||||0.6|||||1|0.55|0.1
 LIGHT|0|2.1|6.4|-12.5|0|0|1.5|7|3000||eng_start_1|1|0|||||||||0.3|1|0.45
 FIXTURE|0|296|22.55|6.5|0|1.5|0.82|2.7|-1.5707964|1
 FIXTURE|0|276|22.055|6.5|1.3|0.318|0.225|0.457|-1.5707964|0
-TERMINAL|0|22.0|6.5|0|0|STARTER 2|E: THROW STARTER 2.|DEAD UNTIL THE CRANK IS TURNING.|eng_start_2|0|eng_d4_crank|-1.5707964|desk=1
+TERMINAL|0|22.0|6.5|0|0|STARTER 2|STARTING AIR, BOTTLE 2.||eng_start_2|0|eng_d4_crank|-1.5707964|desk=1|prompt=THROW THE STARTER|info=It clicks. The crank is not turning.
 LIGHT|0|21.9|6.5|-12.7|0|0|1.3|6|3000||eng_d4_crank|1|0||||0.6|||||1|0.55|0.1
 LIGHT|0|21.9|6.5|-12.5|0|0|1.5|7|3000||eng_start_2|1|0|||||||||0.3|1|0.45
 FIXTURE|0|296|21.7|22.55|0|1.5|0.82|2.7|3.1415927|1
 FIXTURE|0|276|21.7|22.055|1.3|0.318|0.225|0.457|3.1415927|0
-TERMINAL|0|21.7|22.0|0|0|STARTER 3|E: THROW STARTER 3.|DEAD UNTIL THE CRANK IS TURNING.|eng_start_3|0|eng_d4_crank|3.1415927|desk=1
+TERMINAL|0|21.7|22.0|0|0|STARTER 3|STARTING AIR, BOTTLE 3.||eng_start_3|0|eng_d4_crank|3.1415927|desk=1|prompt=THROW THE STARTER|info=It clicks. The crank is not turning.
 LIGHT|0|21.7|21.9|-12.7|0|0|1.3|6|3000||eng_d4_crank|1|0||||0.6|||||1|0.55|0.1
 LIGHT|0|21.7|21.9|-12.5|0|0|1.5|7|3000||eng_start_3|1|0|||||||||0.3|1|0.45
-OBJECTIVE_TEXT|0|eng_obj_start|D4 HAS THE CRANK. THROW THE THREE STARTERS BEFORE IT SLIPS.
 SCRIPT_EVENT|0|eng_gen_go|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|eng_gen_go|eng_generator|=|1
 SCRIPT_REQUIRE|0|eng_gen_go|@follower:D4|=|1
@@ -636,8 +623,6 @@ SCRIPT_ACTION|0|eng_gen_hold|MESSAGE|D4: I AM HOLDING IT. PLEASE THROW ALL THREE
 SCRIPT_ACTION|0|eng_gen_hold|SHAKE|0.15
 SCRIPT_ACTION|0|eng_gen_hold|NOISE|metal_drag|1|lead|40
 SCRIPT_ACTION|0|eng_gen_hold|STATE|skinroam_heard|190
-SCRIPT_ACTION|0|eng_gen_hold|OBJECTIVE|eng_obj_gen|2
-SCRIPT_ACTION|0|eng_gen_hold|OBJECTIVE|eng_obj_start|1
 SCRIPT_ACTION|0|eng_gen_hold|LATER|eng_start_slip|1|45
 SCRIPT_EVENT|0|eng_gen_slip|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|eng_gen_slip|eng_start_slip|=|1
@@ -670,14 +655,12 @@ SCRIPT_EVENT|0|blast_lift|0|0|24|24|-100|100||1|0|editorlabel=The blast door tri
 SCRIPT_REQUIRE|0|blast_lift|eng_power_restored|=|1
 SCRIPT_TRIGGER|0|blast_lift|map|all|0
 SCRIPT_ACTION|0|blast_lift|STATE|eng_blast_green|1
-SCRIPT_ACTION|0|blast_lift|LATER|eng_blast_lift|1|15.5
 SCRIPT_EVENT|0|blast_jam|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|blast_jam|eng_blast_lift|=|1
 SCRIPT_TRIGGER|0|blast_jam|map|all|0
 SCRIPT_ACTION|0|blast_jam|NOISE|metal_moan|1|ahead|0
 SCRIPT_ACTION|0|blast_jam|STATE|eng_blast_green|0
 SCRIPT_ACTION|0|blast_jam|LATER|eng_blast_jam|1|0.35
-SCRIPT_ACTION|0|blast_jam|LATER|eng_blast_told|1|5.4
 SCRIPT_EVENT|0|blast_told|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|blast_told|eng_blast_told|=|1
 SCRIPT_TRIGGER|0|blast_told|map|all|0
@@ -712,14 +695,156 @@ ANIM_KEY|0|blast_hands|shake|2.65|0|0.3
 ANIM_KEY|0|blast_hands|shake|3.5|0|0.45
 ANIM_KEY|0|blast_hands|state|0.4|0|1|eng_blast_lamp
 ANIM_KEY|0|blast_hands|state|5.9|0|0|eng_blast_lamp
-ANIM_SPAWN|0|blast_hands|blast_hands|11.7|0.1|-15|90|eng_blast_jam|1|0|0|0|1|0|1.6|editorlabel=A face under the door
+ANIM_SPAWN|0|blast_hands|blast_hands|11.7|0.1|-15|90|eng_blast_jam|1|0|0|0|1|0|1.6|tint=0.62,0.3,0.2|eyeshine=FF3A12|editorlabel=A face under the door
 LIGHT|0|12|1.6|-12.2|2|0|1.5|8|1800|0|eng_blast_jam|1|0|1.5|0.8|||||||1|0.13|0.06
 LIGHT|0|12.6|0.1|-13.6|2|0|1|5.5|5000|0|eng_blast_lamp|1|0||||0.15|casts=1
-OBJECTIVE_TEXT|0|eng_obj_vent|THE BLAST DOOR JAMMED. AIR IS MOVING IN THE VENT TRUNK, SO IT GOES SOMEWHERE.
+OBJECTIVE_TEXT|0|eng_obj_vent|The door is jammed. It is still trying to get in.
 # ---- end vent chase ----
 # ROUTE begin (tools/campaign/chapter2_route.py)
 SCRIPT_EVENT|0|vent_grille_goes|0|0|24|24|-100|100|eng_blast_told|1|0
 SCRIPT_ACTION|0|vent_grille_goes|RAW|7||0|0|0|1.2|11.9|-13.6|0.95|107|
 SCRIPT_ACTION|0|vent_grille_goes|SHAKE|0.1
 # ROUTE end
+# CLOSE begin
+SCRIPT_ACTION|0|blast_lift|LATER|eng_blast_ready|1|15.5
+SCRIPT_ACTION|0|blast_lift|LATER|eng_blast_lift|1|240
+SCRIPT_EVENT|0|blast_watched|8|0.5|16|5|-15.5|-11||1|0|editorlabel=Somebody is looking at the door
+SCRIPT_REQUIRE|0|blast_watched|eng_blast_ready|=|1
+SCRIPT_REQUIRE|0|blast_watched|eng_blast_lift|=|0
+SCRIPT_ACTION|0|blast_watched|LATER|eng_blast_lift|1|0.6
+SCRIPT_ACTION|0|blast_told|STATE|eng_door_lamp|1
+# CLOSE end
+# CLUES begin
+LIGHT|0|12|16.4|-12.4|2|0|1.5|7|3000|0|eng_substation_on|1|0||||0.12
+AMBIENT|0|light_buzz|12|15.5|-13.2|0.6|12|0|8|8|eng_substation_on|1
+AMBIENT|0|metal_tapping|12|12|-13.4|0.6|14|0|8|8|eng_substation_on|1
+# CLUES end
+# D4_END begin
+# He goes and stands at the door as soon as there is power to it. He is also your arrow.
+SCRIPT_ACTION|0|blast_lift|SEND|D4|12.4|2.6|-15|-1.5708|eng_d4_at_door
+SCRIPT_ACTION|0|blast_jam|SEND|D4|12.4|2.6|-15|-1.5708|eng_d4_at_door
+SCRIPT_ACTION|0|blast_jam|LATER|eng_d4_warn|1|6.9
+SCRIPT_REQUIRE|0|d4_warning|eng_d4_drive|=|1
+SCRIPT_ACTION|0|blast_jam|LATER|eng_d4_taken|1|12.4
+# Whatever happens to the scene (a save in the middle of it, him stuck on a crate), it still ends.
+SCRIPT_ACTION|0|blast_jam|LATER|eng_d4_gone|1|45
+SCRIPT_ACTION|0|blast_jam|LATER|eng_blast_told|1|46
+ANIM|0|d4_taken|creature:9|9.6|0
+ANIM_KEY|0|d4_taken|root|0|0|0|0|0|0|0|0
+ANIM_KEY|0|d4_taken|root|0.95|0|0|0|0|0|0|0
+ANIM_KEY|0|d4_taken|root|1.08|0|0|0.45|0.1|0|24|0
+ANIM_KEY|0|d4_taken|root|1.3|0|0|0.8|0.2|0|88|0
+ANIM_KEY|0|d4_taken|root|1.62|0|0|0.85|0.2|0|86|6
+ANIM_KEY|0|d4_taken|root|1.94|0|0.05|1.75|0.2|4|88|-8
+ANIM_KEY|0|d4_taken|root|2.35|0|0.1|1.35|0.22|10|84|14
+ANIM_KEY|0|d4_taken|root|2.62|0|0.1|1.3|0.22|12|84|14
+ANIM_KEY|0|d4_taken|root|2.88|0|0|1.95|0.22|-6|88|-16
+ANIM_KEY|0|d4_taken|root|3.35|0|-0.1|1.3|0.22|40|80|-6
+ANIM_KEY|0|d4_taken|root|3.95|0|-0.1|1.1|0.22|172|64|0
+ANIM_KEY|0|d4_taken|root|5|0|-0.1|1.05|0.22|184|58|0
+ANIM_KEY|0|d4_taken|root|5.16|0|0|1.6|0.02|180|6|0
+ANIM_KEY|0|d4_taken|root|5.5|0|0|2.1|0|174|4|4
+ANIM_KEY|0|d4_taken|root|6|0|0.05|2.2|0|186|4|-4
+ANIM_KEY|0|d4_taken|root|6.12|0|0|2.75|0|180|2|0
+ANIM_KEY|0|d4_taken|root|6.35|0|0|2.8|0|178|2|0
+ANIM_KEY|0|d4_taken|root|6.6|0|0|3.5|0|180|0|0
+ANIM_KEY|0|d4_taken|root|6.95|0|0|5.2|0|180|0|0
+ANIM_KEY|0|d4_taken|clip|0|0|0|0
+ANIM_KEY|0|d4_taken|clip|1.08|0|0|0.5
+ANIM_KEY|0|d4_taken|clip|1.1|0|5|0
+ANIM_KEY|0|d4_taken|clip|1.6|0|5|0.5
+ANIM_KEY|0|d4_taken|clip|1.62|0|5|0.5
+ANIM_KEY|0|d4_taken|clip|2.12|0|5|0.9
+ANIM_KEY|0|d4_taken|clip|2.4|0|5|0.1
+ANIM_KEY|0|d4_taken|clip|2.9|0|5|0.75
+ANIM_KEY|0|d4_taken|clip|3.4|0|5|0.2
+ANIM_KEY|0|d4_taken|clip|3.9|0|5|0.3
+ANIM_KEY|0|d4_taken|clip|4|0|5|0.3
+ANIM_KEY|0|d4_taken|clip|4.5|0|5|0.36
+ANIM_KEY|0|d4_taken|clip|4.95|0|5|0.36
+ANIM_KEY|0|d4_taken|clip|5.45|0|5|0.5
+ANIM_KEY|0|d4_taken|clip|5.5|0|5|0
+ANIM_KEY|0|d4_taken|clip|6|0|5|0.9
+ANIM_KEY|0|d4_taken|clip|6.05|0|5|0.1
+ANIM_KEY|0|d4_taken|clip|6.55|0|5|0.9
+ANIM_KEY|0|d4_taken|sound|0.8|0|154|0.8
+ANIM_KEY|0|d4_taken|sound|1|0|149|1
+ANIM_KEY|0|d4_taken|sound|1.3|0|109|1
+ANIM_KEY|0|d4_taken|sound|1.6|0|108|0.9
+ANIM_KEY|0|d4_taken|sound|1.94|0|107|1
+ANIM_KEY|0|d4_taken|sound|1.97|0|152|1
+ANIM_KEY|0|d4_taken|sound|2.6|0|108|0.8
+ANIM_KEY|0|d4_taken|sound|2.88|0|107|1
+ANIM_KEY|0|d4_taken|sound|2.92|0|90|0.9
+ANIM_KEY|0|d4_taken|sound|3.5|0|151|0.5
+ANIM_KEY|0|d4_taken|sound|4.3|0|151|0.35
+ANIM_KEY|0|d4_taken|sound|5.02|0|108|1
+ANIM_KEY|0|d4_taken|sound|5.16|0|109|1
+ANIM_KEY|0|d4_taken|sound|5.55|0|154|1
+ANIM_KEY|0|d4_taken|sound|5.8|0|154|0.8
+ANIM_KEY|0|d4_taken|sound|6.12|0|107|1
+ANIM_KEY|0|d4_taken|sound|6.14|0|152|1
+ANIM_KEY|0|d4_taken|sound|6.16|0|90|1
+ANIM_KEY|0|d4_taken|sound|6.6|0|108|1
+ANIM_KEY|0|d4_taken|sound|6.9|0|108|0.7
+ANIM_KEY|0|d4_taken|sound|7.6|0|107|0.55
+ANIM_KEY|0|d4_taken|sound|8.3|0|154|0.4
+ANIM_KEY|0|d4_taken|sound|8.9|0|107|0.3
+ANIM_KEY|0|d4_taken|shake|1.3|0|0.35
+ANIM_KEY|0|d4_taken|shake|1.94|0|0.6
+ANIM_KEY|0|d4_taken|shake|2.88|0|0.6
+ANIM_KEY|0|d4_taken|shake|5.16|0|0.3
+ANIM_KEY|0|d4_taken|shake|6.12|0|0.7
+ANIM_KEY|0|d4_taken|state|0.7|0|1|eng_blast_lamp
+ANIM_KEY|0|d4_taken|state|1.95|0|0|eng_d4_leg
+ANIM_KEY|0|d4_taken|state|1.96|0|1|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|2.1|0|0|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|2.89|0|0|eng_d4_arm
+ANIM_KEY|0|d4_taken|state|2.9|0|1|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|3.02|0|0|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|3.1|0|1|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|3.16|0|0|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|6.13|0|0|eng_d4_head
+ANIM_KEY|0|d4_taken|state|6.14|0|1|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|6.4|0|0|eng_d4_arc
+ANIM_KEY|0|d4_taken|state|7|0|1|eng_d4_gone
+ANIM_KEY|0|d4_taken|state|7.2|0|0|eng_blast_lamp
+ANIM_KEY|0|d4_taken|state|8.4|0|1|eng_d4_drive_out
+ANIM_KEY|0|d4_taken|state|9.5|0|1|eng_blast_told
+ANIM_SPAWN|0|d4_taken|d4_taken|12.4|2.6|-15|270|eng_d4_taken|1|0|0|0|1|0|1|by=D4|editorlabel=D4 is taken
+ANIM|0|blast_reach|creature:9|7.4|0
+ANIM_KEY|0|blast_reach|root|0|0|0|-3.4|-0.5|0|0|0
+ANIM_KEY|0|blast_reach|root|0.75|0|0|-1.7|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|0.95|0|0|-0.35|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|1.3|0|0|-0.75|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|1.62|0|0|-0.75|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|1.94|0|0|-1.6|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|2.62|0|0.1|-1.15|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|2.88|0|0|-1.8|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|3.4|0|-0.1|-1.3|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|4.95|0|-0.1|-1.25|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|5.16|0|0|-1.9|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|6|0|0|-2.3|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|6.12|0|0|-3|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|root|7|0|0|-5.4|-0.55|0|0|0
+ANIM_KEY|0|blast_reach|clip|0|0|6|0
+ANIM_KEY|0|blast_reach|clip|0.95|0|6|0.55
+ANIM_KEY|0|blast_reach|clip|5|0|6|0.6
+ANIM_KEY|0|blast_reach|clip|7.4|0|6|0.99
+ANIM_SPAWN|0|d4_reach|blast_reach|12.4|0.5|-15|90|eng_d4_taken|1|0|0|0|1|0|1.6|tint=0.62,0.3,0.2|eyeshine=FF3A12|editorlabel=What has hold of him
+ANIM|0|d4_drive_out|model:358|1.3|0
+ANIM_KEY|0|d4_drive_out|root|0|0|0|-0.8|0.02|0|0|0
+ANIM_KEY|0|d4_drive_out|root|0.75|0|0.1|1.5|0.02|250|0|0
+ANIM_KEY|0|d4_drive_out|root|1.2|0|0.12|1.8|0.02|300|0|0
+ANIM_KEY|0|d4_drive_out|sound|0.1|0|109|0.5
+ANIM_KEY|0|d4_drive_out|sound|0.5|0|154|0.25
+ANIM_SPAWN|0|d4_drive_out|d4_drive_out|12.4|0.5|-15|90|eng_d4_drive_out|1|0|0|3600|0|0|1|while=1|editorlabel=His drive comes back out
+LIGHT|0|12.4|1.5|-14.1|2|0|2.2|6|9500|0|eng_d4_arc|1|0||||0.02|casts=1
+LIGHT|0|12.5|2.4|-14.6|2|0|0.7|2.2|5200|0|eng_d4_drive_out|1|0||||0.4
+SCRIPT_EVENT|0|d4_drive_kept|10.4|0.6|14.4|4.4|-15.5|-12.5||1|0|editorlabel=You pick his drive up
+SCRIPT_REQUIRE|0|d4_drive_kept|eng_d4_drive_out|=|1
+SCRIPT_ACTION|0|d4_drive_kept|STATE|eng_d4_drive_out|0
+SCRIPT_ACTION|0|d4_drive_kept|NOISE|metal_bang|0.4|ahead|0
+SCRIPT_ACTION|0|d4_drive_kept|TIP|D4's drive. It is still warm. It does not say anything.|7
+# D4_END end
 --- CUSTOM_CAMPAIGN_DATA_END ---

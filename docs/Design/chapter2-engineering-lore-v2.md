@@ -14,7 +14,7 @@ Key points (full text as pasted by MJ is kept in the session transcript):
 - The skinbot is a bladed mining robot of a completely different model from the D-series; it is NOT D4. Origin A must be rewritten around that bladed unit.
 - D4, the supervisor unit (drone pack model), can be repaired by the player with snap-on parts and then helps in Engineering as an ally. Parts are found across the floors (stock sheet: actuators 0). Built (lab tube `d4-repair`).
 - D4 as companion (MJ): he speaks slightly corrupted corporate lines and is vaguely threatening, but he is on your side. Once repaired he follows you, and he can leave Engineering with you unless the skinbot trashes him first. So he is a loss you can suffer: protect him, or lose him (design: he is repairable again at a cost, or gone for good for that run; to decide).
-- D4's drive (MJ): if the skinbot wrecks his body you keep his drive in inventory; a spare chassis rebuilds him; the drive can still mutter lines (a noise risk).
+- D4's drive (MJ): if the skinbot wrecks his body you keep his drive in inventory; a spare chassis rebuilds him from scrap later. The drive never says a word (MJ, 2026-12-24). Built: the blast door in the Generator Hall destroys him in front of the player.
 - D4 and the generator (MJ): he must help you get the generator working, which opens the Chapter 3 door (state engineering_power on the 189 door; the generator model stands in chunk 181). He does the part you cannot: heavy lifting or a hand-held start while you throw the breakers, so the skinbot hunts both of you during it.
 
 ## The way through Chapter 2 (2026-12-24)

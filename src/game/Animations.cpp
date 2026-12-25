@@ -15,6 +15,16 @@ static bool sceneryAnim(const AnimSpawn& at,const AnimClip& clip){return clip.lo
 // so anything animated outdoors sat a hand's depth under the road), from the map's own zero indoors.
 static float animHeight(const World& world,const AnimSpawn& at){
  return world.outdoors()&&world.hasTerrain()?world.floorHeight(at.pos.x,at.pos.y)+at.z:at.z;}
+// Somebody the map calls by name plays it himself: he is moved, not copied, so what he has lost by then is lost in it too.
+int Game::animActor(const std::string& by)const{
+ for(size_t i=0;i<m_enemies.size();++i){const auto& e=m_enemies[i];if(e.alive&&e.traits&&(e.traits->display==by||e.traits->name==by))return int(i);}
+ return -1;}
+AnimPose Game::animBody(const AnimRun& run,const AnimSpawn& at,const AnimClip& clip,Vec2& pos,float& z,float& yaw)const{
+ const AnimPose now=sampleAnim(clip,run.age);const Vec2 forward{std::cos(run.yaw),std::sin(run.yaw)},right{-std::sin(run.yaw),std::cos(run.yaw)};
+ pos=at.pos+right*now.offset[0]+forward*now.offset[1];z=animHeight(m_world,at)+now.offset[2];yaw=run.yaw+now.yaw;
+ // He was standing somewhere already. Get him there in two steps, not one frame.
+ if(!at.by.empty()&&run.age<run.blend){const float t=run.age/run.blend,u=t*t*(3-2*t);pos=run.from+(pos-run.from)*u;z=run.fromZ+(z-run.fromZ)*u;yaw=run.fromYaw+std::remainder(yaw-run.fromYaw,kTwoPi)*u;}
+ return now;}
 void Game::updateAnimations(float dt){
  const auto& places=m_world.animSpawns();
  // A load or a new game winds the clock back: every run starts over (what played once is remembered in its state).
@@ -31,12 +41,16 @@ void Game::updateAnimations(float dt){
    const float age=m_elapsed+at.delay;if(run.phase!=AnimRun::Playing){run.phase=AnimRun::Playing;run.yaw=at.yaw;run.heard=std::fmod(age,std::max(.01f,clip->seconds));}
    run.age=age;const AnimPose now=sampleAnim(*clip,age);const Vec2 forward{std::cos(run.yaw),std::sin(run.yaw)},right{-std::sin(run.yaw),std::cos(run.yaw)};
    stepAnimKeys(*clip,at.pos+right*now.offset[0]+forward*now.offset[1],animHeight(m_world,at),run.yaw,age,run.heard,dt);continue;}
+  const int who=at.by.empty()?-1:animActor(at.by);
+  const bool ready=at.by.empty()||(who>=0&&!m_enemies[size_t(who)].sleeping()&&m_enemies[size_t(who)].arrive<=0);
   const bool stated=!at.state.empty(),open=!stated||state(stateId(at.state))==at.value;
   const bool near=at.radius<=0||(length(m_player.pos-at.pos)<=at.radius&&std::fabs(m_player.z-at.z)<3.f);
   if(run.phase==AnimRun::Waiting){
    // It starts on the conditions turning true: one that repeats has to see them false first.
-   const bool met=open&&near;
-   if(!met){run.armed=true;continue;}
+   const bool met=open&&near&&ready;
+   if(!met){run.armed=true;run.age=0;continue;}
+   // On his mark, please (SEND puts him there). Six seconds, because the likeliest thing in his way is you.
+   if(who>=0){const float off=length(m_enemies[size_t(who)].pos-at.pos);run.blend=std::max(.45f,off/6);if(off>1.2f){run.age+=dt;if(run.age<6||off>9)continue;}}
    if(!run.armed||(at.once&&state(doneState(m_level,at))))continue;
    run.phase=AnimRun::Counting;run.age=0;run.armed=false;
    if(at.once)setState(doneState(m_level,at),1);
@@ -45,13 +59,16 @@ void Game::updateAnimations(float dt){
    if(run.age<at.delay){run.age+=dt;continue;}
    run.phase=AnimRun::Playing;run.age=0;run.heard=-1;
    const Vec2 to=m_player.pos-at.pos;run.yaw=at.face&&lengthSq(to)>.0001f?std::atan2(to.y,to.x):at.yaw;
+   if(who>=0){const auto& e=m_enemies[size_t(who)];run.from=e.pos;run.fromZ=e.z;run.fromYaw=e.heading;}
   }
   else if(at.held&&!open){run.phase=AnimRun::Waiting;run.age=0;run.armed=true;continue;}
   else run.age+=dt;
   const float span=std::max(.01f,clip->seconds),life=at.life>0?at.life:(clip->loop?0.f:span);
-  const AnimPose now=sampleAnim(*clip,run.age);
-  const Vec2 forward{std::cos(run.yaw),std::sin(run.yaw)},right{-std::sin(run.yaw),std::cos(run.yaw)};
-  stepAnimKeys(*clip,at.pos+right*now.offset[0]+forward*now.offset[1],animHeight(m_world,at),run.yaw,run.age,run.heard,dt);
+  Vec2 body;float z=0,yaw=0;animBody(run,at,*clip,body,z,yaw);
+  if(who>=0&&!m_netCreaturesRemote){auto& e=m_enemies[size_t(who)];   // (a guest's copy goes where the host says)
+   e.pos={std::clamp(body.x,.3f,float(World::Width)-.3f),std::clamp(body.y,.3f,float(World::Height)-.3f)};e.z=std::max(z,animHeight(m_world,at));e.heading=yaw;
+   e.home=e.waypoint=e.anchor=e.pos;e.homeZ=e.anchorZ=e.z;e.staged=.2f;e.moving=false;e.windup=e.strike=0;}
+  stepAnimKeys(*clip,body,animHeight(m_world,at),run.yaw,run.age,run.heard,dt);
   if(life>0&&run.age>=life){run.phase=AnimRun::Waiting;run.age=0;run.armed=false;}
  }
 }
@@ -118,6 +135,8 @@ void Game::updateCreatureMoves(float dt){
   if(moment)startMove(-1,"skinbot",{},animMoment(moment));}
 }
 bool Game::animStandsIn(int level,int target)const{
+ if(level==m_level&&target>=0)for(const auto& run:m_animRuns)if(run.level==level&&run.phase==AnimRun::Playing&&size_t(run.spawn)<m_world.animSpawns().size()){
+  const auto& by=m_world.animSpawns()[size_t(run.spawn)].by;if(!by.empty()&&animActor(by)==target)return true;}
  for(const auto& r:m_animMoves)if(r.level==level&&r.target==target)if(const AnimClip* c=findAnim(m_world.animClips(),r.clip))return c->rig!=AnimRig::None;
  return false;
 }
@@ -130,12 +149,14 @@ std::vector<AnimPuppet> Game::animPuppets(int level)const{
  if(level<0||level>=chunkCount()||(level!=m_level&&!chunkResident(level)))return out;
  const World& world=level==m_level?m_world:m_chunks[level].world;
  for(const auto& at:world.animSpawns())if(const AnimClip* clip=findAnim(world.animClips(),at.clip))
-  if(sceneryAnim(at,*clip))add(*clip,m_elapsed+at.delay,at.pos,animHeight(world,at),at.yaw,at.scale);
+  if(sceneryAnim(at,*clip))add(*clip,m_elapsed+at.delay,at.pos,animHeight(world,at),at.yaw,at.scale),out.back().look=at.look;
  if(level!=m_level)return out;
  for(const auto& run:m_animRuns){
   if(run.level!=level||run.phase!=AnimRun::Playing||size_t(run.spawn)>=m_world.animSpawns().size())continue;
   const auto& at=m_world.animSpawns()[size_t(run.spawn)];
-  if(const AnimClip* clip=findAnim(m_world.animClips(),at.clip))if(!sceneryAnim(at,*clip))add(*clip,run.age,at.pos,animHeight(m_world,at),run.yaw,at.scale);
+  if(!at.by.empty()){const int who=animActor(at.by);const AnimClip* clip=findAnim(m_world.animClips(),at.clip);if(who<0||!clip||clip->rig!=AnimRig::Creature)continue;
+   const auto& e=m_enemies[size_t(who)];AnimPuppet p;p.rig=clip->rig;p.index=int(e.kind);p.pose=animBody(run,at,*clip,p.pos,p.z,p.yaw);p.base=p.z;p.scale=at.scale*e.scale;p.look=e.traits;out.push_back(p);continue;}
+  if(const AnimClip* clip=findAnim(m_world.animClips(),at.clip))if(!sceneryAnim(at,*clip))add(*clip,run.age,at.pos,animHeight(m_world,at),run.yaw,at.scale),out.back().look=at.look;
  }
  for(const auto& run:m_animMoves){
   if(run.level!=level)continue;const AnimClip* clip=findAnim(m_world.animClips(),run.clip);if(!clip)continue;

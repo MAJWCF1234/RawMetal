@@ -212,8 +212,8 @@ LIGHT|0|19.5|20|-15.48|2|0|0.8|7|4400|0.05
 ZONE|0|1|9.5|9.3|23|FABRICATION SHOP / LATHES|-1000|1000
 ZONE|0|15.6|1|23|9.05|FABRICATION SHOP / WELDING BAY|-1000|1000
 ZONE|0|0|0|24|24|FABRICATION SHOP|-1000|1000
-TERMINAL|0|6|18|0|1|LATHE 2 / SHEAR PIN|E / MACHINE THE 40 MM EN24 SHEAR PIN.|REQUIRES BAR STOCK: SIGN IT OUT AT RACK B IN CENTRAL STORES.|mnt_pin_machined|0|mnt_bar_stock|3.1415927|desk=1
-TERMINAL|0|15.6|22|0|1|OPERATIONS SHUTTER / DRIVE|E / FIT THE MACHINED PIN AND RELEASE THE SHUTTER.|REQUIRES THE FINISHED PIN FROM LATHE 2. OPERATIONS IS THROUGH THE SOUTH DOOR.|maint_shutter_pin|0|mnt_pin_machined|3.1415927|desk=1
+TERMINAL|0|6|18|0|1|LATHE 2 / SHEAR PIN|WO 7714. 40 MM EN24.|DRAWING ON THE BED.|mnt_pin_machined|0|mnt_bar_stock|3.1415927|desk=1|prompt=TURN THE PIN|info=The chuck is empty.
+TERMINAL|0|15.6|22|0|1|OPERATIONS SHUTTER / DRIVE|SHEAR PIN SHEARED 02:16. WO 7714.|FEEDS: OPERATIONS SHUTTER 3.|maint_shutter_pin|0|mnt_pin_machined|3.1415927|desk=1|prompt=FIT THE PIN|info=The drive spins free. There is no pin in it.
 TIMED_SEQUENCE|0|mnt_lathe_ms|mnt_lathe_done|-2|-2|-1|-1|-100|100|4200|4200|350|4000|24|0.8|1.4|0|3|18.8|-17.7
 TIMED_SEQUENCE|0|mnt_marsh_clock|mnt_marsh_clock_cycled|0|0|24|24|-100|100|60000|60000|0|16000|2|0.5|0.65|1
 ACTOR|0|mnt_marsh_clock|0|1.7|0|0|0
@@ -352,4 +352,13 @@ PIPE|0|16.24|1|16.24|23|-13.78|0.05|-13.78|2
 FIXTURE|0|220|6.5|14.5|0|0.5|0.5|0.01|0|0
 FIXTURE|0|220|2.5|6.5|0|0.5|0.5|0.01|0|0
 # DRESSING end
+# INFO_LINES begin
+OBJECTIVE_TEXT|0|c1_obj_shutter|Operations is behind a shutter with a broken drive.
+SCRIPT_EVENT|0|c1_obj_shutter_seen|8.5|18|15.5|23.5|-100|100||1|0
+SCRIPT_REQUIRE|0|c1_obj_shutter_seen|maint_shutter_pin|=|0
+SCRIPT_ACTION|0|c1_obj_shutter_seen|OBJECTIVE|c1_obj_shutter|1
+SCRIPT_EVENT|0|c1_obj_shutter_settled|0|0|24|24|-100|100|maint_shutter_pin|1|0
+SCRIPT_TRIGGER|0|c1_obj_shutter_settled|map|all|0
+SCRIPT_ACTION|0|c1_obj_shutter_settled|OBJECTIVE|c1_obj_shutter|2
+# INFO_LINES end
 --- CUSTOM_CAMPAIGN_DATA_END ---

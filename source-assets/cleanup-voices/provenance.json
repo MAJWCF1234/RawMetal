@@ -5554,50 +5554,6 @@
       "public_address": false
     },
     {
-      "id": "d4_drive1",
-      "master_sha256": "7cdc7785660406cdccc0fc0f02c6917092c03944f66cf8f76f6fd39ddfd450ec",
-      "generation_identity": "c82431001d24bdd33fcc338a0460d6a6889179f3566c57fff8203be8295b39f0",
-      "seconds": 4.6659,
-      "clip_bytes": 27388,
-      "radio": false,
-      "model": "eleven_v4",
-      "seed": 11,
-      "public_address": false
-    },
-    {
-      "id": "d4_drive2",
-      "master_sha256": "0f779c3af2804f2496652ea4c11e22409cf8877daaeb0a1b86dd2ad7dfdb92b7",
-      "generation_identity": "fc3fedf320a90f057ed1d25902c7caf9e9cf3423ad4def3c037148713c4cea09",
-      "seconds": 4.8925,
-      "clip_bytes": 29699,
-      "radio": false,
-      "model": "eleven_v4",
-      "seed": 11,
-      "public_address": false
-    },
-    {
-      "id": "d4_drive3",
-      "master_sha256": "4abd55336ca4e9dcac774a54d3502d81c8d6942bf12e3bbfa66c4a18a9f4f55f",
-      "generation_identity": "b87de8909ca358c1d4a839511dcd104e901a4a50923dd4437644584d0361d3ce",
-      "seconds": 8.9039,
-      "clip_bytes": 44521,
-      "radio": false,
-      "model": "eleven_v4",
-      "seed": 47,
-      "public_address": false
-    },
-    {
-      "id": "d4_drive4",
-      "master_sha256": "a6a54cc1abddc4e9933718dbe4dde24790c4891b1d8c72fef1390f196975a030",
-      "generation_identity": "eea06d639b463bb33665ca9b6e7a8ae02bf5afa57f79015f75356123240e70ac",
-      "seconds": 4.6856,
-      "clip_bytes": 27442,
-      "radio": false,
-      "model": "eleven_v4",
-      "seed": 47,
-      "public_address": false
-    },
-    {
       "id": "eng_loop_hey",
       "master_sha256": "001ca1948cc99cdbcca3edd9192083412cf9b644c7ae7568a26cc5c67bcf3d1e",
       "generation_identity": "2e19e2dc2d4643900d3135f754545a63d7d0b47ab554a35ec9092ab1cb60fd80",

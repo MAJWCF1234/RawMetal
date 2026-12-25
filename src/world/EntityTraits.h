@@ -98,9 +98,11 @@ struct EntityTraits {
  // (it must be built again), and the state is cleared.
  StateId wrecked=0;
  // CREATURE keeps=part: that piece does not fall when it is wrecked, you have it on you, and it seats itself once the rest
- // are back on and you stand at the body. mutter=name: what it says in your pocket meanwhile (DIALOGUE name1, name2, ...),
- // and things near you hear it.
- std::string keeps,mutter;
+ // are back on and you stand at the body, or at any other body that takes one.
+ std::string keeps;
+ // CREATURE scrapped=state: from then on there is no body to go back to. What was still on it lies on the floor and what
+ // it keeps is yours. Build him another one.
+ StateId scrapped=0;
  // Custom properties (p.<key>=value), without the "p.".
  std::vector<std::pair<std::string,std::string>> properties;
  // A named prop's `frozen` property: scripts write it (SCRIPT_ACTION STATE @name.frozen 0) to let it go.
@@ -110,7 +112,7 @@ struct EntityTraits {
  StateId group=0;int worth=0;float charge=0;
  bool looks()const{return tinted||emissive>0||texture>=0;}
  bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0||burns>=0||conducts>=0||alight>=0;}
- bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||throws>=0||bends>=0||battered>0||talk||orders||wrecked||!keeps.empty()||!mutter.empty();}
+ bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||throws>=0||bends>=0||battered>0||talk||orders||wrecked||!keeps.empty()||scrapped;}
  bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty()||group||worth||charge>0;}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;

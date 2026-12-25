@@ -380,4 +380,10 @@ PIPE|0|15.74|1|15.74|23|-18.63|0.05|-18.63|2
 FIXTURE|0|220|16.5|8.5|0|0.5|0.5|0.01|0|0
 FIXTURE|0|220|20.5|16.5|0|0.5|0.5|0.01|0|0
 # DRESSING end
+# INFO_LINES begin
+OBJECTIVE_TEXT|0|c1_obj_grid|The whole level is dark. The way on has no power.
+SCRIPT_EVENT|0|c1_obj_grid_seen|8.5|17|15.5|23.5|-100|100||1|0
+SCRIPT_REQUIRE|0|c1_obj_grid_seen|pwr_feeder9|=|0
+SCRIPT_ACTION|0|c1_obj_grid_seen|OBJECTIVE|c1_obj_grid|1
+# INFO_LINES end
 --- CUSTOM_CAMPAIGN_DATA_END ---

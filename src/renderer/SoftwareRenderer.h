@@ -363,7 +363,14 @@ private:
     // Map format 2 looks (EntityTraits: tint=, emissive=): `base` multiplied by the tint (mips
     // too) and, with a glow, lit by its own colour. Cached by base and look, like lampFace.
     std::unordered_map<std::uint64_t,Texture> m_lookFaces;
-    const Texture& lookFace(const Texture& base,const EntityTraits& look);
+    // Out of memory for a moment, or the driver went away and came back: the card is asked again, three times, a little later
+    // each time. Until then it is the slow picture. It used to be the slow picture for the rest of the evening.
+    void* m_gpuWindow=nullptr;int m_gpuLosses=0;std::chrono::steady_clock::time_point m_gpuAsk{};
+    void loseHardware(const char* why,const Game& game),askHardwareAgain();
+  public:
+    static inline bool dropHardware=false;   // the lab's: the next frame fails
+  private:
+    const Texture& lookFace(const Texture& base,const EntityTraits& look);const Texture& glowFace(const Texture& base,int rgb);
     // The sheet a part of `model` is drawn with under `look`: texture= swaps in another
     // model's sheet, then the tint and glow apply. No look: facilityTexture itself.
     const Texture& lookedTexture(int model,int part,const EntityTraits* look);
@@ -380,7 +387,7 @@ private:
     // Alyx-style VR displays: health on the back of the left hand, the load on
     // the gun, and area titles and subtitles floating ahead (additive glass).
     Texture m_vrHealthTexture,m_vrAmmoTexture,m_vrTitleTexture,m_vrCaptionTexture,m_vrRateTexture;std::string m_vrRateShown;int m_vrRateFrames=0;
-    int m_vrHealthShown=-1,m_vrAmmoShown=-1;float m_vrTitleShown=-1;std::string m_vrCaptionShown,m_vrObjective;float m_vrObjectiveTime=0;
+    int m_vrHealthShown=-1,m_vrAmmoShown=-1;float m_vrTitleShown=-1;std::string m_vrCaptionShown;
     Texture m_muzzleFlash;
     Texture m_water,m_coastWater;
     // Standing water (WaterVolume::murk): the coolant greyed and darkened, nearly opaque.
@@ -933,6 +940,7 @@ private:
     void drawStudyVitals(const Game& game,float hud);
     void drawStudyAmmo(const Game& game,float hud);
     void drawStudyPrompt(int bottom,const char* message,std::uint32_t accent);
+    void drawInfoLines(const Game& game);std::vector<std::array<int,4>> m_promptBoxes;   // what the prompts covered this frame, in study units
     // The plate pages' kit (UiStudy.cpp), in study pixels. Worn: the study's paper-wear mask over what is drawn
     // while it is on, tiled from (m_wearX, m_wearY) the way CSS tiles a mask from its element's corner.
     int m_bakeClip=1<<30,m_bakeClipL=0;   // canvas columns a bake is kept between (a slider's parts)

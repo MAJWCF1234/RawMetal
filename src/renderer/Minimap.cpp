@@ -50,7 +50,8 @@ const MinimapCache::Plan* MinimapCache::plan(int level,const World& world,float 
  return e.shown.ready&&e.shown.map==map?&e.shown:nullptr;
 }
 // Its diameter in the study's 1600 x 900 (the instrument is 153 there; large is the study's grown by half).
-int SoftwareRenderer::minimapSize(const Game& game){static constexpr int size[]={0,153,214};return size[std::clamp(game.settings().minimap,0,2)];}
+// It is off on a map with a chase on it. It drew every bend before you had crawled round it and put a red dot on the thing behind you.
+int SoftwareRenderer::minimapSize(const Game& game){if(!game.countsContacts())return 0;static constexpr int size[]={0,153,214};return size[std::clamp(game.settings().minimap,0,2)];}
 
 // A round plan, you in the middle and (unless GAMEPLAY says north) facing up. It runs on into the maps next door.
 void SoftwareRenderer::drawMinimap(const Game& game){

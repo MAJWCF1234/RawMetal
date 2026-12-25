@@ -18,7 +18,7 @@ bool rest(int from,int to,const char* name){
    const auto t=std::chrono::steady_clock::now();LabAccess::stepProps(g,1/60.f);if(i>=60*17)ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();
    for(size_t k=0;k<all.size()&&k<slept.size();++k)if(!all[k].sleeping)slept[k]=i;}
   for(size_t k=0;k<slept.size();++k)if(slept[k]>120&&slept[k]<60*20-1&&!all[k].pinned&&!all[k].hung)o<<"  slow: map "<<level<<" prop "<<k<<" model "<<int(all[k].model)<<" at "<<all[k].pos.x<<" "<<all[k].pos.y<<" "<<all[k].z<<" took "<<slept[k]/60.f<<" s\n";
-  for(size_t i=0;i<all.size()&&i<was.size();++i){const auto& c=all[i];if(c.sleeping||c.broken||c.pinned||c.hung)continue;
+  for(size_t i=0;i<all.size()&&i<was.size();++i){const auto& c=all[i];if(c.model<0||c.sleeping||c.broken||c.pinned||c.hung)continue;   // (no model: old paper and cans, another step's business)
    bool hangs=false;for(const auto& j:LabAccess::world(g).joints())hangs|=j.propA==int(i)||j.propB==int(i);if(hangs)continue;
    if(LabAccess::world(g).waterSurface(c.pos.x,c.pos.y)>c.z)continue; // afloat: that never stops, and should not
    ++bad;const float d=std::hypot(c.pos.x-was[i].x,c.pos.y-was[i].y,c.z-was[i].z);
@@ -48,6 +48,7 @@ bool wade(int from,int to,const char* name){
  o<<(bad?"FAIL ":"PASS ")<<bad<<" maps\n";return !bad;
 }
 #define WADE(id,a,b,text) const bool id=add({.name="props-wade-" text,.summary="Nobody shoves the furniture on maps " #a "-" #b " about on the way to work",.standalone=[]{return wade(a,b,"props-wade-" text);}})
+WADE(firstA,0,16,"c1-1");WADE(firstB,17,33,"c1-2");WADE(firstC,34,50,"c1-3");WADE(firstD,51,67,"c1-4");
 WADE(d1,68,74,"1");WADE(d2,75,81,"2");WADE(d3,82,88,"3");WADE(d4,89,95,"4");WADE(d5,96,102,"5");WADE(d6,103,109,"6");WADE(d7,180,192,"7");WADE(d8,193,204,"8");
 #define REST(id,a,b,text) const bool id=add({.name="props-rest-" text,.summary="Loose props on maps " #a "-" #b " go to sleep",.standalone=[]{return rest(a,b,"props-rest-" text);}})
 REST(r1,0,33,"1");REST(r2,34,67,"2");REST(r3,68,90,"3");REST(r4,91,109,"4");REST(r5,110,145,"5");REST(r6,146,179,"6");REST(r7,180,192,"7");REST(r8,193,204,"8");

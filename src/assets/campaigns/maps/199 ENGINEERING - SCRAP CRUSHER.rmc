@@ -148,7 +148,7 @@ LIGHT|0|19|20|-17.5|0|0|1.2|7|6200|0
 LIGHT|0|2.5|9|-17.56|0|0|1|6|6200|0
 LIGHT|0|14.5|11.3|-17.5|0|0|1.6|5|6200|0|||||||0.35
 ZONE|0|0|0|24|24|ENGINEERING / SCRAP CRUSHER|-1000|1000||0.1|0.11|0.13|0.006
-TERMINAL|0|12.62|9|0|0|CRUSHER / JAM|E: PULL THE BREAKER PART OUT OF THE JAWS.|BREAKER 3, SUBSTATION. SOMEBODY THREW IT IN.|eng_breaker_part|0||1.5707964|desk=1
+TERMINAL|0|12.62|9|0|0|CRUSHER / JAM|CLEAR JAMS WITH THE DRIVE ISOLATED.||eng_breaker_part|0||1.5707964|desk=1|prompt=PULL IT OUT
 TERMINAL|0|19.5|5.4|0|0|MAINTENANCE LOG / D4|UNIT ASKED TO STOP. REQUEST DENIED.|UNIT ASKED TO STOP. REQUEST DENIED.||0||0|desk=1
 CLUTTER|0|7|13.708115|11.060528|-21|-8.2|544|0.6|0.34|0.45|0|1.5708|#0
 PIPE|0|1|1.6|24|1.6|-17.95|0.11|-17.95|3
@@ -225,21 +225,12 @@ SCRIPT_TRIGGER|0|eng_crusher_runs|map|all|0
 SCRIPT_ACTION|0|eng_crusher_runs|SHAKE|0.8
 SCRIPT_ACTION|0|eng_crusher_runs|NOISE|metal_bang|1|behind|50
 SCRIPT_ACTION|0|eng_crusher_runs|STATE|skinroam_heard|200
-SCRIPT_ACTION|0|eng_crusher_runs|MESSAGE|THE CRUSHER CATCHES. EVERYTHING DOWN HERE HEARD IT.|5
+SCRIPT_ACTION|0|eng_crusher_runs|TIP|Everything down here heard that.|6
 AMBIENT|0|mechanical|12|12|-20.4|1|20|0|0|0|eng_breaker_part|1
 # CRUSHER end
 # ENG-PASS begin
-OBJECTIVE_TEXT|0|eng_obj_card|SEALED IN. THE SUBSTATION CAN POWER THE WAY OUT. ITS KEYCARD HANGS IN THE FOREMAN'S OFFICE.
-OBJECTIVE_TEXT|0|eng_obj_breakers|THROW THE BREAKERS IN THE SUBSTATION.
-OBJECTIVE_TEXT|0|eng_obj_part|BREAKER 3 IS MISSING A PART. THE LOCK-OUT TAG SAYS IT IS IN SCRAP.
-OBJECTIVE_TEXT|0|eng_obj_fit|TAKE THE PART BACK TO BREAKER 3 IN THE SUBSTATION.
-OBJECTIVE_TEXT|0|eng_obj_gen|THE BREAKERS ARE ON. START THE GENERATOR IN THE BIG HALL.
-OBJECTIVE_TEXT|0|eng_obj_out|POWER IS BACK. GO THROUGH THE BLAST DOOR.
-SCRIPT_EVENT|0|eng_obj_d|0|0|24|24|-100|100||1|0
-SCRIPT_REQUIRE|0|eng_obj_d|eng_breaker_part|=|1
-SCRIPT_TRIGGER|0|eng_obj_d|map|all|0
-SCRIPT_ACTION|0|eng_obj_d|OBJECTIVE|eng_obj_part|2
-SCRIPT_ACTION|0|eng_obj_d|OBJECTIVE|eng_obj_fit|1
+OBJECTIVE_TEXT|0|eng_obj_card|Sealed in. Get out of Engineering.
+OBJECTIVE_TEXT|0|eng_obj_out|The power is back. Get through the blast door.
 REVERB|0|0.35|1.8
 AMBIENT|0|mechanical|6|7|-18.6|0.5|16|0
 AMBIENT|0|metal_tapping|18|17|-20.6|0.45|14|0
@@ -548,7 +539,7 @@ SCRIPT_EVENT|0|eng_shutter_up|0|0|24|24|-100|100||1|0|editorlabel=Shutter lets g
 SCRIPT_REQUIRE|0|eng_shutter_up|eng_shutter_told|=|1
 SCRIPT_TRIGGER|0|eng_shutter_up|map|all|0
 SCRIPT_ACTION|0|eng_shutter_up|NOISE|metal_creak|0.9|ahead|0
-SCRIPT_ACTION|0|eng_shutter_up|MESSAGE|EAST OF HERE, A SHUTTER LETS GO.|4
+SCRIPT_ACTION|0|eng_shutter_up|TIP|Somewhere, a shutter lets go.|6
 # ---- end scene ----
 # DRESSING begin (tools/campaign/set_dressing.py)
 FIXTURE|0|279|6.61|14.4|0|0.84|0.5|0.394|1.5708|1
@@ -574,4 +565,8 @@ FIXTURE|0|642|1.8|3.0|0.72|1.661|2.145|0.578|0.9|0
 FIXTURE|0|649|2.75|5.2|0.01|0.494|0.882|0.591|2.2|0
 FIXTURE|0|646|3.35|2.3|0.01|2.021|2.11|0.236|2.7|0
 # WRECKS end
+# CLUES begin
+AMBIENT|0|metal_bang|12.6|9|-20.2|0.8|26|1|6|4|eng_breaker_part|0
+AMBIENT|0|metal_creak|12.6|9|-20.2|0.6|20|1|9|6|eng_breaker_part|0
+# CLUES end
 --- CUSTOM_CAMPAIGN_DATA_END ---

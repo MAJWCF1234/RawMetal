@@ -993,4 +993,7 @@ FIXTURE|0|220|12.5|8.5|0|0.5|0.5|0.01|0|0
 FIXTURE|0|220|12.5|16.5|0|0.5|0.5|0.01|0|0
 # DRESSING end
 # BOARD CONTRAST: cold overhead lamps doubled (tools/campaign/board_contrast.py)
+# CHAPTER 1 CLOSE
+VISIBLE_GROUP|0|3
+# CHAPTER 1 CLOSE end
 --- CUSTOM_CAMPAIGN_DATA_END ---

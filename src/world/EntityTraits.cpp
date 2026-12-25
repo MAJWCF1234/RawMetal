@@ -116,7 +116,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Finishes, read by the STAIR and LAYER parsers (CustomCampaign.cpp finishField).
   "tread","riser","stringer","deck","edge","railing","trim","trimwidth",
   // Material turns (degrees), read by the STRUCT, PRIM, STAIR, LAYER and SURFACE parsers (CustomCampaign.cpp turnField).
-  "cable","ends","part","parts","body","talk","orders","wrecked","keeps","mutter","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn","skirting","skirtheight",
+  "cable","ends","part","parts","body","talk","orders","wrecked","scrapped","keeps","by","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn","skirting","skirtheight",
   // Footings (Footing.h), read by the STRUCT parser.
   "footing","snap","raise","base","cap","capwidth","steps","terrace",
   "drape",
@@ -133,7 +133,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // The AI and Entity Manager (the Builder): the AI a SCRIPT_EVENT is a rule of, and the rule a wait step belongs to.
   "graph","step","learns",
   // A MAP's own sun, what its sky brings and how much grade it takes, and what a TERMINAL says using it does (CustomCampaign.cpp).
-  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","grade","prompt","desk",
+  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","grade","prompt","desk","info",
   // How far the player's eyes take over in the dark, on a MAP or in one DARK box; and what a CREATURE's throw back at a torch.
   "dark_vision","eyeshine","throws",
   // Bent metal: a CLUTTER prop's and a DOOR's.
@@ -209,13 +209,13 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="charge"&&tag=="CLUTTER"){t.charge=number(f,1,36000);}
   else if(k=="battered"){const auto v=decodeValue(f.value);if(v!="0"&&v!="1"&&v!="2")bad(f,"use 0 as new, 1 knocked about or 2 a wreck");t.battered=v[0]-'0';}
   else if(k=="throws"){if(!creature)bad(f,"only a CREATURE throws things");const auto v=lower(decodeValue(f.value));if(v=="no")t.throws=0;else if(v=="yes")t.throws=1;else if(v=="often")t.throws=2;else bad(f,"use no, yes or often");}
-  else if(k=="eyeshine"){if(!creature)bad(f,"only a CREATURE's eyes shine");const auto v=lower(decodeValue(f.value));if(v.empty())bad(f,"use RRGGBB, or off");
+  else if(k=="eyeshine"){if(!creature&&tag!="ANIM_SPAWN")bad(f,"only a CREATURE's eyes shine");const auto v=lower(decodeValue(f.value));if(v.empty())bad(f,"use RRGGBB, or off");
    if(v=="off"||v=="0")t.eyeshine=-2;
    else{const std::string hex=v.substr(v[0]=='#');unsigned rgb=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),rgb,16);
     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())bad(f,"use RRGGBB, or off");t.eyeshine=int(rgb);}}
   else if(k=="talk"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"a talk is a dialogue node name");t.talk=stateId(v);}
-  else if(k=="wrecked"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"wrecked names a state");t.wrecked=stateId(v);}
-  else if(k=="keeps"||k=="mutter"){const auto v=decodeValue(f.value);if(!creature||v.empty()||v.size()>24)bad(f,k+" is 1 to 24 characters on a CREATURE");(k=="keeps"?t.keeps:t.mutter)=v;}
+  else if(k=="wrecked"||k=="scrapped"){const auto v=decodeValue(f.value);if(v.empty())bad(f,k+" names a state");(k=="wrecked"?t.wrecked:t.scrapped)=stateId(v);}
+  else if(k=="keeps"){const auto v=decodeValue(f.value);if(!creature||v.empty()||v.size()>24)bad(f,"keeps is 1 to 24 characters on a CREATURE");t.keeps=v;}
   else if(k=="orders"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"orders names a state");t.orders=stateId(v);}
   else if(k=="part"){t.part=decodeValue(f.value);if(t.part.empty()||t.part.size()>24)bad(f,"a part name is 1 to 24 characters");}
   else if(k=="parts"){std::string all=decodeValue(f.value);size_t from=0;

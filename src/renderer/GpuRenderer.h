@@ -1,6 +1,7 @@
 #pragma once
 #include "SoftwareRenderer.h"
 #include "DarkVision.h"
+#include <functional>
 #include <memory>
 #include <utility>
 #include <span>
@@ -66,6 +67,11 @@ public:
  void setLamps(const std::vector<std::array<float,16>>& lamps,bool enabled,int detail=1);
  // Whatever nobody drew comes out pink (lab void-*). Black passes for a dark corner; this passes for nothing at all.
  static inline bool nothingIsPink=false;
+ // No window, but behave as if there were one: a profile of a game nobody plays is no use to anybody.
+ static inline bool playPace=false;
+ // Everything solid that is about to be drawn and stands still, as it goes to the card (lab flush-*). Called from more than one thread.
+ struct StillFace {std::array<float,3> p[3];std::array<float,2> uv[3];std::array<float,3> normal;std::uint64_t material;bool model=false;};
+ static inline std::function<void(int slot,const std::vector<StillFace>&)> onStillFaces;
  // Per-frame power (0..1) for the lamps last passed to setLamps, in the same
  // order: switching and flicker without a new key, grid or shadow redraw.
  void setLampPowers(const std::vector<float>& powers);
@@ -98,6 +104,9 @@ public:
  // Would beginStaticCache(slot,key) rebuild (no cache there, or another key)? Reads nothing, changes nothing.
  // Boundaries of authored modules, before material sorting.
  void nextModule();
+ // Between these, what goes into a cache is a model and not the building: where both are on one plane, the model is what you see.
+ struct Models {GpuRenderer* card;bool was=false;Models(GpuRenderer* c):card(c){if(card)was=card->models(true);}~Models(){if(card)card->models(was);}Models(const Models&)=delete;};
+ bool models(bool on);
  void addOpaqueWall(std::array<float,6> bounds);
  // Candidates are valid until the next addOpaqueWall or setView.
  std::uint64_t opaqueWallCandidates(const std::array<float,6>& bounds)const;

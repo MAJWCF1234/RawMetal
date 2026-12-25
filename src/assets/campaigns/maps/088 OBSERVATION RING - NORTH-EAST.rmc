@@ -524,6 +524,7 @@ SEQUENCE_CUE|0|rg_sweep_seq|10400|26|5.3|11.7|0.9|1|RADIO: They're coming over t
 SEQUENCE_CUE|0|rg_sweep_seq|12950|26|5.3|11.7|0.9|1|INVESTIGATOR (RADIO): Then shoot them. Nobody with a visitor's pass leaves this floor.|-11|rg_sweep_3
 HAZARD|0|0|0|19|5|24|-21|-14|40||||2.7|0.6|0.6
 HAZARD|0|7|0|17|7|24|-28|-13|0
+HAZARD|0|2|0|0|24|24|-28.5|-26.5|400
 EMITTER|0|5|19|-27.65|0.32|0.32|1.7500007|0.083333336|0.013|0.004|24|4|0.6
 CREATURE|0|7|18.4|3.3|-12|||rg_sweep_contact
 CREATURE|0|7|5|5.6|-12|||rg_sweep_contact

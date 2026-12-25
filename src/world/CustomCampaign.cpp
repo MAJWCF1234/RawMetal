@@ -243,6 +243,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   else if(tag=="CREATURE"){map->creatureSpawns.back().traits=traits;
    if(traits->model>=0&&map->creatureSpawns.back().kind!=CreatureKind::Transformed)throw std::runtime_error("body= is for the Transformed (creature kind 7)");}
   else if(tag=="ACTOR")map->actorTracks.back().traits=traits;
+  else if(tag=="ANIM_SPAWN"&&(traits->looks()||traits->eyeshine!=-1))map->animSpawns.back().look=traits;
   if(overrides&&(tag=="FIXTURE"||tag=="CLUTTER"||tag=="CREATURE"||tag=="ACTOR"))map->entityTraits=true;
  };
  // A finish named on a STAIR or LAYER: a structure material (World.h finishMaterialAllowed); absent, -1.
@@ -507,6 +508,10 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     if(f.size()!=6)throw std::runtime_error("malformed MESSAGE SCRIPT_ACTION record");action.type=ScriptAction::Type::ShowMessage;action.text=decode(f[4]);action.amount=number(f,5,"message seconds");
     if(action.text.empty()||action.text.size()>96||action.amount<.5f||action.amount>15)throw std::runtime_error("invalid MESSAGE; use 1-96 characters for 0.5-15 seconds");
     if(const auto* voice=findNamedField(namedFields,"voice"))action.voice=voice->value;
+   }else if(kind=="TIP"){
+    // TIP|text|seconds: an info line, the blue "i" at the lower right. {state_name} works here too.
+    if(f.size()!=6)throw std::runtime_error("malformed TIP SCRIPT_ACTION record");action.type=ScriptAction::Type::ShowMessage;action.value=ScriptAction::Info;action.text=decode(f[4]);action.amount=number(f,5,"tip seconds");
+    if(action.text.empty()||action.text.size()>120||action.amount<1||action.amount>20)throw std::runtime_error("invalid TIP; use 1-120 characters for 1-20 seconds");
    }else if(kind=="CHECKPOINT"||kind=="COMPLETE"||kind=="ENTER_CAMPAIGN"){
     if(f.size()!=4)throw std::runtime_error("malformed terminal SCRIPT_ACTION record");action.type=kind=="CHECKPOINT"?ScriptAction::Type::Checkpoint:kind=="COMPLETE"?ScriptAction::Type::CompleteCampaign:ScriptAction::Type::EnterMainCampaign;
    }else if(kind=="LIGHTS"){
@@ -843,6 +848,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    // prompt=: what using it does, after the key. The usual words ("OPERATE LOCAL CONTROL") when absent.
    if(const auto* prompt=findNamedField(namedFields,"prompt")){t.prompt=decode(prompt->value);
     if(t.prompt.empty()||t.prompt.size()>40||!std::all_of(t.prompt.begin(),t.prompt.end(),[](unsigned char c){return c>=32&&c<=126;}))throw std::runtime_error("a terminal prompt is 1 to 40 plain characters");}
+   if(const auto* info=findNamedField(namedFields,"info")){t.info=decode(info->value);
+    if(t.info.empty()||t.info.size()>120||!std::all_of(t.info.begin(),t.info.end(),[](unsigned char c){return c>=32&&c<=126;}))throw std::runtime_error("a terminal info line is 1 to 120 plain characters");}
    if(const auto* desk=findNamedField(namedFields,"desk")){if(desk->value!="0"&&desk->value!="1")throw std::runtime_error("a terminal's desk= is 0 or 1");t.desk=desk->value=="1";}
    map->terminals.push_back(std::move(t));
   }else if(tag=="CARGO_LIFT"){
@@ -1201,6 +1208,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(given(15))s.scale=number(f,15,"spawn scale");
    if(const auto* field=findNamedField(namedFields,"while")){if(field->value!="0"&&field->value!="1")throw std::runtime_error("ANIM_SPAWN while is 1 to play only while its state holds, or 0");s.held=field->value=="1";
     if(s.held&&s.state.empty())throw std::runtime_error("ANIM_SPAWN "+s.name+": while=1 needs a state to go by");if(s.held)s.once=false;}
+   if(const auto* field=findNamedField(namedFields,"by")){s.by=decode(field->value);if(s.by.empty()||s.by.size()>24)throw std::runtime_error("ANIM_SPAWN "+s.name+": by is a creature's name, 1 to 24 characters");}
    if(s.radius<0||s.delay<0||s.life<0||!(s.scale>=.05f&&s.scale<=20))throw std::runtime_error("ANIM_SPAWN "+s.name+": radius, delay and life cannot be negative; scale 0.05 through 20");
    if(map->animSpawns.size()>=128)throw std::runtime_error("too many ANIM_SPAWN records in one map");map->animSpawns.push_back(std::move(s));
   }else if(tag=="CREATURE_MOVE"){

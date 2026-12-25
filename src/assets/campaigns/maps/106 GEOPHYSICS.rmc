@@ -921,7 +921,7 @@ SCRIPT_EVENT|0|dr_geo_room_taken|0|0|24|24|-100|100|dr_geo_a_dead|1|0
 SCRIPT_REQUIRE|0|dr_geo_room_taken|dr_geo_b_dead|=|1
 SCRIPT_ACTION|0|dr_geo_room_taken|STATE|dr_geo_room|1
 SCRIPT_EVENT|0|dr_geo_room_open|0|0|24|24|-100|100|dr_geo_room|1|0
-SCRIPT_ACTION|0|dr_geo_room_open|MESSAGE|THE DETAIL'S ROOM / UNLOCKED|3
+SCRIPT_ACTION|0|dr_geo_room_open|TIP|Something unlocked.|6
 # FLOORS begin (tools/campaign/floor_history.py)
 WEAR|0|1|13.25|6.25|4.25|6.25|1.7|0.85
 WEAR|0|1|16.75|6.25|16.75|13.75|1.4|0.85

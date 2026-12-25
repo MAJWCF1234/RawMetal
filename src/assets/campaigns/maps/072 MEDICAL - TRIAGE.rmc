@@ -503,12 +503,12 @@ ZONE|0|0|0|24|24|MEDICAL / TRIAGE|-1000|1000
 TERMINAL|0|16.1|15.99|1.5500002|0|BAY 8|KEEP CLEAR FOR AMBER.|02:12: NO AMBER LEFT. BAY 8 STAYS MADE.||0||3.1415927|2|1
 TERMINAL|0|1.45|5.75|0|0|BAND DESK / ISSUE LOG|GREEN: TIER 1, BACK TO SHIFT. AMBER: TIER 2, SCREENING DUE. RED: TIER 3, WARD C.|02:12 NO MORE AMBER BANDS. ISSUE RED.|md_triage_turn|0||1.5707964|2||0.75
 TERMINAL|0|20.01|14.3|1.5|0|HOLD / TRANSFER|02:40 NINE RED TO WARD C UNDER ESCORT. HOLD EMPTY.|HOSE IT DOWN BEFORE THE NEXT ONES.||0||1.5707964|2|1
-TERMINAL|0|10.110001|2.4|1.4499998|0|WARD LIGHTING / NIGHT CIRCUIT|IF IT DROPS: LIFT BOTH BOARDS, THEN CLOSE THE MAIN. A IS HERE. B IS IN THE PLANT ROOM.|THE MAIN WILL NOT HOLD ON A BOARD THAT IS DOWN. DO NOT LEAVE THE WARD DARK. NOT EVEN FOR A MINUTE.||0||1.5707964|2|1
-TERMINAL|0|10.55|1.01|0.97999954|0|BOARD A / BAYS 1-4|LIFT ALL BREAKERS.|THEN THE MAIN.|md_triage_board_a|0|md_triage_dark|0|3|1
-TERMINAL|0|11.3|1.01|0.72000027|0|WARD LIGHTING / MAIN|CLOSE ONLY WITH BOARDS A AND B UP.|IT TRIPS ON A DEAD BOARD.|md_triage_main_try|0||0|3|1
+TERMINAL|0|10.110001|2.4|1.4499998|0|WARD LIGHTING / NIGHT CIRCUIT|TWO BOARDS, ONE MAIN. THE MAIN IS OLDER THAN THE WARD AND FUSSIER.|DO NOT LEAVE THE WARD DARK. NOT EVEN FOR A MINUTE.||0||1.5707964|2|1
+TERMINAL|0|10.55|1.01|0.97999954|0|BOARD A / BAYS 1-4|FEEDS: BAYS 1 TO 4.||md_triage_board_a|0|md_triage_dark|0|3|1|prompt=LIFT THE BREAKERS|info=The breakers are all up.
+TERMINAL|0|11.3|1.01|0.72000027|0|WARD LIGHTING / MAIN|FEEDS: WARD LIGHTING.||md_triage_main_try|0||0|3|1|prompt=CLOSE THE MAIN
 TERMINAL|0|20.3|5.39|1.5|0|NIGHT ROTA / 02:00-06:00|ALL LEAVE CANCELLED. ALL BAYS STAFFED.|BY ORDER. DO NOT DISCUSS THE WARD C TRANSFERS.||0||3.1415927|2|1
 TERMINAL|0|4.62|16.6|0|0|BAND PRINT / REISSUE SLIP|02:14 LAB 4 / ENERGY DIAGNOSTICS. ISSUED AMBER.|02:15 RE-ISSUED RED. BY ORDER. NO NAME GIVEN.||0||-1.5707964|2||0.97
-TERMINAL|0|19.05|16.210001|1.0500002|0|BOARD B / BAYS 5-8, AISLE|LIFT ALL BREAKERS.|THEN THE MAIN, AT THE SERVICE CORRIDOR.|md_triage_board_b|0|md_triage_dark|0|3|1
+TERMINAL|0|19.05|16.210001|1.0500002|0|BOARD B / BAYS 5-8, AISLE|FEEDS: BAYS 5 TO 8, AISLE.||md_triage_board_b|0|md_triage_dark|0|3|1|prompt=LIFT THE BREAKERS|info=The breakers are all up.
 SIGN|0|2.5|9.115001|-9.5|1.9|0.65|0|TRIAGE|PLEASE WAIT TO BE CALLED|13277517
 AMBIENT|0|water_drip|2.65|1.28|-999|0.6|8|0|8|8
 AMBIENT|0|water_drip|21.4|11.5|-999|0.6|8|0|8|8
@@ -772,7 +772,6 @@ PIPE|0|22.75|21.5|22.75|21.5|-10.42|0.008|-9.65|5
 PIPE|0|22.75|21.5|22.43|21.5|-9.65|0.008|-9.65|5
 PIPE|0|18.9|16.24|18.9|16.24|-10.24|0.02|-8.8|6
 PIPE|0|19.2|16.24|19.2|16.24|-10.24|0.02|-8.8|6
-OBJECTIVE_TEXT|0|md_obj_lights|WARD LIGHTS: LIFT BOARDS A AND B, THEN CLOSE THE MAIN.
 SCRIPT_EVENT|0|md_triage_late|15|7.6|23|16|-100|100||1|0
 SCRIPT_ACTION|0|md_triage_late|STATE|md_triage_turn|1
 SCRIPT_EVENT|0|md_triage_late_n|5.2|1|16.6|7|-100|100||1|0
@@ -795,20 +794,14 @@ SCRIPT_ACTION|0|md_triage_restored|STATE|md_triage_dark_2|0
 SCRIPT_ACTION|0|md_triage_restored|STATE|md_triage_dark_3|0
 SCRIPT_ACTION|0|md_triage_restored|STATE|md_triage_dark|0
 SCRIPT_ACTION|0|md_triage_restored|RAW|7||0|0|0|0|0|-999|0.8|24|
-SCRIPT_EVENT|0|md_triage_obj_on|0|0|24|24|-100|100||1|0
-SCRIPT_REQUIRE|0|md_triage_obj_on|md_triage_dark|=|1
-SCRIPT_TRIGGER|0|md_triage_obj_on|map|all|0
-SCRIPT_ACTION|0|md_triage_obj_on|OBJECTIVE|md_obj_lights|1
 SCRIPT_EVENT|0|md_triage_a_up|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|md_triage_a_up|md_triage_board_a|=|1
 SCRIPT_TRIGGER|0|md_triage_a_up|map|all|0
 SCRIPT_ACTION|0|md_triage_a_up|RAW|7||0|0|0|0|0|-999|0.7|24|
-SCRIPT_ACTION|0|md_triage_a_up|MESSAGE|BOARD A / BREAKERS UP|4
 SCRIPT_EVENT|0|md_triage_b_up|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|md_triage_b_up|md_triage_board_b|=|1
 SCRIPT_TRIGGER|0|md_triage_b_up|map|all|0
 SCRIPT_ACTION|0|md_triage_b_up|RAW|7||0|0|0|0|0|-999|0.7|24|
-SCRIPT_ACTION|0|md_triage_b_up|MESSAGE|BOARD B / BREAKERS UP|4
 SCRIPT_EVENT|0|md_triage_main_close|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|md_triage_main_close|md_triage_main_try|=|1
 SCRIPT_REQUIRE|0|md_triage_main_close|md_triage_dark|=|1
@@ -817,8 +810,6 @@ SCRIPT_REQUIRE|0|md_triage_main_close|md_triage_board_b|=|1
 SCRIPT_TRIGGER|0|md_triage_main_close|map|all|0|0
 SCRIPT_ACTION|0|md_triage_main_close|STATE|md_triage_main_try|0
 SCRIPT_ACTION|0|md_triage_main_close|STATE|md_triage_restore|1
-SCRIPT_ACTION|0|md_triage_main_close|OBJECTIVE|md_obj_lights|2
-SCRIPT_ACTION|0|md_triage_main_close|MESSAGE|MAIN CLOSED / WARD LIGHTING ON|4
 SCRIPT_EVENT|0|md_triage_main_trip_a|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|md_triage_main_trip_a|md_triage_main_try|=|1
 SCRIPT_REQUIRE|0|md_triage_main_trip_a|md_triage_dark|=|1
@@ -826,7 +817,7 @@ SCRIPT_REQUIRE|0|md_triage_main_trip_a|md_triage_board_a|=|0
 SCRIPT_TRIGGER|0|md_triage_main_trip_a|map|all|0|0
 SCRIPT_ACTION|0|md_triage_main_trip_a|STATE|md_triage_main_try|0
 SCRIPT_ACTION|0|md_triage_main_trip_a|RAW|7||0|0|0|0|0|-999|0.8|90|
-SCRIPT_ACTION|0|md_triage_main_trip_a|MESSAGE|THE MAIN TRIPS / BOARD A IS DOWN|4
+SCRIPT_ACTION|0|md_triage_main_trip_a|TIP|The main will not hold.|6
 SCRIPT_EVENT|0|md_triage_main_trip_b|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|md_triage_main_trip_b|md_triage_main_try|=|1
 SCRIPT_REQUIRE|0|md_triage_main_trip_b|md_triage_dark|=|1
@@ -835,7 +826,7 @@ SCRIPT_REQUIRE|0|md_triage_main_trip_b|md_triage_board_b|=|0
 SCRIPT_TRIGGER|0|md_triage_main_trip_b|map|all|0|0
 SCRIPT_ACTION|0|md_triage_main_trip_b|STATE|md_triage_main_try|0
 SCRIPT_ACTION|0|md_triage_main_trip_b|RAW|7||0|0|0|0|0|-999|0.8|90|
-SCRIPT_ACTION|0|md_triage_main_trip_b|MESSAGE|THE MAIN TRIPS / BOARD B IS DOWN: THE PLANT ROOM|4
+SCRIPT_ACTION|0|md_triage_main_trip_b|TIP|The main will not hold. Something else is still down.|6
 SCRIPT_EVENT|0|md_triage_main_idle|0|0|24|24|-100|100||1|0
 SCRIPT_REQUIRE|0|md_triage_main_idle|md_triage_main_try|=|1
 SCRIPT_REQUIRE|0|md_triage_main_idle|md_triage_dark|=|0
@@ -873,4 +864,10 @@ FIXTURE|0|228|3.96|19.07|0|0.9|0.49|1|0|1
 FIXTURE|0|346|3.1|19.09|1|0.45|0.45|0.23|0.15|0
 # DRESSING end
 # BOARD CONTRAST: cold overhead lamps doubled (tools/campaign/board_contrast.py)
+# CLUES begin
+AMBIENT|0|static_electrical|10.55|1.3|-10.5|0.6|13|0|8|8|md_triage_dark|1
+AMBIENT|0|static_electrical|19.05|15.9|-10.4|0.6|13|0|8|8|md_triage_dark|1
+LIGHT|0|10.55|1.25|-10.4|2|0|0.7|2.6|9000|0|md_triage_dark|1|0||||0.9
+LIGHT|0|19.05|15.95|-10.4|2|0|0.7|2.6|9000|0|md_triage_dark|1|0||||0.9
+# CLUES end
 --- CUSTOM_CAMPAIGN_DATA_END ---

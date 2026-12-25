@@ -143,7 +143,8 @@ struct Enemy {
     // PropUse.cpp, not archived: what it has in its hands and for how long, and how soon it will want another.
     int liftProp=-1,liftModel=-1;float liftClock=0,propRest=0,clearRest=0,propGrace=0,propWish=0;
     // Presentation transitions are rebuilt after loading; gameplay clocks stay authoritative.
-    int heldClip=-1;float heldPhase=0;   // an ANIM's creature told to be in one of its own clips and nothing else
+    float staged=0;std::uint8_t partsOn=255;   // seconds an ANIM still has hold of it; which parts= it had on last step (255: not looked yet). Neither is saved.
+    float heldPitch=0,heldRoll=0;int heldClip=-1;float heldPhase=0;   // an ANIM's creature told to be in one of its own clips and nothing else
     int visualClip=-1,previousVisualClip=0;float visualPhase=0,previousVisualPhase=0,visualTransition=1;
     // Ephemeral MaintainSchedule mind. Rebuilt from state after load; not archived.
     int schedule=0,scheduleStep=0,scheduleTask=0,scheduleStatus=0,scheduleMs=0,scheduleCursor=0,scheduleCursorSaved=0,scheduleTransitions=0;
@@ -195,7 +196,7 @@ struct Enemy {
     std::array<Wound,6> wounds{};int woundCount=0;
     void wound(Point3 origin,Point3 direction){wounds[size_t(woundCount++)%wounds.size()]={origin-Point3{pos.x,pos.y,z},direction};}
     // A body lies where it fell, then thins out to nothing over its last seconds.
-    static constexpr float CorpseLifetime=15.f,CorpseFade=3.5f;
+    static constexpr float CorpseLifetime=15.f,CorpseFade=3.5f,Scrapped=9000.f;   // Scrapped: a deathTime no corpse gets to. Nothing left to draw, or bury
     float dissolve()const{return alive?0.f:std::clamp((deathTime-(CorpseLifetime-CorpseFade))/CorpseFade,0.f,1.f);}
     bool visible()const{return alive||deathTime<CorpseLifetime;}
     float bodyBottom()const{return z+(kind==Kind::Wasp?.55f:0.f);}
@@ -551,13 +552,13 @@ struct TitleItem {
 
 
 // An authored animation's run in play (Animations.cpp), the body it draws, and the Builder's preview of a clip.
-struct AnimRun {enum Phase {Waiting,Counting,Playing};int level=0,spawn=0;Phase phase=Waiting;bool armed=true;float age=0,heard=-1,yaw=0;};
+struct AnimRun {enum Phase {Waiting,Counting,Playing};int level=0,spawn=0;Phase phase=Waiting;bool armed=true;float age=0,heard=-1,yaw=0;Vec2 from{};float fromZ=0,fromYaw=0,blend=.45f;};   // from: where the creature that plays it (by=) stood when it began
 // A creature's move in play (CREATURE_MOVE): a clip played where a creature stands (target -1: the skinbot).
 struct AnimMoveRun {int level=0,target=-1;std::string clip;float age=0,heard=-1;};
 struct CreatureSeen {bool alive=true,awake=false,noticed=false,winding=false,striking=false,hurt=false;};
 // The skinbot's authored numbers (named fields on its fixture); these are its own.
 struct SkinbotTune {float sight=10,reach=1.95f,stare=1,jump=3,windup=.32f,lunge=.9f,hold=1.45f,damage=68,speed=1;};
-struct AnimPuppet {AnimRig rig=AnimRig::Skinbot;int index=0;AnimPose pose{};Vec2 pos{};float z=0,base=0,yaw=0,scale=1;};
+struct AnimPuppet {AnimRig rig=AnimRig::Skinbot;int index=0;AnimPose pose{};Vec2 pos{};float z=0,base=0,yaw=0,scale=1;std::shared_ptr<const EntityTraits> look;};
 struct AnimPreview {int level=-1;std::string clip;float time=0;Vec2 pos{};float z=0,yaw=0;};
 class Game {
     friend struct GuardCtx;
@@ -689,6 +690,9 @@ public:
     struct PlayerView {int id=0;bool local=true;int level=0;const Player* body=nullptr;
      bool alive()const{return body&&body->health>0;}};
     const std::vector<PlayerView>& players()const;
+    // Who is leaning on a body standing at `at` on `level` (walking into it and getting nowhere): nullptr, or the player and,
+    // in ways[], where it could go to be out of the way: aside, straight back, back and the other way.
+    const PlayerView* leanedOnBy(int level,Vec2 at,float z,float tall,float reach,Vec2 (&ways)[3])const;
     const PlayerView* playerById(int id)const;          // nullptr: no such player now
     const PlayerView& nearestPlayer(Vec2 at,float z)const;   // the nearest living one (the local player if none lives)
     // What the minds read of a player beyond the body: its speed, how lit it is (0..1), whether it is shut in a
@@ -841,6 +845,8 @@ public:
     const std::vector<SoftPad>& softPads()const{return m_softPads;}
     // How far below its top a soft prop gives (0 if it is hard): a body standing that deep in it is on it.
     static float softGive(const Clutter& c);
+    // A fence panel lying on the floor weighs thirty kilos and is five centimetres thick. That is a floor, not a wall.
+    static bool underfoot(const Clutter& c,float feet){return c.mass()>=8&&c.z+c.height()-softGive(c)<=feet+.09f;}
     const World& worldAt(Vec2& local)const;
     bool hearingRayClear(Vec2 from,float fromZ,Vec2 to,float toZ)const;
     bool soundRayClear(Vec2 from,float fromZ,Vec2 to,float toZ,float nearTrim=0,float farTrim=0)const;
@@ -1312,6 +1318,12 @@ public:
     const Pickup* nearbyPickup()const;
     const std::string& pickupNotice()const{return m_pickupNotice;}
     float pickupNoticeTime()const{return m_pickupNoticeTime;}
+    // The blue "i" at the lower right (InfoLines.cpp): SCRIPT_ACTION TIP, TERMINAL info=, and every new objective.
+    struct InfoLine{std::string text;float seconds=6,age=0;};
+    static constexpr float InfoFadeIn=.25f,InfoFadeOut=.7f;
+    void showInfo(std::string text,float seconds=6);
+    const std::vector<InfoLine>& infoLines()const{return m_infoLines;}
+    static float infoAlpha(const InfoLine& line);
     // The major-area title card: its text and opacity (fade in, hold, fade out).
     static constexpr float AreaTitleTime=7.f;
     const std::string& areaTitle()const{return m_areaTitle;}
@@ -2173,7 +2185,11 @@ private:
     void retreatSquad(const ScriptAction& action);
     void sendFollower(const ScriptAction& action);static void postFollower(Enemy& e,const ScriptAction& action);   // Followers.cpp
     void updateSentFollowers();
-    void updateKeptParts(float dt);float m_mutterClock=0;int m_mutterLine=0;
+    void updateKeptParts();
+    bool wayIn(const Enemy& e,Vec2 to,float floor,Vec2& at,float& z)const;
+    void updateFittedParts();void dropPart(const Enemy& e,size_t part,int nth);
+    int animActor(const std::string& by)const;   // who that is, here and alive, or -1
+    AnimPose animBody(const AnimRun& run,const AnimSpawn& at,const AnimClip& clip,Vec2& pos,float& z,float& yaw)const;
     void executeScriptAction(const ScriptAction& action);
     void updateNoclip(const InputState& input,float dt);
     void spawnScriptEnemy(const ScriptAction& action);
@@ -2430,6 +2446,9 @@ private:
     void shortMachine(Enemy& e,Point3 contact);
     Point3 machineLamp(const Enemy& e)const;
     int chaseOf(int level,const Enemy& e)const;   // Chase.cpp: the CHASE it is on now, or -1
+  public:
+    bool countsContacts()const;int contactsMet()const;   // the two counters and the minimap on the screen, and the maps that would rather not (Chase.cpp)
+  private:
     float chasedAt(const Chase& c,float from)const;
     bool chaseUpdate(Enemy& e,float dt);
     void chaseSeen(int level,Enemy& e)const;   // a guest: the host says where it is, and the line says the rest
@@ -2851,6 +2870,7 @@ private:
     int nearbyTerminal()const;
     std::string m_pickupNotice;
     float m_pickupNoticeTime=0;
+    std::vector<InfoLine> m_infoLines;std::string m_infoGoal;void updateInfoLines(float dt);
     std::string m_areaTitle;
     float m_areaTitleTime=0;
     unsigned m_stepVariant=0;

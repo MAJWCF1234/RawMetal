@@ -63,6 +63,7 @@ struct LabAccess {
  static void setCamera(Game& g,Vec2 pos,float z,float yaw,float pitch){g.m_inspectionCamera=true;g.m_player.pos=pos;g.m_player.angle=yaw;g.m_player.pitch=pitch;
   g.m_player.z=z>-998?z:(g.m_world.hasTerrain()?g.groundHeight(pos,float(World::TerrainMaxZ+1)):g.m_world.floorHeight(pos.x,pos.y));}
  static size_t sparkBursts(const Game& g){return g.m_sparkBursts.size();}
+ static void showCaption(Game& g,std::string text,float seconds){g.showMessage(std::move(text),seconds,{});}
  static void playerCamera(Game& g){g.m_inspectionCamera=false;}
  static bool hullFits(const Game& g,Vec2 p,float feet,float height){return g.hullFits(p,feet,height);}
  static float groundHeight(const Game& g,Vec2 p){return g.groundHeight(p);}
@@ -168,6 +169,8 @@ struct LabAccess {
  static int backpackCursor(const Game& g){return g.m_inv.selected;}
  static int backpackDrag(const Game& g){return g.m_inv.drag;}
  // Loose parts lying about that belong to a body (CLUTTER part=), not carried off.
+ static std::vector<Enemy>& enemiesIn(Game& g,int level){return level==g.m_level?g.m_enemies:g.m_chunks[size_t(level)].enemies;}
+ static void fitParts(Game& g){auto fit=[](std::vector<Clutter>& all){for(auto& c:all)if(c.traits&&!c.traits->part.empty()){c.broken=true;c.sleeping=true;}};fit(g.m_clutter);for(int i=0;i<g.chunkCount();++i)if(i!=g.m_level)fit(g.m_chunks[size_t(i)].clutter);}
  static int looseParts(const Game& g){int n=0;for(const auto& c:g.m_clutter)if(c.traits&&!c.traits->part.empty()&&!c.broken)++n;return n;}
  static int backpackPointer(const Game& g){return g.m_inv.lastX*1000+g.m_inv.lastY;}
  static void emptyPockets(Game& g){g.m_questItems.clear();}

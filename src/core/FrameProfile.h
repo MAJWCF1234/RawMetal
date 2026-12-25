@@ -8,7 +8,7 @@ namespace retro::perf {
 // steady_clock is QueryPerformanceCounter on MSVC. Costs nest: a scope inside
 // another is counted in both (guard_threat sits inside guard_mind, which sits
 // inside friendly). --perf-profile and the Ashfall frame profile read them.
-enum Cost {Friendly,Intent,Route,GraphBuild,GraphPath,Walk,Combat,Drones,Enemies,ChunkCopy,Scene,Actor,Prop,Skin,Support,Fits,Structure,Room,Post,Sky,ViewModel,PoseWait,RenderSetup,FenceWait,Overlay,GpuAllocation,
+enum Cost {Friendly,Intent,Route,GraphBuild,GraphPath,Walk,Combat,Drones,Enemies,ChunkCopy,Scene,Actor,Prop,Skin,Support,Fits,Structure,Room,Post,Sky,ViewModel,PoseWait,RenderSetup,FenceWait,Overlay,GpuAllocation,GpuRecord,GpuWait,GpuReadback,   // (the last two off-screen only: a window neither waits nor reads back)
  // Game::update's other phases, at their call sites in Game.cpp.
  Mechanisms,Movement,Stealth,Scripts,Streaming,Interaction,Clutter,Hazards,Takedown,GuardTasks,Grenades,Voices,Pickups,LockerDoors,
  // Inside updateEnemies: senses (sight, friendlies, hearing), the stalker's
@@ -36,7 +36,7 @@ enum Cost {Friendly,Intent,Route,GraphBuild,GraphPath,Walk,Combat,Drones,Enemies
  // TAA) and the window composite.
  GpuShadows,GpuScene,GpuOcclusion,GpuShafts,GpuExposure,GpuCompose,GpuTaa,GpuComposite,
  Count};
-inline constexpr const char* names[]={"friendly","intent","route","graph_build","graph_path","walk","combat","drones","enemies","chunk_copy","draw_scene","actor","prop","skin","support","fits","structure","room","post","sky","viewmodel","pose_wait","render_setup","fence_wait","overlay","gpu_allocation",
+inline constexpr const char* names[]={"friendly","intent","route","graph_build","graph_path","walk","combat","drones","enemies","chunk_copy","draw_scene","actor","prop","skin","support","fits","structure","room","post","sky","viewmodel","pose_wait","render_setup","fence_wait","overlay","gpu_allocation","gpu_record","gpu_wait","gpu_readback",
  "mechanisms","movement","stealth","scripts","streaming","interaction","clutter","hazards","takedown","guard_tasks","grenades","voices","pickups","locker_doors",
  "enemy_sense","enemy_stalk","enemy_door_plan","enemy_stacked","enemy_repath","enemy_move",
  "stacked_waypoint",

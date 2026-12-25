@@ -183,6 +183,7 @@ struct ScriptAction {
  static constexpr int LastType=int(Type::Send);
  Type type=Type::SetState;StateId id=0;int value=0,index=0;CreatureKind enemyKind=CreatureKind::Huntsman;Vec2 position{};float z=-999,amount=0;Sound sound=Sound::Exit;
  std::string text; // ShowMessage: {name} is replaced by that state's value when it fires.
+ static constexpr int Info=1; // ShowMessage with this value is an info line (TIP), not a caption.
  std::string voice; // ShowMessage voice=line: the recorded take of that line, from the body the caption names.
  // SpawnEnemy: amount is its awareness; id, when set, makes it a recurring hunter under that name
  // (CreatureSpawn::hunter) and value-1, when above 0, the actor on the map it comes out for.
@@ -197,7 +198,8 @@ struct ScriptCondition {
  // Follower is 1 while the companion that answers to name id is up and on the event's map.
  enum class Source {State,Kills,Remaining,Health,Map,SquadKilled,SquadAlive,SquadAway,Props,Worth,Players,PlayersHere,CrewUp,CrewHurt,CrewDown,Follower};
  // These count something in the box, so nobody has to be standing in it.
- bool counts()const{return source>=Source::Props;}
+ // (Asking whether somebody came with you is not counting anything. D4 used to say goodbye from the far side of the room.)
+ bool counts()const{return source>=Source::Props&&source!=Source::Follower;}
  enum class Op {Equal,NotEqual,Less,LessEqual,Greater,GreaterEqual};
  Source source=Source::State;StateId id=0;Op op=Op::Equal;int value=1;
 };

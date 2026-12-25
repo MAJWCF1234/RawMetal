@@ -512,7 +512,7 @@ struct GpuRenderer::Impl {
  bool stagedStreams()const{return !streamBlocks.empty()&&!streamBlocks[0].base;}
  void reserveStreamMemory(bool testing=false){
   const auto& hw=retro::bootHardware();
-  if(!testing&&(!surface||vrMode||hw.totalMiB<8192||hw.availableMiB<3072||std::getenv("RM_NO_STREAM_POOL")))return;
+  if(!testing&&((!surface&&!playPace)||vrMode||hw.totalMiB<8192||hw.availableMiB<3072||std::getenv("RM_NO_STREAM_POOL")))return;
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
   if(!testing&&QueryInformationJobObject(nullptr,JobObjectExtendedLimitInformation,&limit,sizeof(limit),nullptr)&&
      (limit.BasicLimitInformation.LimitFlags&(JOB_OBJECT_LIMIT_PROCESS_MEMORY|JOB_OBJECT_LIMIT_JOB_MEMORY)))return;
@@ -694,12 +694,12 @@ struct GpuRenderer::Impl {
   vkDeviceWaitIdle(device);
   for(auto&entry:materials){destroy(entry.second.color);destroy(entry.second.normal);destroy(entry.second.emission);destroy(entry.second.relief);}
   materials.clear();lastPixels=nullptr;lastGeneration=0;lastMaterial=0;lastSort=0;sortCount=0;keptSlots=false;
-  for(auto&entry:staticCaches){destroy(entry.second.buffer);destroy(entry.second.shadowIndices);}staticCaches.clear();std::fill(lampDirty.begin(),lampDirty.end(),uint8_t(2));
+  for(auto&entry:staticCaches){destroy(entry.second.buffer);destroy(entry.second.shadowIndices);}staticCaches.clear();std::fill(lampDirty.begin(),lampDirty.end(),uint8_t(2));lampFace.clear();
   // Replayed actor batches carry material keys; stale keys would throw at draw.
   actorEmitCaches.clear();actorEmitHits=0;
   if(descriptors)vkResetDescriptorPool(device,descriptors,0);
  }
- struct Batch {uint64_t material;uint32_t start,count;bool clear=false,cache=false;int cacheSlot=-1;uint32_t sortKey=0;bool actor=false;uint32_t firstRange=0,endRange=0;bool loose=false;/* something in it dithers away (a crossfade, a corpse): the depth pass leaves it */};
+ struct Batch {uint64_t material;uint32_t start,count;bool clear=false,cache=false;int cacheSlot=-1;uint32_t sortKey=0;bool actor=false;uint32_t firstRange=0,endRange=0;bool loose=false;/* something in it dithers away (a crossfade, a corpse): the depth pass leaves it */bool front=false;/* a model, not the building (Models) */};
  // Opaque static triangles grouped by 4 m cell and material for lamp shadow maps.
  struct ShadowRun {uint64_t cell,material;uint32_t first,count;float lo[3],hi[3];};
  // Runs are sorted by cell key; a lamp visits only the cells its range touches.
@@ -720,7 +720,7 @@ struct GpuRenderer::Impl {
   uint32_t start=0,count=0,copies=1,step=0;
   std::array<float,6> bounds{1e30f,1e30f,1e30f,-1e30f,-1e30f,-1e30f};
  };
- bool moduleBoundary=false;
+ bool moduleBoundary=false,modelFaces=false;
  std::vector<std::array<float,6>> solidWalls;
  bool behindWall(const std::array<float,6>& box,std::uint64_t candidates=~0ull)const{
   // A rectangle must cover the projection of the entire box. No point
@@ -796,7 +796,7 @@ struct GpuRenderer::Impl {
  std::array<ProbeSlot,ProbeSlots> probeSlots{};std::vector<int> activeProbes;
  // bounces: 0 not captured, 1 captured with no reflections of its own (its metals black), 2 captured
  // again reading the first round (the room's metals and glazes reflect it).
- struct ReflectionSlot {uint64_t key=0,used=0;int level=-1;float probe[9]{},away=1e9f;bool captured=false;int bounces=0;};
+ struct ReflectionSlot {uint64_t key=0,used=0;int level=-1;float probe[9]{},away=1e9f;bool captured=false;int bounces=0,face=0;};
  std::array<ReflectionSlot,MaxReflections> reflectionSlots{};std::vector<int> activeReflections;uint64_t probeFrame=1;
  // Probe grids and floor masks on their way to the card: they go in the frame that first draws with them. They used to be sent
  // on their own, one at a time, and each stood there until the card had finished everything else it was doing.
@@ -868,7 +868,8 @@ struct GpuRenderer::Impl {
  // Transient lights (Game::weaponFlashes): four world xyz + strength, then their four linear tones + reach.
  float darkness=0;std::array<float,32> weaponFlashes{};
  // lampDirty: 0 current, 1 stale (geometry nearby rebuilt), 2 never drawn.
- std::vector<std::array<float,16>> lamps;std::vector<uint8_t> lampDirty;std::vector<std::array<float,6>> shadowDirtyBounds;
+ // lampFace: how many of its six sides are done, when a frame ran out of room half way round one.
+ std::vector<std::array<float,16>> lamps;std::vector<uint8_t> lampDirty,lampFace;std::vector<std::array<float,6>> shadowDirtyBounds;
  Image shadowAtlas;std::vector<VkImageView> shadowLayerViews;std::vector<VkFramebuffer> shadowFrames;int shadowCapacity=0;bool shadowLayoutReady=false,firstLampShadowFrame=true;
  // Lamps whose shadows move (LIGHT casts=1). Every frame, everything that moves and is near one goes into a buffer of its
  // own and those lamps' faces are drawn again, walls and all. A lamp nothing is standing near keeps the map it has.
@@ -1052,7 +1053,7 @@ struct GpuRenderer::Impl {
  static constexpr float CaptureClock=-1.e6f,CaptureBounce=-2.e6f;
  void captureReflections(VkCommandBuffer cmd){
   if(!reflectionsReady||!captureFrame)return;
-  int budget=surface?2:MaxReflections;bool prepared=false;
+  int budget=surface||playPace?6:MaxReflections*6;bool prepared=false;   // sides, not rooms: two whole rooms at once was a hitch in every doorway
   int round=1;for(int index:activeReflections)if(reflectionSlots[size_t(index)].bounces==0){round=0;break;}
   for(int index:activeReflections){auto&slot=reflectionSlots[size_t(index)];if(slot.bounces!=round)continue;if(budget<=0)break;
    auto cache=staticCaches.find(slot.level);if(cache==staticCaches.end()||!cache->second.buffer.handle)continue;
@@ -1069,7 +1070,7 @@ struct GpuRenderer::Impl {
    // x,-z,y (cubeDirection in scene.frag and post.frag); `layers` and the last two yaws are that, and nothing else.
    const uint32_t layers[6]={0,1,5,4,2,3};
    const float yaws[6]={0.f,3.14159265f,1.5707963f,-1.5707963f,-1.5707963f,-1.5707963f},pitches[6]={0.f,0.f,0.f,0.f,1.5707963f,-1.5707963f};
-   for(int face=0;face<6;++face){
+   for(;slot.face<6&&budget>0;++slot.face,--budget){const int face=slot.face;
     auto view=viewState;view[0]=slot.probe[0];view[1]=slot.probe[1];view[2]=slot.probe[2];view[3]=std::cos(yaws[face]);view[4]=std::sin(yaws[face]);view[5]=std::cos(pitches[face]);view[6]=std::sin(pitches[face]);view[7]=1.f;view[8]=0.f;view[9]=0.f;view[10]=round==0?CaptureClock:CaptureBounce;
     const uint32_t depthIndex=sceneSamples==VK_SAMPLE_COUNT_1_BIT?1u:2u;VkClearValue clear[5]{};clear[0].color=VkClearColorValue{{std::pow(12/255.f,2.2f),std::pow(16/255.f,2.2f),std::pow(18/255.f,2.2f),1000}};clear[depthIndex].depthStencil={1,0};clear[depthIndex+1].color=VkClearColorValue{{1.f,0.f,.5f,1.f}};
     VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};pass.renderPass=renderPass;pass.framebuffer=captureFrame;pass.renderArea.extent={ReflectionSize,ReflectionSize};pass.clearValueCount=depthIndex+2;pass.pClearValues=clear;
@@ -1081,8 +1082,9 @@ struct GpuRenderer::Impl {
     // with their glowing faces (a probe must see the lamps a floor reflects), the props and fixture parts.
     VkPipeline bound=VK_NULL_HANDLE;
     for(int round=0;round<2;++round)for(int companion:{0,1,2,3,40,42}){auto part=staticCaches.find(companion*WorldChunkCapacity+slot.level);if(part==staticCaches.end()||!part->second.buffer.handle)continue;
-     VkDeviceSize offset=0;vkCmdBindVertexBuffers(cmd,0,1,&part->second.buffer.handle,&offset);
+     VkDeviceSize offset=0;vkCmdBindVertexBuffers(cmd,0,1,&part->second.buffer.handle,&offset);int ahead=-1;
      for(auto&cached:part->second.batches){auto*material=findMaterial(cached.material);if(!material||material->transparent!=(round==1))continue;
+      if(const int now=companion||cached.front;now!=ahead){ahead=now;viewport.maxDepth=now?ModelsAhead:1.f;vkCmdSetViewport(cmd,0,1,&viewport);}
       auto pipeline=material->transparent?(material->liquid?liquid:transparent):material->additive?additive:opaque;if(pipeline!=bound){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);bound=pipeline;}
       vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipelineLayout,0,1,&material->set,0,nullptr);vkCmdDraw(cmd,cached.count,1,cached.start,0);}}
     vkCmdEndRenderPass(cmd);
@@ -1106,7 +1108,8 @@ struct GpuRenderer::Impl {
     for(auto&x:back){x.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;x.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;}
     vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,2,back);
    }
-   slot.captured=true;++slot.bounces;--budget;++reflectionCaptures;
+   if(slot.face<6)break;
+   slot.face=0;slot.captured=true;++slot.bounces;++reflectionCaptures;
   }
  }
  void destroyShadowAtlas(){
@@ -1127,10 +1130,12 @@ struct GpuRenderer::Impl {
    view.viewType=VK_IMAGE_VIEW_TYPE_2D;view.subresourceRange={VK_IMAGE_ASPECT_DEPTH_BIT,0,1,layer,1};VkImageView face=VK_NULL_HANDLE;check(vkCreateImageView(device,&view,nullptr,&face),"Create lamp shadow face");shadowLayerViews.push_back(face);
    VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};fb.renderPass=shadowPass;fb.attachmentCount=1;fb.pAttachments=&face;fb.width=fb.height=ShadowSize;fb.layers=1;VkFramebuffer frame=VK_NULL_HANDLE;check(vkCreateFramebuffer(device,&fb,nullptr,&frame),"Create lamp shadow framebuffer");shadowFrames.push_back(frame);
   }
-  shadowCapacity=capacity;shadowLayoutReady=false;std::fill(lampDirty.begin(),lampDirty.end(),uint8_t(2));
+  shadowCapacity=capacity;shadowLayoutReady=false;std::fill(lampDirty.begin(),lampDirty.end(),uint8_t(2));lampFace.clear();
   VkDescriptorImageInfo image{shadowSampler,shadowAtlas.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   for(auto set:projectionSets){VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=set;write.dstBinding=3;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&image;vkUpdateDescriptorSets(device,1,&write,0,nullptr);}
  }
+ static constexpr float ModelsAhead=1.f-2e-6f;   // under a millimetre at five metres, and still thirty steps of the depth buffer
+ static constexpr uint32_t ShadowIndicesAFrame=1500000;
  void renderLampShadows(VkCommandBuffer cmd){
   if(!pixelLighting||!shadowPipeline||!shadowCapacity)return;
   if(!shadowLayoutReady){
@@ -1146,7 +1151,7 @@ struct GpuRenderer::Impl {
   // A rebuilt cache stales only the lamps whose range reaches it.
   for(const auto&bounds:shadowDirtyBounds)for(size_t i=0;i<lamps.size();++i){
    const auto&lamp=lamps[i];float d2=0;for(int k=0;k<3;++k){float c=std::clamp(lamp[size_t(k)],bounds[size_t(k)],bounds[size_t(k)+3])-lamp[size_t(k)];d2+=c*c;}
-   if(d2<lamp[3]*lamp[3]&&!lampDirty[i])lampDirty[i]=1;
+   if(d2<lamp[3]*lamp[3]){if(!lampDirty[i])lampDirty[i]=1;if(i<lampFace.size())lampFace[i]=0;}
   }
   shadowDirtyBounds.clear();
   // A streamed chunk can bring dozens of lamps at once; six faces each in
@@ -1168,15 +1173,19 @@ struct GpuRenderer::Impl {
   // During play: up to 6 lamps never drawn yet, else 3 stale ones (six faces each).
   const bool fresh=std::any_of(queue.begin(),queue.end(),[&](const auto&q){return lampDirty[q.second]==2;});
   if(fresh&&!firstLampShadowFrame)for(auto&q:queue)if(lampDirty[q.second]!=2)q.first+=1e7f;
-  const int budget=firstLampShadowFrame?int(queue.size()):fresh?6:3;
+  const bool unlimited=firstLampShadowFrame;const int budget=unlimited?int(queue.size()):fresh?6:3;
   firstLampShadowFrame=false;
-  if(int(queue.size()-live)>budget){std::nth_element(queue.begin()+std::ptrdiff_t(live),queue.begin()+std::ptrdiff_t(live)+budget,queue.end());queue.resize(live+size_t(budget));}
+  // Six lamps was the budget, and a lamp in a bare corridor and a lamp over forty pallets were both one lamp: 124 ms on
+  // walking into the wrong room. Triangles are counted now too, and a lamp can be left half way round.
+  lampFace.resize(lamps.size(),0);for(size_t q=live;q<queue.size();++q)if(lampFace[queue[q].second])queue[q].first-=2e7f;
+  const size_t kept=live+std::min(queue.size()-live,size_t(budget));std::partial_sort(queue.begin()+std::ptrdiff_t(live),queue.begin()+std::ptrdiff_t(kept),queue.end());queue.resize(kept);
+  uint32_t room=unlimited?~0u:ShadowIndicesAFrame;bool any=false;
   VkViewport viewport{0,0,float(ShadowSize),float(ShadowSize),0,1};VkRect2D scissor{{0,0},{ShadowSize,ShadowSize}};
   VkClearValue clear{};clear.depthStencil={1,0};
-  for(const auto&entry:queue){size_t i=entry.second;lampDirty[i]=0;
+  for(const auto&entry:queue){size_t i=entry.second;const bool moves=size_t(&entry-queue.data())<live;if(!moves&&!room)break;
    const auto&lamp=lamps[i];float range2=lamp[3]*lamp[3];
    // Candidate runs: the 4 m cells the lamp's range touches, in each cache.
-   struct Candidate {const StaticCache* cache;const ShadowRun* run;};std::vector<Candidate> candidates;
+   struct Candidate {const StaticCache* cache;const ShadowRun* run;};std::vector<Candidate> candidates;std::vector<const Candidate*> seen;
    {int c0[3],c1[3];for(int k=0;k<3;++k){c0[k]=int(std::floor((lamp[size_t(k)]-lamp[3])/4.f));c1[k]=int(std::floor((lamp[size_t(k)]+lamp[3])/4.f));}
     for(auto&entry:staticCaches){auto&cache=entry.second;if(!cache.buffer.handle||!cache.shadowIndices.handle)continue;
      for(int x=c0[0];x<=c1[0];++x)for(int y=c0[1];y<=c1[1];++y)for(int z=c0[2];z<=c1[2];++z){uint64_t key=shadowCellKey(x,y,z);
@@ -1185,16 +1194,20 @@ struct GpuRenderer::Impl {
      }
     }
    }
-   for(int face=0;face<6;++face){
+   for(int face=moves?0:lampFace[i];face<6;++face){
+    // What this side can see, and not what is merely not behind it: a quarter of the way round, not half.
+    const int axis=face/2;const float sign=face%2?-1.f:1.f;seen.clear();uint32_t work=0;
+    for(const auto&candidate:candidates){const auto&run=*candidate.run;const float ahead=(sign>0?run.hi[axis]-lamp[size_t(axis)]:lamp[size_t(axis)]-run.lo[axis]);if(ahead<.02f)continue;
+     bool out=false;for(int k=0;k<3&&!out;++k)if(k!=axis)out=run.lo[k]-lamp[size_t(k)]>ahead+.01f||lamp[size_t(k)]-run.hi[k]>ahead+.01f;
+     if(!out){seen.push_back(&candidate);work+=run.count;}}
+    if(!moves){if(any&&work>room){room=0;break;}room-=std::min(room,work);any=true;lampFace[i]=uint8_t(face+1);}
     VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};begin.renderPass=shadowPass;begin.framebuffer=shadowFrames[i*6+size_t(face)];begin.renderArea.extent={ShadowSize,ShadowSize};begin.clearValueCount=1;begin.pClearValues=&clear;
     vkCmdBeginRenderPass(cmd,&begin,VK_SUBPASS_CONTENTS_INLINE);vkCmdSetViewport(cmd,0,1,&viewport);vkCmdSetScissor(cmd,0,1,&scissor);
     vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,shadowPipeline);
     static constexpr float faces[6][8]={{1,0,0,0,0,0,1,0},{-1,0,0,0,0,0,1,0},{0,1,0,0,0,0,1,0},{0,-1,0,0,0,0,1,0},{0,0,1,0,0,1,0,0},{0,0,-1,0,0,1,0,0}};
     float push[20]={lamp[0],lamp[1],lamp[2],lamp[3]};push[12]=lamp[8];push[13]=lamp[9];push[14]=lamp[10];push[15]=lamp[11];push[16]=std::cos(lamp[12]);push[17]=std::sin(lamp[12]);std::memcpy(push+4,faces[face],sizeof(faces[face]));vkCmdPushConstants(cmd,shadowLayout,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(push),push);
-    int axis=face/2;float sign=face%2?-1.f:1.f;const StaticCache* boundCache=nullptr;DrawMerger merger{cmd,shadowLayout,materials};
-    for(const auto&candidate:candidates){const auto&run=*candidate.run;
-     // Skip runs wholly behind this face.
-     if((sign>0?run.hi[axis]-lamp[size_t(axis)]:lamp[size_t(axis)]-run.lo[axis])<.02f)continue;
+    const StaticCache* boundCache=nullptr;DrawMerger merger{cmd,shadowLayout,materials};
+    for(const auto*one:seen){const auto&candidate=*one;const auto&run=*candidate.run;
      if(candidate.cache!=boundCache){merger.flush();boundCache=candidate.cache;VkDeviceSize offset=0;vkCmdBindVertexBuffers(cmd,0,1,&boundCache->buffer.handle,&offset);vkCmdBindIndexBuffer(cmd,boundCache->shadowIndices.handle,0,VK_INDEX_TYPE_UINT32);}
      merger.add(run);
     }
@@ -1205,6 +1218,7 @@ struct GpuRenderer::Impl {
      vkCmdBindVertexBuffers(cmd,0,1,&casterBuffers[size_t(frameIndex)].handle,&offset);vkCmdDraw(cmd,uint32_t(casters.size()),1,0,0);}
     vkCmdEndRenderPass(cmd);if(size_t(&entry-queue.data())>=live)++shadowFacesDrawn;   // (the ones that move are never finished: anybody waiting for that waits for ever)
    }
+   if(moves||lampFace[i]>=6){lampDirty[i]=0;lampFace[i]=0;}
   }
  }
  // The last finish()'s scene pass, for drawStatistics() (GpuRenderer.h DrawStat).
@@ -1922,6 +1936,7 @@ void GpuRenderer::begin(int width,int height){
  }
  m->makeTaaTargets(width,height);
 }
+bool GpuRenderer::models(bool on){return std::exchange(m->modelFaces,on);}
 void GpuRenderer::nextModule(){if(m->capturing)m->moduleBoundary=true;}
 std::uint64_t GpuRenderer::opaqueWallCandidates(const std::array<float,6>& box)const{
  // Clip depth to the far side of the wall. Between the clipped near and
@@ -2017,8 +2032,12 @@ bool GpuRenderer::cachePending(int slot,std::uint64_t key)const{auto found=m->pe
 // The CPU half of finishing a capture: it reads only the cache and the casting table, so a worker may run it.
 void GpuRenderer::Impl::sortStaticCache(StaticCache&cache,int slot,const std::unordered_map<std::uint64_t,bool>&casting,std::vector<uint32_t>&indices){
  std::vector<Vertex> sorted;std::vector<Impl::Batch> batches;
+ if(onStillFaces){std::vector<StillFace> faces;const auto at=[&](uint32_t i)->const Vertex&{const size_t page=i/PageVertices;return page<cache.pages.size()?cache.pages[page][i%PageVertices]:cache.vertices[i-cache.pages.size()*PageVertices];};
+  for(const auto& b:cache.batches){const auto solid=casting.find(b.material);if(b.actor||solid==casting.end()||!solid->second)continue;
+   for(uint32_t i=b.start;i+2<b.start+b.count;i+=3){StillFace f;f.material=b.material;f.model=b.front||slot>=WorldChunkCapacity;for(int k=0;k<3;++k){const auto& v=at(i+uint32_t(k));f.p[k]={v.position[0],v.position[1],v.position[2]};f.uv[k]={v.uv[0],v.uv[1]};f.normal={v.worldNormal[0],v.worldNormal[1],v.worldNormal[2]};}faces.push_back(f);}}
+  onStillFaces(slot,faces);}
  sorted.reserve(cache.pages.size()*PageVertices+cache.vertices.size());
- std::stable_sort(cache.batches.begin(),cache.batches.end(),[](const Impl::Batch&a,const Impl::Batch&b){return a.sortKey<b.sortKey;});
+ std::stable_sort(cache.batches.begin(),cache.batches.end(),[](const Impl::Batch&a,const Impl::Batch&b){return a.sortKey!=b.sortKey?a.sortKey<b.sortKey:a.front<b.front;});
  // Repeated modules on a regular axis share a vertex range. Compare *all*
  // vertex attributes so differing paint, ambient lighting, cut faces or UVs
  // keep their own draw. firstInstance encodes an axis and signed 1/4096 m
@@ -2057,7 +2076,7 @@ void GpuRenderer::Impl::sortStaticCache(StaticCache&cache,int slot,const std::un
    sorted.insert(sorted.end(),src.begin()+offset,src.begin()+offset+count);
    remaining-=count;cursor+=count;
   }
-  if(!batches.empty()&&batches.back().material==batch.material)batches.back().count+=batch.count;
+  if(!batches.empty()&&batches.back().material==batch.material&&batches.back().front==batch.front)batches.back().count+=batch.count;
   else {batch.firstRange=batch.endRange=uint32_t(cache.ranges.size());batches.push_back(batch);}
   auto& merged=batches.back();
   auto material=casting.find(batch.material);
@@ -2260,12 +2279,12 @@ void GpuRenderer::setLamps(const std::vector<std::array<float,16>>&given,bool en
   // A moving cab lamp or a streamed neighbour must not invalidate every
   // unchanged shadow slot. Reusing its exact source at the same atlas index
   // keeps nearby lighting steady while changed sources are redrawn.
-  std::vector<uint8_t> dirty(count,uint8_t(2));
+  std::vector<uint8_t> dirty(count,uint8_t(2)),face(count,uint8_t(0));
   if(enabled==m->pixelLighting)for(size_t i=0;i<count&&i<m->lamps.size()&&i<m->lampDirty.size();++i){
    bool same=true;for(size_t k=0;k<16;++k)if(k!=4&&input[i][k]!=m->lamps[i][k]){same=false;break;}
-   if(same)dirty[i]=m->lampDirty[i];
+   if(same){dirty[i]=m->lampDirty[i];if(i<m->lampFace.size())face[i]=m->lampFace[i];}
   }
-  m->lampKey=key;m->pixelLighting=enabled;m->lamps.assign(input.begin(),input.begin()+std::ptrdiff_t(count));m->lampDirty=std::move(dirty);m->lampPowers.assign(count,1.f);
+  m->lampKey=key;m->pixelLighting=enabled;m->lamps.assign(input.begin(),input.begin()+std::ptrdiff_t(count));m->lampDirty=std::move(dirty);m->lampFace=std::move(face);m->lampPowers.assign(count,1.f);
  if(enabled&&int(count)>m->shadowCapacity)m->createShadowAtlas(int((count+15)/16*16));
  // World-space grid; each cell keeps the 16 lamps that can light it most.
  Impl::LampHeader header{};header.flags[0]=enabled?1:0;header.flags[1]=detail;header.size[3]=int(count);
@@ -2583,7 +2602,7 @@ void GpuRenderer::submit(MeshVertex a,MeshVertex b,MeshVertex c,const SoftwareRe
   if(m->capturing&&m->plantSlot>=0)out.position[3]=2.f+float(m->plantSlot);
   target.push_back(out);
  }
- if(m->capturing){auto&batches=m->staticCaches.at(m->captureSlot).batches;const bool split=m->moduleBoundary;m->moduleBoundary=false;if(!split&&!batches.empty()&&!batches.back().clear&&batches.back().material==key)batches.back().count+=3;else batches.push_back({key,start,3,false,false,-1,sortKey});}
+ if(m->capturing){auto&batches=m->staticCaches.at(m->captureSlot).batches;const bool split=m->moduleBoundary;m->moduleBoundary=false;if(!split&&!batches.empty()&&!batches.back().clear&&batches.back().material==key&&batches.back().front==m->modelFaces)batches.back().count+=3;else {batches.push_back({key,start,3,false,false,-1,sortKey});batches.back().front=m->modelFaces;}}
  else if(!m->batches.empty()&&!m->batches.back().clear&&!m->batches.back().cache&&!m->batches.back().actor&&m->batches.back().material==key)m->batches.back().count+=3;else m->batches.push_back({key,start,3,false,false,-1,sortKey});
  if(dissolve>0&&!m->capturing)m->batches.back().loose=true;
 }
@@ -2679,6 +2698,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
  vkCmdBeginRenderPass(cmd,&pass,VK_SUBPASS_CONTENTS_INLINE);
  VkViewport viewport{0,0,float(m->sceneWidth()),float(m->sceneHeight()),0,1};VkRect2D scissor{{0,0},{m->sceneWidth(),m->sceneHeight()}};
  vkCmdSetViewport(cmd,0,1,&viewport);vkCmdSetScissor(cmd,0,1,&scissor);
+ VkViewport ahead=viewport;ahead.maxDepth=Impl::ModelsAhead;bool front=false;const auto stand=[&](bool f){if(f!=front){front=f;vkCmdSetViewport(cmd,0,1,f?&ahead:&viewport);}};
  VkDeviceSize offset=0;VkBuffer currentBuffer=VK_NULL_HANDLE;
  if(bytes){currentBuffer=vb.handle;vkCmdBindVertexBuffers(cmd,0,1,&currentBuffer,&offset);}
  m->rangeFrustum.set(m->viewState.data(),Projection::horizontal,m->taaJitter[0],m->taaJitter[1],m->vrMode);
@@ -2700,12 +2720,14 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
   b[1].oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;b[1].newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;b[1].srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;b[1].dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
   vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,0,nullptr,2,b);
   pass.renderPass=m->passBlended;vkCmdBeginRenderPass(cmd,&pass,VK_SUBPASS_CONTENTS_INLINE);
-  vkCmdSetViewport(cmd,0,1,&viewport);vkCmdSetScissor(cmd,0,1,&scissor);previous=VK_NULL_HANDLE;};
+  vkCmdSetViewport(cmd,0,1,&ahead);vkCmdSetScissor(cmd,0,1,&scissor);previous=VK_NULL_HANDLE;front=true;};
  // Water goes first: it does not blend, so it would paint over any spark already in front of it.
  auto flushTransparent=[&]{if(split&&!transparentDraws.empty())splitScene();if(wet)std::stable_partition(transparentDraws.begin(),transparentDraws.end(),[](const auto&d){return d.liquid;});for(const auto& draw:transparentDraws){if(currentBuffer!=draw.buffer){vkCmdBindVertexBuffers(cmd,0,1,&draw.buffer,&offset);currentBuffer=draw.buffer;++st[3];}auto pipeline=draw.additive?m->additive:draw.actor?m->actorTransparent:draw.liquid?(wet?m->water:m->liquid):m->transparent;if(previous!=pipeline){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);previous=pipeline;++st[2];}vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->pipelineLayout,0,1,&draw.material,0,nullptr);++st[0];++st[1];if(draw.actor){vkCmdDraw(cmd,3,draw.count,0,draw.start);st[6]+=draw.count;}else{vkCmdDraw(cmd,draw.count,1,draw.start,0);st[draw.cached?4:5]+=draw.count/3;}}transparentDraws.clear();};
  // The frame's opaque draws, worked out once and then played twice: depth alone, so that nothing behind a wall
  // is ever lit, then colour. Up to the first clear, that is: the hands come after it and have a depth range of their own.
- struct Call{VkBuffer buffer;VkDescriptorSet material;VkPipeline pipeline;uint32_t first,count,copies,step;std::uint8_t kind;bool laid;};
+ struct Call{VkBuffer buffer;VkDescriptorSet material;VkPipeline pipeline;uint32_t first,count,copies,step;std::uint8_t kind;bool laid,front;};
+ // A tray on a floor, a duct in its boxing, a mat, a skirting: a model and the building on exactly the same plane took turns, and
+ // there were hundreds of them. The building stands back by a hair, so the model wins. Every time, from everywhere.
  static thread_local std::vector<Call> calls;calls.clear();
  static const bool layDepth=!std::getenv("RM_NO_DEPTH_PASS");bool world=true;
  auto play=[&]{
@@ -2713,7 +2735,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
    // Neighbours in a buffer join up whatever they are made of: depth has no materials.
    VkBuffer buffer=VK_NULL_HANDLE;uint32_t first=0,count=0;auto flush=[&]{if(count){vkCmdDraw(cmd,count,1,first,0);++st[0];}count=0;};
    bool any=false;
-   for(const auto& c:calls){if(!c.laid)continue;
+   for(const auto& c:calls){if(!c.laid)continue;if(c.front!=front){flush();stand(c.front);}
     if(!any){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->depthOnly);previous=m->depthOnly;++st[2];any=true;}
     if(c.buffer!=buffer){flush();buffer=c.buffer;if(currentBuffer!=buffer){vkCmdBindVertexBuffers(cmd,0,1,&buffer,&offset);currentBuffer=buffer;++st[3];}}
     if(c.copies>1||c.step){flush();vkCmdDraw(cmd,c.count,c.copies,c.first,c.step);++st[0];continue;}
@@ -2721,7 +2743,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
     flush();first=c.first;count=c.count;}
    flush();}
   VkDescriptorSet material=VK_NULL_HANDLE;
-  for(const auto& c:calls){
+  for(const auto& c:calls){stand(c.front);
    if(currentBuffer!=c.buffer){vkCmdBindVertexBuffers(cmd,0,1,&c.buffer,&offset);currentBuffer=c.buffer;++st[3];}
    auto pipeline=c.laid&&world&&layDepth?(pools?m->opaqueLaidPool:m->opaqueLaid):pools&&c.pipeline==m->opaque?m->opaquePool:c.pipeline;
    if(pipeline!=previous){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);previous=pipeline;++st[2];}
@@ -2730,14 +2752,14 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
    if(c.kind==6)st[6]+=c.copies;else st[c.kind]+=c.copies*(c.count/3);}
   calls.clear();world=false;};
  for(auto&batch:m->batches){
-  if(batch.clear){play();flushTransparent();VkClearAttachment attachment{};attachment.aspectMask=VK_IMAGE_ASPECT_DEPTH_BIT;attachment.clearValue.depthStencil={1,0};VkClearRect rect{scissor,0,1};vkCmdClearAttachments(cmd,1,&attachment,1,&rect);continue;}
+  if(batch.clear){play();stand(true);flushTransparent();stand(false);VkClearAttachment attachment{};attachment.aspectMask=VK_IMAGE_ASPECT_DEPTH_BIT;attachment.clearValue.depthStencil={1,0};VkClearRect rect{scissor,0,1};vkCmdClearAttachments(cmd,1,&attachment,1,&rect);continue;}
   if(batch.cache){auto found=m->staticCaches.find(batch.cacheSlot);if(found==m->staticCaches.end()||!found->second.buffer.handle||m->cacheOutsideView(found->second.bounds))continue;
    // Cull a wholly covered rigid cache in the eye pass only. Its shadow
    // ranges, probe data and animated geometry keep their existing paths.
    if(found->second.rigid&&(m->rangeFrustum.outside(found->second.bounds)||m->behindWall(found->second.bounds)))continue;
    auto buffer=found->second.buffer.handle;++st[7];for(auto&cached:found->second.batches){auto*material=m->findMaterial(cached.material);if(!material)continue;auto&mat=*material;if(mat.transparent){transparentDraws.push_back({buffer,mat.set,cached.count,cached.start,false,mat.liquid,true});continue;}
    const auto pipeline=mat.additive?m->additive:m->opaque;const bool laid=mat.solid&&!cached.loose;
-   auto draw=[&](uint32_t first,uint32_t count,uint32_t copies,uint32_t step){calls.push_back({buffer,mat.set,pipeline,first,count,copies,step,4,laid});};
+   auto draw=[&](uint32_t first,uint32_t count,uint32_t copies,uint32_t step){calls.push_back({buffer,mat.set,pipeline,first,count,copies,step,4,laid,cached.front||batch.cacheSlot>=WorldChunkCapacity});};
    if(cached.firstRange==cached.endRange){draw(cached.start,cached.count,1,0);continue;}
    uint32_t first=0,count=0;
    auto flush=[&]{if(count)draw(first,count,1,0);count=0;};
@@ -2774,10 +2796,10 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
   auto*material=m->findMaterial(batch.material);if(!material)continue;auto&mat=*material;if(mat.transparent){transparentDraws.push_back({buffer,mat.set,batch.count,batch.start,batch.actor,mat.liquid});continue;}
   // A soft light card (a light shaft's) reads the room's depth: drawn with the blended cards, after the split.
   if(mat.additive&&mat.soft&&!batch.actor){transparentDraws.push_back({buffer,mat.set,batch.count,batch.start,false,false,false,true});continue;}
-  if(batch.actor)calls.push_back({buffer,mat.set,mat.additive?m->actorAdditive:m->actorOpaque,0,3,batch.count,batch.start,6,false});
-  else calls.push_back({buffer,mat.set,mat.additive?m->additive:m->opaque,batch.start,batch.count,1,0,5,mat.solid&&!batch.loose});
+  if(batch.actor)calls.push_back({buffer,mat.set,mat.additive?m->actorAdditive:m->actorOpaque,0,3,batch.count,batch.start,6,false,world});
+  else calls.push_back({buffer,mat.set,mat.additive?m->additive:m->opaque,batch.start,batch.count,1,0,5,mat.solid&&!batch.loose,world});
  }
- play();
+ play();stand(true);
  flushTransparent();vkCmdEndRenderPass(cmd);st[8]=Impl::shadowDrawCount-shadowDraws0;st[9]=(Impl::shadowIndexCount-shadowIndices0)/3;m->stamp(cmd,2);
  // Both of them, every frame. Forget taaRan and turning effects off shows you the last smoothed frame
  // for the rest of your life while the game carries on underneath, which is a hell of a way to die.
@@ -2888,7 +2910,8 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
   convertHdrPixels(static_cast<const uint16_t*>(m->readback.mapped),pixels);}
  else if(m->sceneFormat==VK_FORMAT_R32G32B32A32_SFLOAT){auto*source=static_cast<const float*>(m->readback.mapped);for(size_t i=0;i<pixels.size();++i)pixels[i]=displayPixel(source[i*4],source[i*4+1],source[i*4+2]);}
  else std::memcpy(pixels.data(),m->readback.mapped,pixels.size()*4);
- {auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};m->finishMs={ms(finishStart,recorded),ms(recorded,waited),ms(waited,std::chrono::steady_clock::now())};}
+ {auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};m->finishMs={ms(finishStart,recorded),ms(recorded,waited),ms(waited,std::chrono::steady_clock::now())};
+  perf::costs[perf::GpuRecord]+=m->finishMs[0];perf::costs[perf::GpuWait]+=m->finishMs[1];perf::costs[perf::GpuReadback]+=m->finishMs[2];}
  static const bool traceReadback=std::getenv("RM_READBACK_TRACE")!=nullptr;
  if(traceReadback){
   static std::ofstream csv("readback-times.csv");

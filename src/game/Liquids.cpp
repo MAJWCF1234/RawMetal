@@ -161,9 +161,7 @@ void Game::registerLiquidSave(){
    for(int k=0;k<n;++k){int level=0,count=0;in(level,count);if(level<0||level>=g.chunkCount())throw std::runtime_error("invalid liquid chunk");auto& list=g.m_chunks[size_t(level)].clutter;if(count<1||size_t(count)>list.size())throw std::runtime_error("invalid liquid count");
     for(int j=0;j<count;++j){int index=0,kind=0;liquid::State L;in(index,kind,L.level,L.normal.x,L.normal.y,L.normal.z,L.plane,L.holed);if(L.holed)in(L.hole.x,L.hole.y,L.hole.z);
      if(index<0||size_t(index)>=list.size()||kind<0||kind>3||!(L.level>=0&&L.level<=1))throw std::runtime_error("invalid liquid");
-     L.kind=liquid::Kind(kind);const float nl=std::sqrt(L.normal.x*L.normal.x+L.normal.y*L.normal.y+L.normal.z*L.normal.z);L.normal=nl>.5f?L.normal*(1/nl):Point3{0,0,1};list[size_t(index)].liquid=L;}}
-   // (A save from before they worked: they are all full. Lucky.)
-   for(int level=0;level<g.chunkCount();++level)for(auto& c:g.m_chunks[size_t(level)].clutter)if(c.model==model::med_extinguisher&&!c.liquid.charged())g.seedLiquid(c);},
+     L.kind=liquid::Kind(kind);const float nl=std::sqrt(L.normal.x*L.normal.x+L.normal.y*L.normal.y+L.normal.z*L.normal.z);L.normal=nl>.5f?L.normal*(1/nl):Point3{0,0,1};list[size_t(index)].liquid=L;}}},
   .absent=[](Game& g){for(int level=0;level<g.chunkCount();++level)for(auto& c:g.m_chunks[size_t(level)].clutter)if(!c.liquid.holds()&&!c.liquid.charged())g.seedLiquid(c);}});
 }
 namespace {const bool liquidSave=[]{Game::registerLiquidSave();return true;}();}

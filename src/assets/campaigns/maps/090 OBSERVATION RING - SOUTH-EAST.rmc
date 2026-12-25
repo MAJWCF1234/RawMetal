@@ -494,6 +494,7 @@ DIALOGUE|0|rg_eng_nine|NIGHT ENGINEER|Their sergeant says anyone from below is e
 DIALOGUE_REPLY|0|rg_eng_nine|Back.|rg_eng_hello||1|||
 HAZARD|0|0|0|0|5|5|-21|-14|40||||2.7|0.6|1.8000001
 HAZARD|0|7|0|0|7|7|-28|-13|0
+HAZARD|0|2|0|0|24|24|-28.5|-26.5|400
 EMITTER|0|22.3|22.2|-11.115999|0.15|0.08|1.6|0.16666667|0.1|0.70000005|22|1|0.45
 PICKUP|0|2|21.8|17|-12
 PICKUP|0|10|19.05|19.09|-11.220|item=field_meal

@@ -256,6 +256,12 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
   }
   }
  }
+ // Excuse me. People who mean you no harm used to stand in a corridor like a filing cabinet, and you jumped on the spot in
+ // front of them until they remembered somewhere to be. Lean on one (any player) and he steps out of your line.
+ if(grounded&&config.mode!=ActorAiMode::Scripted&&m_talk.actor!=int(actor)&&pose.clip!=4&&!get("guard_danger_ms")&&!factionsHostile(npcFaction(track),AiFaction::Player)&&(config.mode!=ActorAiMode::Guard||guardState(actor)!=GuardState::Alert))   // wondering about a noise is no reason to be a door
+  if(Vec2 ways[3];leanedOnBy(level,pose.position,pose.z,height,.52f,ways))
+   for(const Vec2 way:ways){float feet=pose.z;const auto next=pose.position+way*(1.6f*dt);
+    if(friendlyWalkSegment(level,pose.position,pose.z,pose.position+way*.12f,height)&&friendlyWalkSegment(level,pose.position,pose.z,next,height,&feet)){pose.position=next;pose.z=feet;break;}}
  float support=friendlySupportAt(level,pose.position,pose.z+(grounded?.265f:.01f));
  if(grounded&&pose.z>support+.03f){if(pose.z-support<=.24f&&friendlyBodyFits(level,pose.position,support,height))pose.z=support;else grounded=false;}
  if(!grounded){float previousZ=pose.z;vv-=14.f*dt;pose.z+=vv*dt;support=friendlySupportAt(level,pose.position,std::max(previousZ,pose.z)+.265f);
@@ -416,6 +422,11 @@ bool Game::testFriendlyAI(){
   check(length(pose.position-g.player().pos)<2.4f&&length(pose.position-g.player().pos)>1.2f,"Escort follows and stops outside the player hull at both frame rates");
   Game restored(g.m_customCampaigns.back());check(restored.decodeSave(g.encodeSave())&&length(restored.world().actorPose(0).position-pose.position)<.002f,"Save restores autonomous NPC position without timeline reset");
  }
+ {auto g=scene(ActorAiMode::Civilian);const auto was=g.world().actorPose(0);g.m_player.pos=was.position+Vec2{.42f,.03f};g.m_player.z=was.z;g.m_player.angle=kPi;tick(g,30,1.f/60);
+  check(length(g.world().actorPose(0).position-was.position)<.001f,"Standing next to somebody does not move him");
+  float took=0;for(int i=0;i<180&&g.m_player.pos.x>was.position.x-.8f;++i){const auto before=g.m_player.pos;g.tryMove({-1.5f/60,0});g.m_propPushAttempt=lengthSq(g.m_player.pos-before)<1e-7f;tick(g,1,1.f/60);took=float(i+1)/60;}
+  report<<"past him in "<<took<<" s, he stands at "<<g.world().actorPose(0).position.x<<','<<g.world().actorPose(0).position.y<<'\n';
+  check(g.m_player.pos.x<=was.position.x-.8f&&took<2.5f,"A player who walks straight at somebody friendly gets past him");}
  {auto g=scene(ActorAiMode::Civilian);tick(g,60,1.f/60);check(length(g.world().actorPose(0).position-Vec2{6.5f,6.5f})<.001f,"Civilian waits until asked to follow");
   g.m_player.pos={7.5f,6.5f};g.m_player.angle=kPi;InputState use{};use.use=true;g.updateInteraction(use,.01f);g.updateInteraction({},.01f);g.m_player.pos={12.5f,6.5f};tick(g,240,1.f/60);
   check(g.world().actorPose(0).position.x>8.5f,"PC use command enables civilian following");
