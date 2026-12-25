@@ -513,7 +513,7 @@
       require(p.fromCeiling?about(f[4],creationCeiling()-p.lift,.01f):about(f[4],p.lift,.01f),"The "+utf8(p.name)+" preset did not leave at its height");
       placed.push_back(doc.records("EMITTER",0).back());}
     require(validateDocument(),"The engine refused the presets: "+utf8(notice));
-    passed.push_back("Emitter tool: all "+std::to_string(EmitterPresetCount)+" presets (steam leak and jet, smoke column, spark shower, dust motes, drips, spray, fire, toxic pool, ceiling grit, arc glow, old plume) placed by plan clicks with their kit helpers' numbers, one Undo each, engine-valid");
+    passed.push_back("Emitter tool: all "+std::to_string(EmitterPresetCount)+" presets (steam leak and jet, smoke column, spark shower, dust motes, drips, spray, fire, toxic pool, ceiling grit, arc glow, draught, extractor, old plume) placed by plan clicks with their kit helpers' numbers, one Undo each, engine-valid");
 
     // ---- A picked emitter: What, Restyle, Points, Strength, R, its switch and timed window, one Undo each.
     tool=0;auto jet=[&]{return doc.records("EMITTER",0)[1];};selectRecord(int(jet()));layout();

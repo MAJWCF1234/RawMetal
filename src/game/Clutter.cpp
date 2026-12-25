@@ -124,6 +124,7 @@ bool Game::damageClutter(int level,size_t index,float amount,Point3 at,Point3 di
  if(m_netPropsRemote&&!m_netPropApply&&c.netId&&c.netId!=Clutter::NetDebris){if(!m_propSimulating)m_netPropIntents.push_back({1,level,c.netId,at,direction,amount});return false;}
  // A bottle holding liquid takes its first round as a hole it leaks from (Liquids.h); the next breaks it.
  if(level==m_level&&c.liquid.holds()&&!c.liquid.holed&&amount<60){holeLiquid(c,at);return false;}
+ if(sprays(c)&&amount>6)burstExtinguisher(level,c);   // (it is a steel bottle under pressure, what did he think)
  if(amount>4&&amount<60)dentProp(level,index,at,direction,amount*2.2f,.115f);   // a round: small and sharp. (A blast has its own say, by its push.)
  c.damage+=std::max(0.f,amount);float health=c.traits&&c.traits->health>=0?c.traits->health:propTraits(c.model).health;if(c.traits&&c.traits->breakable>0&&health<=0)health=20;if(health>0&&c.damage>=health){breakClutter(level,index,direction);return true;}return false;}
 void Game::seedClutter(){
@@ -136,13 +137,16 @@ void Game::seedClutter(){
   if(c.model>=0){c.authored=true;c.home=c.pos+chunkOffset(m_level);c.homeZ=spawn.z==-999?c.z:spawn.z;auto e=c.extent();float support=-100;
    for(auto offset:c.footprintOffsets()){float x=offset.x,y=offset.y;float z=m_world.supportBelow(c.pos.x+x,c.pos.y+y,c.z+.05f,true);for(const auto&other:m_clutter){auto oe=other.extent();if(other.broken)continue;if(other.model>=0){if(other.footprintContains(c.pos+Vec2{x,y}))z=std::max(z,containers::supportAt(other,c.pos+Vec2{x,y},c.z+.005f));}else if(std::fabs(c.pos.x+x-other.pos.x)<=oe[0]&&std::fabs(c.pos.y+y-other.pos.y)<=oe[1]&&other.z+other.supportHeight()<=c.z+.03f)z=std::max(z,other.z+other.supportHeight());}support=std::max(support,z);}
    if(c.z-support>=-.025f&&c.z-support<=.03f){c.z=support;c.sleeping=true;}
+   else if(c.model==model::med_extinguisher&&c.z-support>.2f)c.hung=c.sleeping=true;
   }
   seedLiquid(c);seedHeat(c);c.netId=(std::uint32_t(m_level+1)<<16)|std::uint32_t(m_clutter.size()+1);m_clutter.push_back(c);
  }
  containers::settleAuthored(m_clutter);m_softPads.clear();refreshPinnedClutter();
 }
 void Game::refreshPinnedClutter(){
- auto pin=[&](std::vector<Clutter>& list){for(auto& c:list)if(c.traits){const auto& t=*c.traits;
+ for(int level=0;level<chunkCount();++level)for(auto& c:level==m_level?m_clutter:m_chunks[level].clutter)if(c.hung){
+  const bool there=!c.broken&&c.netHolder<0&&length(c.pos+chunkOffset(level)-c.home)<.03f&&std::fabs(c.z-c.homeZ)<.03f;c.hung=c.pinned=there;if(!there){c.sleeping=false;c.restTime=0;}else{c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;}}
+ auto pin=[&](std::vector<Clutter>& list){for(auto& c:list)if(c.traits&&!c.hung){const auto& t=*c.traits;
   const bool was=c.pinned;c.pinned=t.anchored>0||(t.frozenState&&isEntityProperty(t.frozenState)?entityPropertyInt(t.frozenState)!=0:t.frozen>0)||c.seated;
   if(c.pinned){c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;c.projectile=false;}else if(was){c.sleeping=false;c.restTime=0;}}};
  pin(m_clutter);for(int level=0;level<chunkCount();++level)if(level!=m_level)pin(m_chunks[level].clutter);
@@ -150,12 +154,35 @@ void Game::refreshPinnedClutter(){
 float Game::clutterPathFraction(Point3 from,Point3 to,Point3&normal)const{
  float nearest=1;auto origin=chunkOffset(m_level);for(int level=0;level<chunkCount();++level){auto shift=origin-chunkOffset(level);Point3 offset{shift.x,shift.y,0},n;auto local=from+offset,end=to+offset;if(rayBoxFraction(local,end-local,{0,0,-1000},{24,24,1000})>=1)continue;float t=chunkResident(level)?(level==m_level?m_world:m_chunks[level].world).shotFraction(local,end,n):rayBoxFraction(local,end-local,{0,0,-1000},{24,24,1000},&n);if(t<nearest){nearest=t;normal=n;}}return nearest;
 }
+// The loose thing under the crosshair, near enough to take. Boxes with things in them are nearbyClutter's business.
+int Game::lookedAtClutter()const{
+ if(m_vrInputActive||holdingClutter())return -1;
+ const float pitch=m_player.pitch/140.f,flat=std::cos(pitch);const Point3 eye{m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye},way{std::cos(m_player.angle)*flat,std::sin(m_player.angle)*flat,std::sin(pitch)};
+ int best=-1;float nearest=2.3f;const float tall=std::max(1.2f,m_player.hullHeight()+.3f);
+ for(int i=0;i<int(m_clutter.size());++i){const auto& c=m_clutter[i];if(c.broken||(c.pinned&&!c.seated&&!c.hung)||length(c.pos-m_player.pos)>=1.5f||std::fabs(c.z-m_player.z)>=tall||c.mass()>25)continue;
+  const auto e=c.extent();const float lo[3]{c.pos.x-e[0]-.04f,c.pos.y-e[1]-.04f,c.z-.04f},hi[3]{c.pos.x+e[0]+.04f,c.pos.y+e[1]+.04f,c.z+c.height()+.04f},from[3]{eye.x,eye.y,eye.z},to[3]{way.x,way.y,way.z};
+  float in=0,out=nearest;for(int k=0;k<3&&in<=out;++k){if(std::fabs(to[k])<1e-5f){if(from[k]<lo[k]||from[k]>hi[k])out=-1;continue;}float t0=(lo[k]-from[k])/to[k],t1=(hi[k]-from[k])/to[k];if(t0>t1)std::swap(t0,t1);in=std::max(in,t0);out=std::min(out,t1);}
+  if(in>out)continue;bool boxed=false;for(const auto& box:m_clutter)if(containers::holds(box,c)||containers::holds(c,box)){boxed=true;break;}
+  Point3 n;if(boxed||clutterPathFraction(eye,{c.pos.x,c.pos.y,c.z+c.height()*.5f},n)<.999f)continue;best=i;nearest=in;}
+ return best;
+}
+// E takes what you are looking at. A door, a locker or somebody standing by used to take the key first, and a robot's leg
+// dropped in a doorway stayed there for good.
+bool Game::clutterComesFirst()const{
+ const int item=lookedAtClutter();if(item<0)return false;const auto& c=m_clutter[size_t(item)];
+ if(const int board=nearbyTerminal();board>=0){const auto& t=m_world.terminals()[size_t(board)];const float pitch=m_player.pitch/140.f,base=t.z+m_world.floorHeight(t.position.x,t.position.y);
+  const Vec2 d=t.position-m_player.pos;const float away=length(d),z=m_player.z+m_player.eye+std::tan(pitch)*away,face=base+(t.paper()?(t.taped?0.f:t.surface>=0?t.surface:.8f):.9f);
+  const float side=std::fabs(d.x*std::sin(m_player.angle)-d.y*std::cos(m_player.angle));if(std::hypot(side,z-face)<.5f)return false;}
+ if(const int who=nearbyTalker();who>=0){const auto& n=m_friendlyActors[size_t(who)];if(length(n.pose.position-m_player.pos)<length(c.pos-m_player.pos))return false;}
+ return true;
+}
 int Game::nearbyClutter(int grabHand)const{
  auto visible=[&](const Clutter&c){Point3 n;return clutterPathFraction({m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye},{c.pos.x,c.pos.y,c.z+c.height()*.5f},n)>=.999f;};
- if(m_vrInputActive){int best=-1;float reach=.6f*.6f;for(int i=0;i<int(m_clutter.size());++i)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){const auto&c=m_clutter[i];auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(!c.broken&&(!c.pinned||c.seated)&&distance<reach&&visible(c)){best=i;reach=distance;}}return best;}   // (a bolted-down prop is no more taken by a VR hand than by the desktop's)
+ if(m_vrInputActive){int best=-1;float reach=.6f*.6f;for(int i=0;i<int(m_clutter.size());++i)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){const auto&c=m_clutter[i];auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(!c.broken&&(!c.pinned||c.seated||c.hung)&&distance<reach&&visible(c)){best=i;reach=distance;}}return best;}   // (a bolted-down prop is no more taken by a VR hand than by the desktop's)
+ if(grabHand<0)if(const int look=lookedAtClutter();look>=0)return look;
  int best=-1;float distance=1.5f,verticalReach=std::max(1.2f,m_player.hullHeight()+.3f);Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)};
  for(int i=0;i<int(m_clutter.size());++i){auto&c=m_clutter[i];auto delta=c.pos-m_player.pos;float d=length(delta);
-  if(!c.broken&&(!c.pinned||c.seated)&&d<distance&&dot(delta,forward)>d*.5f&&std::fabs(c.z-m_player.z)<verticalReach){
+  if(!c.broken&&(!c.pinned||c.seated||c.hung)&&d<distance&&dot(delta,forward)>d*.5f&&std::fabs(c.z-m_player.z)<verticalReach){
    // What lies in a container is taken out when the look goes into its opening; otherwise the hand finds the container.
    for(const auto&box:m_clutter)if(containers::holds(box,c)){const float rim=box.z+containers::inner(box).rim,eye=m_player.z+m_player.eye,down=-std::sin(m_player.pitch/140.f);
     const Vec2 aim=m_player.pos+forward*(down>.05f?std::max(0.f,eye-rim)/down*std::cos(m_player.pitch/140.f):99.f);if(!containers::overInner(box,aim))d+=.35f;break;}
@@ -354,7 +381,7 @@ void Game::updateClutter(const InputState&input,float dt){
   if(c.model>=0&&!fit(1)){float lo=0,hi=1;for(int i=0;i<8;++i){float mid=(lo+hi)*.5f;if(fit(mid))lo=mid;else hi=mid;}target=m_player.pos+(target-m_player.pos)*lo;height=eye.z+(height-eye.z)*lo;clear&=lo>.1f;}
   local=target;const auto&finalWorld=worldAt(local);
   if(clear&&finalWorld.fits(local.x,local.y,height,c.height(),true,true)){
-   c.pos=target;c.z=height;
+   c.pos=target;c.z=height;m_carryLost=0;
    // Heavy carried props sweep living bodies along the hand path; a wall-pinned
    // body stops the prop at the last clear pose instead of tunneling through.
    if(c.model>=0&&c.mass()>=8){pushBodiesFromCarried(c,previous);if(!m_vrInputActive)m_carryYawOffset=wrapAngle(c.yaw-m_player.angle);}
@@ -367,13 +394,21 @@ void Game::updateClutter(const InputState&input,float dt){
    }
    c.velocity={};c.vz=c.pitchSpeed=c.rollSpeed=c.spin=0;
   }
-  else{c.yaw=previous.yaw;c.pitch=previous.pitch;c.roll=previous.roll;c.orient=previous.orient;c.orientEuler=previous.orientEuler;m_carryYawOffset=oldOffset;m_heldClutter=-1;m_carryClutter=-1;m_vrHoldSet=false;c.projectile=false;}
+  else{c.yaw=previous.yaw;c.pitch=previous.pitch;c.roll=previous.roll;c.orient=previous.orient;c.orientEuler=previous.orientEuler;m_carryYawOffset=oldOffset;
+   // Nowhere to put it this frame: a door frame, a tight corner. It hangs where it
+   // was and catches up. It used to hit the floor at once, and nobody got a robot's head through three doorways that way. A hand the headset has lost still lets go.
+   m_carryLost+=dt;c.velocity={};c.vz=c.pitchSpeed=c.rollSpeed=c.spin=0;
+   if(m_carryLost>.7f||(m_vrInputActive&&!m_vrHandValid[m_vrCarryHand])||length(c.pos-m_player.pos)>2.4f){m_heldClutter=-1;m_carryClutter=-1;m_vrHoldSet=false;c.projectile=false;m_carryLost=0;}}
   // Desktop: fire tosses it along the look (with a little lift). VR punts below.
-  if(holdingClutter()&&!input.vrTracked&&input.fire&&!m_previousFire&&!m_suppressFire)puntHeld({forward.x*std::cos(pitch),forward.y*std::cos(pitch),std::sin(pitch)},2.f);
+  // (An extinguisher does what it is for. Empty, it does what everything else does.)
+  if(holdingClutter()&&!input.vrTracked&&input.fire&&!m_suppressFire&&sprays(m_clutter[size_t(m_heldClutter)])){auto& e=m_clutter[size_t(m_heldClutter)];e.spraying=.12f;e.sprayWay={forward.x*std::cos(pitch),forward.y*std::cos(pitch),std::sin(pitch)};}
+  else if(holdingClutter()&&!input.vrTracked&&input.fire&&!m_previousFire&&!m_suppressFire)puntHeld({forward.x*std::cos(pitch),forward.y*std::cos(pitch),std::sin(pitch)},2.f);
  }
  // VR: a trigger pulled on a hand that holds the prop, or on the gun hand with no gun drawn, punts it along the
  // holding hand's pointing (both hands': their mean). With a gun drawn its trigger fires (Game::update) and leaves it.
- if(heldBefore&&holdingClutter()&&input.vrTracked&&m_vrInputActive&&!m_suppressFire){bool punt=false;
+ if(heldBefore&&holdingClutter()&&input.vrTracked&&m_vrInputActive&&!m_suppressFire&&sprays(m_clutter[size_t(m_heldClutter)])){
+  if(input.vrTrigger[size_t(m_vrCarryHand)]||(m_vrSecondHand>=0&&input.vrTrigger[size_t(m_vrSecondHand)])){auto& e=m_clutter[size_t(m_heldClutter)];e.spraying=.12f;e.sprayWay=m_vrHandDirection[size_t(m_vrCarryHand)];}}
+ else if(heldBefore&&holdingClutter()&&input.vrTracked&&m_vrInputActive&&!m_suppressFire){bool punt=false;
   for(int hand=0;hand<2;++hand)if(input.vrTrigger[size_t(hand)]&&!m_previousVrTrigger[size_t(hand)])punt|=hand==m_vrCarryHand||hand==m_vrSecondHand||(hand==1&&!(m_weaponEquipped&&!unarmed()));
   if(punt){Point3 d=m_vrHandDirection[size_t(m_vrCarryHand)];if(m_vrSecondHand>=0)d=d+m_vrHandDirection[size_t(m_vrSecondHand)];puntHeld(d,0);}}
  m_previousVrTrigger=input.vrTrigger;
@@ -394,6 +429,7 @@ void Game::updateClutter(const InputState&input,float dt){
  for(int level=0;level<chunkCount();++level)if(chunkResident(level))updateLeads(level,dt);
  updateElectricity(dt);
  updateHeat(dt);
+ updateSmoke(dt);
 }
 int Game::leadProp(int level,const Lead& lead,int hint)const{
  const auto&w=chunkWorld(level);if(lead.prop<0||lead.prop>=int(w.clutterSpawns().size()))return -1;
@@ -780,6 +816,12 @@ bool Game::testProps(){
  {Game carry(regression::campaign(regression::room()));carry.m_player.pos={6,6};carry.m_player.angle=0;Clutter c;c.kind=7;c.model=model::crt_monitor;c.dims={.42f,.4f,.38f};c.pos={7,6};c.z=.75f;carry.m_clutter={c};check(carry.interactClutter()&&carry.holdingClutter(),"11 kg monitor can be lifted");InputState fire;fire.fire=true;carry.updateClutter(fire,1.f/120);check(!carry.holdingClutter()&&length(carry.m_clutter[0].velocity)<5,"11 kg monitor throw is under 5 m/s");c.model=0;c.dims={1,1,1};carry.m_clutter={c};carry.m_heldClutter=-1;check(!carry.interactClutter()&&!carry.holdingClutter()&&carry.m_clutter[0].mass()==30,"30 kg uncurated box cannot be lifted");}
  {auto neighbour=regression::room();neighbour->definition.origin={24,0};neighbour->layers[0].rows[10][10]='B';auto multi=regression::campaign(regression::room());multi->maps.push_back(neighbour);Game n(multi);n.ensureChunk(1);Clutter c;c.kind=7;c.model=model::keyboard;c.dims={.45f,.16f,.03f};c.pos={10,10};c.z=2;n.m_chunks[1].clutter={c};n.detonateBarrel(1,10,10);for(int i=0;i<600;++i)n.updateClutter({},1.f/120);check(n.m_chunks[1].clutter.size()==7&&std::all_of(n.m_chunks[1].clutter.begin(),n.m_chunks[1].clutter.end(),[](const Clutter&v){return v.sleeping&&v.z<.02f;}),"resident neighbour prop and actual barrel debris land and sleep");
  check(std::all_of(n.m_chunks[1].clutter.begin()+1,n.m_chunks[1].clutter.end(),[](const Clutter&v){return v.kind==6&&v.shardOf==ShardOf::Barrel&&v.model<0;}),"a barrel is torn into pieces of its own hull, not unrelated junk");}
+ // A thing dropped at the foot of a shut door. Look at it and E picks it up; look at the door and E is the door's.
+ {auto m=regression::room();Door d{7,9,8};d.swinging=true;m->doors.push_back(d);Game g(regression::campaign(m));g.m_player.pos={8,7};g.m_player.angle=kPi*.5f;
+  Clutter c;c.kind=7;c.model=model::crt_monitor;c.dims={.3f,.3f,.3f};c.pos={8,7.6f};c.z=0;g.m_clutter={c};
+  check(g.nearbyInteractionDoor()==0&&!g.clutterComesFirst(),"looking straight at a door, E is the door's");
+  g.m_player.pitch=-140*std::atan2(g.m_player.eye-.15f,.6f);check(g.clutterComesFirst()&&g.lookedAtClutter()==0,"looking down at a thing by a door, E is the thing's");
+  g.m_enemies.clear();InputState use;use.use=true;g.update(use,1.f/120);check(g.holdingClutter()&&!g.m_world.doors()[0].opening,"what lies at the foot of a door can be picked up");}
  {Game carry(regression::campaign(regression::room()));carry.m_player.pos={6,6};carry.m_player.angle=0;
   Clutter c;c.kind=7;c.model=model::crt_monitor;c.dims={.42f,.4f,.38f};c.pos={7,6};c.z=.75f;carry.m_clutter={c};
   check(carry.interactClutter(),"carry controls fixture grabs monitor");carry.update({},1.f/120);
@@ -839,18 +881,20 @@ bool Game::testProps(){
  report<<(ok?"ALL PASSED props":"FAILED props")<<'\n';return ok;
 }
 bool Game::testClutter(){
+ const auto no=[](int line){std::ofstream("clutter-test.txt")<<"FAIL Clutter.cpp line "<<line<<"\n";return false;};   // it used to fail and keep the reason to itself
+ 
  {auto vr=validationScene(Enemy::Kind::Huntsman);vr.m_clutter={{{4.2f,4.5f},{},.56f}};vr.m_clutter[0].kind=2;
   vr.setVrHand(0,{4.2f,4.5f,.7f},{1,0,0},true);vr.setVrHand(1,{}, {},false);
-  if(!vr.interactClutter()||!vr.holdingClutter())return false;vr.updateClutter({},.01f);
-  if(!vr.holdingClutter()||std::fabs(vr.m_clutter[0].pos.x-4.2f)>.001f||std::fabs(vr.m_clutter[0].z+vr.m_clutter[0].height()*.5f-.7f)>.001f)return false;
-  vr.setVrHand(0,{}, {},false);vr.updateClutter({},.01f);if(vr.holdingClutter())return false;
+  if(!vr.interactClutter()||!vr.holdingClutter())return no(__LINE__);vr.updateClutter({},.01f);
+  if(!vr.holdingClutter()||std::fabs(vr.m_clutter[0].pos.x-4.2f)>.001f||std::fabs(vr.m_clutter[0].z+vr.m_clutter[0].height()*.5f-.7f)>.001f)return no(__LINE__);
+  vr.setVrHand(0,{}, {},false);vr.updateClutter({},.01f);if(vr.holdingClutter())return no(__LINE__);
   auto pose=vr.m_player;int ammo=pose.pool(WeaponId::Shotgun).total;vr.m_enemies[0].pos={5.2f,4.5f};vr.setVrAim({3.8f,4.5f,.6f},{1,0,0},true);vr.shoot();
-  if(vr.m_enemies[0].hp!=76||vr.m_player.pool(WeaponId::Shotgun).total!=ammo-1||vr.m_player.pos.x!=pose.pos.x||vr.m_player.z!=pose.z||vr.m_player.angle!=pose.angle||vr.m_player.pitch!=pose.pitch)return false;
+  if(vr.m_enemies[0].hp!=76||vr.m_player.pool(WeaponId::Shotgun).total!=ammo-1||vr.m_player.pos.x!=pose.pos.x||vr.m_player.z!=pose.z||vr.m_player.angle!=pose.angle||vr.m_player.pitch!=pose.pitch)return no(__LINE__);
  }
  {auto grab=validationScene(Enemy::Kind::Huntsman);grab.m_enemies.clear();grab.m_clutter={{{4.2f,4.5f},{},.56f}};grab.m_clutter[0].kind=2;grab.setVrHand(0,{4.2f,4.5f,.7f},{1,0,0},true);grab.setVrHand(1,{2.5f,4.5f,1.f},{1,0,0},true);
-  InputState grip{};grip.vrTracked=true;grip.vrGrip[1]=true;grab.updateInteraction(grip,.01f);if(grab.holdingClutter())return false;
-  grip.vrGrip[0]=true;grab.updateInteraction(grip,.01f);if(!grab.holdingClutter()||grab.m_vrCarryHand!=0)return false;grab.updateInteraction(grip,.01f);if(!grab.holdingClutter())return false;
-  grab.setVrHand(0,{4.2f,4.5f,.7f},{1,0,0},true,{2,1,3});grip.vrGrip[0]=false;grab.updateInteraction(grip,.01f);if(grab.holdingClutter()||grab.m_clutter[0].velocity.x!=2||grab.m_clutter[0].vz!=3)return false;
+  InputState grip{};grip.vrTracked=true;grip.vrGrip[1]=true;grab.updateInteraction(grip,.01f);if(grab.holdingClutter())return no(__LINE__);
+  grip.vrGrip[0]=true;grab.updateInteraction(grip,.01f);if(!grab.holdingClutter()||grab.m_vrCarryHand!=0)return no(__LINE__);grab.updateInteraction(grip,.01f);if(!grab.holdingClutter())return no(__LINE__);
+  grab.setVrHand(0,{4.2f,4.5f,.7f},{1,0,0},true,{2,1,3});grip.vrGrip[0]=false;grab.updateInteraction(grip,.01f);if(grab.holdingClutter()||grab.m_clutter[0].velocity.x!=2||grab.m_clutter[0].vz!=3)return no(__LINE__);
  }
  // All carryable shapes follow eye height and pitch rather than a feet-level
  // cap. Check both player stances and rotated bounds.
@@ -861,64 +905,64 @@ bool Game::testClutter(){
   held.m_clutter={item};held.m_heldClutter=0;held.updateClutter({},1.f/120);
   const auto&c=held.m_clutter[0];float angle=pitch/140.f;
   if(!held.holdingClutter()||std::fabs(length(c.pos-held.m_player.pos)-.9f*std::cos(angle))>.001f||
-     std::fabs(c.z+c.height()*.5f-held.m_player.z-held.m_player.eye-.9f*std::sin(angle))>.001f)return false;
+     std::fabs(c.z+c.height()*.5f-held.m_player.z-held.m_player.eye-.9f*std::sin(angle))>.001f)return no(__LINE__);
  }
  {Game source;source.m_clutter.clear();Clutter shard;shard.kind=6;shard.pos={4,4};shard.z=source.world().floorHeight(4,4);source.m_clutter.push_back(shard);Game restored;
-  if(shard.impactSound()!=Sound::JunkSoft||shard.size()[0]<=shard.size()[1]||!restored.decodeSave(source.encodeSave())||std::count_if(restored.clutter().begin(),restored.clutter().end(),[](const Clutter&c){return c.kind==6;})!=1)return false;   // the map's own props come back beside it
+  if(shard.impactSound()!=Sound::JunkSoft||shard.size()[0]<=shard.size()[1]||!restored.decodeSave(source.encodeSave())||std::count_if(restored.clutter().begin(),restored.clutter().end(),[](const Clutter&c){return c.kind==6;})!=1)return no(__LINE__);   // the map's own props come back beside it
  }
  {Game legacy;legacy.m_clutter.clear();for(int kind=0;kind<4;++kind){Clutter old;old.kind=kind;old.pos={4,4};old.z=legacy.world().floorHeight(4,4);legacy.m_clutter.push_back(old);}Game restored;
-  if(!restored.decodeSave(legacy.encodeSave())||std::count_if(restored.clutter().begin(),restored.clutter().end(),[](const Clutter&c){return c.model<0;})!=4)return false;
-  for(const auto&item:restored.clutter())if(item.model<0&&(item.kind!=6||item.sleeping))return false;   // the map's own props come back beside them
+  if(!restored.decodeSave(legacy.encodeSave())||std::count_if(restored.clutter().begin(),restored.clutter().end(),[](const Clutter&c){return c.model<0;})!=4)return no(__LINE__);
+  for(const auto&item:restored.clutter())if(item.model<0&&(item.kind!=6||item.sleeping))return no(__LINE__);   // the map's own props come back beside them
  }
  {auto g=mapInspection({21.55f,21.46f},kPi*.5f,0,5,true,-9,true);g.m_clutter.clear();
   Clutter bottle;bottle.kind=2;bottle.pos={21.55f,21.8f};bottle.z=-8.3f;g.m_clutter.push_back(bottle);g.m_heldClutter=0;
   g.updateClutter({},1.f/120);
-  if(!g.holdingClutter()||g.m_clutter[0].pos.y<22.32f||g.m_clutter[0].z<-7.95f)return false;
+  if(!g.holdingClutter()||g.m_clutter[0].pos.y<22.32f||g.m_clutter[0].z<-7.95f)return no(__LINE__);
   InputState use{};use.use=true;g.update(use,1.f/120);
-  if(g.holdingClutter())return false;
+  if(g.holdingClutter())return no(__LINE__);
   for(int i=0;i<300;++i)g.update({},1.f/120);
   float tier=g.world().floorHeight(21.55f,22.56f)+1.8f*.54f;
-  if(std::fabs(g.m_clutter[0].z-tier)>.035f||g.m_clutter[0].pos.y<22.32f)return false;
+  if(std::fabs(g.m_clutter[0].z-tier)>.035f||g.m_clutter[0].pos.y<22.32f)return no(__LINE__);
   g.update(use,1.f/120);
-  if(!g.holdingClutter())return false;
+  if(!g.holdingClutter())return no(__LINE__);
   std::ofstream("shelf-test.txt")<<"Held bottle placed onto the purchased shelf, settles on a tray and can be picked up again: PASS\n";
  }
  {auto g=mapInspection({12,23.5f},kPi*.5f,0,4,false,-9,true);g.m_clutter.clear();Clutter c;c.pos={12,23.8f};c.z=-8.5f;c.velocity={0,4};c.kind=2;g.m_clutter.push_back(c);
   for(int i=0;i<20;++i)g.updateClutter({},1.f/120);
-  if(g.m_clutter.size()!=1||g.m_clutter[0].pos.y<=24)return false;
+  if(g.m_clutter.size()!=1||g.m_clutter[0].pos.y<=24)return no(__LINE__);
   float speed=g.m_clutter[0].velocity.y;g.m_player.pos.y=24.1f;g.crossChunkBoundary();
   // The destination map may already contain authored debris; the crossing
   // item is appended after that population and keeps its own motion state.
   size_t transferred=g.m_clutter.size()-1;
-  if(g.m_clutter[transferred].pos.y<0||g.m_clutter[transferred].pos.y>2||g.m_clutter[transferred].velocity.y!=speed)return false;
-  Game restored;if(!restored.decodeSave(g.encodeSave())||restored.m_clutter.size()!=g.m_clutter.size()||restored.m_clutter[transferred].velocity.y!=speed)return false;
+  if(g.m_clutter[transferred].pos.y<0||g.m_clutter[transferred].pos.y>2||g.m_clutter[transferred].velocity.y!=speed)return no(__LINE__);
+  Game restored;if(!restored.decodeSave(g.encodeSave())||restored.m_clutter.size()!=g.m_clutter.size()||restored.m_clutter[transferred].velocity.y!=speed)return no(__LINE__);
   g.m_player.pos={12,.3f};g.m_player.angle=-kPi*.5f;g.m_heldClutter=int(transferred);g.updateClutter({},.01f);
-  if(!g.holdingClutter()||g.m_clutter[transferred].pos.y>=0)return false;
-  g.m_player.pos.y=-.1f;g.crossChunkBoundary();if(g.level()!=4||!g.holdingClutter()||g.m_clutter.size()!=1)return false;
+  if(!g.holdingClutter()||g.m_clutter[transferred].pos.y>=0)return no(__LINE__);
+  g.m_player.pos.y=-.1f;g.crossChunkBoundary();if(g.level()!=4||!g.holdingClutter()||g.m_clutter.size()!=1)return no(__LINE__);
  }
  {auto g=mapInspection({9,11.5f},0,0,5,false,-9.18f,true);g.m_clutter.clear();Clutter bottle;bottle.kind=2;bottle.pos={9,11.5f};bottle.z=-9.17f;bottle.velocity={2,0};g.m_clutter.push_back(bottle);
-  g.updateClutter({},.02f);if(g.m_clutter[0].velocity.x>=2||!std::isfinite(g.m_clutter[0].z))return false;
-  if(g.world().waterSurface(12,6)>-100||g.world().waterSurface(9,11.5f)<-10)return false;
+  g.updateClutter({},.02f);if(g.m_clutter[0].velocity.x>=2||!std::isfinite(g.m_clutter[0].z))return no(__LINE__);
+  if(g.world().waterSurface(12,6)>-100||g.world().waterSurface(9,11.5f)<-10)return no(__LINE__);
  }
  {auto slide=validationScene(Enemy::Kind::Huntsman);slide.m_enemies.clear();slide.m_clutter={{{1.14f,9.5f},{-4,2},1.f}}; // The Foundry's bare west wall.
   slide.updateClutter({},.025f);auto& c=slide.m_clutter[0];
-  if(c.velocity.x<=0||c.velocity.y<1.9f||c.pos.y<=9.5f)return false;
+  if(c.velocity.x<=0||c.velocity.y<1.9f||c.pos.y<=9.5f)return no(__LINE__);
  }
  auto g=validationScene(Enemy::Kind::Huntsman);g.m_player.pitch=-85;g.m_enemies[0].pos={5.2f,4.5f};g.m_clutter={{{4.2f,4.5f}}};
- if(!g.interactClutter()||!g.holdingClutter())return false;g.updateClutter({},.01f);InputState fire{};fire.fire=true;g.updateClutter(fire,.01f);
- for(int i=0;i<90;++i)g.updateClutter({},1.f/120);if(g.m_enemies[0].hp!=105||g.holdingClutter())return false;
+ if(!g.interactClutter()||!g.holdingClutter())return no(__LINE__);g.updateClutter({},.01f);InputState fire{};fire.fire=true;g.updateClutter(fire,.01f);
+ for(int i=0;i<90;++i)g.updateClutter({},1.f/120);if(g.m_enemies[0].hp!=105||g.holdingClutter())return no(__LINE__);
  g.m_clutter={{{6.5f,2.5f},{},4.f}};g.m_world=World(2);g.m_level=2;
- for(int i=0;i<240;++i)g.updateClutter({},1.f/120);if(std::fabs(g.m_clutter[0].z-3)>.01f)return false;
+ for(int i=0;i<240;++i)g.updateClutter({},1.f/120);if(std::fabs(g.m_clutter[0].z-3)>.01f)return no(__LINE__);
  for(int kind=0;kind<6;++kind){g.m_clutter={{{6.5f,2.5f},{},4.f}};g.m_clutter[0].kind=kind;g.m_sounds.clear();
   for(int i=0;i<240;++i)g.updateClutter({},1.f/120);
-  int impacts=0;for(auto&event:g.m_sounds)if(event.sound==g.m_clutter[0].impactSound()){if(!event.spatial||event.gain<=0||event.gain>.85f)return false;++impacts;}
-  if(impacts<1||impacts>4)return false;g.m_sounds.clear();for(int i=0;i<120;++i)g.updateClutter({},1.f/120);if(!g.m_sounds.empty())return false;
+  int impacts=0;for(auto&event:g.m_sounds)if(event.sound==g.m_clutter[0].impactSound()){if(!event.spatial||event.gain<=0||event.gain>.85f)return no(__LINE__);++impacts;}
+  if(impacts<1||impacts>4)return no(__LINE__);g.m_sounds.clear();for(int i=0;i<120;++i)g.updateClutter({},1.f/120);if(!g.m_sounds.empty())return no(__LINE__);
  }
  for(float dt:{1.f/60,1.f/120}){auto bottle=clutterInspection(2,0);float high=bottle.m_clutter[0].height();
   for(int tick=0;tick<int(5/dt);++tick)bottle.updateClutter({},dt);auto&c=bottle.m_clutter[0];
   std::ofstream diagnostic("clutter-tumble-"+std::to_string(int(std::round(1/dt)))+".txt");diagnostic<<"pitch "<<c.pitch<<" roll "<<c.roll<<" height "<<c.height()<<" z "<<c.z<<" sleeping "<<c.sleeping;
-  if(c.height()>.13f||c.height()>=high||std::fabs(c.z)>.005f||!c.sleeping)return false;
-  auto extent=c.extent();auto size=c.size();for(float x:{-.5f,.5f})for(float y:{-.5f,.5f})for(float z:{-.5f,.5f})if(c.z+extent[2]+c.rotate(x*size[0],y*size[1],z*size[2])[2]<-.001f)return false;
+  if(c.height()>.13f||c.height()>=high||std::fabs(c.z)>.005f||!c.sleeping)return no(__LINE__);
+  auto extent=c.extent();auto size=c.size();for(float x:{-.5f,.5f})for(float y:{-.5f,.5f})for(float z:{-.5f,.5f})if(c.z+extent[2]+c.rotate(x*size[0],y*size[1],z*size[2])[2]<-.001f)return no(__LINE__);
  }
  std::ofstream("clutter-test.txt")<<"Bunker debris, rations, electronics, disks and glass bottles: lift/punt, exactly five damage once, gravity, upper-span landing, spatial impacts, silence at rest. Tilted bottles fall onto their sides at 60/120 Hz, sleep and stay above the floor: PASS\n";return true;
 }

@@ -39,7 +39,8 @@ constexpr MaterialRange Ranges[size_t(Material::Count)]={
  {"ceramic",.1f,.25f,false,.04f,.3f},
  {"foliage",.5f,.85f,false,.04f,.6f},
  {"screen",.05f,.15f,false,.04f,.1f},
- {"sealed concrete",.25f,.5f,false,.04f,.7f}};
+ {"sealed concrete",.25f,.5f,false,.04f,.7f},
+ {"dull sheet",.62f,.85f,true,.5f,.5f}};   // galvanised, thirty years of dust: a lamp warms it, it does not show you the lamp
 float toLinear(std::uint32_t c){static const auto table=[]{std::array<float,256> t{};for(int i=0;i<256;++i)t[size_t(i)]=std::pow(i/255.f,2.2f);return t;}();return table[c&255u];}
 std::uint32_t toByte(float v){static const auto table=[]{std::array<std::uint8_t,4096> t{};for(int i=0;i<4096;++i)t[size_t(i)]=std::uint8_t(std::lround(std::pow(i/4095.f,1.f/2.2f)*255.f));return t;}();
  return table[size_t(std::clamp(v,0.f,1.f)*4095.f+.5f)];}
@@ -74,6 +75,7 @@ Material classifyMaterial(std::string_view raw){
  // Brushed stainless (autopsy tables, scrub sinks, trays) and aluminium tube (crutches): broad, dim sheen.
  if(any({"stainless","autopsy","scrub_sink","tray"}))return Material::BareSteel;
  if(any({"crutches"}))return Material::Aluminium;
+ if(any({"vent_duct"}))return Material::DullSheet;
  if(any({"brass","copper","bronze","candle"}))return Material::Brass;
  if(any({"toilet","sink","ceramic","porcelain"}))return Material::Ceramic;
  if(any({"tire","rubber","hose"}))return Material::Rubber;

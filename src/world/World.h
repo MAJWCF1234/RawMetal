@@ -171,13 +171,16 @@ struct WorldLight {
   bool shadows=true;int prop=-1,propLevel=-1;bool cargoLift=false;int cab=-1; // cab: the LIFT it rides in (-1 the CARGO_LIFT)
  // LIGHT shun=metres: a skin stealer will not set foot this near the lamp while it burns (0: it does not care).
  float shun=0;
+ // LIGHT casts=1: whatever moves in front of it throws a real shadow, drawn again every frame. Not cheap: one or two a room.
+ // LIGHT rides=name: the lamp of the creature with that name. It goes where the head goes, and out with the creature.
+ bool casts=false;std::string rides;
  // A lamp that moves, as far as a Pointer can tell: it goes to it while it burns (LIGHT lure=1).
  float lure=0;
  // The AI on this map whose zone holds the lamp and drives it (AiAgent::lights, the Lights block); -1, none.
  int directed=-1,directedLevel=-1;
  // Power can change while the map runs (Game::lampPower), so renderers keep
  // this lamp out of their baked caches and apply its power every frame.
-  bool switchable()const{return enabledState||invert||period>0||flicker>0||prop>=0||cargoLift||directed>=0;}
+  bool switchable()const{return enabledState||invert||period>0||flicker>0||prop>=0||cargoLift||directed>=0||!rides.empty();}
  Point3 emitter()const{
   if(mount==WorldLightMount::Wall)return {position.x+std::cos(yaw)*.16f,position.y+std::sin(yaw)*.16f,z};
   return {position.x,position.y,z};
@@ -403,11 +406,14 @@ struct WearMark {enum Kind {Dust,Polish,Oil,Decay,Crack,Dirt,Rust,Damp,Kinds};st
 // What an emitter gives off (EMITTER record; renderer/Particles.cpp). Plume is the old record's puff:
 // steam indoors, smoke under the open sky. Sparks are thrown as showers by the electric system
 // (Game::electricScene), so they bounce off the room and light it.
-enum class ParticleKind:std::uint8_t {Plume,Smoke,Steam,Sparks,Dust,Debris,Drips,Spray,Fire,Toxic,ArcGlow,Count};
+enum class ParticleKind:std::uint8_t {Plume,Smoke,Steam,Sparks,Dust,Debris,Drips,Spray,Fire,Toxic,ArcGlow,Wind,Count};
 // `count` puffs in the air at once, each living 1/rate seconds, leaving at `radius` and swelling by
 // `growth`, carried drift x, drift y and rise metres over its life. Sparks: a shower every 1/rate s of
 // `count` sparks thrown along the drift. Dust and Toxic fill a box (drift its half sizes, rise its
 // height); Fire's radius is its half width and growth its flames' height. strength: how thick or bright.
+// Wind is air on the move (game/Smoke.cpp): the drift and rise are which way and how far it reaches, radius its half
+// width at the mouth, growth how much wider by the end (under 0: an extractor, whose drift points INTO it and which
+// swallows what gets there), strength its speed (1 is 2.5 m/s). It pushes smoke, leans flames and stirs cloth.
 // Switched like a HAZARD: a state gate and a timed window.
 struct ParticleEmitter {Vec2 position;float z;Vec2 drift;float rise=1.05f,rate=.55f,radius=.07f,growth=.2f;int count=7;
  ParticleKind kind=ParticleKind::Plume;float strength=1;StateId enabledFlag=0;int enabledValue=1;bool invertFlag=false;float period=0,onTime=0,phase=0;
@@ -510,6 +516,9 @@ inline bool seeThroughMaterial(int material){return material==17||material==Chai
 // Terrain source points are one-metre solid/air voxels, Minecraft-style.
 // Surface Nets removes the cube faces and emits the engine-native low-poly skin;
 // collision queries the same voxel density field.
+// Blood, soot and paint laid on a surface. It is a skin, not a slab: it hides nothing and stops nothing. Splashes on
+// walls were counted as solid once, so the wall behind them was thrown away and you looked out through the stain.
+inline bool paintSkin(const Structure& s){return (s.material==16||s.material==14||s.material==13)&&(s.x2-s.x1<.04f||s.y2-s.y1<.04f||s.top-s.bottom<.04f);}
 struct TerrainVertex {float x=0,y=0,z=0,u=0,v=0;};
 // Shared terrain material IDs, independent of campaign/custom world identity.
 enum TerrainMaterial : std::uint8_t { TerrainSoil, TerrainRock, TerrainCave }; // TerrainCave: a sample a CAVE record changed (CaveField.h)
@@ -692,6 +701,16 @@ inline constexpr std::array<const char*,6> choiceWords{"walk","run","wait","hide
 inline constexpr std::array<const char*,5> onlyWords{"always","hurt","fit","hunting","calm"};
 inline constexpr std::array<const char*,4> whoWords{"everybody","players","guards","creatures"};inline constexpr std::array<int,4> whoBits{7,1,2,4};
 void linkChoices(std::vector<Decision>& decisions,std::vector<Choice>& choices);
+// Something that comes after you down a duct, a drain, any place with one way to go (CHASE|map|name|creature|state and a
+// CHASE_POINT for every bend; game/ai/enemy/Chase.cpp). It cannot lose you and it cannot be lost: it goes along the line
+// behind whoever is last on it. slow is its pace once it is `near` behind (under yours, so keep moving), fast from `far` on.
+struct Chase {
+ std::string name,creature;StateId state=0,done=0;float slow=1.42f,fast=3.4f,close=2.4f,wide=8,hurts=45;bool breaks=false;std::vector<Point3> path;
+ float length()const;
+ // The place `along` metres in, and which way the line runs there, the corners rounded over a body's length.
+ Point3 at(float along)const,heading(float along)const;
+ float nearest(Point3 p,float* off=nullptr)const;   // how far along the closest place to p is, and how far p is off it
+};
 struct ShotCamera {std::string name;Point3 from{},to{};float fromTurn=0,fromTilt=0,toTurn=0,toTilt=0,seconds=3,zoom=1,zoomTo=0;StateId when=0;bool bars=true,claire=false;};
 // A window wall (GLAZING|map|x1|y1|x2|y2|bottom|top, then named fields; Openings.cpp): the box of
 // wall it opens, running along its longer side; `bottom` is its floor and `top` how high the wall
@@ -796,7 +815,7 @@ struct AuthoredMapData {
     // Blood, goo, ichor and oil an artist laid in the map (DECAL records), drawn from the same sheets as a creature's.
     std::vector<AuthoredDecal> decals;
     std::vector<AuthoredNavHint> navHints;
-    std::vector<Decision> decisions;std::vector<Choice> choices;
+    std::vector<Decision> decisions;std::vector<Choice> choices;std::vector<Chase> chases;
     std::vector<AuthoredZone> zones;
     std::vector<PushCrate> pushCrates;
     std::vector<CratePlate> cratePlates;
@@ -982,6 +1001,7 @@ public:
      return {21.5f,22.5f};}
     const std::vector<WorldProp>& props()const{return m_props;}
     const std::vector<Fixture>& fixtures()const{return m_fixtures;}
+    const std::vector<Chase>& chases()const{static const std::vector<Chase> none;return m_mapData?m_mapData->chases:none;}
     const std::vector<Decision>& decisions()const{static const std::vector<Decision> none;return m_mapData?m_mapData->decisions:none;}
     const std::vector<Choice>& choices()const{static const std::vector<Choice> none;return m_mapData?m_mapData->choices:none;}
     int decisionNear(Vec2 at,float feet,int who)const;   // the point somebody standing here would think at, or -1
@@ -1051,6 +1071,15 @@ public:
     float breakableOpacity(int i)const{return breakables()[i].holds?std::clamp(21.f-m_breakableAge.at(i),0.f,1.f):1.f;}
     const std::vector<std::uint16_t>& brokenBreakables()const{return m_brokenBreakables;}
     const std::vector<std::pair<int,int>>& destroyedTiles()const{return m_destroyedTiles;}
+    // What stands just over the border, one cell deep: 24 north, 24 south, 24 west, 24 east. A map used to believe the
+    // world ended at its edge, so two rooms of different heights met with a strip of nothing between them.
+    struct BeyondCell {float floor=0,ceiling=0;bool there=false,solid=true;};
+    using Beyond=std::array<BeyondCell,Width*2+Height*2>;
+    void setBeyond(std::shared_ptr<const Beyond> cells){m_beyond=std::move(cells);}
+    const BeyondCell* beyond(int x,int y)const{
+     if(!m_beyond)return nullptr;const bool inX=x>=0&&x<Width,inY=y>=0&&y<Height;
+     const int i=inX&&y==-1?x:inX&&y==Height?Width+x:inY&&x==-1?Width*2+y:inY&&x==Width?Width*2+Height+y:-1;
+     return i>=0&&(*m_beyond)[size_t(i)].there?&(*m_beyond)[size_t(i)]:nullptr;}
     // A glass pane's own breakage while it stands (GlassFracture.h): its hits, and the lattice
     // triangles they have taken (gone), which bullets, props and floors honour where they are.
     struct PaneGlass {std::vector<glass::Hit> hits;std::vector<std::uint8_t> gone;int missing=0;std::uint32_t revision=0;};
@@ -1202,6 +1231,8 @@ public:
     float lightRayHit(Point3 a,Point3 b,Point3& normal)const;
     // A point inside one of those solids (a light probe in a wall, a deck or a cabinet).
     bool insideLightSolid(Point3 p)const;
+    // Inside a FIXTURE hollow=1: the room's glow is something that happens to other people.
+    bool inHollow(Point3 p)const;
     // Nearest physical shot obstruction on a finite 3D segment. Actor hulls
     // are resolved by Game; this includes static and moving world geometry.
     float shotFraction(Point3 from,Point3 to,Point3&normal,ShotTrace* trace=nullptr)const;
@@ -1265,6 +1296,7 @@ private:
     friend class Game; // Save codec persists dynamic state, never geometry or pointers.
     std::vector<MapLayer> m_layers;
     std::vector<std::pair<int,int>> m_destroyedTiles;
+    std::shared_ptr<const Beyond> m_beyond;
     int m_breakableFirst=0;std::vector<std::uint16_t> m_brokenBreakables;std::vector<float> m_breakableDamage,m_breakableAge;
     std::vector<PaneGlass> m_paneGlass;
     void solvePane(int i);
@@ -1329,6 +1361,7 @@ private:
     float terrainSurfaceAbove(float x,float y,float feet)const;
     mutable std::uint64_t m_lightSerial=0;
     struct LightNode {Point3 minimum,maximum;int begin=0,end=0,left=-1,right=-1;};
+    mutable std::vector<LightSolid> m_hollows;   // the insides of FIXTURE hollow=1 (inHollow)
     mutable std::vector<LightSolid> m_lightSolids;
     mutable std::vector<LightNode> m_lightNodes;
     void buildLightOcclusion()const;

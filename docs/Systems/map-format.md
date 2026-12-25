@@ -344,6 +344,7 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 ## Shapes (PRIM)
 `PRIM|map|kind|x|y|z|w|d|h|facing|material[|solid]` lays a ready-made building part. The kinds, their plain names, palette groups, player-scaled defaults and plan outlines are one table, `src/world/PrimitiveKinds.h`, read by the engine (`Primitives.cpp`), the Campaign Builder's Shape tool and the guide generator.
 - Ten new kinds: `wedge` (gable roof), `cone` (spire), `pyramid` (hip roof), `spiral` (spiral stair), `culvert` (a round pipe sunk into the floor), `buttress`, `chamfer` (bevelled block), `octagon` (eight-sided pillar), `arcwall` (curved wall) and `catwalk`. They draw true to their shape (STRUCT shapes 12-20) over collision boxes; the spiral stair, culvert and catwalk are walked, the steep ones are not (`--each-test=primitives`).
+- What a player can pull themselves up onto is any solid top within reach, no record needed: `MAP climb=` sets how high (0 to 2.5 m, 2 if left out, 0 for not at all). `game/Vault.cpp`.
 - `ladder`: rungs that are climbed from the side it faces up to whatever floor is at its top (within 0.6 m above it, or up to 1.35 m below when it stands proud). Nothing in it is solid. `rails=none` draws nothing.
 - Options as named fields: `hand=left|right` (spiral), `rails=both|left|right|none` (catwalk; on a ladder only `none` means anything), `thick=` metres (arcwall, culvert).
 - A PRIM is kept as a record (`AuthoredMapData::primitives`, the boxes it laid): the exporter writes it back as the PRIM it was, its named fields with it. One whose boxes were changed after it was laid is written as its boxes.
@@ -409,6 +410,30 @@ Tile rows, layer names and terminal text are views into the map record a `World`
 - `SCRIPT_ACTION|map|event|RETREAT|NAME|x|y|z` sends one living member to the spot on foot: the engineer if there is one, else the nearest. They can be killed on the way. The spot may lie past the map's edge (12, 42 is the middle of the map to the south).
 - Receiving Lanes (map 14) is built from these. Its breach was C++ tied to the map's number until v1.9.11.
 
+## Companions in scripts (SEND, @follower:)
+
+- `SCRIPT_ACTION|map|event|SEND|WHO|x|y|z|yaw|STATE` walks the companion called WHO (its `display=`) to the spot and keeps it there (`z` is absolute, -999 for the floor it is on). `STATE` is 1 while it stands there, 0 as soon as it is called away or wrecked.
+- `SCRIPT_REQUIRE|map|event|@follower:WHO|=|1` is true while it is on its feet on this map. Without it a SEND to nobody is simply lost.
+- Its `orders=` state reads 4 while a script has posted it. Set that state to 1 to let it follow again. The player's own menu does the same, which is how you call it off.
+- `CREATURE ... keeps=drive|mutter=d4_drive`: wrecked, that part stays with the player (state `kept_drive`) and speaks the DIALOGUE nodes `d4_drive1`, `d4_drive2`... It can be heard. It goes back in last, by itself, when the player stands at the rebuilt body.
+- The generator start in 189 is built from these (`tools/campaign/engineering_generator.py`), the lab tube is `d4-crank`.
+
+## Scares in Engineering
+
+`tools/campaign/engineering_scares.py` writes one beat a room (183 to 198) as ANIM, LIGHT, AMBIENT and SCRIPT records. An `ANIM` of rig `none` is a sound that walks about: keys on `root` move it, keys on `sound` play, keys on `state` switch lamps and beds. None runs in a room the roaming skin stealer is in (`skinroam_room`).
+
+## Holes into the void (lab `void-1` to `void-12`)
+
+The tubes stand in every place a player can reach in Chapter 2, look round in pink and count what is still pink. A new hole is usually a step in height across a map border, a room behind a second opening that is not loaded, or a post with no collision. `tour-1` to `tour-8` take six pictures a room that between them show every prop.
+
+## Chapter 2, straightened out (`tools/campaign/chapter2_props.py`)
+
+Edits the Chapter 2 maps in place and can be run twice. Run it last, after `set_dressing.py` and the Engineering scripts, which know nothing of what it fixes: pillars and conduits that stopped below the ceiling of a tall room, resonance veins made of little boxes (now cracks, `WEAR` kind 4), switch boxes hung on chain link, props in the way of doors. What it adds is between `# PROPS begin` and `# PROPS end`.
+
+A `STAIR` that starts up to 8 cm off a landing now counts as joined to it. Before that, the landing fenced off its own top step.
+
+The scares of Engineering have a tube, `ch2-scares`: it walks into each, takes a picture and checks that lamps and machines come back.
+
 ## What a terminal says it does (TERMINAL prompt=)
 
 `prompt=START THE PUMP` replaces OPERATE LOCAL CONTROL after the use key, until the terminal has been used.
@@ -428,6 +453,16 @@ Tile rows, layer names and terminal text are views into the map record a `World`
 - A choice that ends inside another point's radius leads straight to the next decision, so points chain into a round nobody can predict.
 - Computer players (`MatchBots.cpp`) use them when nobody is in sight, also on a hunt, and now and then go to one on purpose. Guards (`ai/Ponder.cpp`) use them on their round and then go back to it. Creatures use them while unaware, then return to the point they left. Seeing an enemy ends it for all three.
 - In the Builder: **What next** (People). The first click is the point, each one after it something to do. `engine.decisions` tests all three.
+
+## Something behind you: CHASE and CHASE_POINT (`world/Chases.cpp`, `ai/enemy/Chase.cpp`)
+`CHASE|map|name|creature|state|slow=|fast=|near=|far=|hurts=|done=|ends=` and then its bends in order, `CHASE_POINT|map|name|x|y|z`. While `state` is set the CREATURE called `creature` (its `name=`) crawls along the line after whoever is hindmost on it.
+- `slow` (1.42) and `fast` (3.4), metres a second: `slow` within `near` (2.4 m) of them, `fast` beyond `far` (8 m), in between in between. A crouched player does 1.65, so keeping moving is always enough and stopping never is.
+- `hurts` (45): one grab, a metre out in front of it. Shots do not kill it; they stop it for a moment, less each time.
+- It ends when `done` is set or it reaches the last bend (which sets `done`). `ends=breaks` kills it there, `ends=stops` (the default) lets it go.
+- z is absolute, so the line can go down a shaft. Corners are rounded over a body's length. A CHASE_POINT whose CHASE is gone is ignored.
+- Its hands are planted, not played: `renderer/Handholds.cpp` samples the crawl clip for where each hand and knee comes down, finds the floor or wall there, and holds it until the next stride.
+- Three fields go with it, and work anywhere: LIGHT `rides=` a creature (it is on its head and shines where it faces), LIGHT `casts=1` (moving things throw shadows from it), FIXTURE `hollow=1` (the inside is lit by what gets in, not by the room around it).
+- In the Builder: **Chase** (People). First click where it waits, then the bends; the second click also puts down the box that starts it. `vent-chase` and `vent-look` in the lab crawl the one in map 204.
 
 ## Script triggers for every player (SCRIPT_TRIGGER players=)
 `SCRIPT_TRIGGER|0|vault|box|all|0|players=all` waits until the event is ready for every player in the game; `players=any` (the default, and what every older map means) fires it for whichever player it is ready for first. Single player has one player, so both read the same there. In co-op (docs/Systems/multiplayer.md "One path"):

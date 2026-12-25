@@ -130,6 +130,7 @@
       const auto keep = doc.text();
       verifyCrew(pass, require);
       verifyDecisions(pass, require);
+      verifyChases(pass, require);
       NativeDocument again;
       again.loadText(keep);
       adoptDocument(std::move(again), {}, true);

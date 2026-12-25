@@ -231,6 +231,7 @@ struct Source {
  float rate=0;int count=0;float t0=0,spread=0,until=1e30f; // a stream of `rate` a second (from t0 until `until`), or a burst of `count` over `spread` s
  float floor=-1e9f;
  bool stand=false;       // a flame that stays where it burns (the film), not a tongue thrown up off it
+ Point3 lean{};          // a standing flame: how far the air has its top over
  float tall=1;           // the cards' height to their width (a dust ring's are low and wide)
  const std::vector<ParticleCrumb>* path=nullptr; // born along a thrown thing's flight instead of in the box
  Gate gate;
@@ -335,7 +336,7 @@ const ParticleMemory::Path& flight(ParticleMemory& memory,const World& w,std::ui
   ++arc;path.arcs=arc+1;path.from[size_t(arc)]=at+n*.02f;path.velocity[size_t(arc)]=out;path.start[size_t(arc)]=t;}
  return memory.paths.emplace(key,path).first->second;}
 
-struct Live {bool bead=false,stand=false;Species sp;std::uint32_t id;Point3 c{},velocity{};float r=0,alpha=0,turn=0,u=0,light=1,depth=0,tall=1;int variant=0,cell=-1;bool streak=false,resting=false,flat=false;};
+struct Live {Point3 lean{};bool bead=false,stand=false,fills=false;Species sp;std::uint32_t id;Point3 c{},velocity{};float r=0,alpha=0,turn=0,u=0,light=1,depth=0,tall=1;int variant=0,cell=-1;bool streak=false,resting=false,flat=false;};
 // Where along a thrown thing's flight it was at `time` (held at the ends).
 Point3 alongPath(const std::vector<ParticleCrumb>& path,float time){
  if(path.empty())return {};if(time<=path.front().time)return path.front().at;if(time>=path.back().time)return path.back().at;
@@ -374,7 +375,7 @@ struct Frame {
    // only the flight's reach.)
    const Point3 within=s.path?Point3{.025f,.025f,.025f}:s.box;
    const Point3 spawn=(s.path?alongPath(*s.path,born):s.at)+Point3{within.x*(2*rnd(id,8)-1),within.y*(2*rnd(id,9)-1),within.z*(2*rnd(id,10)-1)}+(s.radial&&s.ring>0?Point3{base.x,base.y,0}*(s.ring*(.85f+.3f*rnd(id,19))):Point3{});
-   Live p;p.bead=s.bead;p.stand=s.stand;p.sp=s.species;p.id=id;p.u=u;p.variant=int(rnd(id,11)*Variants)%Variants;p.turn=rnd(id,12)*kTwoPi+b.spin*(rnd(id,13)*2-1)*age;p.tall=s.tall;p.flat=s.radial;
+   Live p;p.lean=s.lean;p.bead=s.bead;p.stand=s.stand;p.sp=s.species;p.id=id;p.u=u;p.variant=int(rnd(id,11)*Variants)%Variants;p.turn=rnd(id,12)*kTwoPi+b.spin*(rnd(id,13)*2-1)*age;p.tall=s.tall;p.flat=s.radial;
    // (A big billow, a cooling tower's vapour, keeps the swell it was given: only a small fast leak or
    // jet is held to a few times its own width.)
    const float swell=std::min(s.grow,std::max(s.grow*growScale(s.species),s.size*2.5f));
@@ -479,6 +480,10 @@ void gatherFixed(const World& w,int level,std::vector<Source>& out){
     s.species=Species::Toxic;s.box={std::fabs(e.drift.x),std::fabs(e.drift.y),.03f};s.at.z=s.floor+.08f;s.travel={.25f,.1f,std::max(.05f,std::fabs(e.rise)*.4f)};s.cone=2.6f;out.push_back(s);break;}
    case ParticleKind::ArcGlow:{s.species=Species::Ion;s.box={e.radius*2,e.radius*2,e.radius};s.size=std::max(.02f,e.radius*.22f);s.grow=std::min(s.grow,.05f);out.push_back(s);
     Source ozone=s;ozone.species=Species::Smoke;ozone.seed^=0x94d049bbu;ozone.rate=std::max(.3f,s.rate*.15f);ozone.life=4;ozone.size=.08f;ozone.grow=.5f;ozone.travel={0,0,.8f};ozone.strength*=.3f;out.push_back(ozone);break;}
+   case ParticleKind::Wind:{
+    // You cannot see wind. You can see what it carries: lint, fast, along it. (An extractor's lands in its mouth.)
+    s.species=Species::Mote;if(e.growth<0)s.at=s.at-Point3{e.drift.x,e.drift.y,e.rise};s.box={e.radius*.7f,e.radius*.7f,e.radius*.7f};const float reach=std::max(.1f,span(s.travel));
+    s.life=std::clamp(reach/(2.5f*std::max(.1f,e.strength)),.4f,6.f)*1.3f;s.rate=std::clamp(float(e.count)/s.life,1.f,24.f);s.size=.006f;s.grow=0;s.cone=.12f;s.strength=.8f;out.push_back(s);break;}
    default:break;}}
  // The hazards show what they are, in their own boxes, while they are on. A field laid as many boxes
  // of one kind on one switch (a flooded hall's live floor, tile by tile) is shown as the few
@@ -530,14 +535,23 @@ void gather(const Game& game,const World& w,const Particles::View& view,const Pa
   // Struck overhead, the ceiling sheds for a second or two.
   if(n.z<-.6f){Source pour=grit;pour.seed^=0x77u;pour.at=b.point+Point3{0,0,-.03f};pour.box={.08f,.08f,0};pour.travel={0,0,-.2f};pour.count=0;pour.rate=16;pour.until=b.time+1.4f;out.push_back(pour);}}};
  hits(game.hitBursts());if(extra)hits(extra->hits);
+ // The jet out of an extinguisher. What it leaves behind is the cells' (below); this is only the part that hisses.
+ for(const auto&c:game.chunkClutter(level)){if(c.spraying<=0||c.broken)continue;Source jet;jet.species=Species::Steam;jet.seed=mix32(std::uint32_t(c.netId)+0x3a11u);const Point3 d=c.sprayWay;jet.at=Point3{c.pos.x,c.pos.y,c.z+c.height()*.85f}+d*.2f;
+  jet.travel=d*3.f;jet.box={.01f,.01f,.01f};jet.cone=.22f;jet.size=.045f;jet.grow=.5f;jet.life=.5f;jet.rate=70;jet.strength=1.4f;jet.floor=floorUnder(jet.at);out.push_back(jet);}
  // What burns (game/Heat.cpp): the map's own FIRE emitter, but it walks about, spreads and goes out. Its streams have been
  // running for as long as it has burned, so a fire carried through a door trails its smoke rather than starting it again.
  for(const auto&f:game.fires()){if(f.level!=level)continue;Source s;s.seed=f.seed;s.at=f.at;s.t0=f.kind==heat::Kind::Flame?now-f.since:f.since;s.floor=floorUnder(f.at);
   const float half=f.half,tall=f.tall;
   if(f.kind==heat::Kind::Flame){
-   Source flame=s;flame.box={half*.95f,half*.95f,.02f+f.skirt};flame.travel={};flame.strength=.35f+.65f*f.strength;flames(flame,half,half,tall*(.55f+.45f*f.strength),std::clamp((14.f+90.f*half+60.f*f.skirt)*f.strength,10.f,80.f),out);
-   Source ember=s;ember.species=Species::Ember;ember.seed^=0x85ebca6bu;ember.box=flame.box;ember.travel={.1f,.05f,tall*1.3f+.5f};ember.size=.01f;ember.grow=-.004f;ember.life=1.8f;ember.rate=std::clamp(14.f*half*f.strength,1.f,9.f);out.push_back(ember);
-   Source smoke=s;smoke.species=Species::Soot;smoke.seed^=0xc2b2ae35u;smoke.at.z+=tall*.8f+f.skirt;smoke.box={half*.4f,half*.4f,.05f};smoke.travel={.08f,.04f,1.6f+tall};smoke.size=half*.5f+.03f;smoke.grow=.5f+half;smoke.life=4.5f;smoke.rate=std::clamp(5.f*half*f.strength+.5f,.6f,4.f);smoke.strength=.45f*f.strength;out.push_back(smoke);
+   // The air has it over (Smoke.cpp), and resonance has the colour out of it: violet, thin, and then nothing.
+   const Point3 lean{f.lean.x,f.lean.y,0};
+   if(f.drained>.02f){Source ion=s;ion.species=Species::Ion;ion.seed^=0x94d049bbu;ion.box={half*.8f,half*.8f,f.skirt+.05f};ion.travel=Point3{0,0,tall};
+    // Straight into the stone, whatever it is they are.
+    if(Point3 ore;true)if(int which=-1;game.oreNear(level,f.at,ore,which))ion.travel=ore-f.at;
+    ion.size=.022f;ion.grow=.012f;ion.life=.7f;ion.cone=.25f;ion.rate=24+50*f.drained;ion.strength=1;out.push_back(ion);}
+   Source flame=s;flame.lean=lean;flame.box={half*.95f,half*.95f,.02f+f.skirt};flame.travel=lean*.6f;flame.strength=(.35f+.65f*f.strength)*(1-.75f*f.drained);flames(flame,half,half,tall*(.55f+.45f*f.strength),std::clamp((14.f+90.f*half+60.f*f.skirt)*f.strength,10.f,80.f),out);
+   Source ember=s;ember.species=Species::Ember;ember.seed^=0x85ebca6bu;ember.box=flame.box;ember.travel=Point3{.1f,.05f,tall*1.3f+.5f}+lean*2.5f;ember.size=.01f;ember.grow=-.004f;ember.life=1.8f;ember.rate=std::clamp(14.f*half*f.strength,1.f,9.f);out.push_back(ember);
+   Source smoke=s;smoke.species=Species::Soot;smoke.seed^=0xc2b2ae35u;smoke.at.z+=tall*.8f+f.skirt;smoke.box={half*.4f,half*.4f,.05f};smoke.travel=Point3{.08f,.04f,1.6f+tall}+lean*3.f;smoke.size=half*.5f+.03f;smoke.grow=.5f+half;smoke.life=4.5f;smoke.rate=std::clamp(5.f*half*f.strength+.5f,.6f,4.f);smoke.strength=.45f*f.strength;out.push_back(smoke);
   }else{s.species=f.kind==heat::Kind::Steam?Species::Steam:Species::Soot;s.until=f.until;s.box={half*.6f,half*.6f,.03f};const bool steam=f.kind==heat::Kind::Steam;s.travel={.05f,.03f,steam?1.5f:.9f};s.size=half*.5f+.03f;s.grow=steam?.55f:.35f;s.life=steam?1.6f:4;s.rate=steam?16.f:2.5f;s.strength=steam?.8f:.35f;out.push_back(s);}}
  // Water meeting water (WaterSplash: Hitscan.cpp, WaterFx.cpp) throws clear beads, not sparks. A round:
  // a tight column and a small crown. A fall: the crown, a ring wall of beads rising out of the surface
@@ -636,6 +650,18 @@ ParticleStats Particles::draw(ParticleMemory& memory,const Game& game,const View
  float spent[2]{0,0};const float budget[2]={float(BlendedBudget),float(GlowBudget)};
  for(auto&p:plans){float&used=spent[p.glow?1:0];const float want=p.count*p.keep;if(used+want>budget[p.glow?1:0]*.92f)p.keep=std::max(0.f,(budget[p.glow?1:0]*.92f-used)/std::max(1.f,p.count));used+=p.count*p.keep;}
  for(const auto&p:plans){if(p.keep<=0){stats.thinned+=int(p.count);continue;}++stats.sources;frame.evaluate(sources[p.index],p.keep);}
+ // The smoke that is really there (game/Smoke.cpp), a card to a cell: the same cells an eye has to see through, so the
+ // picture and the guards never disagree about it. Nearest first, and only so many: past a wall of it is only more wall.
+ if(const auto cells=game.smokeCells(view.level);!cells.empty()){struct Near {float d;const Game::SmokeCell* c;};std::vector<Near> near;near.reserve(cells.size());
+  for(const auto&c:cells){const Point3 e{.9f,.9f,.7f};if(visible&&!visible(c.at-e,c.at+e))continue;near.push_back({span(c.at-view.eye),&c});}
+  constexpr size_t MostCards=170;if(near.size()>MostCards){std::nth_element(near.begin(),near.begin()+std::ptrdiff_t(MostCards),near.end(),[](const Near&a,const Near&b){return a.d!=b.d?a.d<b.d:a.c->id<b.c->id;});near.resize(MostCards);}
+  for(const auto&n:near)for(const bool white:{false,true}){const float thick=white?n.c->powder:n.c->soot;if(thick<.03f)continue;const std::uint32_t id=mix32(n.c->id*2u+(white?1u:0u)+0x51a7u);
+   Live p;p.fills=true;p.sp=white?Species::Steam:Species::Soot;p.id=id;const float t=view.now*.13f+rnd(id,30)*kTwoPi;
+   p.c=n.c->at+Point3{(rnd(id,31)-.5f)*.5f+.16f*std::sin(t),(rnd(id,32)-.5f)*.5f+.16f*std::cos(t*1.3f),(rnd(id,33)-.5f)*.3f};p.r=.92f+.22f*rnd(id,34);p.tall=.85f;p.u=.16f+.14f*rnd(id,35)+.05f*std::sin(t*1.7f);if(!open(w,p.c))p.c=n.c->at;p.variant=int(rnd(id,36)*Variants)%Variants;p.turn=rnd(id,37)*kTwoPi+t*(rnd(id,38)-.5f);
+   // (Right on the eye a card is a grey page. Step through it.)
+   p.alpha=(1-std::exp(-thick*2.4f))*smooth(.2f,.75f,n.d);frame.blended.push_back(p);
+   // Soot is painted thin (it was drawn for wisps). A room of it is not wisps: a second coat, the other way round.
+   if(!white&&thick>.25f){Live q=p;q.sp=Species::Smoke;q.id=mix32(id+7u);q.c=q.c+Point3{.22f*std::cos(t),.22f*std::sin(t),.12f};if(!open(w,q.c))q.c=n.c->at;q.turn=-p.turn;q.variant=(p.variant+1)%Variants;q.alpha*=std::min(1.f,(thick-.25f)*2.f);frame.blended.push_back(q);}}}
  // Held off every surface: a card that would cut into a wall, floor or ceiling is drawn smaller and
  // thinner (lifted, if it lies on the floor), and one whose middle is in a solid is not drawn at all.
  auto settle=[&](std::vector<Live>& list){std::vector<Live> kept;kept.reserve(list.size());
@@ -650,6 +676,8 @@ ParticleStats Particles::draw(ParticleMemory& memory,const Game& game,const View
    const float least=view.pixel*depth*.75f,need=std::max(p.r,least)*.4f;
    float room=clearance(memory,w,signature,p.c,need,stats);if(room<0){++stats.inside;continue;}room=std::min(room,need);
    const Behaviour& b=behaviour(p.sp);const bool solid=b.ballistic||p.sp==Species::Drop;
+   // A cell of real smoke fills its cell, wall or no wall: it only may not lean far through into next door.
+   if(p.fills){p.r=std::min(p.r,std::max(.62f,room*2.2f));p.depth=depth;kept.push_back(p);continue;}
    // A card fades where it nears what lies behind it, so it may lie a good way into a wall or the floor.
    if(!solid&&room<p.r*.4f){const float fits=room/.4f;if(fits<p.r*.3f&&fits<.03f){++stats.culled;continue;}p.alpha*=.55f+.45f*fits/p.r;p.r=fits;}
    p.r=std::max(p.r,solid?least:std::min(least,room/.4f));p.depth=depth;kept.push_back(p);}
@@ -718,7 +746,7 @@ ParticleStats Particles::draw(ParticleMemory& memory,const Game& game,const View
   const bool mirrored=rnd(p.id,24)<.5f;const Point3 lean=u*(.16f*std::sin(view.now*(1.7f+rnd(p.id,25))+own*6.28f));
   // Two frames at once, one going as the other comes, or thirty-two frames is a slide show.
   for(int k=0;k<2;++k){Rect r=fireRect(int(film)+k);if(mirrored)std::swap(r.u0,r.u1);const float brightness=p.alpha*(k?mix:1-mix);if(brightness<.02f)continue;
-   const MeshVertex q[4]={{base-u-v,r.u0,r.v1,1},{base+u-v,r.u1,r.v1,1},{base+u+v+lean,r.u1,r.v0,1},{base-u+v+lean,r.u0,r.v0,1}};card(q,glow,brightness,{});++stats.glowing;}
+   const MeshVertex q[4]={{base-u-v,r.u0,r.v1,1},{base+u-v,r.u1,r.v1,1},{base+u+v+lean+p.lean,r.u1,r.v0,1},{base-u+v+lean+p.lean,r.u0,r.v0,1}};card(q,glow,brightness,{});++stats.glowing;}
   // And the air round it glows.
   const Rect h=glowRect(5);const Point3 at=p.c+v*.7f,hu=right*(p.r*2.6f),hv=Up*(p.r*2.6f);const MeshVertex halo[4]={{at-hu-hv,h.u0,h.v1,1},{at+hu-hv,h.u1,h.v1,1},{at+hu+hv,h.u1,h.v0,1},{at-hu+hv,h.u0,h.v0,1}};card(halo,glow,p.alpha*.07f,{});++stats.glowing;}
  for(const auto&p:frame.glowing){if(p.stand)continue;Point3 u,v;const bool flame=p.sp==Species::Flame;corners(p,flame?2.f:1.f,u,v);

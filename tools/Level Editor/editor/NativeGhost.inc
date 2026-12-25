@@ -38,7 +38,7 @@
       << paintTurn << ' ' << spawnTurn << ' ' << spawnTeam;
     for (HWND list : {primList, clutterList, creatureList, pickupList, hazardList, soundList, roleList, behaviourList, connectKindList, doorToolList})
       k << ' ' << (list ? SendMessageW(list, CB_GETCURSEL, 0, 0) : -1);
-    for (const auto &group : {glazingControls(), breachControls(), clothControls(), crewControls(), decisionControls()})
+    for (const auto &group : {glazingControls(), breachControls(), clothControls(), crewControls(), decisionControls(), chaseControls()})
       for (HWND list : group)
         k << ' ' << (list ? SendMessageW(list, CB_GETCURSEL, 0, 0) : -1);
     return k.str();
@@ -293,6 +293,10 @@
     bool drawn = false;
     for (const auto &line : ghostLines) {
       auto f = NativeDocument::fields(line);
+      if (chaseKind(f[0])) { // NativeChaseTool.inc draws the bend in hand on the end of its line
+        drawn = true;
+        continue;
+      }
       if (decisionKind(f[0])) { // NativeDecisionTool.inc
         drawDecision(dc, int(ox), int(oy), cell, f, size_t(-1), colour, true);
         drawn = true;

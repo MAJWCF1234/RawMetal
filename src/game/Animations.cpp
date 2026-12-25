@@ -46,6 +46,7 @@ void Game::updateAnimations(float dt){
    run.phase=AnimRun::Playing;run.age=0;run.heard=-1;
    const Vec2 to=m_player.pos-at.pos;run.yaw=at.face&&lengthSq(to)>.0001f?std::atan2(to.y,to.x):at.yaw;
   }
+  else if(at.held&&!open){run.phase=AnimRun::Waiting;run.age=0;run.armed=true;continue;}
   else run.age+=dt;
   const float span=std::max(.01f,clip->seconds),life=at.life>0?at.life:(clip->loop?0.f:span);
   const AnimPose now=sampleAnim(*clip,run.age);

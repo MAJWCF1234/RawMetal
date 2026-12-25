@@ -57,7 +57,6 @@ queries. These must migrate to ordinary authored records
 before removing the campaign adapter. The lift remains a campaign-specific
 component behind an explicit capability. Steam is the first emitter type; a
 general particle preset library and friendly NPC/dialogue system do not exist.
-The skybox selector does not yet load the purchased skybox textures at runtime.
 
 The next content pipeline needs a versioned map schema and validated loader for
 chunks, layers, placements, spawns, emitters, triggers and asset references. Both

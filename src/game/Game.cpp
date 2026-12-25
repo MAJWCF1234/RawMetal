@@ -30,9 +30,9 @@ Game::Game(std::shared_ptr<const CustomCampaign> campaign):m_worldId(WorldId::Cu
 World Game::makeWorld(int level)const{
  if(m_worldId==WorldId::Custom){
   if(!m_customCampaign||level<0||level>=int(m_customCampaign->maps.size()))throw std::runtime_error("Custom campaign map index is unavailable");
-  return World(level,m_customCampaign->maps[size_t(level)]);
+  World made(level,m_customCampaign->maps[size_t(level)]);made.setBeyond(beyondEdges(level));return made;
  }
- return World(level,m_worldId);
+ World made(level,m_worldId);if(m_worldId==WorldId::Campaign)made.setBeyond(beyondEdges(level));return made;
 }
 void Game::loadCustomCampaignDirectory(std::wstring directory){
  if(m_asyncLoads){beginCustomCampaignScan(std::move(directory));return;}
@@ -100,6 +100,7 @@ bool Game::applyEnemyDamage(Enemy&enemy,float amount,bool bloodDecal,bool closeH
  enemy.hp-=amount;if(!staggering)enemy.painFlash=1;m_hitFlash=1;
  // A recurring hunter cannot be finished here: below its threshold it runs
  // (Hunter.cpp), dropping whatever it was doing, and no wound is its last.
+ if(enemy.chase>=0){enemy.hp=std::max(enemy.hp,1.f);return false;}   // nor something coming down a duct at you (Chase.cpp)
  if(enemy.hunter){enemy.hp=std::max(enemy.hp,1.f);
   if(enemy.hp<enemy.maxHp*.4f&&enemy.stalkMode!=Enemy::StalkMode::Retreat){enemy.stalkMode=Enemy::StalkMode::Retreat;enemy.stalkTimer=2.4f;enemy.fleeTime=0;enemy.windup=0;enemy.strike=0;enemy.feeding=0;enemy.hideSet=false;if(level==m_level)enemySound(enemy,0,.95f,.78f);}}
  // A badly hurt stalker breaks off to hide before it comes back.
@@ -157,8 +158,12 @@ void Game::crossChunkBoundary(){
  const bool open=m_worldId==WorldId::Ashfall;
  // On a co-op host only what hunts him: a guest's hunter stays with the guest (chaseThrough).
  auto hunting=[&](const Enemy&e){return atHeels(e,m_player.pos)&&(m_remoteBodies.empty()||e.target==0);};
- // A companion that is up (not dormant, not held) comes too, from further back.
- auto comes=[&](const Enemy&e){return e.companion()&&e.order==std::uint8_t(SummonOrder::Follow)&&e.alive&&!e.frozen&&e.arrive<=0&&!(e.wakeState&&!state(e.wakeState))&&length(e.pos-m_player.pos)<20.f;};
+ // A companion that is up (not dormant, not held) comes too, from wherever it is on this map, and also if it has not got
+ // here yet from the last one. (It had to be within 20 m, so if you ran, it stood in an empty room for the rest of the game.)
+ // It goes only where it fits: not into a duct after you.
+ auto fitsThrough=[&](const Enemy& e){const Vec2 back{std::clamp(m_player.pos.x,.5f,World::Width-.5f),std::clamp(m_player.pos.y,.5f,World::Height-.5f)};const float wide=std::min(e.radius(),.3f);
+  for(Vec2 off:{Vec2{0,0},Vec2{.35f,0},Vec2{-.35f,0},Vec2{0,.35f},Vec2{0,-.35f}}){const Vec2 at=back+off;if(hullFits(at,groundHeight(at,m_player.z+.3f,wide)+.02f,e.hull(),wide,false,false))return true;}return false;};
+ auto comes=[&](const Enemy&e){return e.companion()&&e.order==std::uint8_t(SummonOrder::Follow)&&e.alive&&!e.frozen&&!(e.wakeState&&!state(e.wakeState))&&fitsThrough(e);};
  if(open||std::any_of(m_enemies.begin(),m_enemies.end(),hunting)||std::any_of(m_enemies.begin(),m_enemies.end(),comes)){
   moved.assign(m_enemies.size(),{});std::vector<Enemy> staying;
   const Vec2 crossing=m_player.pos+shift;
@@ -201,7 +206,7 @@ void Game::loadLevel(int level,bool carry,bool reportHealth) {
     float health=m_player.health;auto pools=m_player.pools;
     // Spilt liquid belongs to the maps it was spilt in: a new map (or a new game) starts dry.
     m_liquidDrops.clear();m_puddles.clear();
-    m_climbing=m_climbLatch=m_climbSpent=m_swimming=false;m_haul={};m_climbRest=0;m_air=1;m_choke=0;m_guestAir.clear();m_photo={};m_shot={};m_shotSeen.clear();m_shotShield.clear();m_doorDents.clear();
+    m_climbing=m_climbLatch=m_climbSpent=m_swimming=false;m_haul={};m_climbRest=0;m_takeoff=m_player.z;m_ledgeWant=0;m_ledgeHint=0;m_vrPull={};m_air=1;m_choke=0;m_guestAir.clear();m_photo={};m_shot={};m_shotSeen.clear();m_shotShield.clear();m_doorDents.clear();
     clearLockerMotion(true);m_capture={};m_level=std::clamp(level,0,chunkCount()-1);m_world=makeWorld(m_level);m_levelNav={};m_levelNavReady=false;m_previousJump=false;m_previousUse=false;m_jumpBuffer=0;m_coyote=0;m_activeLog=-1;m_logTime=0;
     m_player = {};
     m_player.pos = m_world.definition().playerStart;
@@ -789,7 +794,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         if(!input.fire)m_triggerReset=true;
         // Firing with a shell in the tube ends a shell-by-shell reload there.
         if(input.fire&&!m_suppressFire&&shellReload()&&rounds.loaded>0&&reloadElapsed()>=ShellStart){m_reloadTimer=0;m_shotCooldown=0;}
-        if (input.fire&&!m_suppressFire&&!carryingAtStart && !m_swimming && !m_climbing && !eyesUnder() && m_shotCooldown<=0.f && m_reloadTimer<=0.f && !(input.vrTracked&&!vrGunReady())) {
+        if (input.fire&&!m_suppressFire&&!carryingAtStart && !m_swimming && !m_climbing && !m_haul.on && !eyesUnder() && m_shotCooldown<=0.f && m_reloadTimer<=0.f && !(input.vrTracked&&!vrGunReady())) {
             // Semi-automatic: one round per press, the trigger released before the next.
             // The sniper rifle fires only shouldered (aimBlend up): it cannot be fired from the hip.
             const bool raised=m_weaponEquipped&&m_holster<cycle.raiseHolster&&m_switchTarget==WeaponId::Fists,press=!cycle.semiAuto||m_triggerReset;

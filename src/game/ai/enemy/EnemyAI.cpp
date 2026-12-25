@@ -326,7 +326,7 @@ const Game::PlayerView& Game::creatureTarget(Enemy& e,bool huntsPlayer){
  for(const auto& p:list){if(!p.alive())continue;const Player& b=*p.body;
   const float dz=b.z-e.z,d=std::sqrt(lengthSq(b.pos-e.pos)+dz*dz);
   float score=-d;
-  if(huntsPlayer&&!playerHidden(p)&&aiCanSee(m_world,e.pos,e.z+.7f,facing,b.pos,b.z+b.eye,traits.sightRange,traits.sightDot,2.5f))score+=40;
+  if(huntsPlayer&&!playerHidden(p)&&aiCanSee(m_world,e.pos,e.z+.7f,facing,b.pos,b.z+b.eye,traits.sightRange,traits.sightDot,2.5f)&&smokeThrough(e.pos,e.z+.7f,b.pos,b.z+b.eye)>SmokeBlind)score+=40;
   if(p.id==e.aggro&&m_elapsed-e.aggroTime<6)score+=25;
   if(e.awareness>0&&lengthSq(e.lastKnown-b.pos)<9)score+=12;
   for(const auto& o:m_enemies)if(&o!=&e&&o.alive&&o.targetSince>-98&&o.target==p.id&&lengthSq(o.pos-e.pos)<144)score-=8;
@@ -342,7 +342,7 @@ const Game::PlayerView& Game::creaturePrey(const Enemy& e)const{const auto* p=pl
 void Game::updateEnemies(float dt){
  perf::Scope frameProfile(perf::Enemies);
  // A co-op guest: the host's creatures think; here they are only posed from its snapshots (Match).
- if(m_netCreaturesRemote){for(auto&e:m_enemies){if(e.rise>0&&e.rise<HollowedRise)e.rise=std::max(0.f,e.rise-dt);advanceCreatureAnimation(e,m_elapsed,dt);}return;}
+ if(m_netCreaturesRemote){for(auto&e:m_enemies){if(e.rise>0&&e.rise<HollowedRise)e.rise=std::max(0.f,e.rise-dt);chaseSeen(m_level,e);advanceCreatureAnimation(e,m_elapsed,dt);}return;}
  updateThrownProps();
  // Nobody left alive to hunt (single player: the player is dead): the creatures stand.
  if(m_won)return;
@@ -357,6 +357,7 @@ void Game::updateEnemies(float dt){
   const float senseHeight=e.babyHuntsman?.7f*e.scale:.7f;
   if(dormantEntity(e.z))continue;
   struct Animate {Enemy&e;float time,dt;~Animate(){advanceCreatureAnimation(e,time,dt);}} animate{e,m_elapsed,dt};
+  if(e.alive&&!m_aiOff&&!e.frozen&&chaseUpdate(e,dt))continue;   // on rails: nothing below here is any of its business
   // An authored spawn/saved foot starts at the centre's terrain height. Seat
   // its complete footprint on a legal step before testing movement, otherwise
   // a wider body can begin with one corner below a sloping floor and never fit.
@@ -416,7 +417,7 @@ void Game::updateEnemies(float dt){
   // Shut in a locker the player is out of sight of anything that hunts by eye.
   // One that goes by light has that for a sight, and a hand's reach for a body in front of it.
   const bool byLight=traits.lightSight>0;
-  const bool seen=huntsPlayer&&leashed(P.pos)&&!playerHidden(prey)&&((byLight&&seesMovingLight(e,prey))||aiCanSee(m_world,e.pos,e.z+senseHeight,facing,target,targetFeet+targetEye,traits.sightRange,traits.sightDot,2.5f));
+  const bool seen=huntsPlayer&&leashed(P.pos)&&!playerHidden(prey)&&((byLight&&seesMovingLight(e,prey))||(aiCanSee(m_world,e.pos,e.z+senseHeight,facing,target,targetFeet+targetEye,traits.sightRange,traits.sightDot,2.5f)&&smokeThrough(e.pos,e.z+senseHeight,target,targetFeet+targetEye)>SmokeBlind));
   // Making the player out, as a guard does (aiRecognitionRate) at its own
   // notice time and need of light. Inside 2.5 m it knows them at once, and a
   // wound the player dealt fills it where it was dealt (Hitscan, the punch, a
@@ -428,7 +429,7 @@ void Game::updateEnemies(float dt){
   // does not fill it), and a save keeps it.
   const bool noticing=e.recognition>0&&e.recognition<1;
   if(seen){float dz=targetFeet+targetEye-e.z-.7f;
-   e.recognition=dist<2.5f||traits.noticeMs<=0?1.f:std::min(1.f,e.recognition+dt*1000.f/float(traits.noticeMs)*aiRecognitionRate(std::sqrt(dist*dist+dz*dz),traits.sightRange,dist>.001f?dot(to*(1.f/dist),facing):1.f,traits.sightDot,P.crouched,length(playerVelocity(prey)),playerLit(prey),traits.lightWeight));}
+   e.recognition=dist<2.5f||traits.noticeMs<=0?1.f:std::min(1.f,e.recognition+dt*1000.f/float(traits.noticeMs)*aiRecognitionRate(std::sqrt(dist*dist+dz*dz),traits.sightRange,dist>.001f?dot(to*(1.f/dist),facing):1.f,traits.sightDot,P.crouched,length(playerVelocity(prey)),playerLit(prey),traits.lightWeight)*smokeThrough(e.pos,e.z+senseHeight,target,targetFeet+targetEye));}
   else if(e.recognition<1||e.awareness<=0)e.recognition=traits.noticeMs>0?std::max(0.f,e.recognition-dt*500.f/float(traits.noticeMs)):0.f;
   bool visible=seen&&e.recognition>=1,glimpsed=seen&&!visible;
   float nearest=visible?dist:traits.sightRange;
@@ -436,7 +437,7 @@ void Game::updateEnemies(float dt){
   if(const int quarry=hunterPrey(e);quarry>=0){const auto&npc=m_friendlyActors[size_t(quarry)];target=npc.pose.position;targetFeet=npc.pose.z;targetHull=npc.track().scale;targetEye=npc.track().scale*.65f;friendly=quarry;nearest=dist=length(target-e.pos);visible=true;glimpsed=false;to=target-e.pos;}
   else for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];if(npc.level!=m_level)continue;const auto&track=npc.track();const auto&pose=npc.pose;
    if(npcIncapacitated(i)||track.ai.mode==ActorAiMode::Scripted||!track.health||state(track.deadState)||pose.clip==4||(track.ai.enableState&&!state(track.ai.enableState))||!factionsHostile(e.faction,npcFaction(track))||!leashed(pose.position))continue;
-   float distance=length(pose.position-e.pos);if(distance<nearest&&aiCanSee(m_world,e.pos,e.z+senseHeight,facing,pose.position,pose.z+track.scale*.65f,traits.sightRange,traits.sightDot,2.5f)){
+   float distance=length(pose.position-e.pos);if(distance<nearest&&aiCanSee(m_world,e.pos,e.z+senseHeight,facing,pose.position,pose.z+track.scale*.65f,traits.sightRange,traits.sightDot,2.5f)&&smokeThrough(e.pos,e.z+senseHeight,pose.position,pose.z+track.scale*.65f)>SmokeBlind){
     target=pose.position;targetFeet=pose.z;targetHull=track.scale;targetEye=track.scale*.65f;friendly=int(i);nearest=dist=distance;visible=true;glimpsed=false;to=target-e.pos;
    }
   }
@@ -445,7 +446,7 @@ void Game::updateEnemies(float dt){
   if(hunterPrey(e)<0)for(size_t i=0;i<m_enemies.size();++i){const auto&o=m_enemies[i];
    if(&o==&e||!o.alive||o.sleeping()||!factionsHostile(e.faction,o.faction)||!leashed(o.pos))continue;
    const float distance=length(o.pos-e.pos),mid=(o.bodyBottom()+o.bodyTop())*.5f;
-   if(distance<nearest&&aiCanSee(m_world,e.pos,e.z+senseHeight,facing,o.pos,mid,traits.sightRange,traits.sightDot,2.5f)){
+   if(distance<nearest&&aiCanSee(m_world,e.pos,e.z+senseHeight,facing,o.pos,mid,traits.sightRange,traits.sightDot,2.5f)&&smokeThrough(e.pos,e.z+senseHeight,o.pos,mid)>SmokeBlind){
     target=o.pos;targetFeet=o.bodyBottom();targetHull=o.bodyTop()-o.bodyBottom();targetEye=targetHull*.65f;friendly=-1;rival=int(i);nearest=dist=distance;visible=true;glimpsed=false;to=target-e.pos;}
   }
   // Whatever it is striking now: the player, a man (friendly) or a creature (rival).
@@ -548,7 +549,8 @@ void Game::updateEnemies(float dt){
   // Going home means its own floor, not the one it last saw the player on.
   float goalZ=e.awareness>0||e.homeZ<=-999?e.lastKnownZ:e.homeZ;
   // Nothing to go on, the cursed equipment goes to the nearest live lamp or live circuit.
-  if(traits.dormant&&e.awareness<=0)machineAttraction(e,goal,goalZ);
+  // Not the ones doing as they are told. D4 used to be sent to the crank and go and stand under a lamp.
+  if(traits.dormant&&e.awareness<=0&&!e.ordered)machineAttraction(e,goal,goalZ);
   if(huntedFlight&&hunterFlight(e,goal,goalZ,dt))continue; // out of sight and away: gone
   if(fleeing&&!huntedFlight){goal=fleeGoal;goalZ=fleeZ;}
   if(fleeing)e.liftProp=-1;
@@ -801,7 +803,7 @@ void Game::updateEnemies(float dt){
    stalkSpeed=e.stalkMode==Enemy::StalkMode::Flank?3.4f:e.lure?1.6f:traits.speed;
    // Arrived: this is where it lives now.
    if(!visible&&e.awareness>0&&(e.state==Enemy::State::Search||length(goal-e.pos)<.35f)){
-    e.home=e.pos;e.homeZ=e.z;const Vec2 look=e.lureAt-e.pos;if(e.lure&&lengthSq(look)>.04f)e.heading+=wrapAngle(std::atan2(look.y,look.x)-e.heading)*std::min(1.f,dt*5.f);continue;}
+    e.moveOut(m_level);e.home=e.pos;e.homeZ=e.z;const Vec2 look=e.lureAt-e.pos;if(e.lure&&lengthSq(look)>.04f)e.heading+=wrapAngle(std::atan2(look.y,look.x)-e.heading)*std::min(1.f,dt*5.f);continue;}
    if(e.awareness<=0)e.lure=false;
   }
   if(stalker&&!snatcher&&!byLight&&atPlayer&&!fleeing){

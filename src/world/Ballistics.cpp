@@ -29,7 +29,7 @@ float World::shotFraction(Point3 from,Point3 to,Point3& normal,ShotTrace* trace)
  // Optical visibility deliberately transmits glass. Ballistics stops at its
  // authored volume, including panes much thinner than a collision sample.
  auto structure=[&](const Structure&s){
-  if((s.material==16||s.material==14||s.material==13)&&s.top-s.bottom<.04f)return;
+  if(paintSkin(s))return;
   if(!s.rail){box({s.x1,s.y1,s.bottom},{s.x2,s.y2,s.top});return;}
   if(s.top-s.bottom>1.5f){
    if(hasLift()){

@@ -35,7 +35,7 @@ enum class Environment { Interior, Outdoor };
 enum class FloorMaterial { Industrial, OfficeCarpet };
 // 24-38: OFFICE pack furniture and computers (assets/office, OFFICE-SOURCE.md).
 // 39-46: Mega Pack industrial set pieces (assets/facility/industrial).
-inline constexpr int FacilityModelCount=641;
+inline constexpr int FacilityModelCount=661;
 enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine, Miner, Pointer };
 inline constexpr int CreatureKindCount=int(CreatureKind::Pointer)+1;
 // One record per creature kind: what it is called, how much it takes, the
@@ -176,10 +176,12 @@ struct ChunkDefinition {
     float darkVision=-1;
     // Seconds anybody can run flat out in here before they have to walk. Below zero: whatever the campaign says (MULTIPLAYER stamina=, normally for ever).
     float stamina=-1;
+    // How high anybody can pull themselves up in here, metres (game/Vault.cpp): 0 is not at all. Below zero: 2 m, what a tuck jump always got them.
+    float climb=-1;
 };
-inline constexpr int CampaignChunkCount=204;
+inline constexpr int CampaignChunkCount=205;
 inline constexpr int AshfallChunkCount=15;
-inline constexpr int WorldChunkCapacity=204;
+inline constexpr int WorldChunkCapacity=205;
 // Chunks 34 on are the descent chapters (power plant to the Dark Below),
 // generated from tools/campaign/plan.py; their builders live in the
 // CampaignChapter*.cpp files.
@@ -193,9 +195,10 @@ inline constexpr int ReactorCoreChunk=32,CoolantLoopChunk=33;
 inline constexpr int PrologueChunk=179;
 inline constexpr int EngineeringServiceChunk=180,EngineeringIsolationChunk=181;
 // Chapter 2's Engineering block: 180-181 are its entry spine; 182-203 are its three floors: upper 182-188 (up the
-// control-room stair from 180), ground 189-195 with the Chapter 3 passage 202 and the vent trunk 203, basement 196-201;
+// control-room stair from 180), ground 189-195 with the Chapter 3 passage 202 and the vent trunk 203, basement 196-201; 204 is
+// the air handling hall between those two, with the duct you crawl out through;
 // laid west of 181 on the world grid.
-inline constexpr int EngineeringFirstNewChunk=182,EngineeringLastChunk=203;
+inline constexpr int EngineeringFirstNewChunk=182,EngineeringLastChunk=204;
 // Every campaign map is authored data: chunk c is resource CampaignMapResourceBase + c (src/assets/campaigns/maps/,
 // edited in the Campaign Builder like any map).
 inline constexpr int CampaignMapResourceBase=7000;
@@ -414,6 +417,7 @@ inline constexpr std::array<ChunkDefinition,CampaignChunkCount> CampaignChunks{{
     {{121,1488},{12.f,12.f},-21.f,Environment::Interior,false,-17.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{73,1392},{12.f,12.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
     {{49,1416},{18.f,18.f},-15.f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
+    {{49,1392},{18.f,4.f},-18.2f,Environment::Interior,false,-11.2f,.26f,97,FloorMaterial::Industrial,MusicCue::Research,3.14159265f},
 }};
 inline constexpr std::array<const char*,CampaignChunkCount> CampaignMapNames{{
  "FOUNDRY","PRESSURE WORKS","TURBINE GANTRY","REACTOR COMPLEX","SERVICE GALLERY","COOLANT RETURN","CABLE VAULTS","PUMP ANNEX","UTILITY JUNCTION","WASTE HANDLING",
@@ -460,7 +464,7 @@ inline constexpr std::array<const char*,CampaignChunkCount> CampaignMapNames{{
  "ENGINEERING / PUMP ROOM","ENGINEERING / MEAT HALL",
  "ENGINEERING / COLD STORE","ENGINEERING / SCRAP CRUSHER",
  "ENGINEERING / SERVICE TUNNEL A","ENGINEERING / SERVICE TUNNEL B",
- "ENGINEERING / CHAPTER 3 PASSAGE","ENGINEERING / VENT TRUNK",
+ "ENGINEERING / CHAPTER 3 PASSAGE","ENGINEERING / VENT TRUNK","ENGINEERING / AIR HANDLING",
 }};
 // The campaign chunk whose 24 m square contains a world-space point, or -1.
 inline int campaignChunkAt(Vec2 global){
@@ -488,7 +492,9 @@ inline constexpr std::array<ChunkDefinition,AshfallChunkCount> AshfallChunks{{
     {{96,48},{3.5f,12.f},0,Environment::Outdoor}
 }};
 inline constexpr int worldChunkCount(WorldId world){return world==WorldId::Campaign?CampaignChunkCount:world==WorldId::Ashfall?AshfallChunkCount:0;}
-inline const ChunkDefinition& chunkDefinition(WorldId world,int chunk){
+// noinline on purpose. Let the link-time optimiser fold the whole table into a loop over people and it falls over (C1001),
+// in a different file every time the table grows. We have met it three times now.
+__declspec(noinline) inline const ChunkDefinition& chunkDefinition(WorldId world,int chunk){
     if(world==WorldId::Campaign)return CampaignChunks.at(std::size_t(chunk));
     if(world==WorldId::Ashfall)return AshfallChunks.at(std::size_t(chunk));
     throw std::out_of_range("Custom worlds use runtime chunk definitions");

@@ -74,6 +74,7 @@ struct LabAccess {
  // Hands somebody a thing from the cupboard and has them drink it on the spot.
  static void takeGood(Game& g,StateId id){g.giveQuestItem(id);g.useGood(id);}
  static std::vector<Enemy>& enemies(Game& g){return g.m_enemies;}
+ static void chaseSeen(Game& g,Enemy& e){g.chaseSeen(g.level(),e);}   // what a guest makes of a creature the host has only told it the place of
  static void stepProps(Game& g,float dt,const InputState& input={}){g.updateClutter(input,dt);}
  static auto& friendlies(Game& g){return g.m_friendlyActors;}
  static std::vector<BulletImpact>& impacts(Game& g){return g.m_bulletImpacts;}
@@ -94,10 +95,32 @@ struct LabAccess {
  static std::string legacySaveText(Game& g,int version){return g.legacySaveText(version);}
  static std::shared_ptr<const CustomCampaign> campaignOf(const Game& g){return g.m_customCampaign;}
  static const World& chunkWorld(const Game& g,int level){return g.chunkWorld(level);}
+ static void ensureChunk(Game& g,int level){if(level!=g.level())g.ensureChunk(level);}   // behind a shut door there is only a shell
  static const World& worldAt(const Game& g,Vec2& at){return g.worldAt(at);}
  static bool resident(const Game& g,int level){return g.chunkResident(level);}
  static bool hullFits(const Game& g,Vec2 at,float feet,bool creatures,bool props){return g.hullFits(at,feet,1.72f,.22f,creatures,props);}
  static int scriptState(const Game &game, StateId id) { return game.state(id); }
+ // One whole playthrough (ChapterPlay.cpp): what is left to do, and what the player's hands are on.
+ static const std::vector<ScriptEvent>& events(const Game& g){return g.m_scriptEvents;}
+ static bool eventFired(const Game& g,StateId id){return std::find(g.m_firedEvents.begin(),g.m_firedEvents.end(),id)!=g.m_firedEvents.end();}
+ // Would it go off if somebody stood in its box?
+ static bool eventWants(const Game& g,ScriptEvent event){event.scope=ScriptEvent::Scope::Map;auto who=g.players().front();who.level=event.level;return g.scriptEventReadyFor(event,who);}
+ static int terminalAhead(const Game& g){return g.nearbyTerminal();}
+ static int talkerAhead(const Game& g){return g.nearbyTalker();}
+ static std::vector<int> repliesShown(const Game& g){return g.dialogueReplies();}
+ static const DialogueNode* talkNode(const Game& g){return g.dialogueNode();}
+ static const Clutter* inHand(const Game& g){return g.m_heldClutter<0?nullptr:&g.m_clutter[size_t(g.m_heldClutter)];}
+ static const std::vector<Clutter>& propsIn(const Game& g,int level){return level==g.m_level?g.m_clutter:g.m_chunks[size_t(level)].clutter;}
+ static const std::vector<Enemy>& bodiesIn(const Game& g,int level){return level==g.m_level?g.m_enemies:g.m_chunks[size_t(level)].enemies;}
+ static bool hullFits(const Game& g,Vec2 at,float feet,float height,bool creatures,bool props){return g.hullFits(at,feet,height,.2f,creatures,props);}
+ static std::string shove(Game& g,Vec2 by){auto& p=g.m_player;const Vec2 was=p.pos;std::ostringstream o;o<<"shove "<<by.x<<' '<<by.y<<": ease "<<g.easeRound(p,1,by,p.z)<<" to "<<p.pos.x<<' '<<p.pos.y;p.pos=was;g.tryMove(by);o<<", log "<<g.m_logTime<<" locker "<<g.hiddenLocker()<<" view "<<g.lockerViewLocked()<<" npc "<<g.heldNpc()<<" bag "<<g.m_inventoryOpen<<" dead "<<g.dead()<<" drag "<<g.draggingBody()<<" body "<<g.handlingBody()<<" down "<<g.crewWatching();o<<", move to "<<p.pos.x<<' '<<p.pos.y<<", feet "<<p.z<<" ground "<<g.groundHeight(p.pos)<<" here "<<g.hullFits(p.pos,p.z,p.hullHeight());p.pos=was;return o.str();}
+ static bool npcWouldTalk(const Game& g,size_t i){const auto& n=g.m_friendlyActors[i];const auto& t=n.track();return t.talk&&g.autonomousActor(t)&&!g.npcIncapacitated(i)&&n.pose.clip!=4&&!(t.deadState&&g.state(t.deadState))&&!factionsHostile(g.npcFaction(t),AiFaction::Player)&&!(t.ai.mode==ActorAiMode::Guard&&g.guardState(i)==GuardState::Alert);}
+ static bool talkerReady(const Game& g,int i){return g.nearbyTalker()==i;}
+ static int openLog(const Game& g){return g.m_activeLog;}
+ static int doorAhead(const Game& g){return g.nearbyInteractionDoor();}
+ static bool npcDown(const Game& g,size_t i){const auto& t=g.m_friendlyActors[i].track();return g.npcIncapacitated(i)||(t.deadState&&g.state(t.deadState));}
+ static bool npcHostile(const Game& g,size_t i){const auto& t=g.m_friendlyActors[i].track();return t.ai.mode==ActorAiMode::Guard&&factionsHostile(g.npcFaction(t),AiFaction::Player)&&!g.npcHeld(i)&&(!t.ai.enableState||g.state(t.ai.enableState));}
+ static int npcMapNumber(const Game& g,size_t i){return g.m_friendlyActors[i].level;}
  static bool scriptDoorLocked(const Game &game, const Door& door) { return game.doorLocked(door); }
  static float scriptLampPower(const Game &game, const WorldLight& lamp) { return game.lampPower(lamp); }
  static int useAuthoredTerminal(Game& game, int index) { return game.operateTerminal(index, 0); }
@@ -216,6 +239,8 @@ struct LabAccess {
  // The player's hand on the prop in front of him (or off the one he holds), as the use key does.
  static bool grab(Game& g){return g.interactClutter();}
  static int held(const Game& g){return g.m_heldClutter;}
+ static void hold(Game& g,int prop){g.m_heldClutter=prop;}
+ static void smoke(Game& g,float dt){g.updateSmoke(dt);}
  static bool shieldBlow(Game& g,float amount,Vec2 source){return g.shieldBlow(amount,source);}
  static void stepSoft(Game& g,float dt){g.updateSoftBodies(dt);}
  static std::vector<SoftPad>& softPads(Game& g){return g.m_softPads;}

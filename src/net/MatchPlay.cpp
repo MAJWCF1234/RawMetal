@@ -208,7 +208,10 @@ void Match::acceptGuestState(int slot,NetPlayerState s){
    // From inside solid (an authored spawn in a wall, a door shut on them) every way out crosses it: a player who
    // was not standing in the open is let out, or the host would send them back into the wall forever.
    if(w->fits(prev.world.x-o.x,prev.world.y-o.y,prev.world.z,stanceHeight(prev),false))
-   bad=!w->rayClear({prev.world.x-o.x,prev.world.y-o.y},prev.world.z+std::min(.9f,stanceHeight(prev)*.6f),{s.world.x-o.x,s.world.y-o.y},s.world.z+std::min(.9f,stanceHeight(s)*.6f),false,false);}
+   {const Vec2 a{prev.world.x-o.x,prev.world.y-o.y},b{s.world.x-o.x,s.world.y-o.y};const float az=prev.world.z+std::min(.9f,stanceHeight(prev)*.6f),bz=s.world.z+std::min(.9f,stanceHeight(s)*.6f);
+    bad=!w->rayClear(a,az,b,bz,false,false);
+    // Up a wall and over it, with the packet that said "up" lost: the straight line cuts the corner off. Try the two sides of it.
+    if(bad&&std::fabs(dz)>.05f&&std::fabs(dz)<2.4f){const float hi=std::max(az,bz);bad=!((dz>0?w->rayClear(a,az,a,hi,false,false)&&w->rayClear(a,hi,b,hi,false,false):w->rayClear(a,hi,b,hi,false,false)&&w->rayClear(b,hi,b,bz,false,false)));}}}
   if(bad){
    if(sl.correctCooldown<=0){sl.correctCooldown=.5f;++sl.life;const Vec2 o=origin(prev.level);
     wire::Writer w;w.u8(Correct).u8(sl.life).u8(unsigned(prev.level)).f32(prev.world.x-o.x).f32(prev.world.y-o.y).f32(prev.world.z);send(sl.peer,Events,w,true);}

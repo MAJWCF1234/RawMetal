@@ -13,6 +13,7 @@
 #include <atomic>
 #include "Mesh.h"
 #include "ClaireOutside.h"
+#include "Handholds.h"
 #include "LightProbes.h"
 #include <future>
 #include <thread>
@@ -469,6 +470,7 @@ private:
     std::vector<MeshTriangle> m_creaturePose;
     struct CreatureStance {Point3 range{};float scale=1;};
     // A creature's mesh in level space as it stands now, or (corpse) as it stood when it died.
+    const World* m_poseWorld=nullptr;std::array<handholds::Hold,4> m_crawlHolds{};   // the ground under a crawler while it is posed, and where that put its hands
     const struct AnimPose* m_heldPose=nullptr;   // an authored animation's joints, while its creature or person is posed
     CreatureStance poseCreatureMesh(const Enemy& e,float elapsed,bool corpse,std::vector<MeshTriangle>& out);
     std::array<Texture,size_t(CreatureKindCount)> m_bloodVariants;
@@ -707,12 +709,15 @@ private:
         Mesh{3389},
         Mesh{3399},
         Mesh{3423},Mesh{3427},Mesh{3428},
-        Mesh{7204},Mesh{7206},Mesh{7207},Mesh{7208},Mesh{7210},
+        Mesh{7320},Mesh{7206},Mesh{7207},Mesh{7208},Mesh{7210},
         Mesh{7212},Mesh{7214},Mesh{7215},
         Mesh{7216},Mesh{7218},Mesh{7220},
         Mesh{7222},
         Mesh{7225},
-        Mesh{7293},Mesh{7295}};
+        Mesh{7293},Mesh{7295},
+        Mesh{7297},Mesh{7299},Mesh{7300},Mesh{7301},Mesh{7302},Mesh{7303},Mesh{7304},Mesh{7305},Mesh{7307},
+        Mesh{7308},Mesh{7310},Mesh{7311},Mesh{7312},Mesh{7313},Mesh{7314},Mesh{7315},Mesh{7316},
+        Mesh{7317},Mesh{7318},Mesh{7319}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
     static std::string signKey(const AuthoredSign& sign);
     std::future<std::vector<std::pair<std::string,Texture>>> m_signJob;

@@ -1,0 +1,6 @@
+# The Waterworks Yard of the museum, as shipped: the store that burns, the extinguisher, the fan, the crystal and the man on the mat.
+world custom "custom maps/Starter Map.rmc"
+map-name Starter Map / Waterworks Yard
+camera 16.2 6.2 -999 90 0
+size 640 360
+frames 1080

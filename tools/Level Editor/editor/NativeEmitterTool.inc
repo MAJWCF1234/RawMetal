@@ -1,7 +1,7 @@
 // The Emitter tool: the air's own stuff as EMITTER records (src/world/CustomCampaign.cpp
 // reads them, src/renderer/Particles.cpp draws them). Its presets are the kit's helpers
 // (src/world/CampaignKit.h: steamLeak, steamJet, smokeColumn, sparkShower, dustMotes,
-// dripping, waterSpray, fire, toxicPool, ceilingGrit, arcGlow) written as the record each
+// dripping, waterSpray, fire, toxicPool, ceilingGrit, arcGlow, draught, extractor) written as the record each
 // makes. A picked emitter's boxes say what it is, restyle it from a preset, point it and
 // set how strong it is; its numbers, its switch and its timed window are the fields below.
 // The plan draws each kind's glyph, its size and the way it is carried.
@@ -35,28 +35,31 @@ static constexpr EmitterPreset emitterPresets[] = {
     {L"Toxic pool", 9, 0, false, 1.5f, 1.5f, .5f, 7.f, 13, .3f, .8f, .8f},
     {L"Ceiling grit", 5, .05f, true, 0, 0, 0, 2.f, 20, .02f, 0, .8f},
     {L"Arc glow", 10, 1.2f, false, 0, 0, .3f, 1.2f, 8, .3f, .1f, .8f},
+    {L"Draught", 11, 1.2f, false, 5.f, 0, 0, 1.f, 8, .8f, .6f, 1.f},
+    {L"Extractor", 11, 2.2f, false, 2.5f, 0, 0, 1.f, 8, .5f, -1.2f, 1.6f},
     {L"Old plume", 0, .3f, false, .2f, .1f, 2.4f, 1.f / .3f, 7, .1f, .5f, 1.f},
 };
 static constexpr int EmitterPresetCount = int(std::size(emitterPresets));
 // ParticleKind's order, so a list position is the record's kind field.
 static constexpr const wchar_t *emitterKindNames[] = {
     L"Old plume (steam in, smoke out)", L"Smoke", L"Steam", L"Sparks", L"Dust motes", L"Ceiling grit",
-    L"Drips", L"Spray", L"Fire and embers", L"Toxic gas", L"Glow round live current"};
+    L"Drips", L"Spray", L"Fire and embers", L"Toxic gas", L"Glow round live current",
+    L"Moving air (draught, extractor)"};
 static constexpr const wchar_t *emitterGlyphs[] = {L"♨", L"☁", L"≈", L"✶", L"∴", L"⁘",
-                                                    L"⋮", L"≋", L"▲", L"☣", L"ϟ"};
+                                                    L"⋮", L"≋", L"▲", L"☣", L"ϟ", L"⇉"};
 static COLORREF emitterColor(int kind) {
   static constexpr COLORREF colors[] = {RGB(0xC8, 0xC8, 0xC8), RGB(0x9A, 0x9A, 0x9A), RGB(0xE8, 0xF0, 0xFF),
                                         RGB(0xFF, 0xC8, 0x3C), RGB(0xD8, 0xC8, 0xA0), RGB(0xB0, 0x8A, 0x60),
                                         RGB(0x5A, 0xA0, 0xFF), RGB(0x8C, 0xD8, 0xFF), RGB(0xFF, 0x6A, 0x20),
-                                        RGB(0x7C, 0xE0, 0x40), RGB(0x50, 0xE0, 0xFF)};
-  return colors[std::clamp(kind, 0, 10)];
+                                        RGB(0x7C, 0xE0, 0x40), RGB(0x50, 0xE0, 0xFF), RGB(0xA8, 0xE8, 0xC8)};
+  return colors[std::clamp(kind, 0, 11)];
 }
-// Smoke, steam, sparks, spray and the old plume are carried one way; dust and gas fill a
+// Smoke, steam, sparks, spray, moving air and the old plume are carried one way; dust and gas fill a
 // box (the drift is its half sizes); fire, grit, drips and the glow stand where they are.
-static bool emitterPoints(int kind) { return kind == 0 || kind == 1 || kind == 2 || kind == 3 || kind == 7; }
+static bool emitterPoints(int kind) { return kind == 0 || kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 11; }
 static bool emitterFillsBox(int kind) { return kind == 4 || kind == 9; }
 static int emitterKindOf(const std::vector<std::string> &f) {
-  return f.size() > 12 && !f[12].empty() ? std::clamp(int(number(f[12], 0)), 0, 10) : 0;
+  return f.size() > 12 && !f[12].empty() ? std::clamp(int(number(f[12], 0)), 0, 11) : 0;
 }
 // An emitter's numbers to six figures, so a float's tail (0.30000001) never shows.
 static std::string airNumber(float v) {

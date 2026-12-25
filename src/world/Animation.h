@@ -56,6 +56,7 @@ inline bool readAnimRig(std::string_view text,AnimClip& c){
 struct AnimSpawn {
  std::string name,clip;Vec2 pos{};float z=0,yaw=0;      // yaw in radians, 0 east, a quarter turn south
  std::string state;int value=1;float radius=0,delay=0,life=0,scale=1;bool once=true,face=false;
+ bool held=false;   // while=1: it stops the moment its state stops holding, and starts again when it does. Anything with a switch.
 };
 
 // A creature's move: when `who` reaches `moment`, the clip plays where it stands, in its place. who: skinbot,

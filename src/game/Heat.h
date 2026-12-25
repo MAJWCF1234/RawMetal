@@ -19,6 +19,9 @@
 //  - A wooden door (DOOR leaf 3, or burns=1) catches from what burns against it, and in a minute or so is a doorway.
 //  - A curtain or a strap (CLOTH) burns bead by bead, up faster than across and across faster than down; a bead that is
 //    gone lets go of its neighbours, so what hung from it falls, still alight, on whatever is underneath.
+//  - Moving air (Smoke.cpp) leans flames over, and what is downwind of them catches first.
+//  - Resonance drinks fire: near a crystal or a charged cell flames go violet, thin out and die, and once the stone has
+//    had enough it hands the lot back as one arc to whoever is nearest. Do not put your fire out with it.
 //  - A room where nothing is warm and nothing live is loose costs a glance at a flag.
 //
 // By hand, per prop (CLUTTER named fields): burns=0|1, conducts=0|1, alight=1 (burning when the map opens). A CLOTH takes
@@ -43,7 +46,9 @@ enum class Kind {Flame,Steam,Smoke};
 // Something burning, as the picture, the light and the sound want it (Game::fires): the middle of its base, in its
 // map's own coordinates, half as wide and as tall as its flames, 0..1 how well it is going.
 struct Fire {Point3 at{};float skirt=0;   // skirt: how far up and down `at` its sides burn too
- float half=.2f,tall=.4f,strength=1,since=0;unsigned seed=1;int level=0;Kind kind=Kind::Flame;float until=1e30f;};
+ float half=.2f,tall=.4f,strength=1,since=0;unsigned seed=1;int level=0;Kind kind=Kind::Flame;float until=1e30f;
+ Vec2 lean{};float drained=0;   // which way the air pushes its tops (metres); how much of it resonance has drunk, 0..1 (violet)
+ bool home=false;};              // the map said this was burning: nobody who works here is surprised by it
 // What a fire has done to one map, as a match's guests are told it (Game::heatTold, Game::hearHeat). They run none of this.
 struct Told {
  struct Prop {unsigned id=0;float over=0,burnt=0;bool alight=false,live=false,wet=false;};

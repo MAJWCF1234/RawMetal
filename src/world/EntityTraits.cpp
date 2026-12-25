@@ -116,7 +116,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Finishes, read by the STAIR and LAYER parsers (CustomCampaign.cpp finishField).
   "tread","riser","stringer","deck","edge","railing","trim","trimwidth",
   // Material turns (degrees), read by the STRUCT, PRIM, STAIR, LAYER and SURFACE parsers (CustomCampaign.cpp turnField).
-  "cable","ends","part","parts","body","talk","orders","wrecked","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn","skirting","skirtheight",
+  "cable","ends","part","parts","body","talk","orders","wrecked","keeps","mutter","voice","turn","treadturn","deckturn","wallturn","floorturn","ceilingturn","skirting","skirtheight",
   // Footings (Footing.h), read by the STRUCT parser.
   "footing","snap","raise","base","cap","capwidth","steps","terrace",
   "drape",
@@ -125,9 +125,11 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Underground (CaveField.h): stands on the carved floor under it, read by World::settleExclusionFacilityOnTerrain.
   "cave",
   // A plant that broke the slab it stands in.
-  "rooted",
+  "rooted","hollow",
   // How near a burning LIGHT a skin stealer will come, read by the LIGHT parser (CustomCampaign.cpp).
   "shun","lure",
+  // A LIGHT whose shadows move, and one a creature carries. A CHASE's pace, its two distances and how it ends.
+  "casts","rides","while","slow","fast","near","far","hurts","done",
   // The AI and Entity Manager (the Builder): the AI a SCRIPT_EVENT is a rule of, and the rule a wait step belongs to.
   "graph","step","learns",
   // A MAP's own sun, what its sky brings and how much grade it takes, and what a TERMINAL says using it does (CustomCampaign.cpp).
@@ -149,7 +151,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Operations (Operations.cpp): a prop's group, worth and charge; what a STATION takes, sets and needs; the SHIFT and the crew rule.
   "group","worth","charge","sets","takes","seconds","radius","begins","again","character","counts","quota","warnings","lost","called",
   // The company store (Store.cpp): what a shelf sells and asks, what an item does, and where running wears you out.
-  "sells","price","credit","item","verb","numb","mends","stamina",
+  "sells","price","credit","item","verb","numb","mends","stamina","climb",
   // DECISION and CHOICE (Decisions.cpp).
   "who","chance","only",
   "respawn"}; // PICKUP: seconds until it is back (CustomCampaign.cpp)
@@ -182,6 +184,7 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="anchored")t.anchored=flag(f);
   else if(k=="solid")t.solid=flag(f);
   else if(k=="rooted"){if(tag!="FIXTURE")bad(f,"only a FIXTURE has roots");t.rooted=flag(f)>0;}
+  else if(k=="hollow"){if(tag!="FIXTURE")bad(f,"only a FIXTURE has an inside");t.hollow=flag(f)>0;}
   else if(k=="cave"){if(f.value!="0"&&f.value!="1")bad(f,"use 1 (on the cave floor under it) or 0");}
   else if(k=="material"){constexpr const char* names[]={"paper","cardboard","plastic","wood","metal","glass","ceramic","electronic","cloth","organic"};
    const auto v=lower(decodeValue(f.value));t.material=-1;for(int i=0;i<int(PropMaterial::Count);++i)if(v==names[i])t.material=i;
@@ -212,6 +215,7 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())bad(f,"use RRGGBB, or off");t.eyeshine=int(rgb);}}
   else if(k=="talk"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"a talk is a dialogue node name");t.talk=stateId(v);}
   else if(k=="wrecked"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"wrecked names a state");t.wrecked=stateId(v);}
+  else if(k=="keeps"||k=="mutter"){const auto v=decodeValue(f.value);if(!creature||v.empty()||v.size()>24)bad(f,k+" is 1 to 24 characters on a CREATURE");(k=="keeps"?t.keeps:t.mutter)=v;}
   else if(k=="orders"){const auto v=decodeValue(f.value);if(v.empty())bad(f,"orders names a state");t.orders=stateId(v);}
   else if(k=="part"){t.part=decodeValue(f.value);if(t.part.empty()||t.part.size()>24)bad(f,"a part name is 1 to 24 characters");}
   else if(k=="parts"){std::string all=decodeValue(f.value);size_t from=0;

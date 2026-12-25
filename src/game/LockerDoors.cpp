@@ -195,6 +195,7 @@ Player Game::view()const{
  if(crewWatching()&&!m_vrInputActive)return watchBody();
  if(m_titleScreen&&!m_vrInputActive){const auto& cams=titleCameras();if(size_t(m_holo.camera)<cams.size())return cams[size_t(m_holo.camera)];}
  Player v=m_player;if(dead()||m_vrInputActive)return v;
+ if(vaulting()){v.pitch=std::max(std::min(v.pitch,-1.1f*140),v.pitch+vaultNod()*140);return v;}
  const auto&fixtures=m_world.fixtures();const int hidden=hiddenLocker();
  auto inside=[&](int index,Player p){const auto&f=fixtures[size_t(index)];p.pos=front(f,-LockerInset);p.eye=ventEye(f,m_world.floorHeight(f.position.x,f.position.y)+f.base)-p.z;return p;};
  Player to=hidden>=0?inside(hidden,v):v; // the committed end of any path
@@ -275,6 +276,7 @@ Point3 blend(Point3 a,Point3 b,float k){return a+(b-a)*std::clamp(k,0.f,1.f);}
 // as the body follows; stowing, they shove the body in by the chest and push
 // the leaves to on him.
 bool Game::lockerHands(std::array<Point3,2>* grips)const{
+ if(vaultHands(grips))return true;   // the same two hands, on a wall
  if(m_vrInputActive||dead())return false;const auto&fixtures=m_world.fixtures();
  const Player v=view();const Vec2 forward{std::cos(v.angle),std::sin(v.angle)},right{-forward.y,forward.x};const float eye=v.z+v.eye;
  auto rest=[&](int hand){const Vec2 p=v.pos+forward*.3f+right*(hand?-.2f:.2f);return Point3{p.x,p.y,eye-.62f};};

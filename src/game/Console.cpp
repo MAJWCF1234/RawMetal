@@ -286,13 +286,14 @@ bool Game::testConsole(){
   checkGive(heading!=game.m_consoleLog.end()&&game.m_consoleLog.end()-heading<=9,"the Engineering heading is in the console's nine visible lines");}
  typeGive("maps engineering");
  const std::array<std::string_view,2> engineeringRows={
-  "CHAPTER 2 / ENGINEERING","180-203 DEEP RESEARCH SERVICES"};
+  "CHAPTER 2 / ENGINEERING","180-204 DEEP RESEARCH SERVICES"};
  for(auto row:engineeringRows)
   checkGive(std::find(game.m_consoleLog.begin(),game.m_consoleLog.end(),row)!=game.m_consoleLog.end(),std::string(row));
  typeGive("map engineering");
  checkGive(game.level()==EngineeringServiceChunk&&game.world().campaign(),"MAP ENGINEERING opens the new service spine");
- auto walkSeam=[&](int from,Vec2 start,Vec2 direction,int to){
-  game.m_level=from;game.restart();game.m_player.pos=start;game.m_player.z=-15.f;
+ bool gateDone=false;auto walkSeam=[&](int from,Vec2 start,Vec2 direction,int to){
+  game.m_level=from;game.restart();if(gateDone)game.setState(stateId("dr_fin_done"),1);game.m_player.pos=start;game.m_player.z=-15.f;
+  for(int d=0;d<int(game.m_world.doors().size());++d)if(!game.doorLocked(game.m_world.doors()[size_t(d)]))game.m_world.setDoor(d,1,true);   // she knows how doors work
   game.updateStreaming(.02f);
   for(int step=0;step<28&&game.level()==from;++step){
    game.tryMove(direction*.1f);
@@ -300,7 +301,8 @@ bool Game::testConsole(){
   }
   return game.level()==to;
  };
- checkGive(walkSeam(108,{1.5f,14.5f},{-1,0},EngineeringServiceChunk),"Deep Access Control opens west to the service spine");
+ checkGive(!walkSeam(108,{1.5f,14.5f},{-1,0},EngineeringServiceChunk),"the staff door west of Deep Access Control stays shut until the mine gate has had its say");
+ gateDone=true;checkGive(walkSeam(108,{1.5f,14.5f},{-1,0},EngineeringServiceChunk),"Deep Access Control opens west to the service spine");
  checkGive(walkSeam(EngineeringServiceChunk,{22.5f,14.5f},{1,0},108),"Engineering returns east to Deep Access Control");
  checkGive(walkSeam(EngineeringServiceChunk,{1.5f,14.5f},{-1,0},EngineeringIsolationChunk),"Service Spine connects west to Feed Isolation");
  checkGive(walkSeam(EngineeringIsolationChunk,{22.5f,14.5f},{1,0},EngineeringServiceChunk),"Feed Isolation returns east to Service Spine");

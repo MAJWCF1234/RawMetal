@@ -126,10 +126,13 @@ void Game::stepCloth(float dt){
    else for(const auto& p:m_remotePlayers)if(p.alive)person({p.position.x,p.position.y},p.position.z,.28f,p.prone?.6f:p.crouched?1.1f:1.8f,{p.velocity.x,p.velocity.y,0},200001+int(p.slot));
    for(int i=0;i<int(m_enemies.size());++i){const auto& e=m_enemies[size_t(i)];if(e.alive)person(e.pos,e.z,.35f,1.7f,{},300000+i);}
    // Asleep with nothing moving near and no wind: nothing to step.
+   // A draught (Smoke.cpp), asked once in the middle of it: near enough for a curtain.
+   Point3 draught{};if(!open){draught=windAt(m_level,{(lo.x+hi.x)*.5f,(lo.y+hi.y)*.5f,(lo.z+hi.z)*.5f});stirring|=draught.x*draught.x+draught.y*draught.y>.01f;}
    if(!stirring&&r.asleep()){s.bodies.resize(size_t(r.beads));continue;}
-   if(open)for(int i=0;i<r.beads;++i){Body& b=s.bodies[size_t(i)];if(b.kinematic)continue;
+   const V3 blow=open?breeze:V3{draught.x,draught.y,draught.z}*tune("cloth.wind",1.2f);
+   if(open||lenSq(blow)>.01f)for(int i=0;i<r.beads;++i){Body& b=s.bodies[size_t(i)];if(b.kinematic)continue;
     // Each bead's own share, flickering by its place (a cloth ripples in a gust, it does not swing as one board).
-    const float flick=.75f+.25f*std::sin(now*2.3f+float(i)*1.7f);b.force=breeze*(flick/std::max(1e-6f,b.invMass)*1.5f);b.sleeping=false;b.sleepTime=0;}
+    const float flick=.75f+.25f*std::sin(now*2.3f+float(i)*1.7f);b.force=blow*(flick/std::max(1e-6f,b.invMass)*1.5f);b.sleeping=false;b.sleepTime=0;}
    // The world: the floor under each bead and the walls round it (a bead in a wall meets it toward where it was last clear).
    s.worldContacts=[&](Space& sp,int bi,float margin,std::vector<Manifold>& out){if(bi>=r.beads)return;const Body& b=sp.bodies[size_t(bi)];const V3 x=b.x;const float rad=r.bead;
     // (Asked again only once it has gone 5 cm: the floor under it, and whether there is any wall within a bead and 5 cm.)

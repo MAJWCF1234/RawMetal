@@ -11,7 +11,8 @@ void main(){
  if(p.housing.x>0.0&&abs(local.x)<=p.housing.x+0.005&&abs(local.y)<=p.housing.y+0.005&&z>=p.housing.z-0.005&&z<=p.housing.w+0.005)discard;
  if(p.housing.x<=0.0&&distance<0.3)discard;
  // Grates, fences and foliage cut holes in the shadow like they do on screen.
- if(textureLod(colorMap,uv,0.0).a<0.5)discard;
+ // (What moves comes without a picture: turn.z.)
+ if(p.turn.z<0.5&&textureLod(colorMap,uv,0.0).a<0.5)discard;
  // Radial depth: one comparison works on every cube face.
  gl_FragDepth=clamp(distance/p.lamp.w,0.0,1.0);
 }

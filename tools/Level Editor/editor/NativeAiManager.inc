@@ -284,12 +284,12 @@
           const auto &action = fields[3];
           label = action == "STATE" ? L"Set" : action == "LATER" ? L"Wait, then set" :
                   action == "LIGHTS" ? L"Change the lights" : action == "NOISE" ? L"Play a sound" :
-                  action == "MESSAGE" ? L"Show a message" : action == "RETREAT" ? L"Send a survivor running" : L"Do an action";
+                  action == "MESSAGE" ? L"Show a message" : action == "RETREAT" ? L"Send a survivor running" : action == "SEND" ? L"Send a companion to a spot" : L"Do an action";
         }
         if (fields[0] == "SCRIPT_REQUIRE" && fields.size() > 3) {
           const auto &state = fields[3];
           label = state.starts_with("@squad_killed:") ? L"Only if you have killed, of a squad" : state.starts_with("@squad_alive:") ? L"Only if still standing, of a squad" :
-                  state.starts_with("@squad_away:") ? L"Only if gone to another map, of a squad" : state.ends_with("_beat") ? L"Only after" :
+                  state.starts_with("@squad_away:") ? L"Only if gone to another map, of a squad" : state.starts_with("@follower:") ? L"Only if with you, the companion" : state.ends_with("_beat") ? L"Only after" :
                   state.starts_with("eng_breaker_") ? L"Breaker " + wide(state.substr(12)) + L" is restored" :
                   state.starts_with("breaker_") ? L"Breaker " + wide(state.substr(8)) + L" is restored" :
                   L"Only if";

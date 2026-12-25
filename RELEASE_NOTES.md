@@ -4,6 +4,29 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.9.20 - Mind the edges (2026-12-24)
+
+- She can climb what she can reach. Go at a crate or a rail and she goes over it. Jump at a ledge, keep hold of the button, and she gets her fingers on it, and then the rest of her.
+- Miss a jump by a little and you may still catch it. Miss it by a lot and you will not.
+- There is a drill lane in the Waterworks yard, on both Starter Maps, with a way up to the roof. Nobody is timing you.
+- Smoke is something to stand behind. Nobody sees through it, on either side. It goes where the air goes, so mind the fans.
+- They notice a fire now. Somebody comes to look at it, and is not looking anywhere else.
+- The red thing on the wall comes off the wall. It puts out fires, floors, doors and people. It runs out.
+- A machine that has been lying about for a while comes apart like one.
+- When there are two things to do in front of you, E does the one you are looking at. A door that happened to be nearby used to insist.
+- Fixed: the edge of an open door could stop you as if you had walked into the end of the world. You go round it now.
+- Fixed: a friendly person who walked up to you could stand so close that you were not able to leave. They have been spoken to. You can always step back.
+- Fixed: what you are carrying no longer falls out of your hands because a doorway was narrow for one moment.
+- Fixed: when you looked back through a doorway, the room behind it was sometimes not there.
+- Fixed: a gun held up in front of a strong lamp looked as if it was in fog.
+- The Silent Acre opens in about two seconds. It used to take the better part of a minute.
+- Somebody asked where the computer players are. Multiplayer, Host a game, Deathmatch, and then Computer players: how many, and how well they shoot. They were there the whole time. They were being quiet.
+- For map makers: something can come after the player now. The Chase tool is under People: click where it waits, then where it goes. It is as fast as it needs to be to stay just behind them, and you say how close that is.
+- For map makers: any creature can be given any creature's movements, in the Animator.
+- For map makers: a lamp can throw real moving shadows, and a duct or a pipe can be told that it is hollow, so the light stays inside it. A smoke emitter can be a wind instead, or an extractor. A map says how high its people can climb.
+- For map makers: somebody who has been told to follow you keeps up through doors now, and a save remembers it.
+- The great door is still shut.
+
 ## v1.9.19 - Shoes optional (2026-12-24)
 
 - She can swim. Deep water carries her now. Look down and push to go under. A bar appears when the breath starts to matter, and when it is gone the water does not care who you are. Some water is going somewhere, and it will take you along.

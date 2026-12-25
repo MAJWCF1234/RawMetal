@@ -131,7 +131,8 @@ float lampBeam(vec4 params,vec3 away){
 // compose denoises it with the lamp shadows.
 vec3 lampShafts(float depth,float jitter){
  if(lampGrid.flags.x==0)return vec3(0.0);
- float far=min(depth<0.0?-depth:depth>0.02&&depth<p.grade.w?depth:30.0,24.0);
+ // What is in your hands is half a metre off, not the 1000 the marker says: at 24 m of air the gun wore the glow of every lamp behind the wall.
+ float far=min(depth<0.0?0.5:depth>0.02&&depth<p.grade.w?depth:30.0,24.0);
  vec3 ray=viewPosition(here,1.0);
  vec3 eye=lampGrid.eye.xyz,direction=normalize(worldFromView(ray)-eye),forward=normalize(worldFromView(vec3(0.0,0.0,1.0))-eye);
  bool torch=dot(lampGrid.scatter.rgb,vec3(1.0))>0.0;

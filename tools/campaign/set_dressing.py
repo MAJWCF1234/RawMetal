@@ -1,6 +1,6 @@
 """Put something on the walls, and something against them.
 
-    python tools/campaign/set_dressing.py 0-67 68-109 180-203 [--reach DIR] [--dry-run]
+    python tools/campaign/set_dressing.py 0-67 68-109 180-204 [--reach DIR] [--dry-run]
 
 Finds the bare stretches of each map (src/assets/campaigns/maps/NNN NAME.rmc) and fills them with what would be there:
   runs      a pipe and two conduits along a long empty wall, with a switch, a breaker or a meter dropped off them;

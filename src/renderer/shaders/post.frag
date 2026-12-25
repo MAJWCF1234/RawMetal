@@ -58,7 +58,7 @@ vec4 denoisedShadow(float depth){
  int scale=stageStep();ivec2 last=textureSize(sceneImage,0)-1,stageLast=textureSize(shadowImage,0)-1,base=ivec2(gl_FragCoord.xy)/scale-1;
  for(int y=0;y<4;++y)for(int x=0;x<4;++x){
   ivec2 at=clamp(base+ivec2(x,y),ivec2(0),stageLast);
-  float w=exp(-abs(texelFetch(sceneImage,min(at*scale,last),0).a-depth)/(0.04*depth+0.02));
+  float w=exp(-abs(texelFetch(sceneImage,min(at*scale,last),0).a-depth)/(0.04*abs(depth)+0.02));
   sum+=texelFetch(shadowImage,at,0)*w;weight+=w;
  }
  return weight>0.0?sum/weight:vec4(1.0,0.0,0.0,0.0);

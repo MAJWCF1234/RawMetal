@@ -35,6 +35,8 @@ layout(location=3) in vec4 light1;
 layout(location=4) in vec4 surface;
 // The open-air point that joins this face to its lamps' rooms: its height (scene.vert).
 layout(location=5) in float bounceAir;
+// The inside of something (FIXTURE hollow=1, Scene3D.cpp): the room's probes stand outside it and have no idea.
+#define inHollow (bounceAir>2048.0)
 layout(location=6) in vec3 inWorldPos;
 // The shaded point: the interpolated position, moved onto the recorded
 // surface for Painterly Horizon LOD impostors.
@@ -1032,7 +1034,9 @@ void main(){
   vec2 dp=uv*atlasSize*2.5;const float e=0.3;float cellPixels=pixelsPerTexel*0.4;
   float h=detailField(dp,cellPixels),hx=detailField(dp+vec2(e,0.0),cellPixels),hy=detailField(dp+vec2(0.0,e),cellPixels);
   detailValue=h;color.rgb*=1.0+(h-0.5)*0.22*detailAmount;
-  detailNormal=normalize(vec3(-(hx-h)/e*0.7*detailAmount,-(hy-h)/e*0.7*detailAmount,1.0));
+  // Rolled metal has no grain to it. With it, a duct at arm's length was a plastered corridor.
+  float grain=0.7*(1.0-0.92*metalness);
+  detailNormal=normalize(vec3(-(hx-h)/e*grain*detailAmount,-(hy-h)/e*grain*detailAmount,1.0));
  }
 
  float vertexLight=lighting.y;
@@ -1128,7 +1132,7 @@ void main(){
     if(sunk>0.0&&Ng.z<0.5)poolNet=mix(1.0,poolNet,0.55);
    if(sunk<=0.0&&Ng.z<0.5){vec2 off=worldPos.xy-Ng.xy*sunk-vec2(0.3,0.2)*sunk;wallNet=causticNet(off)*waveFocus(off,1.0);
     poolNet=1.0+0.2*min(poolTop.z,1.4)*(1.0-smoothstep(0.0,1.6,-sunk))*(wallNet-0.85);}}
-  vec3 bouncePoint=worldPos+Ng*0.3;if(bounceAir>-1.0e8)bouncePoint.z=bounceAir;
+  vec3 bouncePoint=worldPos+Ng*0.3;if(bounceAir>-1.0e8)bouncePoint.z=bounceAir-(inHollow?4096.0:0.0);
   ivec3 cell=ivec3(floor((worldPos-lampGrid.origin.xyz)/lampGrid.origin.w));
   if(lampGrid.size.w>0&&all(greaterThanEqual(cell,ivec3(0)))&&all(lessThan(cell,lampGrid.size.xyz))){
    int base=((cell.z*lampGrid.size.y+cell.y)*lampGrid.size.x+cell.x)*16;
@@ -1230,7 +1234,7 @@ void main(){
   // Its own soft shoulder: a room of many lamps fills, it never floods.
   // A crystal stands in its own glow: the probes round it carry that glow, which must not light
   // the crystal itself flat; it takes only a little of it.
-  if(probed){vec3 fill=probe.rgb*ProbeGain*FillScale*(crystal?0.12:1.0);float fl=dot(fill,vec3(0.2126,0.7152,0.0722));bounceLight+=max(vec3(fl)+(fill-vec3(fl))*LookB.z,vec3(0.0));}
+  if(probed){vec3 fill=probe.rgb*ProbeGain*FillScale*(crystal?0.12:inHollow?0.5:1.0);float fl=dot(fill,vec3(0.2126,0.7152,0.0722));bounceLight+=max(vec3(fl)+(fill-vec3(fl))*LookB.z,vec3(0.0));}
   bounceOut=ProbeCeiling*(1.0-exp(-bounceLight/ProbeCeiling))*relief;
   // Outdoors the sky's fill follows how much sky the probes saw (under a roof, in a ruin).
   vertexLight=lighting.y*relief*(probed&&lampGrid.sun.w>0.0?0.45+0.55*probe.a:1.0);
@@ -1278,6 +1282,7 @@ void main(){
   // (A probe's first capture reads none; its second, CaptureBounce, reads the first round.)
   {float sky=0.0;vec4 refl=(view.effects.z>-1.0e5||view.effects.z<-1.5e6)&&LookC.w>0.0?probeBlend(worldPos,Ng,R,probeLod(iblRoughness),sky):vec4(0.0);
    vec3 fill=ambientEnv*LookA.z;
+   if(inHollow)refl=vec4(0.0);
    env=mix(fill,mix(refl.rgb,fill,sky),refl.a);}
   specIBL=env*weight*LookC.w;
   diffuseShare=(1.0-metalness)*(1.0-(0.04*AB.x+AB.y));
@@ -1306,7 +1311,7 @@ void main(){
  }
  // Lit on the CPU (actors, the hands, a vertex-lit bake): its brightness already holds the probes'
  // fill; the share of it that came from them takes their colour (crystal cyan, an emergency red).
- if(directLight<0.0&&surface.z<0.5&&lighting.x<1.5){
+ if(directLight<0.0&&surface.z<0.5&&lighting.x<1.5&&!inHollow){
   vec3 facing=normalize(cross(dx,dy));if(dot(facing,view.eyeYaw.xyz-worldPos)<0.0)facing=-facing;
   vec4 fill=probeIrradiance(worldPos,facing);
   if(fill.w>=0.0){vec3 light=ProbeCeiling*(1.0-exp(-fill.rgb*ProbeGain*FillScale/ProbeCeiling));float luma=dot(light,vec3(0.2126,0.7152,0.0722));

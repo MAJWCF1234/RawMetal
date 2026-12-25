@@ -643,7 +643,7 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
    if(version>=8){
     int held=level==next.m_level?next.m_heldClutter:-1,newHeld=-1;std::vector<Clutter> reconciled;
     for(int i=0;i<int(saved.clutter.size());++i){auto c=saved.clutter[i];bool keep=c.model<0||!c.authored||i==held;
-     if(c.model>=0&&c.authored)if(const auto*spawn=freshProp(c)){c.breakState=spawn->breakState;c.traits=spawn->traits;keep=true;}
+     if(c.model>=0&&c.authored)if(const auto*spawn=freshProp(c)){c.breakState=spawn->breakState;c.traits=spawn->traits;c.hung=spawn->hung;keep=true;}
      if(keep){if(i==held)newHeld=int(reconciled.size());reconciled.push_back(c);}
     }
     for(const auto&spawn:fresh.clutter)if(spawn.model>=0&&!hadSavedProp(spawn))reconciled.push_back(spawn);

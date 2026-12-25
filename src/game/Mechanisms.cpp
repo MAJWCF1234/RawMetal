@@ -22,6 +22,7 @@ float Game::lampPower(const WorldLight& lamp)const{
 float Game::lampPowerAuthored(const WorldLight& lamp)const{
  // A lamp on a hung prop (a swinging lamp) moves with it and burns while it is whole (PropJoints.cpp).
  bool hungLit=true;Point3 hungAt;const bool hung=lamp.prop>=0&&hungLampAt(lamp,hungAt,&hungLit);if(hung&&!hungLit)return 0;
+ if(!lamp.rides.empty()&&(!hungLampAt(lamp,hungAt,&hungLit)||!hungLit))return 0;
  if(lamp.prop>=0&&!hung){if(lamp.propLevel<0||lamp.propLevel>=chunkCount())return 0;const auto&spawns=chunkWorld(lamp.propLevel).clutterSpawns();if(lamp.prop>=int(spawns.size()))return 0;const auto&spawn=spawns[lamp.prop];auto home=spawn.position+chunkOffset(lamp.propLevel);bool present=false;
   for(const auto&c:chunkClutter(lamp.propLevel))if(c.authored&&c.model==spawn.model&&lengthSq(c.home-home)<.0004f&&std::fabs(c.homeZ-spawn.z)<.05f){present=!c.broken&&lengthSq(c.pos-spawn.position)<.0025f&&std::fabs(c.z-spawn.z)<.06f&&std::fabs(c.pitch)<.2f&&std::fabs(c.roll)<.2f;break;}if(!present)return 0;
  }
@@ -119,7 +120,7 @@ std::array<electric::Flash,4> Game::weaponFlashes()const{
  // And what burns (Heat.cpp): low, warm, and never still. Two waves that do not agree is all a flicker is.
  static const Point3 firelight=WorldLight::tone(1900,0,{1,1,1});
  for(const auto& f:fires())if(f.kind==heat::Kind::Flame&&f.strength>0){const auto origin=chunkOffset(f.level);const float p=float(f.seed&1023u)*.0061f,flick=.82f+.12f*std::sin(m_elapsed*11.3f+p)+.09f*std::sin(m_elapsed*17.9f+p*2.3f);
-  offer({{f.at.x+origin.x,f.at.y+origin.y,f.at.z+f.tall*.45f},f.strength*std::clamp(.12f+.75f*f.half+.2f*f.tall,.12f,.85f)*flick*(1+.6f*dark),firelight,3.5f+4*std::min(1.f,f.tall)});}
+  offer({{f.at.x+origin.x+f.lean.x*.4f,f.at.y+origin.y+f.lean.y*.4f,f.at.z+f.tall*.45f},f.strength*std::clamp(.12f+.75f*f.half+.2f*f.tall,.12f,.85f)*flick*(1+.6f*dark)*(1+.8f*f.drained),firelight*(1-f.drained)+Point3{.62f,.36f,1.f}*f.drained,3.5f+4*std::min(1.f,f.tall)});}
  m_electricFrame.flashes=flashes;m_electricFrame.lit=true;return flashes;
 }
 // A terminal worked by a player (E on it, or a co-op guest's hand the host runs for them): what it does to

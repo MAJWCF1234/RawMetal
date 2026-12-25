@@ -273,7 +273,7 @@ inline COLORREF kindColor(const std::string &k) {
     return Door;
   if (k == "STRUCT" || k == "PRIM" || k == "STAIR" || k == "BREAKABLE" || k == "LIFT")
     return Wall;
-  if (k == "STATION" || k == "DECISION" || k == "CHOICE")
+  if (k == "STATION" || k == "DECISION" || k == "CHOICE" || k == "CHASE" || k == "CHASE_POINT")
     return People;
   if (k == "DARK")
     return Darkness;
@@ -656,6 +656,8 @@ static std::wstring plainKind(const std::string &kind) {
                              {"STATION", L"Crew kit"},
                              {"DECISION", L"Place to decide"},
                              {"CHOICE", L"Something to do"},
+                             {"CHASE", L"Chase"},
+                             {"CHASE_POINT", L"Bend in a chase"},
                              {"SHIFT", L"Shift"},
                              {"SHIFT_SAY", L"Supervisor's line"},
                              {"BREAKABLE", L"Glass"},
@@ -869,7 +871,7 @@ enum {
   CrewKindList=2910,CrewHowList,MpDownedList,MpBleedList,ShiftLengthList,ShiftQuotaList,ShiftWarningList,ShiftChaseList,MpTireList,MpBotList,MpAimList,
   ShiftSayList,ShiftWhenList,ShiftWordsBox,ShiftItemList,ShiftVoiceList, // (the last one: the window sends everything from MpDownedList to here to the page)
   // The What next tool (NativeDecisionTool.inc).
-  DecisionDoList=2696,DecisionHowList,
+  DecisionDoList=2696,DecisionHowList,ChaseDoList,ChaseHowList,
   PastTheEdge=2690, // ... +4: woods, cavern, towers, another world, nothing (applyHorizon)
   TriggerAllPlayers=2680, AiManager, AnimatorButton=2899, HangModeList=2890,
   ToolCard=2900, PickedCard // the inspector's two cards (NativeCozy.inc)
@@ -942,13 +944,14 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Weathering", L"☔", L"Paint dirt, cracks, damp, rust, worn paths and oil on floors, walls and ceilings, in the 3D view or on the plan. Pick a picture on the right, then brush. Clean (or Alt) wipes it off. Ctrl+Z takes a stroke back.", 1, "", 'W'},
     {L"Crew kit", L"⚒", L"Pick what on the right, then click: a med bay, medkits, power cells and sockets, a drop-off cart, ore, the shift lever. R turns a picked one. The Multiplayer page has the shift itself.", 2, "STATION", 'p'},
     {L"What next", L"⑂", L"Let them make up their own minds. Click where a computer player, a guard or a creature stops to think, then click the things it can do from there.", 2, "DECISION", 'p'},
+    {L"Chase", L"➿", L"Something comes after you. Click where it waits, then each bend of the way out. It sets off when somebody reaches the first one.", 2, "CHASE_POINT", 'p'},
 };
 static constexpr int ToolCount = int(std::size(toolInfo)), LampTool = 6, WindowTool = 27,
                      CrateTool = 36, CreatureTool = 37, PaintTool = 38, ShapeDrawTool = 39, CorridorTool = 40,
                      HeightTool = 41, SoundTool = 42, DoorTool = 21, EmitterTool = 32, FilmTool = 43,
                      TerrainTool = 44, NatureTool = 45, WaterTool = 11, FlooringTool = 46,
                                           GlassTool = 35, GlazingTool = 47, BreachTool = 48, GrowthTool = 49, ConnectTool = 50, CaveTool = 51, ClothTool = 52,
-                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55, CrewTool = 56, DecisionTool = 57;
+                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55, CrewTool = 56, DecisionTool = 57, ChaseTool = 58;
 static constexpr const wchar_t *groupNames[] = {L"Build", L"Decor", L"People", L"Logic", L"World"};
 // The few fields a person ever needs, in plain words. Everything else waits behind Advanced.
 struct Friendly {
@@ -961,6 +964,14 @@ static constexpr Friendly friendlyFields[] = {
     {"DECISION", "z", L"Floor height (m)"},
     {"DECISION", "radius", L"How near (m)"},
     {"DECISION", "again", L"Thinks again after (seconds)"},
+    {"CHASE", "creature", L"Who chases (that creature's name)"},
+    {"CHASE", "state", L"Starts on this switch"},
+    {"CHASE", "slow", L"Speed when it is close (m/s)"},
+    {"CHASE", "fast", L"Speed when it is behind (m/s)"},
+    {"CHASE", "near", L"Slows down this near (m)"},
+    {"CHASE", "far", L"Hurries when this far (m)"},
+    {"CHASE", "hurts", L"Damage when it grabs"},
+    {"CHASE_POINT", "z", L"Height of the way (m)"},
     {"CHOICE", "do", L"Does: walk / run / wait / hide / look / leave"},
     {"CHOICE", "yaw", L"Faces (radians: 0 east, 1.57 south)"},
     {"CHOICE", "z", L"Floor height (m)"},
@@ -1196,7 +1207,11 @@ struct Editor {
     if (!f.empty() && f[0] == "ZONE") offered = {"air", "airwhen"};
     if (f.size() > 2 && f[0] == "PRIM" && (f[2] == "ladder" || f[2] == "catwalk")) offered = {"rails"};
     if (f.size() > 6 && f[0] == "CLUTTER") offered = {"battered", "alight", "burns", "conducts", "worth", "group", "charge"};
+    if (f.size() > 7 && f[0] == "CLUTTER" && f[7] == std::to_string(retro::model::glass_bottle)) offered.insert(offered.begin(), {"p.liquid", "p.fill"});
+    if (f.size() > 7 && ((f[0] == "CLUTTER" && f[7] == std::to_string(retro::model::med_extinguisher)) || (f[0] == "FIXTURE" && f[2] == std::to_string(retro::model::med_extinguisher))))
+      offered.insert(offered.begin(), "p.fill");
     if (!f.empty() && f[0] == "DECISION") offered = {"who", "radius", "again", "name"};
+    if (!f.empty() && f[0] == "CHASE") offered = {"slow", "fast", "near", "far", "hurts", "done", "ends"};
     if (!f.empty() && f[0] == "CHOICE") offered = {"chance", "seconds", "only", "when", "sets"};
     if (f.size() > 2 && f[0] == "STATION") {
       if (f[2] == "medbay") offered = {"seconds", "radius", "when", "look", "name"};
@@ -1217,6 +1232,7 @@ struct Editor {
       offered.push_back("grade");
       offered.push_back("dark_vision");
       offered.push_back("stamina");
+      offered.push_back("climb");
       offered.push_back("horizon");
     }
     if (!f.empty() && f[0] == "DARK") offered = {"dark_vision"};
@@ -1355,6 +1371,7 @@ struct Editor {
 #include "NativeClothTool.inc"
 #include "NativeCrewTool.inc"
 #include "NativeDecisionTool.inc"
+#include "NativeChaseTool.inc"
 #include "NativeBreachRegression.inc"
 #include "NativeConnectTool.inc"
 #include "NativeConnectRegression.inc"
@@ -4614,6 +4631,7 @@ struct Editor {
   int authorKind(const std::string &kindName, float ax, float ay, float bx, float by) {
     if (kindName == "STATION") return authorCrew(bx, by); // NativeCrewTool.inc
     if (kindName == "DECISION") return authorDecision(bx, by); // NativeDecisionTool.inc
+    if (kindName == "CHASE_POINT") return authorChase(bx, by); // NativeChaseTool.inc
     // Glass dragged along a solid wall is a window cut into it (NativeGlazingTool.inc).
     if (kindName == "BREAKABLE" && glassIntoWall(ax, ay, bx, by)) {
       glassWindow = true;
@@ -5037,7 +5055,7 @@ struct Editor {
       int added = authorKind(info.kind, ax, ay, bx, by);
       if (smartSnap && added >= 0 && std::string(info.kind) == "FIXTURE")
         added=snapToWall(added);
-      const auto wired = added >= 0 && std::string(info.kind) == "LEAD" ? runCable(ax, ay, bx, by) : tool == DecisionTool ? decisionPlaced(added) : std::wstring(); // NativeCrewTool.inc, NativeDecisionTool.inc
+      const auto wired = added >= 0 && std::string(info.kind) == "LEAD" ? runCable(ax, ay, bx, by) : tool == DecisionTool ? decisionPlaced(added) : tool == ChaseTool ? chasePlaced(added) : std::wstring(); // NativeCrewTool.inc, NativeDecisionTool.inc
       record = added;
       publish();
       selectRecord(record);
@@ -6188,6 +6206,9 @@ struct Editor {
     for (HWND list : crewControls())
       if (list)
         ShowWindow(list, SW_HIDE);
+    for (HWND list : chaseControls())
+      if (list)
+        ShowWindow(list, SW_HIDE);
     for (HWND list : decisionControls())
       if (list)
         ShowWindow(list, SW_HIDE);
@@ -6385,6 +6406,8 @@ struct Editor {
       crewRows(row);
     if (tool == DecisionTool)
       decisionRows(row);
+    if (tool == ChaseTool)
+      chaseRows(row);
     if (tool == ConnectTool)
       connectRows(row);
     if (tool == GrowthTool)
@@ -7814,7 +7837,7 @@ struct Editor {
             {"LIGHT", 6}, {"SIGN", 7}, {"FIXTURE", 8}, {"PRIM", 9}, {"PIPE", 10}, {"WATER", 11}, {"STAIR", 12},
             {"CLUTTER", 14}, {"TERMINAL", 15}, {"STRUCT", 20}, {"DOOR", 21}, {"HAZARD", 22}, {"ZONE", 28},
             {"SCRIPT_EVENT", 29}, {"PICKUP", 30}, {"LEAD", 31}, {"EMITTER", 32}, {"DARK", 33}, {"COMPACTOR", 34},
-            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}, {"LIFT", LiftTool}, {"STATION", CrewTool}, {"DECISION", DecisionTool}, {"CHOICE", DecisionTool}};
+            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}, {"LIFT", LiftTool}, {"STATION", CrewTool}, {"DECISION", DecisionTool}, {"CHOICE", DecisionTool}, {"CHASE", ChaseTool}, {"CHASE_POINT", ChaseTool}};
         if (auto it = tools.find(k); it != tools.end())
           t = it->second;
         if (k == "ACTOR") {
@@ -8069,7 +8092,7 @@ struct Editor {
     }
     // FORMAT is the file's own header. The rest are made by windows and tools that have a test each, with more in it than a copy of
     // the Starter Map would show: --cave-test, --breach-test, --glazing-test, --kit-test, --connect-test, --multiplayer-test, --audit-test.
-    static const std::set<std::string> elsewhere{"FORMAT", "CAVE", "BREACH", "GLAZING", "PREFAB", "PREFAB_PLACE", "JOINT", "AMBIENT", "MULTIPLAYER", "SHIFT", "SHIFT_SAY", "STATION", "SPAWN", "DECISION", "CHOICE"};
+    static const std::set<std::string> elsewhere{"FORMAT", "CAVE", "BREACH", "GLAZING", "PREFAB", "PREFAB_PLACE", "JOINT", "AMBIENT", "MULTIPLAYER", "SHIFT", "SHIFT_SAY", "STATION", "SPAWN", "DECISION", "CHOICE", "CHASE", "CHASE_POINT"};
     std::string missing;
     for (auto &name : starterKinds)
       if (!covered.count(name) && !elsewhere.count(name))
@@ -9935,7 +9958,7 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
     int hw = int(std::max(4.f, object.width * cell * .5f)),
         hd = int(std::max(4.f, object.depth * cell * .5f));
     // Emitters and film cameras draw their own glyphs (drawEmitterGlyphs, drawFilmCameras).
-    if (f[0] == "EMITTER" || f[0] == "# EDITOR_FILM" || f[0] == "SPAWN" || Editor::decisionKind(f[0]))
+    if (f[0] == "EMITTER" || f[0] == "# EDITOR_FILM" || f[0] == "SPAWN" || Editor::decisionKind(f[0]) || Editor::chaseKind(f[0]))
       continue;
     // Plants from the nature pack are drawn as their canopy, green, so a wood reads as a wood
     // (a neighbour's collision copy of a tree is only its dotted trunk ring).
@@ -9998,6 +10021,7 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
   e->drawEmitterGlyphs(dc, ox, oy, cell);
   e->drawFilmCameras(dc, ox, oy, cell);
   e->drawDecisionMarkers(dc, ox, oy, cell); // where they think, and what they can do from there (NativeDecisionTool.inc)
+  e->drawChases(dc, ox, oy, cell);
   e->drawSpawnMarkers(dc, ox, oy, cell); // match spawns: a figure and its facing (NativeMultiplayer.inc)
   for (auto index : e->doc.records("DOOR", e->map)) {
     if(!e->visibleFloorRecord(index))continue;
@@ -11322,6 +11346,10 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         e->breachControlChanged(id, notification);
         return 0;
       }
+      if (id == ChaseDoList || id == ChaseHowList) {
+        e->chaseControlChanged(id, notification);
+        return 0;
+      }
       if (id == DecisionDoList || id == DecisionHowList) {
         e->decisionControlChanged(id, notification);
         return 0;
@@ -12309,6 +12337,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.makeClothControls(choices);
     e.makeCrewControls(choices);
     e.makeDecisionControls(choices);
+    e.makeChaseControls(choices);
     e.makeConnectControls(choices);
     e.makeGrowthControls(choices);
     e.makeCaveControls(choices);

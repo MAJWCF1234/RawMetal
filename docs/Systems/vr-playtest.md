@@ -188,4 +188,6 @@ Everything that depends on SteamVR has only been reasoned about, not run:
 - the vibration outputs on the real controllers;
 - the compositor's timing;
 - the texture bounds used by the render scale;
+- gripping the top of a wall and pulling down to get up it (and the jump button, which does the same);
+- taking an extinguisher off a wall and spraying it with the trigger, and smoke right at the eyes;
 - how the body looks and feels in the headset.

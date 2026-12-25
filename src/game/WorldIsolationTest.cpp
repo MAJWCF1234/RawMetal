@@ -19,7 +19,7 @@ bool Game::testWorldIsolation(){
  auto chair=[](const Clutter& c){return c.kind==7&&(c.model==model::office_chair||c.model==model::wooden_chair||c.model==model::lab_boardroom_chair);};
  for(int level=0;level<int(std::size(creatureCounts));++level){
   const auto& chunk=campaign.m_chunks[level];
-  const int chairs=int(std::count_if(chunk.clutter.begin(),chunk.clutter.end(),chair)),props=int(chunk.clutter.size())-chairs;
+  const int chairs=int(std::count_if(chunk.clutter.begin(),chunk.clutter.end(),chair)),hung=int(std::count_if(chunk.clutter.begin(),chunk.clutter.end(),[](const Clutter& c){return c.hung;})),props=int(chunk.clutter.size())-chairs-hung;   // (extinguishers: Smoke.cpp)
   const bool same=int(chunk.enemies.size())==creatureCounts[level]&&int(chunk.pickups.size())==pickupCounts[level]&&props==clutterCounts[level]&&chairs==looseChairCounts[level];
   if(!same)out<<"  map "<<level<<": "<<chunk.enemies.size()<<" creatures, "<<chunk.pickups.size()<<" pickups, "<<props<<" props, "<<chairs<<" loose chairs; expected "
    <<creatureCounts[level]<<", "<<pickupCounts[level]<<", "<<clutterCounts[level]<<", "<<looseChairCounts[level]<<'\n';

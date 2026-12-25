@@ -12,6 +12,32 @@ bool Game::guardGrenadeExposed(size_t actor)const{
  const auto&npc=m_friendlyActors.at(actor);auto shift=chunkOffset(npc.level)-chunkOffset(m_level);Point3 receiver{npc.pose.position.x+shift.x,npc.pose.position.y+shift.y,npc.pose.z+npc.track().scale*.5f};
  for(const auto&grenade:tacticalGrenades(true)){auto offset=chunkOffset(grenade.level)-chunkOffset(m_level);auto hazard=grenade.position+Point3{offset.x,offset.y,0};if(norm3(receiver-hazard)<DangerRadius&&tacticalGrenadeTrace(hazard,receiver).kind!=ShotKind::Solid)return true;}return false;
 }
+// A fire he can see that he has not already been to look at. Where to stand and look at it: near, not in it.
+// What the map itself set alight does not count, or he would spend his life admiring the brazier.
+bool Game::guardNoticesFire(size_t actor,const ActorPose&pose,Vec2&stand,float&floor){
+ auto get=[&](const char*f){return state(friendlyKey(actor,f));};auto put=[&](const char*f,int v){setState(friendlyKey(actor,f),v);};
+ const bool knows=get("guard_fire")!=0;if(fires().empty()){if(knows)put("guard_fire",0);return false;}
+ const auto&npc=m_friendlyActors.at(actor);const auto&track=npc.track();const Vec2 origin=chunkOffset(npc.level),shift=origin-chunkOffset(m_level),was{get("guard_fire_x")*.001f,get("guard_fire_y")*.001f},facing{std::sin(pose.yaw),std::cos(pose.yaw)};
+ const float eye=pose.z+friendlyHullHeight(actor,track)*.85f;float nearest=track.ai.sightRange*1.5f;const heat::Fire*seen=nullptr;bool still=false;
+ for(const auto&f:fires()){if(f.kind!=heat::Kind::Flame||!chunkResident(f.level))continue;const Vec2 at=Vec2{f.at.x,f.at.y}+chunkOffset(f.level);
+  // It spreads. It is still the same fire.
+  if(knows&&length(at-was)<6){still=true;continue;}
+  if(f.home||f.strength<.2f)continue;const Vec2 to=at-origin-pose.position;const float z=f.at.z+f.tall*.4f,far=std::sqrt(lengthSq(to)+(z-eye)*(z-eye));
+  if(far>=nearest||length(to)<.6f||dot(normalized(to),facing)<=track.ai.sightDot||!soundRayClear(pose.position+shift,eye,pose.position+to+shift,z,0,.12f))continue;nearest=far;seen=&f;}
+ if(!seen){if(knows&&!still)put("guard_fire",0);return false;}
+ const Vec2 at=Vec2{seen->at.x,seen->at.y}+chunkOffset(seen->level),local=at-origin,back=normalized(pose.position-local);
+ put("guard_fire",1);put("guard_fire_x",int(std::round(at.x*1000)));put("guard_fire_y",int(std::round(at.y*1000)));
+ const float most=length(pose.position-local);float off=std::min(most,1.6f+seen->half);
+ for(;;off+=.5f){off=std::min(off,most);stand=local+back*off;Vec2 on=stand+shift;const auto&world=worldAt(on);floor=world.supportBelow(on.x,on.y,std::max(seen->at.z,pose.z)+.6f);
+  if(off>=most||(std::fabs(floor-pose.z)<2.5f&&friendlyBodyFits(npc.level,stand,floor,track.scale)))break;}
+ return true;}
+Vec2 Game::roundFire(int level,Vec2 at,float feet,Vec2 way)const{if(lengthSq(way)<1e-6f)return way;
+ for(const auto&f:fires()){if(f.kind!=heat::Kind::Flame||f.level!=level||f.at.z-f.skirt>feet+1.8f||f.at.z+f.tall<feet)continue;const Vec2 to=Vec2{f.at.x,f.at.y}+f.lean*.5f-at;const float d=length(to),keep=f.half+.5f;
+  if(d<.12f||d>keep+.6f)continue;   // (his own, or not yet)
+  if(dot(to,way)<=0)continue;if(d<keep*.8f){way=normalized(to*(-1.f));continue;}
+  const float side=way.x*to.y-way.y*to.x;if(std::fabs(side)>=keep)continue;
+  const Vec2 out=normalized(side>0?Vec2{to.y,-to.x}:Vec2{-to.y,to.x});way=normalized(out+way*.2f);}
+ return way;}
 bool Game::guardDangerIntent(size_t actor,ActorPose&pose,float dt,Vec2&goal,float&goalZ,bool&wantsMove){
  if(npcIncapacitated(actor)){wantsMove=false;return false;}
  const auto&npc=m_friendlyActors.at(actor);const auto&track=npc.track();

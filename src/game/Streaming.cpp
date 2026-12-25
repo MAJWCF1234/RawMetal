@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "ai/WalkQueryCache.h"
+#include "../world/CampaignExport.h"
 #include "../core/FrameProfile.h"
 #include <algorithm>
 #include <fstream>
@@ -38,12 +39,59 @@ void Game::useDoor(int index){
  // A swinging leaf's own sounds come from it as it moves (updateDoorPlay).
  if(!door.swinging)sound(Sound::Door,.65f);
 }
+std::shared_ptr<const World::Beyond> Game::beyondEdges(int level)const{
+ const auto origin=chunkOffset(level);auto cells=std::make_shared<World::Beyond>();std::vector<int> near;
+ for(int other=0;other<chunkCount();++other)if(other!=level){const auto d=chunkOffset(other)-origin;if(std::fabs(d.x)<24.5f&&std::fabs(d.y)<24.5f)near.push_back(other);}
+ constexpr int W=World::Width,H=World::Height;bool any=false;
+ for(int other:near){
+  const auto map=m_worldId==WorldId::Custom?m_customCampaign->maps[size_t(other)]:campaignMapResolved(other);if(!map||map->layers.empty())continue;
+  const auto& ground=map->layers.front();const auto d=chunkOffset(other)-origin;const float roof=map->definition.environment==Environment::Outdoor?128.f:map->definition.ceiling;
+  for(int i=0;i<int(cells->size());++i){
+   const float x=i<W?i+.5f:i<W*2?i-W+.5f:i<W*2+H?-.5f:W+.5f,y=i<W?-.5f:i<W*2?H+.5f:i<W*2+H?i-W*2+.5f:i-W*2-H+.5f;
+   const int cx=int(std::floor(x-d.x)),cy=int(std::floor(y-d.y));if(cx<0||cy<0||cx>=W||cy>=H)continue;
+   const auto& row=ground.rows[size_t(cy)];(*cells)[size_t(i)]={ground.elevation,roof,true,size_t(cx)>=row.size()||row[size_t(cx)]=='#'};any=true;
+  }
+ }
+ if(!any)return nullptr;return cells;
+}
+// The room behind an open way is loaded, but the room behind THAT one was not, and two openings in a line showed black.
+// Follow the eye through each opening and keep whatever it can reach, no further than three rooms off.
+void Game::keepWhatShows(std::vector<char>& needed)const{
+ struct Gap{Vec2 a,b;int to;};
+ const Vec2 eye=chunkOffset(m_level)+m_player.pos;
+ auto cross=[](Vec2 a,Vec2 b){return a.x*b.y-a.y*b.x;};
+ auto levelAt=[&](Vec2 p){for(int k=0;k<chunkCount();++k){const auto o=chunkOffset(k);if(p.x>=o.x&&p.x<o.x+24&&p.y>=o.y&&p.y<o.y+24)return k;}return -1;};
+ auto gaps=[&](int level){
+  std::vector<Gap> out;const World& w=chunkWorld(level);const auto o=chunkOffset(level);
+  for(const auto& door:w.doors())if((door.entry||door.transfer)&&(door.opening||door.open>0)){const float y=door.entry?0.f:24.f;out.push_back({o+Vec2{door.left,y},o+Vec2{door.right,y},levelAt(o+Vec2{(door.left+door.right)*.5f,door.entry?-.05f:24.05f})});}
+  auto side=[&](bool open,auto cell,auto at,Vec2 out1){if(!open)return;
+   for(int i=0;i<24;++i){if(cell(i)=='#')continue;int e=i;while(e<24&&cell(e)!='#')++e;out.push_back({o+at(float(i)),o+at(float(e)),levelAt(o+at((i+e)*.5f)+out1)});i=e;}};
+  side(w.openNorthBoundary(),[&](int i){return w.tile(i,0);},[](float t){return Vec2{t,0};},{0,-.05f});
+  side(w.openSouthBoundary(),[&](int i){return w.tile(i,23);},[](float t){return Vec2{t,24};},{0,.05f});
+  side(w.openWestBoundary(),[&](int i){return w.tile(0,i);},[](float t){return Vec2{0,t};},{-.05f,0});
+  side(w.openEastBoundary(),[&](int i){return w.tile(23,i);},[](float t){return Vec2{24,t};},{.05f,0});
+  return out;};
+ // lo and hi bound what can be seen, hi counter-clockwise of lo.
+ auto look=[&](auto& self,int level,int from,Vec2 lo,Vec2 hi,int depth)->void{
+  if(depth>0&&!chunkResident(level))return; // it will be, next step
+  for(const auto& gap:gaps(level)){
+   if(gap.to<0||gap.to==from||gap.to==m_level)continue;
+   const Vec2 along=normalized(gap.b-gap.a);const float slack=needed[size_t(gap.to)]||chunkResident(gap.to)?1.6f:.8f; // loaded early, dropped late
+   Vec2 a=gap.a-along*slack-eye,b=gap.b+along*slack-eye;if(cross(a,b)<0)std::swap(a,b);
+   if(depth>0){if(cross(lo,a)<0)a=lo;if(cross(b,hi)<0)b=hi;if(cross(a,b)<=0||dot(normalized(a)+normalized(b),Vec2{hi.y-lo.y,lo.x-hi.x})<=0)continue;}   // lo+hi is no bisector when your shoulder is on the frame: it points along the wall
+   else if(cross(a,b)<.05f)continue; // edge on, or standing in it
+   needed[size_t(gap.to)]=1;
+   if(depth<2)self(self,gap.to,level,a,b,depth+1);
+  }};
+ look(look,m_level,-1,{},{},0);
+}
 void Game::updateStreaming(float dt){
  std::vector<char> friendlyNeeded;friendlyChunksNeeded(friendlyNeeded);
  if(ai::streamingVerify())for(int level=0;level<chunkCount();++level)
   if(bool(friendlyNeeded[size_t(level)])!=friendlyChunkNeeded(level))perf::count(perf::StreamingMismatches);
  // A co-op host keeps every map a player stands on, and the maps beside it, as it keeps its own (m_netKeep).
  for(size_t level=0;level<m_netKeep.size()&&level<friendlyNeeded.size();++level)if(m_netKeep[level])friendlyNeeded[level]=1;
+ if(m_worldId==WorldId::Campaign&&m_level<int(friendlyNeeded.size()))keepWhatShows(friendlyNeeded);
  if(m_world.definition().residencyGroup>=0){
   for(int index=0;index<int(m_world.doors().size());++index){const auto& door=m_world.doors()[index];
    if(!door.opening&&door.open>0&&door.rest<0&&door.spans(m_player.pos,-.25f)&&std::fabs(door.across(m_player.pos)-door.y)<.55f)m_world.openDoor(index);

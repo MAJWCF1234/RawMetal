@@ -295,6 +295,7 @@ void World::settleExclusionFacilityOnTerrain(){
  // Like hazards, a shelter's height band is measured from the ground at its centre.
  for(auto&s:data->shelters){float z=ground((s.x1+s.x2)*.5f,(s.y1+s.y2)*.5f);s.bottom+=z;s.top+=z;}
  for(auto&hint:data->navHints)hint.z+=ground(hint.position.x,hint.position.y);
+ for(auto& c:data->chases)for(auto& p:c.path)p.z+=ground(p.x,p.y);
  for(auto& d:data->decisions)d.z+=ground(d.position.x,d.position.y);for(auto& c:data->choices)c.z+=ground(c.position.x,c.position.y);
  for(size_t i=0;i<m_lights.size();++i){auto& light=m_lights[i];light.z+=groundOf("LIGHT",i,light.position.x,light.position.y);}
  for(auto&sequence:data->timedSequences)if(sequence.x1>=0&&sequence.y1>=0&&sequence.x2<=Width&&sequence.y2<=Height){
@@ -419,13 +420,18 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  m_doors=m_mapData->doors;
  // A swinging leaf authored ajar (open, not opening) is left where it stands.
  for(auto&d:m_doors)if(d.swinging&&!d.opening&&d.open>0&&d.rest<0)d.rest=std::min(d.open,d.maxOpen);
- m_props=m_mapData->props;m_fixtures=m_mapData->fixtures;m_pipes=m_mapData->pipes;m_lights=m_mapData->lights;for(auto&l:m_lights)if(l.prop>=0)l.propLevel=level();
+ m_props=m_mapData->props;m_fixtures=m_mapData->fixtures;m_pipes=m_mapData->pipes;m_lights=m_mapData->lights;for(auto&l:m_lights)if(l.prop>=0||!l.rides.empty())l.propLevel=level();
  m_creatureSpawns=m_mapData->creatureSpawns;m_pickupSpawns=m_mapData->pickupSpawns;m_clutterSpawns=m_mapData->clutterSpawns;
  // Chairs on the floor are loose: a thrown crate or a body knocks them over wherever they were
  // authored (desk sets placed them as fixed fixtures). The fixture stays, hidden and not solid, so
  // fixture indices other records hold do not move.
  for(auto&f:m_fixtures)if((f.model==model::office_chair||f.model==model::wooden_chair||f.model==model::lab_boardroom_chair)&&f.visible&&!f.anchored&&f.base<.05f){
   m_clutterSpawns.push_back({ClutterModelKind,f.position,-999,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=f.traits;f.visible=false;f.solid=false;}
+ // Every extinguisher on every wall is one you can take (Smoke.cpp). After the chairs, so nobody's place in the list
+ // moves; how high it hangs waits for the floor to be there (the end of this).
+ std::vector<std::pair<size_t,float>> hung;
+ for(auto&f:m_fixtures)if(f.model==model::med_extinguisher&&f.visible&&!f.anchored){
+  hung.push_back({m_clutterSpawns.size(),f.base});m_clutterSpawns.push_back({ClutterModelKind,f.position,0,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=f.traits;f.visible=false;f.solid=false;}
  // The crew's stations stand there like any other furniture, on the end so nobody's fixture numbers move.
  for(const auto& s:m_mapData->stations)if(const auto look=stationLook(s);look.model>=0)m_fixtures.push_back({look.model,s.position,s.z,look.width,look.depth,look.height,s.yaw,s.kind!=Station::Kind::Store});   // (what is for sale stands on something solid; it is not solid itself)
  m_waterVolumes=m_mapData->waterVolumes;m_hazards=m_mapData->hazards;m_particleEmitters=m_mapData->emitters;m_compactors=m_mapData->compactors;m_structures=m_mapData->structures;
@@ -619,6 +625,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  const bool footed=!m_mapData->footings.empty();if(footed)buildFootings();
  if(splitFinishes()||footed)indexStructureCells();
  // After the land has had its say about how high things stand.
+ for(const auto&[at,base]:hung){auto& s=m_clutterSpawns[at];s.z=floorHeight(s.position.x,s.position.y)+base;}
  m_ladders.clear();for(const auto& p:m_mapData->primitives)if(p.kind=="ladder"&&p.count&&p.first<m_structures.size()){
   const auto size=prim::resolve(p.kind,p.w,p.d,p.h);const auto [fx,fy]=prim::forward(p.facing);const auto& rail=m_structures[p.first];
   m_ladders.push_back({{p.x,p.y},{fx,fy},size.w*.5f,size.d,rail.bottom,rail.top});}
@@ -795,6 +802,12 @@ void World::buildTerrain(){
  const size_t samples=size_t(TerrainSamplesX)*TerrainSamplesY*TerrainSamplesZ;
  m_terrainDensity.assign(samples,0);m_terrainMaterial.assign(samples,0);
  const auto origin=definition().origin;
+ // The land's top is the same all the way down a column. This used to ask again for every metre of depth, three times:
+ // forty seconds of noise to load the biggest map.
+ std::vector<int> tops;constexpr int topsX=TerrainSamplesX+1;auto topAt=[&](int sx,int sy){return tops[size_t(sy)*topsX+size_t(sx)];};
+ if(m_exclusionTerrain&&m_mapData&&m_mapData->terrain){tops.reserve(size_t(topsX)*(TerrainSamplesY+1));
+  for(int sy=0;sy<=TerrainSamplesY;++sy)for(int sx=0;sx<topsX;++sx)
+   tops.push_back(authoredTerrainTop(*m_mapData->terrain,int(origin.x)+sx-TerrainBorder,int(origin.y)+sy-TerrainBorder));}
  for(int sz=0;sz<TerrainSamplesZ;++sz)for(int sy=0;sy<TerrainSamplesY;++sy)for(int sx=0;sx<TerrainSamplesX;++sx){
   int lx=sx-TerrainBorder,ly=sy-TerrainBorder,z=TerrainMinZ-1+sz;
   int wx=int(origin.x)+lx,wy=int(origin.y)+ly;
@@ -802,8 +815,8 @@ void World::buildTerrain(){
   if(m_exclusionTerrain&&m_mapData&&m_mapData->terrain){
    // Authored campaign terrain: soil on top, rock beneath and on the high,
    // steep ground where the surface breaks away from its neighbours.
-   const auto& shape=*m_mapData->terrain;int top=authoredTerrainTop(shape,wx,wy);
-   int relief=std::max({std::abs(authoredTerrainTop(shape,wx+1,wy)-top),std::abs(authoredTerrainTop(shape,wx,wy+1)-top)});
+   const auto& shape=*m_mapData->terrain;int top=topAt(sx,sy);
+   int relief=std::max(std::abs(topAt(sx+1,sy)-top),std::abs(topAt(sx,sy+1)-top));
    // Painted (zone) terrain keeps its cover on high ground; only sharp relief is rock.
    material=z<top-1||relief>=2||(shape.ground.empty()&&top>=shape.base+shape.amplitude*.7f)?TerrainRock:TerrainSoil;
    // The underground (CAVE records, CaveField.h): the carved field, its changed samples cave rock.
@@ -1367,6 +1380,7 @@ float World::doorHeadTop(const Door& door)const{
  const DoorHead head=doorHead(door);return head?head.top:std::min(roof,floorHeight(c.x,c.y)+door.z+3.f);
 }
 void World::buildLightOcclusion()const{
+ m_hollows.clear();for(const auto& f:m_fixtures)if(f.traits&&f.traits->hollow)m_hollows.push_back({{f.position.x,f.position.y,floorHeight(f.position.x,f.position.y)+f.base+f.height*.5f},{f.width*.5f,f.depth*.5f,f.height*.5f},std::cos(f.yaw),std::sin(f.yaw)});
  m_lightSolids.clear();m_lightNodes.clear();
  auto box=[&](float x1,float y1,float x2,float y2,float bottom,float top){if(x2<=x1||y2<=y1||top<=bottom)return;m_lightSolids.push_back({{(x1+x2)*.5f,(y1+y2)*.5f,(bottom+top)*.5f},{(x2-x1)*.5f,(y2-y1)*.5f,(top-bottom)*.5f}});};
  auto oriented=[&](Vec2 p,float width,float depth,float bottom,float top,float yaw){m_lightSolids.push_back({{p.x,p.y,(bottom+top)*.5f},{width*.5f,depth*.5f,(top-bottom)*.5f},std::cos(yaw),std::sin(yaw)});};
@@ -1389,7 +1403,7 @@ void World::buildLightOcclusion()const{
  }
  for(const auto&s:m_structures){
   // Glass and painted floor markings do not cast an opaque box shadow.
-  if(seeThroughMaterial(s.material)||((s.material==16||s.material==14||s.material==13)&&s.top-s.bottom<.04f))continue;
+  if(seeThroughMaterial(s.material)||paintSkin(s))continue;
   // A ramp, column, arch or vault shadows through its collision proxies, not its bounds.
   if(s.shape!=ShapeBox)continue;
   if(!s.rail){box(s.x1,s.y1,s.x2,s.y2,s.bottom,s.top);continue;}
@@ -1431,6 +1445,11 @@ void World::buildLightOcclusion()const{
  if(!m_lightSolids.empty())build(build,0,int(m_lightSolids.size()));
  static std::atomic<std::uint64_t> nextLightSerial{1};
  m_lightSerial=nextLightSerial.fetch_add(1,std::memory_order_relaxed);
+}
+bool World::inHollow(Point3 p)const{
+ if(m_lightNodes.empty())buildLightOcclusion();
+ for(const auto& s:m_hollows){const Point3 d=p-s.center;if(std::fabs(d.z)<s.half.z&&std::fabs(d.x*s.cosine-d.y*s.sine)<s.half.x&&std::fabs(d.x*s.sine+d.y*s.cosine)<s.half.y)return true;}
+ return false;
 }
 bool World::lightRayClear(Vec2 a,float az,Vec2 b,float bz)const{
  perf::count(perf::LightRay);
@@ -1626,8 +1645,11 @@ void World::buildLayers(std::span<const Staircase> stairs){
   auto stairConnection=[&](float x,float y){
    if(hasLift()&&z==0&&x>=11&&x<=13&&y>=7.9f&&y<=10)return true;
    if(!m_elevators.empty()&&elevatorEdge(x,y,z))return true;
-   for(const auto& stair:stairs)if(x>=stair.x1&&x<stair.x2&&y>=stair.y1&&y<stair.y2){
-    float t=stair.alongY?(y-stair.y1)/(stair.y2-stair.y1):(x-stair.x1)/(stair.x2-stair.x1);
+   // A flight that starts a few centimetres off the landing still starts at the landing. Nobody fences off the top step of
+   // their own stairs, except us, on five staircases, for three weeks.
+   constexpr float Off=.08f;
+   for(const auto& stair:stairs)if(x>=stair.x1-(stair.alongY?0:Off)&&x<stair.x2+(stair.alongY?0:Off)&&y>=stair.y1-(stair.alongY?Off:0)&&y<stair.y2+(stair.alongY?Off:0)){
+    float t=std::clamp(stair.alongY?(y-stair.y1)/(stair.y2-stair.y1):(x-stair.x1)/(stair.x2-stair.x1),0.f,1.f);
     if(!stair.ascending)t=1-t;
     float top=stair.bottom+(stair.top-stair.bottom)*(std::min(stair.steps-1,int(t*stair.steps))+1)/stair.steps;
     // The first/last tread can differ from the landing by one legal step.

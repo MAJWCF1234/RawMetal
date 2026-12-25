@@ -264,6 +264,52 @@ def dry(r, east=True):
     r.rec('CLUTTER', 7, 20.4, 21.18, .05, 0, slot, .95, .35, .3, 0, 0, '', 'mass=40')
     r.terminal(17.0, 14.4, N, 'THE MAT', 'THROW A CRATE. MIND THE BOX BEHIND HIM.', 'E: HE STARTS / STOPS FIGHTING BACK', 'ww_spar')
     r.zone(16.0, 14.0, 23, 23, 'THE MAT / knock him down', 'THE MAT')
+    # Something of his to burn, where he can see it from anywhere on his round. He goes and has a look. Wouldn't you?
+    r.prop('prop_cardboard_box', 22.3, 14.5, 0, .3)
+    r.prop('glass_bottle', 21.8, 14.4, 0, 0, 1.0, 'p.liquid=oil', 'p.fill=0.95')
+
+    # ---- what puts it out, what takes the smoke away, and what eats it ------------------------------------------------------
+    # The store fills with smoke from the ceiling down once its door goes; the fan in its end wall empties it again.
+    slot, w, d, h = r.models['med_extinguisher']
+    r.rec('FIXTURE', slot, 15.8, 9.31, .95, w, d, h, PI, 0)
+    for z in (2.1, 2.25, 2.4, 2.55, 2.7):
+        r.st(22.88, 10.1, 23, 11.3, z, z + .05, 'bronze', solid=0)
+    r.st(22.86, 10.0, 23, 10.1, 2.05, 2.8, 'bronze', solid=0)
+    r.st(22.86, 11.3, 23, 11.4, 2.05, 2.8, 'bronze', solid=0)
+    r.rec('EMITTER', 22.8, 10.7, 2.3, 6.8, 0, 0, 1, .9, -1.4, 12, 11, 2.4, 'ww_fan')
+    r.terminal(21.0, 8.6, N, 'THE FAN', 'SMOKE HIDES YOU FROM EVERYBODY. THIS CLEARS IT.', 'E: THE FAN ON / OFF', 'ww_fan')
+    # The crystal does not care for warmth. It keeps it, for a while.
+    r.st(12.5, 6.1, 13.7, 7.3, 0, .1, 'basalt')
+    r.fix('res_crystal_m', 13.1, 6.7, .1, 0, .7)
+    r.prop('wooden_crate', 12.1, 6.7)
+    r.prop('glass_bottle', 12.1, 6.2, 0, 0, 1.0, 'p.liquid=oil', 'p.fill=0.95')
+    r.terminal(12.6, 8.6, N, 'THE CRYSTAL', 'SHOOT THE OIL, THEN LIGHT IT. WATCH THE CRYSTAL.', 'IT DRINKS A FIRE. THEN IT GIVES IT BACK. STAND OFF.')
+
+    # ---- the drill: the crew's own lane along the back wall. Over, over, through, up ---------------------------------------
+    r.st(9.0, 1.0, 21.6, 3.7, 0, .05, RUBBER)
+    r.st(10.6, 1.0, 10.9, 3.7, .05, 1.05, BRICK)
+    r.st(10.55, 1.0, 10.95, 3.7, 1.05, 1.12, 'basalt')
+    r.st(12.9, 1.0, 12.96, 3.7, 1.04, 1.1, 'bronze')
+    for y in (1.06, 2.35, 3.64):
+        r.st(12.9, y - .03, 12.96, y + .03, .05, 1.04, 'bronze')
+    r.st(14.9, 1.0, 15.15, 3.7, .05, 1.0, 'render')             # a window with nobody's house round it
+    r.st(14.9, 1.0, 15.15, 1.5, 1.0, 2.1, 'render')
+    r.st(14.9, 3.2, 15.15, 3.7, 1.0, 2.1, 'render')
+    r.st(14.9, 1.0, 15.15, 3.7, 2.1, 2.6, 'render')
+    r.st(14.85, 1.5, 15.2, 3.2, 1.0, 1.05, 'bronze')
+    r.st(17.4, 1.0, 19.6, 3.7, .05, 1.7, BRICK)
+    r.st(17.35, 1.0, 19.65, 3.7, 1.7, 1.78, 'basalt')
+    r.terminal(8.3, 2.9, W, 'THE DRILL', 'JUMP AT A WALL. THIN: YOU GO OVER. THICK: YOU GO UP.', 'HOLD JUMP IN THE AIR AND YOU CATCH THE EDGE.')
+    for x in (9.8, 12.0, 16.3, 18.5, 20.8):
+        r.light(x, 2.35, 4.4, 1.5, 7, 4600)
+    r.zone(9.0, 0, 21.8, 4.0, 'THE DRILL / over, through and up', 'THE DRILL')
+    # And the long way round it: up the block, onto the store, across the stack, onto the other store or the gantry.
+    r.st(6.75, 10.4, 8.3, 12.6, 0, 1.6, BRICK)
+    r.st(6.75, 10.35, 8.35, 12.65, 1.6, 1.68, 'basalt')
+    r.st(10.7, 10.4, 12.3, 12.4, 0, 2.95, BRICK)
+    r.st(10.65, 10.35, 12.35, 12.45, 2.95, 3.03, 'basalt')
+    for x in (4.0, 9.3, 13.8, 18.0):
+        r.light(x, 11.4, 6.4, 1.6, 8, 4200)
 
     for x, y in ((5, 3), (12, 3), (19, 3), (8.6, 7.6), (12.4, 8), (19, 6.4), (10.8, 12.2), (4, 18), (10, 18), (14.2, 20), (19.5, 18), (19.5, 21.5)):
         r.light(x, y, 6.9, 1.5, 9.5, 4200)
