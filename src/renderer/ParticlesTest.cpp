@@ -193,7 +193,7 @@ bool testParticles(){
   check(read&&old,"EMITTER reads every kind, its strength and its gate, and the old twelve-field record still reads as a plume"+(why.empty()?std::string():" ("+why+")"));
   check(same,"and exports to the same records"+(why.empty()?std::string():" ("+why+")"));
   auto refuses=[&](const std::string& r){try{loadCustomCampaignText(text(r),"bad.rmc");return false;}catch(const std::exception&){return true;}};
-  check(refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|8|11\n")&&refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|8|1|0\n")&&refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|0|1\n")&&refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|8|1|1||||4|5\n")&&refuses("EMITTER|0|6|12|1|0|0|-1|0.5|0.1|0.4|8\n"),
+  check(refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|8|12\n")&&refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|8|1|0\n")&&refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|0|1\n")&&refuses("EMITTER|0|6|12|1|0|0|1|0.5|0.1|0.4|8|1|1||||4|5\n")&&refuses("EMITTER|0|6|12|1|0|0|-1|0.5|0.1|0.4|8\n"),
    "an unknown kind, no strength, no particles, a window longer than its period and an old plume sinking are refused");}
  // 6. Sparks are the electric system's: a Sparks emitter throws showers through it, and they light the room.
  {int showers=0;float brightest=0;for(int i=0;i<60*5;++i){g.update({},1.f/60);showers=std::max(showers,int(g.electricNow(0).bursts.size()));for(const auto&f:g.weaponFlashes())brightest=std::max(brightest,f.strength);}

@@ -263,8 +263,16 @@ def main():
          '--notes-file', 'body.md', '--latest', *assets], 'gh-release.txt', cwd=out)
     check = tempfile.mkdtemp(prefix='ship-download-')
     run(['gh', 'release', 'download', tag, '-R', REPO], 'gh-download.txt', cwd=check)
-    run(['sha256sum', '-c', f'DepthWorks-{tag}.sha256'] if shutil.which('sha256sum') else
-        ['certutil', '-hashfile', f'DepthWorks-{tag}.zip', 'SHA256'], 'download-verify.txt', cwd=check)
+    # certutil prints a hash and compares it with nothing, so do the comparing here.
+    for line in open(os.path.join(check, f'DepthWorks-{tag}.sha256'), encoding='utf-8'):
+        if not line.strip():
+            continue
+        want, name = line.split(maxsplit=1)
+        name = name.strip().lstrip('*')
+        with open(os.path.join(check, name), 'rb') as f:
+            got = hashlib.sha256(f.read()).hexdigest()
+        if got != want.lower():
+            sys.exit(f'ship: {name} came back from GitHub different from what was sent')
     say(f'published https://github.com/{REPO}/releases/tag/{tag} and verified the download')
 
 

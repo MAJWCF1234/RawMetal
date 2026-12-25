@@ -176,10 +176,11 @@ struct ScriptAction {
  // amount seconds (a delay block); Seal sets state id to value and swings shut, at once, every door on the map that
  // waits on that state and is now locked by it (a lockdown behind the player); Retreat sends one living member of
  // the squad id to position and z, on foot: its engineer if it has one, else whoever is nearest. The spot may lie past
- // the map's edge, on the map next door.
+ // the map's edge, on the map next door. Send walks the companion called text to position and z, facing amount, and
+ // holds it there; id is 1 while it stands there and 0 once it has been called away (its orders= state).
  enum class Type {SetState,SetObjective,GiveItem,TakeItem,OpenDoor,CloseDoor,ReleaseControl,PlaySound,SpawnEnemy,Shake,Checkpoint,CompleteCampaign,EnterMainCampaign,AddState,ShowMessage,
-  Lights,Noise,Later,Seal,Retreat};
- static constexpr int LastType=int(Type::Retreat);
+ Lights,Noise,Later,Seal,Retreat,Send};
+ static constexpr int LastType=int(Type::Send);
  Type type=Type::SetState;StateId id=0;int value=0,index=0;CreatureKind enemyKind=CreatureKind::Huntsman;Vec2 position{};float z=-999,amount=0;Sound sound=Sound::Exit;
  std::string text; // ShowMessage: {name} is replaced by that state's value when it fires.
  std::string voice; // ShowMessage voice=line: the recorded take of that line, from the body the caption names.
@@ -193,7 +194,8 @@ struct ScriptCondition {
  // Props and Worth look at what is lying in the event's own box (the whole map when it is a map event) and belongs to
  // group id: how many, and what it all adds up to. Players counts everyone, PlayersHere whoever is in the box, and the
  // Crew ones who is on their feet, bleeding, or on the floor.
- enum class Source {State,Kills,Remaining,Health,Map,SquadKilled,SquadAlive,SquadAway,Props,Worth,Players,PlayersHere,CrewUp,CrewHurt,CrewDown};
+ // Follower is 1 while the companion that answers to name id is up and on the event's map.
+ enum class Source {State,Kills,Remaining,Health,Map,SquadKilled,SquadAlive,SquadAway,Props,Worth,Players,PlayersHere,CrewUp,CrewHurt,CrewDown,Follower};
  // These count something in the box, so nobody has to be standing in it.
  bool counts()const{return source>=Source::Props;}
  enum class Op {Equal,NotEqual,Less,LessEqual,Greater,GreaterEqual};

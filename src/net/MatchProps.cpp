@@ -46,11 +46,13 @@ void setPose(Clutter& c,Point3 at,Q q){
  c.orient={v.w,v.x,v.y,v.z};v.toEuler(c.yaw,c.pitch,c.roll);c.orientEuler={c.yaw,c.pitch,c.roll};}
 void still(Clutter& c){c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;c.sleeping=true;c.projectile=false;c.restTime=0;}
 std::uint8_t flagsOf(const Clutter& c,int level){
- return std::uint8_t((c.sleeping?1u:0u)|(c.broken?2u:0u)|(c.netHolder>=0?4u:0u)|(c.liquid.holds()?8u:0u)|(namedOn(c.netId)!=level?16u:0u));}
-int liquidOf(const Clutter& c){return c.liquid.holds()?int(std::lround(std::clamp(c.liquid.level,0.f,1.f)*255.f)):-1;}
+ return std::uint8_t((c.sleeping?1u:0u)|(c.broken?2u:0u)|(c.netHolder>=0?4u:0u)|(c.liquid.holds()||c.liquid.charged()?8u:0u)|(namedOn(c.netId)!=level?16u:0u)|(c.spraying>0?32u:0u));}
+int liquidOf(const Clutter& c){return c.liquid.holds()||c.liquid.charged()?int(std::lround(std::clamp(c.liquid.level,0.f,1.f)*255.f)):-1;}
 void writeId(wire::Writer& w,int level,std::uint32_t id){w.u8(unsigned(std::clamp(level,0,255))).u8(unsigned(std::clamp(namedOn(id),0,255))).u16(id&0xFFFFu);}
 std::uint32_t readId(wire::Reader& r,int& level){level=int(r.u8());const int on=int(r.u8());return (std::uint32_t(on+1)<<16)|r.u16();}
 void writePose(wire::Writer& w,Point3 at,Q q){w.q16(at.x,256).q16(at.y,256).q16(at.z,256).u32(packQuat(q));}
+void writeSpray(wire::Writer& w,Point3 d){w.q8(d.x,127).q8(d.y,127).q8(d.z,127);}
+Point3 readSpray(wire::Reader& r){Point3 d;d.x=r.q8(127);d.y=r.q8(127);d.z=r.q8(127);const float l=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);return l>.1f?d*(1/l):Point3{1,0,0};}
 }
 
 void Match::clearProps(){
@@ -147,7 +149,7 @@ void Match::sendPropStates(){
     wire::Writer w;w.u8(PropState).u32(ms).u8(unsigned(l));const std::size_t countAt=w.b.size();w.u8(0);unsigned n=0;
     for(;at<pick.size()&&w.b.size()<1100&&n<255;++at){const auto& c=list[pick[at]];if(c.netHolder==slot)continue;   // its own hand has it
      const auto flags=flagsOf(c,l);w.u16(c.netId&0xFFFFu).u8(flags);if(flags&16)w.u8(unsigned(std::clamp(namedOn(c.netId),0,255)));
-     writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));if(flags&8)w.u8(unsigned(liquidOf(c)));++n;}
+     writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));if(flags&8)w.u8(unsigned(liquidOf(c)));if(flags&32)writeSpray(w,c.sprayWay);++n;}
     if(!n)continue;w.b[countAt]=std::uint8_t(n);send(m_slots[size_t(slot)].peer,State,w,false);m_propBytes+=w.b.size();}
   }
  }
@@ -165,7 +167,7 @@ void Match::guestProps(float dt){
  const int driven=g.m_heldClutter>=0?g.m_heldClutter:g.m_physglove.flying;
  const std::uint32_t id=driven>=0&&size_t(driven)<g.m_clutter.size()&&named(g.m_clutter[size_t(driven)])?g.m_clutter[size_t(driven)].netId:0;
  if(id&&(m_carryTimer-=dt)<=0){m_carryTimer=CarryInterval;const auto& c=g.m_clutter[size_t(driven)];
-  wire::Writer w;w.u8(PropCarry);writeId(w,g.m_level,id);writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));send(m_hostId,State,w,false);m_propBytes+=w.b.size();}
+  wire::Writer w;w.u8(PropCarry);writeId(w,g.m_level,id);writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));w.u8(c.spraying>0?1:0);if(c.spraying>0)writeSpray(w,c.sprayWay);send(m_hostId,State,w,false);m_propBytes+=w.b.size();}
  if(m_drivenId&&m_drivenId!=id){
   // Let go: where it is and how it goes, exactly; then this solver carries it on until the host's word is newer.
   int level=-1;if(auto* c=propById(m_drivenLevel,m_drivenId,&level)){
@@ -214,11 +216,11 @@ bool Match::handlePropState(int slot,unsigned type,wire::Reader& r){
  Game& g=m_game;
  if(m_host){
   if(type!=PropCarry)return false;
-  int level=0;const std::uint32_t id=readId(r,level);Point3 at;at.x=r.q16(256);at.y=r.q16(256);at.z=r.q16(256);const Q q=unpackQuat(r.u32());
+  int level=0;const std::uint32_t id=readId(r,level);Point3 at;at.x=r.q16(256);at.y=r.q16(256);at.z=r.q16(256);const Q q=unpackQuat(r.u32());const bool sprays=r.u8()!=0;const Point3 way=sprays?readSpray(r):Point3{};
   if(r.bad||slot<0||level>=g.chunkCount())return true;
   int found=-1;std::size_t index=0;Clutter* c=propById(level,id,&found,&index);if(!c||c->broken)return true;
   if(found==g.m_level&&int(index)==g.m_heldClutter)return true;   // the host's own hand has it
-  const Vec2 shift=g.chunkOffset(level)-g.chunkOffset(found);const Clutter was=*c;setPose(*c,{at.x+shift.x,at.y+shift.y,at.z},q);still(*c);c->netHolder=slot;
+  const Vec2 shift=g.chunkOffset(level)-g.chunkOffset(found);const Clutter was=*c;setPose(*c,{at.x+shift.x,at.y+shift.y,at.z},q);still(*c);c->netHolder=slot;if(sprays&&g.sprays(*c)){c->spraying=.2f;c->sprayWay=way;}
   // Heavy enough to shoulder people aside with: here too, or he would only step back on the carrier's own machine. The
   // prop itself stays where the hand says (a copy goes through the sweep).
   if(was.netHolder==slot&&was.mass()>=8&&m_mode==Mode::Coop){Clutter carried=*c;Game::ChunkFrame frame(g,found);if(g.m_level==found)g.pushBodiesFromCarried(carried,was);}
@@ -231,12 +233,15 @@ bool Match::handlePropState(int slot,unsigned type,wire::Reader& r){
  const float t=float(ms)/1000.f;
  for(int k=0;k<count;++k){
   const std::uint32_t low=r.u16();const unsigned flags=r.u8();const int on=flags&16?int(r.u8()):level;
-  Point3 at;at.x=r.q16(256);at.y=r.q16(256);at.z=r.q16(256);const Q q=unpackQuat(r.u32());const int liquid=flags&8?int(r.u8()):-1;
+  Point3 at;at.x=r.q16(256);at.y=r.q16(256);at.z=r.q16(256);const Q q=unpackQuat(r.u32());const int liquid=flags&8?int(r.u8()):-1;const Point3 way=flags&32?readSpray(r):Point3{};
   if(r.bad)break;
   const std::uint32_t id=(std::uint32_t(on+1)<<16)|low;if(id==m_drivenId)continue;   // its own hand has it
   int found=-1;Clutter* c=propById(level,id,&found);if(!c)continue;
   if((flags&2)&&!c->broken){c->broken=true;still(*c);}   // broken while this guest was elsewhere: the break was not seen
-  if(liquid>=0&&c->liquid.holds())c->liquid.level=float(liquid)/255.f;
+  if(flags&32){c->spraying=.3f;c->sprayWay=way;}
+  // (A lot of it gone at once, and nobody spraying: that one burst.)
+  if(liquid>=0&&c->liquid.charged()&&c->liquid.level-float(liquid)/255.f>.2f&&c->spraying<=0&&m_propTracks.contains(id))g.burstExtinguisher(found,*c);
+  if(liquid>=0&&(c->liquid.holds()||c->liquid.charged()))c->liquid.level=float(liquid)/255.f;
   auto& tr=m_propTracks[id];
   if(tr.level!=level){tr.n=0;tr.level=level;}
   if(tr.n>0&&t<=tr.s[size_t(tr.n-1)].t)continue;   // older than what came already

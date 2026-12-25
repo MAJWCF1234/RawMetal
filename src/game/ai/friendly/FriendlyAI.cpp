@@ -49,7 +49,7 @@ void Game::damageFriendly(size_t actor,float amount,Vec2 source,AiTargetRef atta
     auto delta=buddy.pose.position+chunkOffset(buddy.level)-pose.position-chunkOffset(npc.level);float dist=lengthSq(delta);if(dist>best)continue;
     // Only a man who saw him go down can call it.
     auto from=buddy.pose.position+chunkOffset(buddy.level)-chunkOffset(m_level),to=pose.position+chunkOffset(npc.level)-chunkOffset(m_level);
-    if(!soundRayClear(from,buddy.pose.z+buddy.track().scale*.85f,to,pose.z+track.scale*.5f))continue;
+    if(!soundRayClear(from,buddy.pose.z+buddy.track().scale*.85f,to,pose.z+track.scale*.5f)||smokeThrough(from,buddy.pose.z+buddy.track().scale*.85f,to,pose.z+track.scale*.5f)<=SmokeBlind)continue;
     best=dist;reporter=other;
    }return reporter;};
   // He radios it in: the same committed call as a sighting, cut short if he is dropped before it lands.
@@ -221,7 +221,7 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
   auto drones=engineerDrones();for(const auto&drone:drones){if(pose.z>=drone.position.z+EngineerDroneHeight||pose.z+height<=drone.position.z)continue;auto shift=chunkOffset(drone.level)-chunkOffset(level);
    auto away=pose.position-Vec2{drone.position.x+shift.x,drone.position.y+shift.y};float droneDistance=length(away);if(droneDistance>.001f&&droneDistance<1.05f)separation+=away*((1.05f-droneDistance)/droneDistance);
   }
-  direction=normalized(direction+separation*2.f);
+  direction=roundFire(level,pose.position,pose.z,normalized(direction+separation*2.f));
   auto climbable=[&](Vec2 at){float ground=friendlySupportAt(level,at,pose.z+.265f);float rise=ground-pose.z;float stepHeight=world.hasTerrain()?.34f:.24f;
    return grounded&&rise>stepHeight+.025f&&rise<=1.05f&&friendlyBodyFits(level,at,ground,height);};
   bool wantJump=false;

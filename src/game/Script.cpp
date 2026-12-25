@@ -134,6 +134,7 @@ void Game::executeScriptAction(const ScriptAction& action){
     m_world.setDoor(i,d.open,false);const Vec2 c=d.centre();SoundEvent e{Sound::LockerBang,c,.9f,.8f,true,16,m_world.floorHeight(c.x,c.y)+d.z+1.1f};e.aiRadius=16;m_sounds.push_back(e);}
    break;}
   case ScriptAction::Type::Retreat:retreatSquad(action);break;
+  case ScriptAction::Type::Send:sendFollower(action);break;
   case ScriptAction::Type::ShowMessage:{
    std::string text;
    for(size_t i=0;i<action.text.size();){
@@ -191,6 +192,7 @@ int Game::scriptValue(const ScriptEvent& event,const ScriptCondition& c,const Pl
   case S::Map:return player.level;
   case S::Props:case S::Worth:return propTally(event,c.id,c.source==S::Worth);
   case S::Players:case S::PlayersHere:case S::CrewUp:case S::CrewHurt:case S::CrewDown:return peopleTally(event,c.source);
+  case S::Follower:for(const auto& e:m_enemies)if(event.level==m_level&&e.companion()&&e.alive&&!e.sleeping()&&e.traits&&stateId(e.traits->display)==c.id)return 1;return 0;
   case S::SquadKilled:case S::SquadAlive:case S::SquadAway:return squadCount(event.level,c.id,c.source);
  }
  return 0;

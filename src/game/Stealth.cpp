@@ -21,6 +21,10 @@ float Game::lightAt(Vec2 at,float chest,bool torch)const{
   if(m_world.lightRayClear(lamp.position,lamp.z-.05f,at,chest))lit+=share;
  }
  lit*=1-m_darkness;if(torch)lit=std::max(lit,1.f);
+ // And whatever is on fire, by the same sums the picture lights the room with (Mechanisms.cpp). Yours counts double.
+ for(const auto& f:fires())if(f.kind==heat::Kind::Flame&&f.strength>0&&inPlayerFrame(f.level)){const Vec2 o=chunkOffset(f.level)-chunkOffset(m_level),from=Vec2{f.at.x,f.at.y}+o;const float z=f.at.z+f.tall*.45f,dz=z-chest,range=3.5f+4*std::min(1.f,f.tall),distance=std::sqrt(lengthSq(from-at)+dz*dz);if(distance>=range)continue;
+  const float falloff=1-distance/range,share=f.strength*std::clamp(.12f+.75f*f.half+.2f*f.tall,.12f,.85f)*1.3f*falloff*falloff;if(share<.02f)continue;
+  if(distance<.6f||(f.level==m_level?m_world.lightRayClear(from,z,at,chest):soundRayClear(from,z,at,chest)))lit+=share;}
  return std::clamp(lit,0.f,1.f);
 }
 void Game::knockOnWall(){

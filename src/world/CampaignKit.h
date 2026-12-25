@@ -323,6 +323,10 @@ inline ParticleEmitter& fire(Map& m,Vec2 at,float z,float halfWidth=.3f,float ta
 inline ParticleEmitter& toxicPool(Map& m,Vec2 at,float z,float halfWidth,float halfDepth,float deep=.5f,float strength=.8f){return airEmitter(m,ParticleKind::Toxic,at,z,{halfWidth,halfDepth,deep},7.f,int(std::clamp(halfWidth*halfDepth*6.f,6.f,28.f)),.3f,.8f,strength);}
 // A crack in the ceiling at z that lets grit go, `perSecond` of it, now and then a chip.
 inline ParticleEmitter& ceilingGrit(Map& m,Vec2 at,float z,float perSecond=10,float strength=.8f){return airEmitter(m,ParticleKind::Debris,at,z,{0,0,0},2.f,int(perSecond*2),.02f,0,strength);}
+// Air on the move from `at` along `reach`, `halfWidth` across: it pushes smoke and leans flames. Speed 1 is 2.5 m/s.
+inline ParticleEmitter& draught(Map& m,Vec2 at,float z,Point3 reach,float halfWidth=.8f,float speed=1){return airEmitter(m,ParticleKind::Wind,at,z,reach,1.f,8,halfWidth,.6f,speed);}
+// A mouth at `at` that swallows smoke; `into` is how far off it pulls from, pointing INTO the mouth.
+inline ParticleEmitter& extractor(Map& m,Vec2 at,float z,Point3 into,float halfWidth=.5f,float speed=1.6f){return airEmitter(m,ParticleKind::Wind,at,z,into,1.f,8,halfWidth,-1.2f,speed);}
 // The glow and ozone round live current at `at`, within `reach`.
 inline ParticleEmitter& arcGlow(Map& m,Vec2 at,float z,float reach=.3f,float strength=.8f){return airEmitter(m,ParticleKind::ArcGlow,at,z,{0,0,.3f},1.2f,8,reach,.1f,strength);}
 inline void shelf(Map& m,Vec2 p,float yaw,float floor=0){m.fixtures.push_back({7,p,floor,1.8f,.5f,1.8f,yaw,true});}

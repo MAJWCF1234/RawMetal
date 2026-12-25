@@ -16,6 +16,7 @@ aliases: [Systems]
 - [[Systems/map-format|Map format 2]]
 - [[Systems/live-views|Live views]] (cameras, monitors, mirrors, lenses, portals: design, phases, edge cases)
 - [[Systems/water|Water]] (WATER fields, see-through drawing, waves, caustics, underwater)
+- [[Systems/climbing|Climbing]] (ladders, going over and up onto things, catching an edge, `climb=`)
 - [[Systems/dark-vision|Dark vision]] (the dark as an eye has it: adapting, shimmer, eyes in the torch, `dark_vision=`, `eyeshine=`)
 - [[Systems/minimap|The minimap]] (floor plans from collision, what is marked, settings, how to check it)
 - [[Systems/frame-pacing|Frame pacing]] (why it does not stutter: reserved memory, slices, how to measure a walk)

@@ -88,12 +88,19 @@ struct EntityTraits {
  int bends=-1,battered=0;
  // rooted=1 on a FIXTURE: it came up through the floor, and the floor has to look like it (CustomCampaign.cpp).
  bool rooted=false;
+ // hollow=1 on a FIXTURE: a duct, a tank, a locker. Its inner faces take the light that is in there, not the light outside coming
+ // straight through the sheet metal, which is what they did for years because nobody had ever been in one.
+ bool hollow=false;
  // CREATURE talk=node: the player can talk to it (the map's DIALOGUE). orders=state: that state's value commands it,
  // 1 follow, 2 stay where it is, 3 fight what comes near.
  StateId talk=0,orders=0;
  // CREATURE wrecked=state: while that state is set the body is wrecked, its fitted parts come off and lie where it stood
  // (it must be built again), and the state is cleared.
  StateId wrecked=0;
+ // CREATURE keeps=part: that piece does not fall when it is wrecked, you have it on you, and it seats itself once the rest
+ // are back on and you stand at the body. mutter=name: what it says in your pocket meanwhile (DIALOGUE name1, name2, ...),
+ // and things near you hear it.
+ std::string keeps,mutter;
  // Custom properties (p.<key>=value), without the "p.".
  std::vector<std::pair<std::string,std::string>> properties;
  // A named prop's `frozen` property: scripts write it (SCRIPT_ACTION STATE @name.frozen 0) to let it go.
@@ -103,7 +110,7 @@ struct EntityTraits {
  StateId group=0;int worth=0;float charge=0;
  bool looks()const{return tinted||emissive>0||texture>=0;}
  bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0||burns>=0||conducts>=0||alight>=0;}
- bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||throws>=0||bends>=0||battered>0||talk||orders||wrecked;}
+ bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||throws>=0||bends>=0||battered>0||talk||orders||wrecked||!keeps.empty()||!mutter.empty();}
  bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty()||group||worth||charge>0;}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;

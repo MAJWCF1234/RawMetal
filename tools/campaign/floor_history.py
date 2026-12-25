@@ -1,6 +1,6 @@
 """Give campaign maps floors that somebody has walked on.
 
-    python tools/campaign/floor_history.py 0-67 68-109 180-203 [--dry-run] [--plot out.png]
+    python tools/campaign/floor_history.py 0-67 68-109 180-204 [--dry-run] [--plot out.png]
 
 Reads each map file (src/assets/campaigns/maps/NNN NAME.rmc) and works out what has happened to its floor:
   polish  the routes feet take between the map's ways in, its doors, stairs, lifts and screens;

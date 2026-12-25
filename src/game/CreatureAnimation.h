@@ -37,6 +37,9 @@ inline CreatureAnimationSample creatureAnimationSample(const Enemy&e,float elaps
   else if(e.windup<=0&&e.strike<=0&&e.stalkMode==Enemy::StalkMode::Watch&&e.stalkTimer>0)p={9,1-std::clamp(e.stalkTimer/PointerTell,0.f,1.f)};
   else if(p.clip==1&&e.lure)p.clip=5;
  }
+ if(e.heldClip>=0)return {e.heldClip,e.heldPhase};
+ // On all fours down a duct after somebody (Chase.cpp): its crawl, and the grab at the end of its arm.
+ if(e.alive&&e.chase>=0&&e.kind==Enemy::Kind::Miner){if(e.strike>0)p={6,1-e.strike};else p={5,std::fmod(e.gait/(2*kPi),1.f)};}
  return p;
 }
 inline void advanceCreatureAnimation(Enemy&e,float elapsed,float dt){

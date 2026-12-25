@@ -12,13 +12,16 @@
 //    A hole (a round through it) leaks the same way while the surface is over it.
 //  - Drops fly and land: on standing water they splash into it (WaterFx), on a floor they pool (Game::m_puddles).
 //  - Its mass is the bottle's (Clutter::mass), so a full bottle is heavier, sinks deeper and throws shorter.
+// An extinguisher's charge is kept here too (Kind::Powder): it sloshes nowhere and is full unless p.fill says less.
 // Authored with a CLUTTER record's custom properties: p.liquid=water|oil|chemical and p.fill=0..1.
 #include "../core/Math.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
 namespace retro::liquid {
-enum class Kind:int {None=-1,Water=0,Oil=1,Chemical=2,Count=3};
+// (Powder is not a liquid. It is a number that goes down, in an extinguisher (Smoke.cpp), and this was already saved and
+// already sent, so.)
+enum class Kind:int {None=-1,Water=0,Oil=1,Chemical=2,Count=3,Powder=3};
 struct Traits {const char* name;float r,g,b,density,run,hertz,damping,follow;float glow;float froths,clings;};
 // run: how freely it pours (water 1); hertz, damping: the slosh spring; follow: how much of the bottle's turn the
 // surface takes at once (a thick oil turns with its bottle, water stays level and sways). froths: seconds its froth
@@ -33,7 +36,7 @@ struct State {
  Point3 lastX{},lastV{};std::array<float,4> lastQ{1,0,0,0};bool primed=false;
  float stir=0,froth=0,coat=0,glug=0;                  // 0..1 choppy, frothy, film on the glass; where in its glug it is
  float pouring=0;                                    // litres a second running out now (mouth and hole)
- bool holds()const{return kind!=Kind::None;}
+ bool holds()const{return kind!=Kind::None&&kind!=Kind::Powder;}bool charged()const{return kind==Kind::Powder;}
 };
 // Can a model hold liquid (bottles, jars)? Its inner volume (m^3) at a size.
 bool vessel(int model);

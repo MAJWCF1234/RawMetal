@@ -144,6 +144,7 @@ struct Enemy {
     // PropUse.cpp, not archived: what it has in its hands and for how long, and how soon it will want another.
     int liftProp=-1,liftModel=-1;float liftClock=0,propRest=0,clearRest=0,propGrace=0,propWish=0;
     // Presentation transitions are rebuilt after loading; gameplay clocks stay authoritative.
+    int heldClip=-1;float heldPhase=0;   // an ANIM's creature told to be in one of its own clips and nothing else
     int visualClip=-1,previousVisualClip=0;float visualPhase=0,previousVisualPhase=0,visualTransition=1;
     // Ephemeral MaintainSchedule mind. Rebuilt from state after load; not archived.
     int schedule=0,scheduleStep=0,scheduleTask=0,scheduleStatus=0,scheduleMs=0,scheduleCursor=0,scheduleCursorSaved=0,scheduleTransitions=0;
@@ -163,6 +164,9 @@ struct Enemy {
     // An authored creature that followed the player across a seam keeps the chunk
     // and home it was placed at, so a load matches it there instead of respawning it.
     int originLevel=-1;Vec2 originHome{};
+    // Call this before giving it a new home. The save finds an authored creature by where it was put down, and one that had
+    // been told to follow you used to come back from a load asleep, where it started, with no idea who you were.
+    void moveOut(int level){if(originLevel<0&&!scriptSpawned){originLevel=level;originHome=home;}}
     // A recurring hunter (CreatureSpawn::hunter, prey) and, while it comes after
     // the player through a seam, the seconds it still has to cover to the
     // crossing it walks in at (waypoint). Archived from version 22.
@@ -174,6 +178,10 @@ struct Enemy {
     // Not saved: the cursed equipment's seconds in live current (Machine.cpp), the clock of its
     // sparks, and whether the plant's current is what killed it (its lamp blown, its death a short).
     float shock=0,sparkClock=0;bool shorted=false;
+    // A CHASE (Chase.cpp), not saved: which one it is on (-1 none, -2 it got to the end), how far along, what is left of a
+    // wound's stop, of a grab and of the wait after one, and how many wounds. A load finds its place on the line again.
+    int chase=-1,snags=0;float along=0,snag=0,grabbing=0,grabRest=0;
+    static constexpr float CrawlCycle=1.4f;   // metres it covers for one clip of crawling
     // Not saved: the Hollowed's seconds until it is on its feet (all of HollowedRise while it lies there empty), and
     // the Receiver's clocks: its next stolen voice, how many it has played, and when it may call the others again.
     float rise=0,callClock=4,tellClock=0;int calls=0;
@@ -337,6 +345,8 @@ struct Clutter {
  bool pinned=false;
  // A power cell standing in its socket (Operations.cpp): held like a pinned prop, but a hand can take it out again.
  bool seated=false;
+ bool hung=false;   // an extinguisher on its bracket: the same, until somebody takes it. Not saved: it is where it was put, or it is not
+ float spraying=0;Point3 sprayWay{1,0,0};   // seconds more of it, and where to (Smoke.cpp)
  float blowCap=0;   // a creature threw it: the most it may do to a person, or every crate is a kill. 0 once it lands
  // Liquid in it (Liquids.h: a bottle's water, oil or chemical, its sloshing surface, a hole): saved in the "liquids" section.
  liquid::State liquid;
@@ -553,6 +563,7 @@ struct AnimPreview {int level=-1;std::string clip;float time=0;Vec2 pos{};float 
 class Game {
     friend struct GuardCtx;
     friend struct CivilianMindView;
+    friend struct SmokeWork;   // Smoke.cpp's
     friend struct HeatWork;    // Heat.cpp's hands
     friend struct BalanceWork; // Balance.cpp's
     friend struct LabAccess; // the feature lab (src/lab) stages scenes and snapshots them
@@ -874,6 +885,7 @@ public:
     float bodyGait()const{return m_bodyGait;}
     // Climb.cpp: ladders, deep water, and what she is breathing. air() runs 1 to 0; breathDim() darkens the last of it.
     bool climbing()const{return m_climbing||m_haul.on;}
+    bool vaulting()const{return m_haul.on&&m_haul.ledge;}
     bool swimming()const{return m_swimming;}
     float air()const{return m_air;}
     float breathDim()const;
@@ -1026,7 +1038,7 @@ public:
     // Liquids (Liquids.cpp): drops in the air and the puddles they made, this map's, in its own coordinates.
     // level: the map (chunk) it was spilt in; its places are that map's own, and it is drawn and kept only there.
     struct LiquidDrop {Point3 p{},v{};liquid::Kind kind=liquid::Kind::Water;float volume=0;int stream=0;int level=0;};   // stream: the mouth or hole it ran from (0: a spill), drops of one stream in the order they left
-    struct Puddle {Point3 at{};liquid::Kind kind=liquid::Kind::Water;float volume=0,radius=0;int level=0;float alight=0,made=-99;};   // alight: seconds it has been burning (oil: Heat.cpp)
+    struct Puddle {Point3 at{};liquid::Kind kind=liquid::Kind::Water;float volume=0,radius=0;int level=0;float alight=0,made=-99,powder=0;};   // powder: an extinguisher was here. alight: seconds it has been burning (oil: Heat.cpp)
     const std::vector<LiquidDrop>& liquidDrops()const{return m_liquidDrops;}
     const std::vector<Puddle>& puddles()const{return m_puddles;}
     static float puddleRadius(liquid::Kind kind,float volume);
@@ -1043,6 +1055,18 @@ public:
     bool igniteDoor(int level,int index);const heat::State* doorHeat(int level,int index)const;   // null: it has never been near a fire
     bool igniteCloth(int index,int bead);const std::vector<float>* clothBurnt(int index)const;
     bool igniteOil(int level,Point3 at,float reach);
+    // Smoke, powder and moving air (Smoke.cpp). smokeThrough: how much of the light gets from one place to the other
+    // (this map's frame), 1 clear; under SmokeBlind nobody makes anything out. windAt: metres a second, that map's own.
+    static constexpr float SmokeBlind=.2f;
+    float smokeThrough(Vec2 a,float az,Vec2 b,float bz)const;float smokeAt(int level,Point3 at)const;Point3 windAt(int level,Point3 at)const;
+    struct SmokeCell {Point3 at{};float soot=0,powder=0;unsigned id=0;};std::vector<SmokeCell> smokeCells(int level)const;
+    // An extinguisher with something left in it.
+    bool sprays(const Clutter& c)const;void burstExtinguisher(int level,Clutter& c);
+    // Powder on what burns: along a spray, and all round a burst one. Resonance near enough a flame to drink it.
+    void smotherFires(int level,Point3 from,Point3 along,float reach,float dt);void smotherRound(int level,Point3 at,float radius);
+    bool oreNear(int level,Point3 at,Point3& ore,int& which)const;
+    // Which way to walk so as not to walk into a fire (roughly the way you wanted to go).
+    Vec2 roundFire(int level,Vec2 at,float feet,Vec2 way)const;
     // How a man who has been shoved, shot or knocked is keeping his feet (Balance.cpp): null when he simply is.
     const balance::Pose* npcBalance(size_t actor)const;
     // Fill a prop with liquid (a vessel only); a round holing it at a world point.
@@ -1444,13 +1468,22 @@ public:
     int nearbyBody()const;
     void dropBody();
     bool draggingBody()const{return m_draggedNpc>=0;}
-    struct Haul {bool on=false;int level=0;Point3 from,to;float t=0,seconds=1,eye=1.42f;};
+    // The last of a ladder, out of the water, and (ledge) over or onto something: Vault.cpp. fit and lands: 2 standing, 1 kneeling, 0 flat.
+    struct Haul {bool on=false;int level=0;Point3 from,to;float t=0,seconds=1,eye=1.42f;bool ledge=false,over=false,across=false;int fit=2,lands=2;float top=0,cross=.4f,speed=0,back=0;Point3 lip{};Vec2 in{};};
+    struct Ledge {Point3 lip{},land{};Vec2 in{};float top=0,back=0;bool over=false;int fit=2,lands=2;};
+    struct VrPull {bool was=false,held=false;float height=0;};
     struct Breath {float air=1,choke=0;};
     bool m_climbing=false,m_climbLatch=false,m_climbSpent=false,m_swimming=false,m_gasped=false;
     float m_climbRest=0,m_climbSpeed=0,m_climbStep=0,m_strokeWay=0,m_air=1,m_choke=0,m_gaspTimer=0;Haul m_haul;std::map<int,Breath> m_guestAir;
     bool ladderAt(Vec2 p,float z,World::Ladder& out)const;
     bool landingAt(Vec2 p,Vec2 dir,float lo,float hi,float tall,Point3& out)const;
     void startHaul(Point3 to,float seconds);bool updateHaul(float dt);
+    float m_takeoff=0,m_ledgeWant=0,m_ledgeLook=0;int m_ledgeHint=0;std::array<VrPull,2> m_vrPull{};
+    float climbReach()const;float looseTop(Vec2 p,float feet,float radius)const;
+    bool ledgeAt(Vec2 dir,float arm,float low,float high,float skip,Ledge& out)const;
+    void startVault(const Ledge& l,float speed,bool quiet);bool updateVault(float dt);
+    bool updateLedge(const InputState& input,Vec2 wish,float dt);bool vrPullUp(const InputState& input,float reach);
+    bool vaultHands(std::array<Point3,2>* grips)const;const char* ledgeHint()const;float vaultNod()const;
     bool updateClimb(const InputState& input,Vec2 wish,float ahead,float dt);
     bool updateSwim(const InputState& input,Vec2 wish,float ahead,float dt);
     Vec2 currentAt(Vec2 p,float z)const;
@@ -1740,6 +1773,9 @@ public:
     // A lamp riding a prop that hangs on a joint (a swinging lamp): where its light is now (map coordinates), lit
     // while its prop is whole. False for any other lamp.
     bool hungLampAt(const WorldLight& lamp,Point3& at,bool* lit=nullptr)const;
+    Point3 lampAt(const WorldLight& lamp)const;
+    float lampBeam(const WorldLight& lamp)const;   // its beam code: one that rides somebody shines where they are looking
+    Point3 headLamp(int level,const Enemy& e)const;   // Chase.cpp: where a LIGHT rides= burns on it
     // A joint's prop in its level's list (-1: the room or not there), and a rope's or chain's line as it is now:
     // its ends (map coordinates; a pulley's four points: end, wheel, wheel, end). False when there is nothing to draw.
     int jointProp(int level,int spawn,int hint=-1)const;
@@ -2171,6 +2207,9 @@ private:
     bool scriptEventReady(const ScriptEvent& event,int* who=nullptr)const;
     int squadCount(int home,StateId squad,ScriptCondition::Source what)const;
     void retreatSquad(const ScriptAction& action);
+    void sendFollower(const ScriptAction& action);static void postFollower(Enemy& e,const ScriptAction& action);   // Followers.cpp
+    void updateSentFollowers();
+    void updateKeptParts(float dt);float m_mutterClock=0;int m_mutterLine=0;
     void executeScriptAction(const ScriptAction& action);
     void updateNoclip(const InputState& input,float dt);
     void spawnScriptEnemy(const ScriptAction& action);
@@ -2179,6 +2218,8 @@ private:
     explicit Game(WorldId id,bool deferCampaignLoad);
     void loadLevel(int level,bool carry,bool reportHealth=true);
     World makeWorld(int level)const;
+    std::shared_ptr<const World::Beyond> beyondEdges(int level)const; // the row of cells across each border
+    void keepWhatShows(std::vector<char>& needed)const; // rooms seen through a second opening
     void selectCustomCampaign(int index);
     // New Game: the built-in campaign from its first map. A custom prologue
     // requests this through ENTER_CAMPAIGN; it applies at the next update.
@@ -2240,7 +2281,7 @@ private:
     bool interactClutter(int hand=-1);
     float vrInteractionDistance(Point3 target,float housingRadius)const;
     int nearbyInteractionDoor()const;
-    int nearbyClutter(int hand=-1)const;
+    int nearbyClutter(int hand=-1)const;int lookedAtClutter()const;bool clutterComesFirst()const;
     float clutterPathFraction(Point3 from,Point3 to,Point3&normal)const;
     void seedClutter();
     // Electrical leads (World::leads): each chunk's cables step with the clutter
@@ -2250,7 +2291,7 @@ private:
     void updateLeads(int level,float dt);
     // Showers thrown as each burst of a torn live lead's crackle begins; old showers and arcs dropped.
     void updateElectricity(float dt);
-    void updateHeat(float dt);void blastHeat(Point3 origin);void seedHeat(Clutter& c);void heatSettled();Held m_heat;
+    void updateHeat(float dt);void blastHeat(Point3 origin);void seedHeat(Clutter& c);void heatSettled();Held m_heat;void updateSmoke(float dt);Held m_smoke;
     void updateBalance(float dt);void upset(size_t actor,Point3 at,Vec2 push,float hurt);Held m_balance;
     // Hang a chunk's cables at rest where their clips now are (a fresh map, a load).
     void settleLeads(int level);
@@ -2345,6 +2386,7 @@ private:
     // Pieces of props broken this frame (level, shard), added to their lists once nothing holds a reference into them.
     std::vector<std::pair<int,Clutter>> m_pendingShards;void landShards();
     bool tryMove(Vec2 delta,Player* moving=nullptr);
+    bool easeRound(Player& body,int axis,Vec2 delta,float feet)const;
     bool hullFits(Vec2 position,float feet,float height,float radius=.20f,bool creatures=true,bool props=true,const Player* moving=nullptr)const;   // props=false: a creature's step, which shoves loose props aside (Clutter kick) instead of stopping at them
     bool unstickPlayer();
     float groundHeight(Vec2 position)const;
@@ -2425,6 +2467,10 @@ private:
     void machineAttraction(const Enemy& e,Vec2& goal,float& goalZ)const;
     void shortMachine(Enemy& e,Point3 contact);
     Point3 machineLamp(const Enemy& e)const;
+    int chaseOf(int level,const Enemy& e)const;   // Chase.cpp: the CHASE it is on now, or -1
+    float chasedAt(const Chase& c,float from)const;
+    bool chaseUpdate(Enemy& e,float dt);
+    void chaseSeen(int level,Enemy& e)const;   // a guest: the host says where it is, and the line says the rest
     // The mining robot's servo faults: sparks and a crackle on the beats its clips jerk on.
     void minerFaults(const Enemy& e,float dt);
     // Set while a blast resolves through resolveShot: what it does is not a round, and no hide turns it.
@@ -2497,6 +2543,7 @@ private:
     bool guardHostileToPlayer(size_t actor)const;
     void validateGuardPolicyState(size_t actor)const;
     void validateGuardActions(size_t actor)const;
+    bool guardNoticesFire(size_t actor,const ActorPose& pose,Vec2& stand,float& floor);
     bool guardDangerIntent(size_t actor,ActorPose& pose,float dt,Vec2& goal,float& goalZ,bool& wantsMove);
     bool guardGrenadeExposed(size_t actor)const;
     void validateGuardDanger(size_t actor)const;
@@ -2648,7 +2695,7 @@ private:
     std::vector<NetShove> m_netShoves;
     struct NetUpset {size_t actor=0;Point3 at{};Vec2 push{};float hurt=0;bool fall=false;};
     std::vector<NetUpset> m_netUpsets;
-    struct NetArc {int level=0;Point3 from{},to{};float seconds=0,strength=0;bool burst=false;};
+    struct NetArc {int level=0;Point3 from{},to{};float seconds=0,strength=0;bool burst=false,resonance=false;};
     std::vector<NetArc> m_netArcs;
     struct NetGrenade {TacticalGrenadePose pose;bool danger=false;};
     std::vector<NetGrenade> m_netGrenades;std::vector<EngineerDronePose> m_netDrones;   // a guest's: the host's, as told
@@ -2750,6 +2797,7 @@ private:
     void detonateBarrel(int level,int tx,int ty);
     int m_heldClutter=-1;bool m_propHalfStep=false,m_propPushAttempt=false;
     int m_carryClutter=-1;float m_carryDistance=.9f,m_carryYawOffset=0;
+    float m_carryLost=0;   // how long what is in the hand has had nowhere to be
     // Desktop release inherits the hand path (and this frame's look flick) like VR hand velocity.
     Vec2 m_carryHandVelocity{};float m_carryHandVz=0,m_lookYawRate=0,m_lookPitchRate=0;
     int m_npcNavBudget=4;

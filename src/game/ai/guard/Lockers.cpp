@@ -131,7 +131,7 @@ void Game::lockerWitnessSense(int level,size_t actor,const ActorPose& pose){
   const Vec2 delta=body-pose.position;const float z=w.body.z+w.eye-pose.z-eye;
   float range=c.sightRange;if(w.crouched)range*=.55f;if(!get("guard_confirmed"))range*=.55f+.45f*std::min(1.f,w.exposure*2.f);if(guardWary(actor))range*=1.15f;
   const float facing=dot(normalized(delta),Vec2{std::sin(pose.yaw),std::cos(pose.yaw)});if(facing<(c.sightDot+1.f)*.5f)range*=.5f;
-  sees=lengthSq(delta)+z*z<range*range&&facing>c.sightDot&&soundRayClear(pose.position+shift,pose.z+eye,Vec2{w.body.x,w.body.y},w.body.z+w.eye);
+  sees=lengthSq(delta)+z*z<range*range&&facing>c.sightDot&&soundRayClear(pose.position+shift,pose.z+eye,Vec2{w.body.x,w.body.y},w.body.z+w.eye)&&smokeThrough(pose.position+shift,pose.z+eye,Vec2{w.body.x,w.body.y},w.body.z+w.eye)>SmokeBlind;
  }
  if(!sees){w.since[actor]=-1;return;}
  // A frame or two as he turns is nothing; a tenth of a second is a glimpse.

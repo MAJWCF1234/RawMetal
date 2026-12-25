@@ -25,7 +25,7 @@
       // The furthest field (counted from the map field as field 1) the loader reads, per record kind with an optional tail.
       static const std::map<std::string, int> loaderReach = {
           {"ACTOR", 8}, {"LIGHT", 26}, {"TERMINAL", 16}, {"HAZARD", 15}, {"TIMED_SEQUENCE", 20}, {"SCRIPT_TRIGGER", 6},
-          {"BREAKABLE", 14}, {"COMPACTOR", 9}, {"LIFT", 5}, {"STATION", 6}, {"DECISION", 5}, {"CHOICE", 7}, {"DOOR", 24}, {"FIXTURE", 15}, {"SIGN", 14}, {"AMBIENT", 12}, {"EMITTER", 19},
+          {"BREAKABLE", 14}, {"COMPACTOR", 9}, {"LIFT", 5}, {"STATION", 6}, {"DECISION", 5}, {"CHOICE", 7}, {"CHASE", 4}, {"CHASE_POINT", 5}, {"DOOR", 24}, {"FIXTURE", 15}, {"SIGN", 14}, {"AMBIENT", 12}, {"EMITTER", 19},
           {"CREATURE", 10}, {"STAIR", 13}, {"WATER", 8}, {"ZONE", 13}, {"DARK", 11}, {"PICKUP", 5}, {"MAP", 27},
           {"CRATE", 5}, {"CRATE_PLATE", 4}, {"CRATE_RESET", 2}, {"NAV_HINT", 5}, {"HUNG_SUIT", 5}, {"CHAIN", 10}, {"LEAD", 20}};
       for (const auto &[kindName, reach] : loaderReach) {

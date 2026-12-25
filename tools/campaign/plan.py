@@ -34,7 +34,7 @@ import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OX, OY = 169, 696
 FIRST = 34
-TRAILING_CHUNKS = 25  # after the plan: the prologue (179) and Engineering (180-203)
+TRAILING_CHUNKS = 25  # after the plan: the prologue (179) and Engineering (180-204)
 
 # Music cues. The new chapter cues fall back to existing loops until their
 # tracks are wired into AudioEngine (see NEW_CUES).

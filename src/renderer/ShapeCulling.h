@@ -296,7 +296,7 @@ struct CullIndex {
 // Whether a structure is drawn as a solid that hides what it covers (glass, mesh, rails, light
 // shafts, collision proxies, hidden and water boxes, flooring laid on the land do not).
 inline bool solidStructure(const Structure& s){
- return !s.rail&&!s.drape&&s.material!=1&&s.material!=6&&s.material!=9&&!seeThroughMaterial(s.material)&&s.material!=CollisionProxyMaterial&&
+ return !s.rail&&!s.drape&&!paintSkin(s)&&s.material!=1&&s.material!=6&&s.material!=9&&!seeThroughMaterial(s.material)&&s.material!=CollisionProxyMaterial&&
   s.material!=LightShaftMaterial&&s.x2>s.x1&&s.y2>s.y1&&s.top>s.bottom&&(s.shape<ShapeLip||newShape(s.shape));}
 // The index Scene3D draws a map against: the boxes its face trimming already knows (wall tiles
 // and solid boxes, exposedBoxFace's list), then every solid shape's pieces. Structure i is owner

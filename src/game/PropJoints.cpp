@@ -146,7 +146,18 @@ bool Game::jointLine(int level,int joint,std::array<Point3,4>& points,int& count
  Point3 pa,pb;if(!end(a,spec.propA,spec.at,pa)||!end(b,spec.propB,spec.to,pb))return false;
  if(spec.kind==PropJointKind::Pulley){points={pa,spec.over,spec.over2,pb};count=4;return true;}
  points[0]=pb;points[1]=pa;count=2;return true;}   // from the room's end (or B's) down to A's
+// Where a lamp really is, for anyone lighting something by it.
+Point3 Game::lampAt(const WorldLight& lamp)const{Point3 at=lamp.emitter();if(lamp.prop>=0||!lamp.rides.empty())hungLampAt(lamp,at);return at;}
+// Shining every way at once is what a bulb does. On a head it is a beam, and the walls beside it get what spills.
+float Game::lampBeam(const WorldLight& lamp)const{
+ if(!lamp.rides.empty()&&lamp.propLevel>=0&&lamp.propLevel<chunkCount()&&chunkResident(lamp.propLevel))
+  for(const auto& e:chunkEnemies(lamp.propLevel))if(e.traits&&e.traits->name==lamp.rides){const float a=std::fmod(e.heading,6.2831853f);return 4.f+(a<0?a+6.2831853f:a);}
+ return lamp.beamCode();}
 bool Game::hungLampAt(const WorldLight& lamp,Point3& at,bool* lit)const{
+ if(!lamp.rides.empty()){   // on somebody's head
+  if(lamp.propLevel<0||lamp.propLevel>=chunkCount()||!chunkResident(lamp.propLevel))return false;
+  for(const auto& e:chunkEnemies(lamp.propLevel))if(e.traits&&e.traits->name==lamp.rides){at=headLamp(lamp.propLevel,e);if(lit)*lit=e.alive&&!e.sleeping();return true;}
+  return false;}
  if(lamp.prop<0||lamp.propLevel<0||lamp.propLevel>=chunkCount()||!chunkResident(lamp.propLevel))return false;const int level=lamp.propLevel;const auto&w=chunkWorld(level);
  bool hung=false;for(const auto&j:w.joints())hung|=j.propA==lamp.prop||j.propB==lamp.prop;if(!hung)return false;
  const int i=jointProp(level,lamp.prop,-1);if(i<0)return false;const auto&c=chunkClutter(level)[size_t(i)];if(lit)*lit=!c.broken;

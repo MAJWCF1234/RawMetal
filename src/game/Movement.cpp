@@ -40,9 +40,10 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
    if(checkedStructureWorld!=&w){if(!w.elevators().empty()&&w.elevatorBlocks(localCenter.x,localCenter.y,radius,feet,height))return false;
     if(w.structureBlocksHull(localCenter.x,localCenter.y,radius,feet,height))return false;checkedStructureWorld=&w;}
  }
- // Heavy dressing blocks an approaching hull, but always permits retreat.
+ // Heavy dressing blocks an approaching hull, but always permits retreat. (Not what hangs on a wall: eleven kilos of
+ // extinguisher at shoulder height stopped the test player dead in a corridor he had walked for a year.)
  if(props)for(int level=0;level<chunkCount();++level)if(chunkResident(level)){auto shift=chunkOffset(level)-chunkOffset(m_level);const auto&items=chunkClutter(level);
-  for(int i=0;i<int(items.size());++i){const auto&c=items[i];if(c.model<0||c.broken||c.mass()<8||c.blockedTime>=.5f||(&body==&m_player&&level==m_level&&i==m_heldClutter)||feet>=c.z+c.height()-softGive(c)||onJointedTop(level,i,p,feet)||feet+height<=c.z)continue;auto e=c.extent();auto at=c.pos+shift;auto penetration=[&](Vec2 q){return std::min(e[0]+radius-std::fabs(q.x-at.x),e[1]+radius-std::fabs(q.y-at.y));};if(penetration(p)>0&&penetration(p)>penetration(body.pos)+.00001f)return false;}
+  for(int i=0;i<int(items.size());++i){const auto&c=items[i];if(c.model<0||c.broken||c.hung||c.mass()<8||c.blockedTime>=.5f||(&body==&m_player&&level==m_level&&i==m_heldClutter)||feet>=c.z+c.height()-softGive(c)||onJointedTop(level,i,p,feet)||feet+height<=c.z)continue;auto e=c.extent();auto at=c.pos+shift;auto penetration=[&](Vec2 q){return std::min(e[0]+radius-std::fabs(q.x-at.x),e[1]+radius-std::fabs(q.y-at.y));};if(penetration(p)>0&&penetration(p)>penetration(body.pos)+.00001f)return false;}
  }
   // Full footprint overlap also catches thin walls between the point samples.
  auto center=p;const auto&w=worldAt(center);
@@ -51,8 +52,11 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
  }
  for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];const auto&track=npc.track();auto actor=npc.pose;actor.position+=chunkOffset(npc.level)-chunkOffset(w.level());
   if(track.ai.mode==ActorAiMode::Scripted||npcHeld(i)||actor.clip==4||(track.ai.enableState&&!state(track.ai.enableState)))continue;
-  float body=friendlyHullHeight(i,track);
-   if(feet<actor.z+body&&feet+height>actor.z&&std::fabs(center.x-actor.position.x)<radius+.2f&&std::fabs(center.y-actor.position.y)<radius+.2f)return false;
+  const float tall=friendlyHullHeight(i,track);
+   // Somebody who walked up into you does not get to nail you to the spot: away from them is always open.
+   const auto off=[&](Vec2 q){return std::max(std::fabs(q.x-actor.position.x),std::fabs(q.y-actor.position.y));};
+   const Vec2 from=body.pos+(center-p);
+   if(feet<actor.z+tall&&feet+height>actor.z&&off(center)<radius+.2f&&off(center)+.000001f<off(from))return false;
  }
   if(creatures)for(int level=0;level<chunkCount();++level)if(chunkResident(level)){
    auto shift=chunkOffset(level)-chunkOffset(m_level);
@@ -63,6 +67,20 @@ bool Game::hullFits(Vec2 p,float feet,float height,float radius,bool creatures,b
    }
   }
  return true;
+}
+// A shoulder caught on the edge of something by a hand's width: slip round it, as anybody does without thinking.
+// An open door's leaf covers the last few centimetres of its own doorway, so walking straight through the middle of a
+// ninety-centimetre door used to stop you dead. Only when heading at it: along a wall is along a wall.
+bool Game::easeRound(Player& body,int axis,Vec2 delta,float feet)const{
+ const float ahead=axis==0?delta.x:delta.y,beside=axis==0?delta.y:delta.x;
+ if(std::fabs(ahead)<.0004f||std::fabs(beside)>std::fabs(ahead)*.5f)return false;
+ for(float off:{.04f,.08f,.12f,.16f})for(float side:{1.f,-1.f}){
+  const Vec2 out=axis==0?Vec2{0,side}:Vec2{side,0},past=axis==0?Vec2{ahead,0}:Vec2{0,ahead};
+  if(!hullFits(body.pos+out*off+past,feet,body.hullHeight(),.20f,true,true,&body))continue;
+  const Vec2 to=body.pos+out*std::min(off,std::fabs(ahead)*.8f);
+  if(groundHeight(to,feet+.215f)<feet-.215f||!hullFits(to,body.z,body.hullHeight(),.20f,true,true,&body))continue;   // not off a ledge for it
+  body.pos=to;return true;}
+ return false;
 }
 bool Game::tryMove(Vec2 delta,Player* moving){
  Player& body=moving?*moving:m_player;
@@ -78,6 +96,7 @@ bool Game::tryMove(Vec2 delta,Player* moving){
    for(int i=0;i<8;++i){float t=(lo+hi)*.5f;auto p=start+(next-start)*t;
     if(hullFits(p,body.z,body.hullHeight(),.20f,true,true,&body))lo=t;else hi=t;}
    body.pos=start+(next-start)*lo;
+   if(easeRound(body,axis,delta,feet))continue;
    if(&body==&m_player){if(axis==0)m_velocity.x=0;else m_velocity.y=0;}
   }
  }return lengthSq(body.pos-old)>0;
@@ -137,7 +156,7 @@ void Game::updateMovement(const InputState& given,float dt){
  if(lengthSq(wish)>1)wish=normalized(wish);
  m_propPushAttempt=false;
  const float along=input.vrTracked?input.vrMoveForward:moveForward;
- if(updateHaul(dt)||updateClimb(input,wish,along,dt)||updateSwim(input,wish,along,dt))return;
+ if(updateHaul(dt)||updateClimb(input,wish,along,dt)||updateSwim(input,wish,along,dt)||updateLedge(input,wish,dt))return;
  // A kneel walking into a passage it cannot fit goes down onto its belly.
  if(m_player.crouched&&!m_player.prone&&m_player.grounded&&lengthSq(wish)>.01f){const Vec2 ahead=m_player.pos+normalized(wish)*.3f;const float ground=groundHeight(ahead);
   if(std::fabs(ground-m_player.z)<.25f&&!hullFits(ahead,ground,Player::CrouchedHeight)&&hullFits(ahead,ground,Player::ProneHeight))m_player.prone=true;}
@@ -250,7 +269,11 @@ float Game::vrInteractionDistance(Point3 target,float housingRadius)const{
  return distance;
 }
 int Game::nearbyInteractionDoor()const{
- if(!m_vrInputActive)return m_world.nearbyDoor(m_player.pos,{std::cos(m_player.angle),std::sin(m_player.angle)},m_player.z);
+ if(!m_vrInputActive){const Vec2 look{std::cos(m_player.angle),std::sin(m_player.angle)};const int near=m_world.nearbyDoor(m_player.pos,look,m_player.z);if(near<0)return near;
+  // A door is a big thing and used to take the key from whatever hung beside it. Look past the door at a board or a person
+  // squared up in front of you, and that is what you meant.
+  const auto& d=m_world.doors()[size_t(near)];for(float t=0;t<2.f;t+=.1f){const Vec2 p=m_player.pos+look*t;if(length(d.nearestOnLine(p)-p)<.3f)return near;}
+  return nearbyTerminal()>=0||nearbyTalker()>=0?-1:near;}
  if(!m_vrHandValid[m_vrInteractionHand])return -1;
  int best=-1;float nearest=1.8f;auto hand=m_vrHandPosition[m_vrInteractionHand];
  for(int i=0;i<int(m_world.doors().size());++i){const auto&d=m_world.doors()[i];const Vec2 centre=d.centre();float base=m_world.floorHeight(centre.x,centre.y)+d.z;
@@ -286,6 +309,7 @@ bool Game::doorLocked(const Door& door)const{
 }
 const char* Game::interactionHint()const{
  if(crewWatching())return nullptr;   // flat on your back. The gantry can wait
+ if(m_haul.on)return nullptr;   // and hands full
  if(m_logTime>0){const bool paper=m_activeLog>=0&&size_t(m_activeLog)<m_world.terminals().size()&&m_world.terminals()[size_t(m_activeLog)].paper();
   return paper?(m_vrInputActive?"WRIST / PUT IT DOWN":"E / PUT IT DOWN"):(m_vrInputActive?"WRIST / CLOSE TERMINAL":"E / CLOSE TERMINAL");}
  // Held at a locker's doors or by a guard: the struggle is all there is to do.
@@ -299,10 +323,13 @@ const char* Game::interactionHint()const{
  if(crewDragging()>=0)return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
  if(const int who=nearbyCrew();who>=0&&!holdingClutter())return crewState(who)==CrewState::Down?(m_vrInputActive?"GRIP / DRAG THEM":"E / DRAG THEM TO A MED BAY"):m_medkits>0?(m_vrInputActive?"GRIP / USE THE MEDKIT":"E / USE THE MEDKIT ON THEM"):dressing()?(m_vrInputActive?"GRIP / PATCH THEM UP":"E / PATCH THEM UP"):"BLEEDING / YOU HAVE NO MEDKIT";
  if(const char* sale=storeHint())return sale;
+ if(holdingClutter()&&m_heldClutter>=0&&sprays(m_clutter[size_t(m_heldClutter)])){static thread_local std::string left;const int most=std::max(1,int(std::lround(m_clutter[size_t(m_heldClutter)].liquid.level*100)));left=std::string(m_vrInputActive?"RELEASE GRIP / DROP     TRIGGER / SPRAY   ":"E / DROP     HOLD FIRE / SPRAY   ")+std::to_string(most)+"%";return left.c_str();}
  if(holdingClutter())return m_vrInputActive?"RELEASE GRIP / DROP":"E / DROP     FIRE / PUNT";
  if(holdingSkinbotBlade())return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
  if(!m_vrInputActive&&nearbyTakedown()>=0)return "Q / REAR KNOCKOUT    E / GRAB    FISTS / KILL";
  if(nearReactorDisk())return m_vrInputActive?"GRIP / TAKE AUTH FLOPPY":"E / TAKE AUTH FLOPPY";
+ const auto lift=[&](int item)->const char*{if(m_clutter[item].mass()>25)return "TOO HEAVY TO LIFT";if(sprays(m_clutter[item]))return m_vrInputActive?"GRIP / TAKE THE EXTINGUISHER":"E / TAKE THE EXTINGUISHER";return m_vrInputActive?"GRIP / LIFT":"E / LIFT";};
+ if(clutterComesFirst())return lift(lookedAtClutter());
  int door=nearbyInteractionDoor();
  if(door>=0){auto&d=m_world.doors()[door];
   // A named door (a GATE, a DOOR) says so: E / OPEN GATE, DOOR / LOCKED.
@@ -347,10 +374,10 @@ const char* Game::interactionHint()const{
  // Someone who will talk is named as that, and comes before anything loose at their feet.
  if(nearbyTalker()>=0)return m_vrInputActive?"GRIP / TALK":"E / TALK";
  if(nearbySkinbotBlade(-1)>=0)return m_vrInputActive?"GRIP / MOVE BLADE":"E / MOVE BLADE";
- if(int item=nearbyClutter();item>=0){if(m_clutter[item].mass()>25)return "TOO HEAVY TO LIFT";return m_vrInputActive?"GRIP / LIFT":"E / LIFT";}
+ if(const int item=nearbyClutter();item>=0)return lift(item);
  if(nearbyFriendly()>=0)return m_vrInputActive?"GRIP / FOLLOW OR WAIT":"E / FOLLOW OR WAIT";
  if(World::Ladder l;m_climbing)return "FORWARD / CLIMB    JUMP / LET GO";else if(m_player.grounded&&ladderAt(m_player.pos,m_player.z,l)&&dot(Vec2{std::cos(m_player.angle),std::sin(m_player.angle)},l.out)*(m_player.z>l.top-1.35f?-1.f:1.f)<-.5f)return "FORWARD / CLIMB";
- return nullptr;
+ return ledgeHint();
 }
 void Game::updateInteraction(const InputState& input,float dt){
  // E belongs to the conversation while one is open (updateDialogue).
@@ -396,6 +423,7 @@ void Game::updateInteraction(const InputState& input,float dt){
  if(usePressed&&!holdingClutter()&&(crewInteract()||storeInteract())){m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&handlingBody()){if(draggingBody()){if(!stowBody())dropBody();}releaseBodyGrab();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&nearbyTakedown()>=0){restrainNpc(size_t(nearbyTakedown()),true);m_previousUse=true;m_world.updateDoors(dt);return;}
+ if(usePressed&&!input.vrTracked&&!nearReactorDisk()&&clutterComesFirst()&&interactClutter()){m_previousUse=true;m_world.updateDoors(dt);return;}
  // E on a knocked-out guard: take him by the collar and drag him. A door, a
  // terminal or a locker the player is squared up to comes first, as the hint
  // says: a man dropped at his post must not stand between the player and the

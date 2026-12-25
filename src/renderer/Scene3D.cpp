@@ -628,10 +628,22 @@ SoftwareRenderer::CreatureStance SoftwareRenderer::poseCreatureMesh(const Enemy&
  float scale=e.scale*(baked?(creatureTraits(e.kind).top-.05f)/std::max(.01f,range.y):(wasp?1.35f:brute?2.25f:1.5f)/std::max({range.x,range.y,range.z}));
  float angle=e.heading,wind=!corpse&&e.windup>0?std::sin(e.windup*5.f)*.12f:0;int surface=corpse?e.deathSurface:e.surfaceMode;
  out=mesh.triangles;
+ // Crawling a CHASE: its hands and feet go where the ground is, and the rest of it bends to reach them (Handholds.h).
+ const World* on=!corpse&&baked&&e.chase>=0&&e.kind==Enemy::Kind::Miner?m_poseWorld:nullptr;if(on&&size_t(e.chase)>=on->chases().size())on=nullptr;
+ float dive=0;if(on){const auto& line=on->chases()[size_t(e.chase)];dive=std::asin(std::clamp(line.heading(e.along).z,-1.f,1.f));
+  static std::map<int,std::pair<humanoid::Labels,handholds::Stride>> known;const int key=5000+int(e.kind)*64;auto [entry,fresh]=known.try_emplace(key);if(fresh)entry->second.first=humanoid::label(mesh.bindTriangles());
+  const auto& skin=limber::skinOf(key,entry->second.first,mesh.bindTriangles());if(fresh)entry->second.second=handholds::learn(mesh,skin,5);const auto& stride=entry->second.second;
+  if(skin.ok&&stride.ok&&skin.corner.size()==mesh.triangles.size()*3){
+   const auto holds=handholds::holds(stride,line,*on,e.along,Enemy::CrawlCycle,scale);m_crawlHolds=holds;const float c=std::cos(angle),s=std::sin(angle),cp=std::cos(dive),sp=std::sin(dive);
+   const auto inside=[&](Point3 p,float up){const float dx=p.x-e.pos.x,dy=p.y-e.pos.y,f=dx*c+dy*s,h=p.z-e.z-.015f;return Point3{(-dx*s+dy*c)/scale+center.x,(-f*sp+h*cp)/scale-range.y*.5f+center.y+up,(f*cp+h*sp)/scale+center.z};};
+   balance::Pose pose;pose.handHold={e.strike>0?.25f:1.f,e.strike>0?.25f:1.f};pose.footHold={1,1};std::array<Point3,2> hand{},foot{};
+   for(size_t i=0;i<4;++i){const float up=stride.limb[i].rest+range.y*.5f;(i<2?hand[i]:foot[i-2])=inside(holds[i].at,up);}
+   limber::apply(skin,limber::bend(skin,mesh.triangles,pose,foot,hand,{1,0,0},0,0,{},false),mesh.triangles,out);}}
  if(m_heldPose&&baked){const int key=5000+int(e.kind)*64+e.model()%64;static std::map<int,humanoid::Labels> told;auto [labels,fresh]=told.try_emplace(key);if(fresh)labels->second=humanoid::label(mesh.bindTriangles());
   const auto& skin=limber::skinOf(key,labels->second,mesh.bindTriangles());   // a thing with six legs has no knees we know the name of, and keeps its clip
   if(skin.ok&&skin.corner.size()==mesh.triangles.size()*3)limber::apply(skin,limber::posed(skin,mesh.triangles,m_heldPose->head,m_heldPose->joint,-1),mesh.triangles,out);}
  for(auto&face:out)for(auto&v:face.v){Point3 p=(v.p-center)*scale;float localY=p.z,height=(p.y+range.y*scale*.5f)*slack;
+  if(dive!=0){const float f=localY*std::cos(dive)-height*std::sin(dive);height=localY*std::sin(dive)+height*std::cos(dive);localY=f;}   // over the edge head first
   if(!baked){
    if(wasp){height+=.60f;if(!corpse){height+=.065f*std::sin(elapsed*4.f+e.pos.x);if(face.part==1)height+=std::sin(elapsed*36.f)*std::fabs(p.x)*.9f;}}
    else if(!corpse){
@@ -918,6 +930,24 @@ const LightShaftShape& lightShaftShape(const World& w,size_t index){
   shape.fade[k]=ease((float(std::min(a,b))+.5f)*du/.45f)*ease((float(std::min(c,d))+.5f)*dz/.35f);}
  return shape;
 }
+// Which faces of a model are on the inside of it, for FIXTURE hollow=1: the ones that see more of the model whichever side of them you
+// look from. (Not by how they are wound: the pack that has the ducts winds the straight ones inside out and the bends outside in.)
+// 0 outside; otherwise which way along its own normal the open middle is. Worked out once a model.
+static const std::vector<signed char>& innerFaces(int model,const std::vector<MeshTriangle>& faces){
+ static std::mutex guard;static std::map<int,std::vector<signed char>> known;std::lock_guard<std::mutex> lock(guard);
+ auto [found,fresh]=known.try_emplace(model);auto& inner=found->second;if(!fresh)return inner;inner.assign(faces.size(),0);
+ constexpr int Looks=16;
+ for(size_t i=0;i<faces.size();++i){const auto& f=faces[i];Point3 n=cross3(f.v[1].p-f.v[0].p,f.v[2].p-f.v[0].p);const float len=std::sqrt(goreDot(n,n));if(len<1e-9f)continue;n=n*(1/len);
+  Point3 u=cross3(n,std::fabs(n.x)<.7f?Point3{1,0,0}:Point3{0,1,0});u=u*(1/std::sqrt(goreDot(u,u)));const Point3 v=cross3(n,u),from=(f.v[0].p+f.v[1].p+f.v[2].p)*(1/3.f);
+  int met[2]={0,0};float far_[2]={0,0};   // on this side and on that: how many looks met metal, and how far off it was
+  for(int side=0;side<2;++side)for(int k=0;k<Looks;++k){const float up=.25f+.7f*(float(k)+.5f)/Looks,round=float(k)*2.39996f,out=std::sqrt(1-up*up);
+   const Point3 d=n*(side?-up:up)+u*(out*std::cos(round))+v*(out*std::sin(round));float nearest=1e9f;
+   for(size_t j=0;j<faces.size();++j)if(float t=0;j!=i&&rayTriangle(faces[j],from,d,t))nearest=std::min(nearest,t);
+   if(nearest<1e8f){++met[side];far_[side]+=nearest;}}
+  // A duct open at both ends still has metal in most directions. The outside of one has it in next to none.
+  if(std::min(met[0],met[1])*5>=Looks*2)inner[i]=far_[0]/float(met[0])>far_[1]/float(met[1])?1:-1;}
+ return inner;
+}
 void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  perf::Scope frameProfile(perf::Scene);
  if(clearDepth&&!m_gpuFrame)std::fill(m_zbuffer.begin(),m_zbuffer.end(),std::numeric_limits<float>::infinity());
@@ -1035,7 +1065,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  if(m_visibilityCulling)for(const auto&s:w.structures())
   // Material 30 was missing here, so every invisible collider hid whatever stood behind it. A monster
   // behind a cage was simply not drawn. The comment above had promised otherwise the whole time.
-  if(!s.rail&&!s.drape&&s.shape==ShapeBox&&s.material!=1&&s.material!=6&&s.material!=9&&s.material!=CollisionProxyMaterial&&!seeThroughMaterial(s.material)&&
+  if(!s.rail&&!s.drape&&!paintSkin(s)&&s.shape==ShapeBox&&s.material!=1&&s.material!=6&&s.material!=9&&s.material!=CollisionProxyMaterial&&!seeThroughMaterial(s.material)&&
      s.top-s.bottom>=1.5f&&std::max(s.x2-s.x1,s.y2-s.y1)>=1.5f&&
      s.x2>s.x1&&s.y2>s.y1)occluders.push_back(s);
  Point3 eye{player.pos.x,player.pos.y,player.z+player.eye};
@@ -1109,7 +1139,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  const Projection projection{float(m_width)/m_height};
  float hx=m_vrRendering?.72f:Projection::horizontal,hy=m_vrRendering?1.15f:projection.vertical(),hr=m_vrRendering?1.95f:std::sqrt(1+hx*hx),vr=m_vrRendering?2.65f:std::sqrt(1+hy*hy);
  auto outside=[&](Point3 p){if(m_staticGeometryBuild)return 0u;if(!m_vrRendering)return projection.outside(p.x,p.y,p.z)|(p.z>farPlane?32u:0u);unsigned mask=0;if(p.z<Projection::nearPlane)mask|=1;if(p.z+p.x*hx<0)mask|=2;if(p.z-p.x*hx<0)mask|=4;if(p.z+p.y*hy<0)mask|=8;if(p.z-p.y*hy<0)mask|=16;if(p.z>farPlane)mask|=32;return mask;};
- auto sphereVisible=[&](Point3 point,float radius){if(m_staticGeometryBuild)return true;if(!m_visibilityCulling)return true;auto p=cameraPoint(point,game);if(!(p.z+radius>Projection::nearPlane&&p.z-radius<farPlane&&p.z+p.x*hx+radius*hr>0&&p.z-p.x*hx+radius*hr>0&&p.z+p.y*hy+radius*vr>0&&p.z-p.y*hy+radius*vr>0))return false;
+ auto sphereVisible=[&](Point3 point,float radius){if(m_staticGeometryBuild)return true;
+  if(m_gpuFrame&&m_gpu->shadowsNear({point.x+roomShift.x,point.y+roomShift.y,point.z},radius))return true;   // out of sight, but its shadow is not
+  if(!m_visibilityCulling)return true;auto p=cameraPoint(point,game);if(!(p.z+radius>Projection::nearPlane&&p.z-radius<farPlane&&p.z+p.x*hx+radius*hr>0&&p.z-p.x*hx+radius*hr>0&&p.z+p.y*hy+radius*vr>0&&p.z-p.y*hy+radius*vr>0))return false;
   // In the view cone is not the same as in view. Headsets keep the cone alone: their eyes are not where the player's is.
   if(m_vrRendering||m_ahead||!m_gpuFrame)return true;
   const Point3 reach{radius,radius,radius},lo=point-reach,hi=point+reach;if(hidden(lo,hi))return false;
@@ -1198,7 +1230,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    float brightness=((w.outdoors()?outdoorFill*skyOpen(point,normal):w.definition().ambient*.13f*lookAmbient())+.04f*lookAmbient()*std::max(normal.z,0.f))*(1.f-dark);
    Point3 room{};bool roomReady=false;
    // With probes the room's return comes from them, each lamp's flat share under it at half weight.
-   if(probes)brightness+=probeFill(point,normal);
+   if(probes)brightness+=probeFill(point,normal)*(w.inHollow(point)?.35f:1.f);
    // The lamps as the per-pixel pass draws them (LookTuning lookLampReach/lookLampPunch), so a body, a prop and the
    // player's hands stand in the same pools of light as the room round them.
    const float reachIn=1.f/(lookLampReach()*lookLampReach()),punch=lookLampPunch();
@@ -1685,7 +1717,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  // Gathered face by face and sent in one go as the body was, flat as it is.
  struct Film{Point3 emitter{};Vec2 at{};float floor=0;bool level=false;float reach=4;} film;
  static thread_local std::vector<MeshTriangle> filmFaces;
- auto filmBegin=[&](Point3 emitter,Vec2 at,float reach=4){filmFaces.clear();film={emitter,at,w.floorHeight(at.x,at.y),w.oneFloor(),reach};};
+ auto filmBegin=[&](Point3 emitter,Vec2 at,float reach=4){filmFaces.clear();if(m_gpuFrame&&m_gpu->shadowsNear({at.x+roomShift.x,at.y+roomShift.y,player.z+.8f},0))reach=0;   // it is throwing a real one
+ film={emitter,at,w.floorHeight(at.x,at.y),w.oneFloor(),reach};};
  auto filmFace=[&](const MeshTriangle&face){
   const Point3 a=face.v[0].p,b=face.v[1].p,d=face.v[2].p,e=film.emitter,n=cross3(b-a,d-a),mid=(a+b+d)*(1.f/3.f);
   // Only the faces turned to the lamp: all of them stacked the film two and three deep, a black lump instead of a shadow.
@@ -1758,6 +1791,11 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   }
   float c=std::cos(yaw),s=std::sin(yaw);
   auto lights=exteriorLight(receiver,width,depth,height,yaw,materials.hasGloss);
+  const bool hollow=facilityLook&&facilityLook->hollow;auto within=hollow?exteriorLight(receiver,0,0,0,yaw,materials.hasGloss):ExteriorLight{};
+  // The room's bounce is looked for up under its ceiling. In here the ceiling is the lid, and looking through it let the whole hall in.
+  // Neither is the hall what this metal reflects. The shader is told by the height: nothing real is four kilometres up (scene.frag inHollow).
+  if(hollow){within.air.fill(receiver.z+4096.f);for(float& b:within.brightness)b*=.65f;}   // (and a third of the room's glow stays outside)
+  const std::vector<signed char>*inner=hollow&&!facilitySoft?&innerFaces(model,mesh.triangles):nullptr;size_t faceAt=~size_t{0};
   Point3 flatNormal{};   // a bent padded face is lit as it lies flat: its dent shades by the bend alone (no glint off the slope)
   float softFace=1;      // and its lamps by its vertices' pressed shade (the per-pixel lamps ride the face light, not the vertex)
   auto drawFace=[&](const MeshTriangle&face){
@@ -1767,7 +1805,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     if(behindRoomWall(a,b,c,c,wallMask))return;
    }
    auto n=facilitySoft?flatNormal:cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);
-   selectFaceLight(lights,n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
+   // (Standing a model up in the map swaps two of its axes, which turns every normal round. Hence the minus.)
+   if(const int in=inner&&faceAt<inner->size()?-(*inner)[faceAt]:0)selectFaceLight(within,n*float(in),n*float(in));
+   else selectFaceLight(lights,n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
    // Pack exports include thin panels and mixed winding. Keep both sides;
    // the shared depth buffer selects the visible exterior without opening holes.
    float light=(.8f+.25f*std::fabs(n.z)/std::max(.001f,std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z)))*softFace;
@@ -1822,7 +1862,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(!walker)m_gpu->commitActorEmit(emitKey,identity,emitFrom);
    objectLighting=false;objectNormalLighting=nullptr;objectAir=SoftwareRenderer::NoBounceAir;return;
   }
-  for(auto face:facilitySoft?softmesh::refined(model,mesh):mesh.triangles){
+  for(auto face:facilitySoft?softmesh::refined(model,mesh):mesh.triangles){++faceAt;
    if(walker&&size_t(face.part)<sectionsOf.size()){const auto[leg,section]=sectionsOf[size_t(face.part)];
     for(auto&v:face.v){skinbot::V q{v.p.x,v.p.y,v.p.z};q=leg>=0?skinbot::moveVertex(leg,section,legs[size_t(leg)],q):walker->skin(q);q=leaning(q);v.p={q.x,q.y,q.z};}}
    auto place=[&](Point3 p){p={p.x*width/std::max(.001f,range.x),p.y*height/std::max(.001f,range.y),p.z*depth/std::max(.001f,range.z)};if(modelPitch!=0||modelRoll!=0){const float cp=std::cos(modelPitch),sp=std::sin(modelPitch),cr=std::cos(modelRoll),sr=std::sin(modelRoll);p={p.x,p.y*cp+p.z*sp,-p.y*sp+p.z*cp};p={p.x*cr-p.y*sr,p.x*sr+p.y*cr,p.z};}const float ex=p.x*c+p.z*s,ey=-p.x*s+p.z*c;return Point3{x+ex,y+ey,base+p.y+height*.5f+ex*slopeX+ey*slopeY};};
@@ -2276,7 +2316,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  for(int y=0;y<World::Height;++y)for(int x=0;x<World::Width;++x)if(w.tile(x,y)=='#')
   surfaceBoxes.push_back({{float(x),float(y),w.floorHeight(x+.5f,y+.5f)},{float(x+1),float(y+1),w.wallHeight(x,y)},y*World::Width+x});
  for(size_t i=0;i<w.structures().size();++i){const auto&s=w.structures()[i];
-  if(s.rail||s.shape!=ShapeBox||w.isBreakableStructure(int(i))||s.material==1||s.material==6||s.material==9||seeThroughMaterial(s.material)||s.material==CollisionProxyMaterial||s.x2<=s.x1||s.y2<=s.y1||s.top<=s.bottom)continue;
+  if(s.rail||paintSkin(s)||s.shape!=ShapeBox||w.isBreakableStructure(int(i))||s.material==1||s.material==6||s.material==9||seeThroughMaterial(s.material)||s.material==CollisionProxyMaterial||s.x2<=s.x1||s.y2<=s.y1||s.top<=s.bottom)continue;
   surfaceBoxes.push_back({{s.x1,s.y1,s.bottom},{s.x2,s.y2,s.top},World::Width*World::Height+int(i)});
  }
  // The map's solids as convex pieces (ShapeCulling.h), indexed once per change of the map: tiles
@@ -2317,6 +2357,27 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  clipArchitecture=true;
  for(int y=0;y<World::Height;++y)for(int x=0;x<World::Width;++x){if(!bakeUnit(TileUnits+y*World::Width+x))continue;surfaceOwner=y*World::Width+x;float X=float(x),Y=float(y),Z=w.ceilingHeight(X+.5f,Y+.5f);
   // Only resident chunks reach this renderer; reject off-screen modules early.
+  // One upright face of a wall cell (cellX,cellY), from the floor to Z.
+  auto wall=[&](float ax,float ay,float bx,float by,int cellX,int cellY,float floorIn=1e9f){
+    float dx=bx-ax,dy=by-ay,cx=(ax+bx)*.5f,cy=(ay+by)*.5f;
+    float wallBase=floorIn<1e8f?floorIn:w.floorHeight(cx,cy);
+    // On the land a wall face reaches down to the lowest ground along it: a face on a slope
+    // left a wedge of daylight under its low end when it stood on the ground at its middle.
+    if(w.hasTerrain())wallBase=std::min({wallBase,w.floorHeight(ax+(bx-ax)*.02f,ay+(by-ay)*.02f),w.floorHeight(bx-(bx-ax)*.02f,by-(by-ay)*.02f)});
+    // The floor is drawn in coarse steps, so beside a basin it starts down before the wall ends. Stand the wall in it.
+    else for(const auto& v:w.waterVolumes())if(v.bed<wallBase-.05f&&cx>v.x1-1&&cx<v.x2+1&&cy>v.y1-1&&cy<v.y2+1){wallBase=std::max(v.bed,wallBase-.4f);break;}
+    const Texture& band=wallFinish?*wallFinish->wall:m_pressureWall;const Vec2 wallRepeat=wallFinish?wallFinish->wallRepeat:finishRepeat(band);
+    if(band.band>0&&band.above){
+     // A painted wall: the dado band once from the floor, the paint above it.
+     const float top=std::min(Z,wallBase+band.band),h=(top-wallBase)/band.band;
+     quad({ax,ay,wallBase},{bx,by,wallBase},{bx,by,top},{ax,ay,top},band,1.f,{std::hypot(bx-ax,by-ay)/wallRepeat.x,h},{(dx!=0?ax:ay)*(dx<0||dy<0?-1.f:1.f)/wallRepeat.x,1-h});
+     setTurn(w.wallTurn()); // the paint above the band turns; the band runs along the floor
+     if(Z>top)finishQuad({ax,ay,top},{bx,by,top},{bx,by,Z},{ax,ay,Z},*band.above,1.f,finishRepeat(*band.above));
+     setTurn(0);
+    }else{setTurn(w.wallTurn());finishQuad({ax,ay,wallBase},{bx,by,wallBase},{bx,by,Z},{ax,ay,Z},band,1.f,wallRepeat);setTurn(0);}
+    // Past an outside corner the board runs on by its own thickness, so the two of them meet.
+    if(skirt&&Z-wallBase>1.f&&!w.hasTerrain()){const int sx=int(dx),sy=int(dy);skirtRun({ax,ay,wallBase},{bx,by,wallBase},w.tile(cellX-sx,cellY-sy)!='#',w.tile(cellX+sx,cellY+sy)!='#');}
+  };
   if(w.tile(x,y)!='#'){
    if(!w.outdoors()||!w.hasTerrain()){
     // Authored outdoor grid maps have no terrain mesh. Draw their floor just
@@ -2329,6 +2390,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
      else quad({ax,ay,h},{ax+.5f,ay,h},{ax+.5f,ay+.5f,h},{ax,ay+.5f,h},w.definition().floorMaterial==FloorMaterial::OfficeCarpet?m_officeCarpet:w.metalFloor(x,y)?m_floor:m_concreteFloor,w.metalFloor(x,y)?.8f:.95f);
      setTurn(0);
      float north=w.floorHeight(ax+.25f,ay-.25f),south=w.floorHeight(ax+.25f,ay+.75f),west=w.floorHeight(ax-.25f,ay+.25f),east=w.floorHeight(ax+.75f,ay+.25f);
+     // Over a border the next room's own floor counts, not a guess at it.
+     if(const auto* c=sy==0?w.beyond(x,y-1):nullptr;c&&!c->solid)north=c->floor;if(const auto* c=sy==1?w.beyond(x,y+1):nullptr;c&&!c->solid)south=c->floor;
+     if(const auto* c=sx==0?w.beyond(x-1,y):nullptr;c&&!c->solid)west=c->floor;if(const auto* c=sx==1?w.beyond(x+1,y):nullptr;c&&!c->solid)east=c->floor;
      // Risers between floor heights: steel plate, or the floor's own finish.
      auto riser=[&](Point3 a,Point3 b,Point3 c,Point3 d){if(floorFinish&&!floorFinish->plate)finishQuad(a,b,c,d,*floorFinish->floor,.9f,{floorFinish->floorRepeat,floorFinish->floorRepeat});else quad(a,b,c,d,m_metal,.9f);};
      if(h>north)riser({ax,ay,north},{ax+.5f,ay,north},{ax+.5f,ay,h},{ax,ay,h});
@@ -2356,6 +2420,16 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    float southCeiling=w.ceilingHeight(X+.5f,Y+1.01f),eastCeiling=w.ceilingHeight(X+1.01f,Y+.5f);
    if(Z>southCeiling&&w.tile(x,y+1)!='#')soffit({X+1,Y+1,southCeiling},{X,Y+1,southCeiling},{X,Y+1,Z},{X+1,Y+1,Z});
    if(Z>eastCeiling&&w.tile(x+1,y)!='#')soffit({X+1,Y,eastCeiling},{X+1,Y+1,eastCeiling},{X+1,Y+1,Z},{X+1,Y,Z});
+   // The join to the next map. Its ceiling is lower: close the step from this side. It has a wall there: that wall's
+   // face is ours to draw, since the map it belongs to thinks nobody is out here.
+   auto join=[&](int cellX,int cellY,float ax,float ay,float bx,float by){const auto* c=w.beyond(cellX,cellY);if(!c)return;
+    const float foot=w.floorHeight(X+.5f,Y+.5f);
+    if(c->solid)wall(ax,ay,bx,by,cellX,cellY,foot);
+    else if(c->ceiling<Z-.01f){const float low=std::max(c->ceiling,foot);soffit({ax,ay,low},{bx,by,low},{bx,by,Z},{ax,ay,Z});}};
+   if(y==0)join(x,-1,X,Y,X+1,Y);
+   if(y==World::Height-1)join(x,World::Height,X+1,Y+1,X,Y+1);
+   if(x==0)join(-1,y,X,Y+1,X,Y);
+   if(x==World::Width-1)join(World::Width,y,X+1,Y,X+1,Y+1);
    }
    }
    // Painted route edges and worn hazard stripes tie the loops together.
@@ -2376,29 +2450,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     if(!w.outdoors()){if(ceilingFinish)finishQuad({X,Y+1,roof},{X+1,Y+1,roof},{X+1,Y,roof},{X,Y,roof},*ceilingFinish->ceiling,.43f,{ceilingFinish->ceilingRepeat,ceilingFinish->ceilingRepeat});else quad({X,Y+1,roof},{X+1,Y+1,roof},{X+1,Y,roof},{X,Y,roof},m_metal,.43f);}
     setTurn(0);
    }
-   auto wall=[&](float ax,float ay,float bx,float by,float light){
-    float dx=bx-ax,dy=by-ay,yaw=-std::atan2(dy,dx),cx=(ax+bx)*.5f,cy=(ay+by)*.5f;
-    float wallBase=w.floorHeight(cx,cy);
-    // On the land a wall face reaches down to the lowest ground along it: a face on a slope
-    // left a wedge of daylight under its low end when it stood on the ground at its middle.
-    if(w.hasTerrain())wallBase=std::min({wallBase,w.floorHeight(ax+(bx-ax)*.02f,ay+(by-ay)*.02f),w.floorHeight(bx-(bx-ax)*.02f,by-(by-ay)*.02f)});
-    const Texture& band=wallFinish?*wallFinish->wall:m_pressureWall;const Vec2 wallRepeat=wallFinish?wallFinish->wallRepeat:finishRepeat(band);
-    if(band.band>0&&band.above){
-     // A painted wall: the dado band once from the floor, the paint above it.
-     const float top=std::min(Z,wallBase+band.band),h=(top-wallBase)/band.band;
-     quad({ax,ay,wallBase},{bx,by,wallBase},{bx,by,top},{ax,ay,top},band,1.f,{std::hypot(bx-ax,by-ay)/wallRepeat.x,h},{(dx!=0?ax:ay)*(dx<0||dy<0?-1.f:1.f)/wallRepeat.x,1-h});
-     setTurn(w.wallTurn()); // the paint above the band turns; the band runs along the floor
-     if(Z>top)finishQuad({ax,ay,top},{bx,by,top},{bx,by,Z},{ax,ay,Z},*band.above,1.f,finishRepeat(*band.above));
-     setTurn(0);
-    }else{setTurn(w.wallTurn());finishQuad({ax,ay,wallBase},{bx,by,wallBase},{bx,by,Z},{ax,ay,Z},band,1.f,wallRepeat);setTurn(0);}
-    // Past an outside corner the board runs on by its own thickness, so the two of them meet.
-    if(skirt&&Z-wallBase>1.f&&!w.hasTerrain()){const int sx=int(dx),sy=int(dy);skirtRun({ax,ay,wallBase},{bx,by,wallBase},w.tile(x-sx,y-sy)!='#',w.tile(x+sx,y+sy)!='#');}
-    (void)light;(void)yaw;
-   };
-   if(w.tile(x-1,y)!='#')wall(X,Y,X,Y+1,.90f);
-   if(w.tile(x+1,y)!='#')wall(X+1,Y+1,X+1,Y,.90f);
-   if(w.tile(x,y-1)!='#')wall(X+1,Y,X,Y,.75f);
-   if(w.tile(x,y+1)!='#')wall(X,Y+1,X+1,Y+1,.75f);
+   if(w.tile(x-1,y)!='#')wall(X,Y,X,Y+1,x,y);
+   if(w.tile(x+1,y)!='#')wall(X+1,Y+1,X+1,Y,x,y);
+   if(w.tile(x,y-1)!='#')wall(X+1,Y,X,Y,x,y);
+   if(w.tile(x,y+1)!='#')wall(X,Y+1,X+1,Y+1,x,y);
   }
  }
  tracePhase("tilework");
@@ -5225,6 +5280,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(withPuppets.empty()){withPuppets=game.chunkEnemies(level);living=withPuppets.size();}
   Enemy e;e.kind=CreatureKind(puppet.index);e.pos=puppet.pos;e.home=puppet.pos;e.z=puppet.z;e.heading=puppet.yaw;e.scale=puppet.scale;e.alive=true;
   const auto&pose=puppet.pose;e.moving=pose.clip==1;e.gait=pose.phase*2*kPi;e.strike=pose.clip==2?std::max(.001f,1-pose.phase):0;e.painFlash=pose.clip==3?std::max(.001f,1-pose.phase):0;
+  if(pose.clip>3){e.heldClip=pose.clip;e.heldPhase=pose.phase;}
   withPuppets.push_back(e);heldPoses.push_back(pose);}
  // Eyes in the torch. An animal's throw the beam back where it came from, so they show long before the animal does.
  // The glint sits on the posed face the eye is on, turned to the camera; the depth test hides the ones behind a wall.
@@ -5272,7 +5328,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    const bool fresh=slot&&slot->woundsSeen<e.woundCount,seen=sphereVisible(receiver,1.8f);
    if(!fresh&&!seen)continue;
    m_heldPose=!heldPoses.empty()&&slotIndex>=living&&heldPoses[slotIndex-living].jointed?&heldPoses[slotIndex-living]:nullptr;
-   stance=poseCreatureMesh(e,goreNow,false,m_creaturePose);m_heldPose=nullptr;resolveWounds(m_creaturePose);
+   m_poseWorld=&w;stance=poseCreatureMesh(e,goreNow,false,m_creaturePose);m_poseWorld=nullptr;m_heldPose=nullptr;resolveWounds(m_creaturePose);
    if(!seen)continue;faces=&m_creaturePose;
   }else{
    auto&carcass=slot->carcass;const float deathMoment=goreNow-e.deathTime;std::vector<Carcass::Event> events;
@@ -5620,7 +5676,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // fills only the body's own numbers): its lowest point, faces drawn, and the
   // way its head faces (the eyes, or the mask's front, from the head's middle).
   if(!outside){m_outsideReport=ClaireOutside::Report{};m_outsideReport.lower=clip;}
-  m_drawnBodyFaces.clear();
+  m_drawnBodyFaces.clear();const bool castsHere=m_gpuFrame&&m_gpu->shadowsNear({at.x+roomShift.x,at.y+roomShift.y,feet+.8f},1);
   m_outsideReport.character=body.character;m_outsideReport.lowest=1e9f;Point3 eyeSum{},headSum{};int eyeCount=0,headCount=0;
   filmFaces.clear();if(keyLight)filmBegin(keyLight->emitter(),{at.x,at.y});
   for(size_t f=0;f<mesh.triangles.size();++f){auto face=mesh.triangles[f];
@@ -5638,6 +5694,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // body, head included, still throws the one shadow.
    const bool hiddenHere=((body.faceHidden[f]||nearEye)&&!m_bodyOutside)||(m_bodyOutside&&nearEye);
    if(keyLight)filmFace(face);
+   if(castsHere)m_gpu->castShadow(face,roomShift);
    if(hiddenHere)continue;
    if(m_collectBodyFaces)m_drawnBodyFaces.push_back({f,{face.v[0].p,face.v[1].p,face.v[2].p}});
    if(outside&&f<body.headFace.size()&&body.headFace[f])++m_outsideReport.headFaces;
@@ -6497,7 +6554,7 @@ void SoftwareRenderer::drawViewModel(const Game& game){
  NormalLighting roomLights;float roomAmbient=std::max(.10f*lookAmbient(),game.world().definition().ambient*.55f*lookAmbient())*handFloor;
  const auto&player=m_view;Point3 receiver{player.pos.x,player.pos.y,player.z+player.eye};
  for(const auto&source:game.world().lights()){
-  auto delta=source.emitter()-receiver;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;float weight=source.reach(delta,d2/(lookLampReach()*lookLampReach()))*lookLampPunch()*(source.switchable()?game.lampPower(source):1.f);if(d2<.001f||weight<=0)continue;
+  auto delta=game.lampAt(source)-receiver;float d2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;float weight=source.reach(delta,d2/(lookLampReach()*lookLampReach()))*lookLampPunch()*(source.switchable()?game.lampPower(source):1.f);if(d2<.001f||weight<=0)continue;
   // A lamp that cannot enter the existing top two cannot affect the result.
   // Reject it before tracing its shadow; retain source order and exact ties.
   int slot=weight>roomLights.weights[0]?0:1;if(weight<=roomLights.weights[slot])continue;
@@ -6566,6 +6623,7 @@ void SoftwareRenderer::drawViewModel(const Game& game){
  const float cp=std::cos(m_view.pitch/140.f),sp=std::sin(m_view.pitch/140.f);
  const float flashLight=game.muzzleFlash()*.65f;
  const float minHandLight=.10f*lookAmbient()*handFloor;
+ const bool handsInside=game.world().inHollow(receiver);
  auto shade=[&](MeshTriangle face,const Texture&texture){
    for(auto&v:face.v)v.p=assembly(v.p);
    if(carrier&&torch)noteCarrier(face);
@@ -6581,6 +6639,7 @@ void SoftwareRenderer::drawViewModel(const Game& game){
     for(size_t i=0;i<6;++i)light+=m_handLight[i]*weights[i]*handFloor;}
    const float faceLight=std::clamp(light+flashLight,minHandLight,2.5f);
    for(auto&v:face.v)v.light=faceLight;
+   if(handsInside)m_triangleAir.fill(receiver.z+4096.f);   // (or the gun glows the colour of the room outside)
    triangle3D(face.v[0],face.v[1],face.v[2],texture,1.f,&roomLights);
  };
  auto draw=[&](Mesh&mesh,const Texture&texture,bool arms){

@@ -42,8 +42,9 @@ float planeFor(const Inner& in,V3 n,float level){const auto& pts=unitCylinder();
 }
 bool Game::fillLiquid(Clutter& c,liquid::Kind kind,float level){if(!liquid::vessel(c.model)||kind==liquid::Kind::None){c.liquid={};return false;}
  c.liquid=liquid::State{};c.liquid.kind=kind;c.liquid.level=std::clamp(level,0.f,1.f);c.liquid.plane=planeFor(innerOf(c),{0,0,1},c.liquid.level);return true;}
-void Game::seedLiquid(Clutter& c){if(!c.traits)return;std::string kind;float fill=.75f;
+void Game::seedLiquid(Clutter& c){const bool can=c.model==model::med_extinguisher;if(can){c.liquid={};c.liquid.kind=liquid::Kind::Powder;c.liquid.level=1;}if(!c.traits)return;std::string kind;float fill=can?1.f:.75f;
  for(const auto&[k,v]:c.traits->properties){if(k=="liquid")kind=v;else if(k=="fill"){try{fill=std::stof(v);}catch(...){}}}
+ if(can){c.liquid.level=std::clamp(fill,0.f,1.f);return;}
  if(!kind.empty())fillLiquid(c,liquid::kindNamed(kind.c_str()),fill);}
 void Game::holeLiquid(Clutter& c,Point3 at){if(!c.liquid.holds()||c.liquid.holed)return;const Quat q=vectra::propOrientation(c);const V3 l=q.unrotate(v3(at)-vectra::propCentre(c));
  // On the inner wall where the round went in, at its height.
@@ -152,16 +153,18 @@ void Game::registerLiquidSave(){
  // (older) fills the map's bottles as authored.
  registerSaveSection({.name="liquids",.version=1,
   .write=[](Game& g,SaveOut& out){std::vector<std::pair<int,std::vector<int>>> chunks;
-   for(int level=0;level<g.chunkCount();++level){const auto& list=g.m_chunks[size_t(level)].clutter;std::vector<int> held;for(int i=0;i<int(list.size());++i)if(list[size_t(i)].liquid.holds())held.push_back(i);if(!held.empty())chunks.push_back({level,held});}
+   for(int level=0;level<g.chunkCount();++level){const auto& list=g.m_chunks[size_t(level)].clutter;std::vector<int> held;for(int i=0;i<int(list.size());++i)if(list[size_t(i)].liquid.holds()||list[size_t(i)].liquid.charged())held.push_back(i);if(!held.empty())chunks.push_back({level,held});}
    if(chunks.empty())return;int n=int(chunks.size());out(n);
    for(auto& [level,held]:chunks){int l=level,count=int(held.size());out(l,count);for(int i:held){auto L=g.m_chunks[size_t(level)].clutter[size_t(i)].liquid;int index=i,kind=int(L.kind);out(index,kind,L.level,L.normal.x,L.normal.y,L.normal.z,L.plane,L.holed);if(L.holed)out(L.hole.x,L.hole.y,L.hole.z);}}},
   .read=[](Game& g,SaveIn& in,int){for(int level=0;level<g.chunkCount();++level)for(auto& c:g.m_chunks[size_t(level)].clutter)c.liquid={};
    int n=0;in(n);if(n<0||n>g.chunkCount())throw std::runtime_error("invalid liquid chunk count");
    for(int k=0;k<n;++k){int level=0,count=0;in(level,count);if(level<0||level>=g.chunkCount())throw std::runtime_error("invalid liquid chunk");auto& list=g.m_chunks[size_t(level)].clutter;if(count<1||size_t(count)>list.size())throw std::runtime_error("invalid liquid count");
     for(int j=0;j<count;++j){int index=0,kind=0;liquid::State L;in(index,kind,L.level,L.normal.x,L.normal.y,L.normal.z,L.plane,L.holed);if(L.holed)in(L.hole.x,L.hole.y,L.hole.z);
-     if(index<0||size_t(index)>=list.size()||kind<0||kind>2||!(L.level>=0&&L.level<=1))throw std::runtime_error("invalid liquid");
-     L.kind=liquid::Kind(kind);const float nl=std::sqrt(L.normal.x*L.normal.x+L.normal.y*L.normal.y+L.normal.z*L.normal.z);L.normal=nl>.5f?L.normal*(1/nl):Point3{0,0,1};list[size_t(index)].liquid=L;}}},
-  .absent=[](Game& g){for(int level=0;level<g.chunkCount();++level)for(auto& c:g.m_chunks[size_t(level)].clutter)if(!c.liquid.holds())g.seedLiquid(c);}});
+     if(index<0||size_t(index)>=list.size()||kind<0||kind>3||!(L.level>=0&&L.level<=1))throw std::runtime_error("invalid liquid");
+     L.kind=liquid::Kind(kind);const float nl=std::sqrt(L.normal.x*L.normal.x+L.normal.y*L.normal.y+L.normal.z*L.normal.z);L.normal=nl>.5f?L.normal*(1/nl):Point3{0,0,1};list[size_t(index)].liquid=L;}}
+   // (A save from before they worked: they are all full. Lucky.)
+   for(int level=0;level<g.chunkCount();++level)for(auto& c:g.m_chunks[size_t(level)].clutter)if(c.model==model::med_extinguisher&&!c.liquid.charged())g.seedLiquid(c);},
+  .absent=[](Game& g){for(int level=0;level<g.chunkCount();++level)for(auto& c:g.m_chunks[size_t(level)].clutter)if(!c.liquid.holds()&&!c.liquid.charged())g.seedLiquid(c);}});
 }
 namespace {const bool liquidSave=[]{Game::registerLiquidSave();return true;}();}
 }

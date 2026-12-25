@@ -53,6 +53,15 @@ The old ending (LAB 4 goes through alone and sends Claire up) is dead. Do not wr
 **The infested part** belongs to nobody: `broodmother queen`, `xenobug`, its `larva` and `soldier`, `siltbug`, `ichor mite`,
 `cursed wasp queen`. They stop at a territory's edge, and their corpses show where that edge is.
 
+**Which files (MJ, 2026-12-24):** angels, their castes and every new creature come from the `- pixel` folders in `O:/retro official`.
+They are already processed and small, so nothing gets made again from the heavy originals. Take the model, not the walking
+export beside it (up to 43 MB). Angel death and the Outcast have no `- pixel` folder; theirs
+are in `Creatures`, along with more that nobody has given a place yet.
+
+**The Marionette Angel's fight (MJ, 2026-12-24):** a puppeteer's fight. What it fights with is **mannequins and twisted puppets** on
+strings, and you can end up on one yourself. Models that fit: `crawling mannequin - pixel`, `low-poly-mannequin`,
+`marionette cursed - pixel`, `Creatures/doll_angel`. Not designed further yet.
+
 ## The celestial form
 The user, 2026-12-16: **the celestial forms are what the angels actually are.** Open question from the user: should more of
 them be made?

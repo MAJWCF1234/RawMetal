@@ -76,7 +76,7 @@ std::string arenaText(bool padded){
  std::string t="--- CUSTOM_CAMPAIGN_DATA_START ---\nCAMPAIGN|Net Arena|0\nMAP|0|Arena|0|0|3.5|3.5|0|0|3.4|0.3|industrial_night|0|0|0|0|0\nLAYER|0|0|Floor|0|0\n";
  for(int row=0;row<24;++row){std::string r(24,'.');r.front()=r.back()='#';if(row==0||row==23)r=std::string(24,'#');if(row==12)for(int x=8;x<16;++x)r[size_t(x)]='#';
   t+="ROW|0|0|"+std::to_string(row)+"|"+r+"\n";}
- t+="CREATURE|0|0|19.5|19.5|0||400|net_sleep_a\nCREATURE|0|0|19.5|15.5|0||5|net_sleep_b\nPICKUP|0|1|4.5|19.5\n";
+ t+="CREATURE|0|0|19.5|19.5|0||400|net_sleep_a\nCREATURE|0|0|19.5|15.5|0||5|net_sleep_b\nPICKUP|0|1|4.5|19.5\nSTRUCT|0|18|8|22|8.3|0|1|0|42|1\n";
  // Padding (comment lines) so the file takes several frames to arrive and the progress shows.
  if(padded)for(int i=0;i<400;++i)t+="# padding line "+std::to_string(i)+" so the map is sent in many chunks ----------------------\n";
  return t+"--- CUSTOM_CAMPAIGN_DATA_END ---\n";
@@ -318,6 +318,12 @@ bool Match::selfTest(std::ostream& report){
   {put(*host,*guest,{11.5f,11.4f});frames(20);const Point3 before=here(*guest);guest->m_player.pos={11.5f,13.6f};frames(30);
    const auto* v=remote(*host,gs);
    check(guest->m_player.pos.y<12.f&&v&&v->position.y<12.f&&gap(here(*guest),before)<.3f,"a guest's move through a wall is refused and the guest is sent back");}
+  // A guest vaults: on the guest's own say, and nobody sends them back for it (Vault.cpp).
+  {put(*host,*guest,{20.f,6.4f});frames(30);const int life=int(host->m_match->m_slots[size_t(gs)].life);float highest=0;bool vaulted=false;guest->m_player.angle=kPi*.5f;
+   for(int i=0;i<150;++i){InputState in{};in.forward=guest->m_player.pos.y<9.2f;in.jump=guest->m_player.pos.y>7.2f&&guest->m_player.pos.y<7.7f&&!vaulted;for(auto* g:playing)g->update(g==guest.get()?in:InputState{},dt);
+    vaulted|=guest->vaulting();if(const auto* v=remote(*host,gs))highest=std::max(highest,v->position.z);}
+   frames(20);const auto* v=remote(*host,gs);
+   check(vaulted&&guest->m_player.pos.y>8.6f&&v&&v->position.y>8.6f&&highest>.85f&&int(host->m_match->m_slots[size_t(gs)].life)==life,"a guest goes over a 1 m wall, the host sees them up on it ("+std::to_string(highest)+" m), and lets it stand");}
   // The kill: a guest's shots kill the host and the frag counts.
   host->m_player.pos={8.5f,5.5f};put(*host,*guest,{8.5f,8.5f});frames(30);
   killWith(*guest,*host,4);frames(10);
@@ -759,7 +765,7 @@ bool Match::selfTest(std::ostream& report){
  // ===== The same room with the host on another map: what guards throw and send out, and what a guest's hands push =====
  {
   std::string text=worldText();const std::string end="--- CUSTOM_CAMPAIGN_DATA_END ---\n";text.erase(text.size()-end.size());
-  text+="CLUTTER|0|7|9|18.5|-999|0|17|0.3|0.3|0.3|0|0|#0\nMAP|1|Away|48|0|3.5|16.5|0|0|3.4|0.3|industrial_night|0|0|0|0|0\nLAYER|1|0|Floor|0|0\n";
+  text+="CLUTTER|0|7|9|18.5|-999|0|17|0.3|0.3|0.3|0|0|#0\nCLUTTER|0|7|5.5|20.4|-999|0|"+std::to_string(model::wooden_crate)+"|0.5|0.5|0.5|0|0|#0\nCLUTTER|0|7|6.6|18.2|-999|0|"+std::to_string(model::med_extinguisher)+"|0.24|0.16|0.66|0|0|#0\nMAP|1|Away|48|0|3.5|16.5|0|0|3.4|0.3|industrial_night|0|0|0|0|0\nLAYER|1|0|Floor|0|0\n";
   for(int row=0;row<24;++row){std::string r(24,'.');r.front()=r.back()='#';if(row==0||row==23)r=std::string(24,'#');text+="ROW|1|0|"+std::to_string(row)+"|"+r+"\n";}
   text+="DOOR|0|17|18|15.5|0|0|0|1|0|-1||||||||3\nDOOR|0|19|20.2|15.5|0|0|0|1|0|-1|||||||||||||120\n";text+=end;   // one of wood, and one a brute could have down
   const std::string awayFile="Net Away.rmc";{std::ofstream(hostMaps/awayFile,std::ios::binary)<<text;std::ofstream(guestMaps/awayFile,std::ios::binary)<<text;}
@@ -789,7 +795,19 @@ bool Match::selfTest(std::ostream& report){
   // An engineer who sees the guest sends his drone, and it fires on them: the host is 48 m off on another map.
   {host->m_match->placePlayer(gs,0,{13.5f,9.f,0.f});guest->m_god=true;host->m_friendlyActors[2].pose.yaw=std::atan2(13.5f-20.5f,9.f-5.5f);bool out=false,fired=false,shown=false;
    for(int i=0;i<int(25.f/dt)&&!(fired&&shown);++i){frames(1);for(const auto& d:host->engineerDrones()){out=true;fired|=d.flash>0;}shown|=!guest->engineerDrones().empty();}
-   check(apart&&out&&fired&&shown,"an engineer on a map the host is not on sends his drone out, and it fires on the guest (out "+std::to_string(out)+", fired "+std::to_string(fired)+", seen by the guest "+std::to_string(shown)+")");}
+   check(apart&&out&&fired&&shown,"an engineer on a map the host is not on sends his drone out, and it fires on the guest (out "+std::to_string(out)+", fired "+std::to_string(fired)+", seen by the guest "+std::to_string(shown)+")");
+   // And that is enough of him. Left alone he shoots the guest dead halfway through the next check, and everything after it is tested on the wrong map.
+   {Game::ChunkFrame f(*host,0);host->damageFriendly(2,1e4f,host->m_friendlyActors[2].pose.position+Vec2{1,0});for(const auto& d:host->engineerDrones())host->damageEngineerDrone(d.slot,1e4f);}
+   host->m_match->placePlayer(gs,0,{4.f,13.f,0.f});until(int(20.f/dt),[&]{return guest->m_player.health>90;});}
+  // An extinguisher in a guest's hands: the fire is the host's, and so is the cloud.
+  {const auto& hs=host->m_chunks[0].clutter;size_t can=0,crate=0;for(size_t i=0;i<hs.size();++i){if(hs[i].model==model::med_extinguisher)can=i;if(hs[i].model==model::wooden_crate&&length(hs[i].pos-Vec2{5.5f,20.4f})<.3f)crate=i;}
+   host->m_match->placePlayer(gs,0,{5.5f,18.2f,0.f});guest->m_player.angle=kPi*.5f;guest->m_player.pitch=-55;guest->m_god=true;frames(20);host->igniteClutter(0,crate);frames(int(4.f/dt));const bool lit=hs[crate].heat.alight&&guest->sprays(guest->m_clutter[can]);
+   auto& c=guest->m_clutter[can];c.pos=guest->m_player.pos+Vec2{0,.6f};c.z=.6f;c.sleeping=false;guest->m_heldClutter=int(can);frames(20);InputState in{};in.fire=true;bool shown=false;for(int i=0;i<int(3.f/dt);++i){host->update(InputState{},dt);guest->update(in,dt);shown|=hs[can].spraying>0;}
+   // The cloud itself: it hangs about the knees, where the nozzle was pointed, so nobody's eyes are any use for this.
+   auto dust=[](const Game& g){float sum=0;for(const auto& c:g.smokeCells(0))sum+=c.powder;return sum;};const float there=dust(*host),here=dust(*guest),left=hs[can].liquid.level;frames(20);
+   check(lit&&shown&&!hs[crate].heat.alight&&!guest->m_clutter[crate].heat.alight,"a guest puts a fire out with an extinguisher, on a map the host is not on (lit "+std::to_string(lit)+", sprayed "+std::to_string(shown)+", still alight "+std::to_string(hs[crate].heat.alight)+std::to_string(guest->m_clutter[crate].heat.alight)+")");
+   check(there>1&&here>there*.7f&&here<there*1.4f&&left<.95f&&std::fabs(left-guest->m_clutter[can].liquid.level)<.06f,"and it empties and leaves its cloud on both ("+std::to_string(there).substr(0,4)+", "+std::to_string(here).substr(0,4)+", left "+std::to_string(left).substr(0,4)+")");
+   guest->puntHeld({1,0,.1f},.1f);frames(20);}
   // Doors: burnt through, or battered off their hinges, they are gone for everybody.
   {host->m_match->placePlayer(gs,0,{17.5f,18.f,0.f});guest->m_god=true;frames(20);host->igniteDoor(0,0);frames(int(2.f/dt));const auto* seen=guest->doorHeat(0,0);bool flames=false;for(const auto& f:guest->fires())flames|=f.level==0&&std::fabs(f.at.x-17.5f)<.4f&&std::fabs(f.at.y-15.5f)<.3f;const bool stood=guest->m_world.doorBlocks(17.5f,15.5f,0,1.7f);
    if(auto* h=const_cast<heat::State*>(host->doorHeat(0,0)))h->burnt=.99f;frames(int(3.f/dt));

@@ -113,9 +113,11 @@ add_executable(RawMetal WIN32
     game/VrGuns.cpp
     game/Liquids.cpp
     game/Heat.cpp
+    game/Smoke.cpp
     game/Balance.cpp
     game/GetUp.cpp
     game/Climb.cpp
+    game/Vault.cpp
     game/Photo.cpp
     game/Dents.cpp
     platform/Picture.cpp
@@ -147,6 +149,7 @@ add_executable(RawMetal WIN32
     game/Reactor.cpp
     game/Console.cpp
     game/Summon.cpp
+    game/Followers.cpp
     game/Streaming.cpp
     game/ForeignChunks.cpp
     game/Elevators.cpp
@@ -168,6 +171,7 @@ add_executable(RawMetal WIN32
     game/ai/enemy/ScheduleTest.cpp
     game/ai/enemy/Hunter.cpp
     game/ai/enemy/Machine.cpp
+    game/ai/enemy/Chase.cpp
     game/ai/friendly/FriendlyAI.cpp
     game/ai/friendly/Voices.cpp
     game/ai/friendly/Dialogue.cpp
@@ -264,6 +268,7 @@ add_executable(RawMetal WIN32
     world/Elevator.cpp
     world/Openings.cpp
     world/Decisions.cpp
+    world/Chases.cpp
     world/CampaignExport.cpp
     world/Primitives.cpp
     renderer/SoftwareRenderer.cpp
@@ -276,6 +281,7 @@ add_executable(RawMetal WIN32
     renderer/VrGunDraw.cpp
     renderer/SoftMesh.cpp
     renderer/ClaireOutside.cpp
+    renderer/Handholds.cpp
     renderer/ThirdPersonTest.cpp
     renderer/ElectricFx.cpp
     renderer/Carcass.cpp
@@ -301,8 +307,20 @@ set_target_properties(RawMetal PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${RAWMETAL_RUNTIME_DIRECTORY}/$<0:>"
     INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE
     PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/symbols/$<CONFIG>")
-# The compiler's link-time code generator crashes (C1001) on this one function once the chunk table grew; compile it normally.
-set_source_files_properties(game/ai/engineer/support.cpp PROPERTIES COMPILE_OPTIONS "/GL-")
+# The compiler's link-time code generator crashes (C1001) in this neighbourhood once the chunk table grew; compile these normally.
+set_source_files_properties(
+    game/ai/engineer/support.cpp
+    game/ai/guard/GuardCtx.cpp game/ai/guard/Mind.cpp game/ai/guard/Lockers.cpp game/ai/guard/Combat.cpp
+    game/ai/guard/Tactics.cpp game/ai/guard/Targets.cpp game/ai/guard/Squads.cpp game/ai/guard/Danger.cpp
+    game/ai/guard/Schedule.cpp game/ai/guard/Support.cpp game/ai/guard/Casualties.cpp game/ai/guard/Plans.cpp
+    game/ai/guard/Conditions.cpp
+    game/ai/guard/tests/GuardTest.cpp game/ai/guard/tests/CombatTest.cpp game/ai/guard/tests/TacticsTest.cpp
+    game/ai/guard/tests/PolicyTest.cpp game/ai/guard/tests/DefenseTest.cpp game/ai/guard/tests/PursuitTest.cpp
+    game/ai/guard/tests/ActionTest.cpp game/ai/guard/tests/RoleTest.cpp game/ai/guard/tests/DangerTest.cpp
+    game/ai/guard/tests/ScheduleTest.cpp game/ai/guard/tests/PatientTest.cpp game/ai/guard/tests/CoverTest.cpp
+    game/ai/guard/tests/TableTest.cpp game/ai/guard/tests/NavGraphTest.cpp game/ai/guard/tests/DecisionTest.cpp
+    game/ai/guard/tests/CautionTest.cpp game/ai/guard/tests/AlarmTest.cpp
+    PROPERTIES COMPILE_OPTIONS "/GL-")
 target_include_directories(RawMetal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(RawMetal PRIVATE NOMINMAX UNICODE _UNICODE WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 file(GLOB RAWMETAL_VULKAN_SDKS "C:/VulkanSDK/*")

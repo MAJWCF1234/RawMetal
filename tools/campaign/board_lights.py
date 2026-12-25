@@ -1,6 +1,6 @@
 """Relight the campaign to the board: cold overhead grids, isolated amber practicals.
 
-    python tools/campaign/board_lights.py 0-109 180-203 [--maps DIR] [--dry-run]
+    python tools/campaign/board_lights.py 0-109 180-204 [--maps DIR] [--dry-run]
 
 The reference board (docs/Design/visual-direction.md) lights a room from the ceiling in cold fluorescent and
 leaves the warmth to the odd lamp on a wall. The maps were lit the other way: nearly everything a neutral

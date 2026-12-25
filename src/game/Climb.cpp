@@ -32,6 +32,7 @@ void Game::startHaul(Point3 to,float seconds){m_haul={true,m_level,{m_player.pos
 // Over the top: up first, then across, or she goes through the lip.
 bool Game::updateHaul(float dt){
  if(!m_haul.on)return false;
+ if(m_haul.ledge)return updateVault(dt);
  auto& h=m_haul;const Vec2 shift=chunkOffset(h.level)-chunkOffset(m_level);h.t=std::min(1.f,h.t+dt/h.seconds);
  const float up=std::min(1.f,h.t*1.7f),over=std::clamp((h.t-.35f)/.65f,0.f,1.f),s=over*over*(3-2*over);
  m_player.pos={h.from.x+(h.to.x-h.from.x)*s+shift.x,h.from.y+(h.to.y-h.from.y)*s+shift.y};m_player.z=std::max(m_player.z,h.from.z+(h.to.z-h.from.z)*up);

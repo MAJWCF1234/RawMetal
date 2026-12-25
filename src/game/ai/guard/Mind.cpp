@@ -148,7 +148,7 @@ void Game::guardIntent(int level,size_t actor,const ActorTrack& track,ActorPose&
   }else return false;
   if(targetLevel<0||targetLevel>=chunkCount()||!chunkResident(targetLevel))return false;
   position+=chunkOffset(targetLevel)-globalOrigin;auto delta=position-pose.position;float dz=feet+corpseEye-eye;
-  return lengthSq(delta)+dz*dz<sight*sight&&dot(normalized(delta),Vec2{std::sin(pose.yaw),std::cos(pose.yaw)})>config.sightDot&&soundRayClear(observer,eye,position+shift,feet+corpseEye);
+  return lengthSq(delta)+dz*dz<sight*sight&&dot(normalized(delta),Vec2{std::sin(pose.yaw),std::cos(pose.yaw)})>config.sightDot&&soundRayClear(observer,eye,position+shift,feet+corpseEye)&&smokeThrough(observer,eye,position+shift,feet+corpseEye)>SmokeBlind;
  };
  bool enemyDead=senseDue&&corpseSeen();int deadKind=get("guard_target_kind"),deadLevel=get("guard_target_level"),deadIndex=get("guard_target_index");put("guard_enemy_dead",enemyDead);
  auto schedule=GuardSchedule(get("schedule"));if(schedule==GuardSchedule::None)schedule=GuardSchedule::Patrol;
@@ -181,7 +181,7 @@ void Game::guardIntent(int level,size_t actor,const ActorTrack& track,ActorPose&
    float bodyEye=buddy.pose.z+bt.scale*.25f,dz=bodyEye-eye;
    if(lengthSq(delta)+dz*dz>=sight*sight||dot(normalized(delta),facing)<=config.sightDot)continue;
    auto worldBody=buddy.pose.position+chunkOffset(buddy.level)-chunkOffset(m_level);
-   if(!soundRayClear(observer,eye,worldBody,bodyEye))continue;
+   if(!soundRayClear(observer,eye,worldBody,bodyEye)||smokeThrough(observer,eye,worldBody,bodyEye)<=SmokeBlind)continue;
    remember(buddy.pose.position+chunkOffset(buddy.level),buddy.pose.z);
    // He blames the player nearest him (single player: the player).
    const PlayerView& culprit=nearestPlayer(observer,pose.z);const Player& cb=*culprit.body;
@@ -204,6 +204,8 @@ void Game::guardIntent(int level,size_t actor,const ActorTrack& track,ActorPose&
   if(target.kind==ShotKind::Player&&!confirmed&&!casualty&&playerById(target.index)){const PlayerView& seen=*playerById(target.index);
    auto toward=target.position-pose.position;float dz=target.feet+target.eye-eye,distance=std::sqrt(lengthSq(toward)+dz*dz);
    rate=aiRecognitionRate(distance,config.sightRange,dot(normalized(toward),Vec2{std::sin(pose.yaw),std::cos(pose.yaw)}),config.sightDot,seen.body->crouched,length(playerVelocity(seen)),playerLit(seen));
+   // Through thin smoke, slowly.
+   rate*=smokeThrough(observer,eye,target.position+shift,target.feet+target.eye);
    // A squad on Caution knows someone is about: near or far, it makes them out sooner.
    if(guardCaution(actor))rate*=1.6f;
   }
@@ -227,6 +229,8 @@ void Game::guardIntent(int level,size_t actor,const ActorTrack& track,ActorPose&
   // his '?' up; a shot or a blast, or a man already looking for something, turns at once.
   if(heard&&!supporting&&!enemyDead){if(!lockerSuspectNoise(level,actor,pose,*heard)){auto local=heard->source;const auto&world=worldAt(local);remember(heard->source+chunkOffset(m_level),world.supportBelow(local.x,local.y,heard->z));}
    if(mode!=GuardState::Patrol||heard->loud)mode=GuardState::Investigate;else if(!get("guard_ear_ms"))put("guard_ear_ms",HearBeatMs+ms);}
+  // Something is burning that was not burning the last time he walked past: he takes it as he takes a noise.
+  if(Vec2 stand;mode==GuardState::Patrol&&senseDue&&!supporting&&!get("guard_ear_ms"))if(float floor=0;guardNoticesFire(actor,pose,stand,floor)){remember(stand+globalOrigin,floor);put("guard_ear_ms",HearBeatMs+ms);}
   if(mode==GuardState::Patrol&&get("guard_ear_ms")){const int left=std::max(0,get("guard_ear_ms")-ms);put("guard_ear_ms",left);if(!left){mode=GuardState::Investigate;put("guard_travel",0);}}
   auto report=guardSquadReport(actor);auto remembered=Vec2{get("guard_x")*.001f-globalOrigin.x,get("guard_y")*.001f-globalOrigin.y};
   if(report.valid()&&(mode==GuardState::Patrol||mode==GuardState::Suspicious||!sameRef(previous,report)||lengthSq(report.position-remembered)>.25f*.25f||std::fabs(report.feet-get("guard_z")*.001f)>.3f)){

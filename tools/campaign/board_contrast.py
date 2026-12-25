@@ -1,6 +1,6 @@
 """Make the board's overhead lamps bite: double the cold ceiling lamps, once.
 
-    python tools/campaign/board_contrast.py 0-109 180-203 [--maps DIR] [--dry-run]
+    python tools/campaign/board_contrast.py 0-109 180-204 [--maps DIR] [--dry-run]
 
 The board (docs/Design/visual-direction.md) has its highlights about twice as high as ours. Raising the grade's
 contrast crushed the dark maps to black, and lowering a map's flat fill does nothing worth having: auto exposure

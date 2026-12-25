@@ -887,7 +887,7 @@ void Game::updateSkinbotHunt(float dt,const std::vector<AiStimulus>& sounds){
   const auto& body=*player.body;
   if(std::fabs(body.z-walker.z)>1.35f)continue;
   const float distance=length(body.pos-here);
-  if(distance<nearest&&aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,Sight,.52f,1.25f)){
+  if(distance<nearest&&aiCanSee(m_world,here,eye,facing,body.pos,body.z+body.eye,Sight,.52f,1.25f)&&smokeThrough(here,eye,body.pos,body.z+body.eye)>SmokeBlind){
    seen=&player;nearest=distance;
   }
  }

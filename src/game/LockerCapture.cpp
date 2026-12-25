@@ -68,7 +68,7 @@ const char* Game::captureHint()const{
 void Game::creaturesWatchLocker(int index,const Player& before){
  for(auto&e:m_enemies){if(!e.alive||e.wakeState||!lockerHunter(e.kind)||e.awareness<=0||e.recognition<1)continue;const auto&traits=creatureTraits(e.kind);
   const Vec2 facing{std::cos(e.heading),std::sin(e.heading)};
-  if(aiCanSee(m_world,e.pos,e.z+.7f,facing,before.pos,before.z+before.eye,traits.sightRange,traits.sightDot,2.5f))e.lockerHunt=index+1;}
+  if(aiCanSee(m_world,e.pos,e.z+.7f,facing,before.pos,before.z+before.eye,traits.sightRange,traits.sightDot,2.5f)&&smokeThrough(e.pos,e.z+.7f,before.pos,before.z+before.eye)>SmokeBlind)e.lockerHunt=index+1;}
 }
 // Its senses, each frame (updateEnemies): a knock from inside is a sound with
 // a box around it, and a hunter that knows the box keeps its mind on the doors.

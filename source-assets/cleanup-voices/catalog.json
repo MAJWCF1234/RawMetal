@@ -6866,6 +6866,135 @@
     "stability": 0.0,
     "similarity_boost": 0.75
    }
+  },
+  {
+   "id": "d4_crank_go",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[pleasant, corporate] The starting crank is rated for two people. I am rated for three. [warm] Leave it to me.",
+   "line": "d4_crank_go",
+   "model": "eleven_v4",
+   "seed": 11,
+   "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "d4_crank_hold",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[strained, polite] I am holding it. Please throw all three starters. [sinister] It is trying to hold me back.",
+   "line": "d4_crank_hold",
+   "curse": 5.05,
+   "model": "eleven_v4",
+   "seed": 11,
+   "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "d4_crank_slip",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[calm, managerial] It slipped. That is in the report as your mistake. [short pause] [encouraging] Again.",
+   "line": "d4_crank_slip",
+   "model": "eleven_v4",
+   "seed": 11,
+   "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "d4_crank_ran",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[bright, proud] It is running! Our performance was satisfactory. [sinister] Everyone down here heard our performance.",
+   "line": "d4_crank_ran",
+   "curse": 3.93,
+   "model": "eleven_v4",
+   "seed": 47,
+   "settings": {
+    "stability": 0.0,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "d4_drive1",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[faint, small, polite] It is dark in your pocket. I am not complaining. I am documenting it.",
+   "line": "d4_drive1",
+   "model": "eleven_v4",
+   "seed": 11,
+   "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "d4_drive2",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[whispering, warm] Your heart is very loud from in here. [sinister] It can hear it too.",
+   "line": "d4_drive2",
+   "curse": 3.43,
+   "model": "eleven_v4",
+   "seed": 11,
+   "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "d4_drive3",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[quiet, hopeful] Head. Arm. Leg. Then me. That is the correct order. You did it so well last time.",
+   "line": "d4_drive3",
+   "model": "eleven_v4",
+   "seed": 47,
+   "settings": {
+    "stability": 0.0,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "d4_drive4",
+   "role": 14,
+   "cue": "Talk",
+   "voice_id": "YMMNvweRQDxdO49d23hj",
+   "text": "[small, sincere] Please do not put me down somewhere and forget. [short pause] They did that.",
+   "line": "d4_drive4",
+   "model": "eleven_v4",
+   "seed": 47,
+   "settings": {
+    "stability": 0.0,
+    "similarity_boost": 0.75
+   }
+  },
+  {
+   "id": "eng_loop_hey",
+   "role": 10,
+   "cue": "Talk",
+   "voice_id": "bIHbv24MWmeRgasZH58o",
+   "text": "[casual, calling out across a room] Hey, you there? [pause] I'm on the catwalk. [short pause] [friendly] Hey.",
+   "line": "eng_loop_hey",
+   "model": "eleven_v4",
+   "seed": 47,
+   "settings": {
+    "stability": 0.0,
+    "similarity_boost": 0.75
+   }
   }
  ]
 }

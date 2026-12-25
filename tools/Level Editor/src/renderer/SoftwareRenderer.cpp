@@ -1343,7 +1343,7 @@ void SoftwareRenderer::drawHud(const Game& game){
  }
  if(game.critFlash()>0)uiText(cx-uiTextWidth("HEAD",0,13,2)/2,cy+30,"HEAD",rgb(214,32,26),0,13,std::min(1.f,game.critFlash()),2);
  if(!locker&&game.scopeBlend()<=.2f){fill(cx-gap,cy,4,1,cross,.85f);fill(cx+gap-3,cy,4,1,cross,.85f);fill(cx,cy-gap,1,4,cross,.85f);fill(cx,cy+gap-3,1,4,cross,.85f);blend(cx,cy,cross,.6f);}
- if(auto target=shut?nullptr:game.targetEnemy()){
+ if(auto target=shut?nullptr:game.targetEnemy();target&&target->chase<0){   // (what is chasing you does not come with a name tag)
   int x=m_width/2-65,y=m_height-60;
   uiText(x,y-6,target->name(),paper,0,11,1,1);
   fill(x,y+8,130,3,bone,.15f);fill(x,y+8,int(130*std::max(0.f,target->hp)/target->maxHp),3,target->windup>0?amber:red,1);
@@ -2191,19 +2191,19 @@ void SoftwareRenderer::render(const Game& game){
   if(pixelLighting!=m_pixelLighting){m_pixelLighting=pixelLighting;m_chunkLighting={};m_chunkNormalLighting={};m_chunkSight={};m_gpu->clearStaticCaches();}
   // Switchable lamps keep their full intensity in the list (a stable key and
   // shadow maps) and their power goes in per frame beside it.
-  {std::vector<std::array<float,16>> lamps;std::vector<float> powers;
+  {std::vector<std::array<float,16>> lamps;std::vector<float> powers;std::vector<std::uint8_t> casts;
    for(int level=0;level<game.chunkCount();++level){if(!nearbyFull(level))continue;
     const auto&chunk=game.chunkWorld(level);auto offset=game.chunkOffset(level);
     // The roof over a lamp: asked again when the map changes, and once a second in case it changed quietly.
     auto&roofs=m_lampRoofs[size_t(level)];const std::uint64_t stamp=(std::uint64_t(chunk.definitionIdentity().serial)*1099511628211ull^game.staticRevision(level))*1099511628211ull^game.renderSerial();
     if(roofs.stamp!=stamp||roofs.height.size()!=chunk.lights().size()||++roofs.age>60+level%30){roofs.stamp=stamp;roofs.age=0;roofs.height.clear();for(const auto&lamp:chunk.lights())roofs.height.push_back(chunk.clearanceAbove(lamp.position.x,lamp.position.y,lamp.z));}
-    for(const auto&lamp:chunk.lights()){if((chunk.hasLift()&&&lamp==&chunk.lights().back())||lamp.intensity<=0)continue;auto e=lamp.emitter();game.hungLampAt(lamp,e);lamps.push_back({e.x+offset.x,e.y+offset.y,e.z,lamp.range*lookLampReach(),lamp.intensity*lookLampPunch(),lamp.kelvin,lamp.tint,(lamp.shadows?1.f:-1.f)*(lamp.beamCode()+(lamp.switchable()?16.f:0.f)),lamp.fittingWidth*.5f,lamp.fittingDepth*.5f,roofs.height[size_t(&lamp-chunk.lights().data())]-lamp.fittingHeight,roofs.height[size_t(&lamp-chunk.lights().data())],lamp.yaw,lamp.gel.x,lamp.gel.y,lamp.gel.z});powers.push_back(game.lampPower(lamp));}
+    for(const auto&lamp:chunk.lights()){if((chunk.hasLift()&&&lamp==&chunk.lights().back())||lamp.intensity<=0)continue;auto e=lamp.emitter();game.hungLampAt(lamp,e);lamps.push_back({e.x+offset.x,e.y+offset.y,e.z,lamp.range*lookLampReach(),lamp.intensity*lookLampPunch(),lamp.kelvin,lamp.tint,(lamp.shadows?1.f:-1.f)*(game.lampBeam(lamp)+(lamp.switchable()?16.f:0.f)),lamp.fittingWidth*.5f,lamp.fittingDepth*.5f,roofs.height[size_t(&lamp-chunk.lights().data())]-lamp.fittingHeight,roofs.height[size_t(&lamp-chunk.lights().data())],lamp.yaw,lamp.gel.x,lamp.gel.y,lamp.gel.z});powers.push_back(game.lampPower(lamp));casts.push_back(lamp.casts);}
    }
    if(lamps.size()>256){Point3 eye{m_view.pos.x+origin.x,m_view.pos.y+origin.y,m_view.z+m_view.eye};
     std::vector<std::pair<float,size_t>> order;for(size_t i=0;i<lamps.size();++i){float dx=lamps[i][0]-eye.x,dy=lamps[i][1]-eye.y,dz=lamps[i][2]-eye.z;order.push_back({dx*dx+dy*dy+dz*dz,i});}
     std::nth_element(order.begin(),order.begin()+256,order.end());order.resize(256);std::sort(order.begin(),order.end(),[](const auto&a,const auto&b){return a.second<b.second;});
-    std::vector<std::array<float,16>> nearest;std::vector<float> nearestPowers;for(auto&entry:order){nearest.push_back(lamps[entry.second]);nearestPowers.push_back(powers[entry.second]);}lamps.swap(nearest);powers.swap(nearestPowers);}
-   m_gpu->setLamps(lamps,m_pixelLighting,g_detailLayer);m_gpu->setLampPowers(powers);
+    std::vector<std::array<float,16>> nearest;std::vector<float> nearestPowers;std::vector<std::uint8_t> nearestCasts;for(auto&entry:order){nearestCasts.push_back(casts[entry.second]);nearest.push_back(lamps[entry.second]);nearestPowers.push_back(powers[entry.second]);}lamps.swap(nearest);powers.swap(nearestPowers);casts.swap(nearestCasts);}
+   m_gpu->setLamps(lamps,m_pixelLighting,g_detailLayer);m_gpu->setLampPowers(powers);m_gpu->setLampCasts(casts);
   }
   // Sun cascades: three view-frustum slices, each a texel-snapped square in
   // the light's frame so the shadow edge does not crawl as the camera moves.

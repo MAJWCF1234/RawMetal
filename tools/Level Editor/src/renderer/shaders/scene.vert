@@ -266,6 +266,7 @@ void main(){
   }
  }else{
   gl_Position=position;
+  if(surface.x>2048.0){adjustedSurface.x=surface.x-4096.0;air=4096.0;}
 
   float right=position.x/stereo.darkness.z;
   float cameraY=-position.y/(stereo.darkness.z*view.basis.w);

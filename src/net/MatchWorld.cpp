@@ -54,7 +54,7 @@ void Match::hostWorld(float dt){
  // Before MapState, so the barrel goes off before it goes missing.
  for(const auto& b:g.m_netBlasts){wire::Writer w;w.u8(Blast).u8(unsigned(b.level)).u8(b.barrel?1:0).u8(unsigned(b.x&255)).u8(unsigned(b.y&255));at16(w,b.at);tell(b.level,w,true);}
  g.m_netBlasts.clear();
- for(const auto& a:g.m_netArcs){wire::Writer w;w.u8(Arc).u8(unsigned(a.level)).u8(a.burst?1:0).u8(small(a.seconds,50)).unit8(a.strength);at16(w,a.from);at16(w,a.to);tell(a.level,w,false);}
+ for(const auto& a:g.m_netArcs){wire::Writer w;w.u8(Arc).u8(unsigned(a.level)).u8((a.burst?1u:0u)|(a.resonance?2u:0u)).u8(small(a.seconds,50)).unit8(a.strength);at16(w,a.from);at16(w,a.to);tell(a.level,w,false);}
  g.m_netArcs.clear();
  {int n=0;for(const auto& u:g.m_netUpsets){if(++n>24&&!u.fall)continue;if(u.actor>=g.m_friendlyActors.size())continue;
    wire::Writer w;w.u8(Upset).u16(unsigned(u.actor)).u8(u.fall?1:0);at16(w,u.at);w.q16(u.push.x,1024).q16(u.push.y,1024).unit8(u.hurt);tell(g.m_friendlyActors[u.actor].level,w,u.fall);}
@@ -66,7 +66,7 @@ void Match::hostWorld(float dt){
   for(int l=0;l<maps;++l){auto& s=W.levels[size_t(l)];const auto& list=by[size_t(l)];if(list.empty()&&s.fireLast<=0)continue;s.fireLast=list.empty()?s.fireLast-1:3;
    wire::Writer w;w.u8(Fires).u32(millis(m_clock)).u8(unsigned(l)).u8(unsigned(std::min<size_t>(list.size(),255)));
    for(size_t k=0;k<list.size()&&k<255;++k){const auto& f=*list[k];const bool flame=f.kind==heat::Kind::Flame;at16(w,f.at);
-    w.u8(unsigned(f.kind)).u16((f.seed^(f.seed>>16))&0xFFFFu).u8(small(f.skirt,64)).u8(small(f.half,64)).u8(small(f.tall,64)).unit8(f.strength).u8(small(flame?f.since:g.m_elapsed-f.since,10)).u8(flame?0:small(f.until-g.m_elapsed,10));}
+    w.u8(unsigned(f.kind)).u16((f.seed^(f.seed>>16))&0xFFFFu).u8(small(f.skirt,64)).u8(small(f.half,64)).u8(small(f.tall,64)).unit8(f.strength).u8(small(flame?f.since:g.m_elapsed-f.since,10)).u8(flame?unsigned(std::lround(std::clamp(f.drained,0.f,1.f)*100)):small(f.until-g.m_elapsed,10));}
    tell(l,w,w.b.size()>UnreliableMost);}}
  // What they leave.
  if((W.burntTimer-=dt)<=0){W.burntTimer=BurntInterval;
@@ -266,7 +266,7 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
   const std::uint32_t ms=r.u32();const int level=int(r.u8());const int n=int(r.u8());if(r.bad||level>=g.chunkCount())return true;
   auto& last=W.firesMs[level];if(last&&std::int32_t(ms-last)<0)return true;last=ms;std::vector<heat::Fire> list;
   for(int k=0;k<n;++k){heat::Fire f;f.at=at16(r);const unsigned kind=r.u8();f.seed=r.u16()|1u<<16;f.skirt=float(r.u8())/64;f.half=float(r.u8())/64;f.tall=float(r.u8())/64;f.strength=r.unit8();const float age=float(r.u8())/10,left=float(r.u8())/10;if(r.bad||kind>2)break;
-   f.kind=heat::Kind(kind);f.level=level;if(f.kind==heat::Kind::Flame)f.since=age;else{f.since=g.m_elapsed-age;f.until=g.m_elapsed+left;}list.push_back(f);}
+   f.kind=heat::Kind(kind);f.level=level;if(f.kind==heat::Kind::Flame){f.since=age;f.drained=std::min(1.f,left/10);}else{f.since=g.m_elapsed-age;f.until=g.m_elapsed+left;}list.push_back(f);}
   g.hearFires(level,list);return true;}
  case Burnt:{
   const int level=int(r.u8());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return true;heat::Told told;
@@ -295,8 +295,8 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
   const int level=int(r.u8());const bool barrel=r.u8()!=0;const int x=int(r.u8()),y=int(r.u8());const Point3 at=at16(r);
   if(!r.bad&&level<g.chunkCount()&&g.chunkResident(level)&&g.inPlayerFrame(level))g.showBlast(level,barrel,x,y,at);return true;}
  case Arc:{
-  const int level=int(r.u8());const bool burst=r.u8()!=0;const float seconds=float(r.u8())/50,strength=r.unit8();const Point3 a=at16(r),b=at16(r);if(r.bad||level>=g.chunkCount()||!g.inPlayerFrame(level))return true;
-  g.strikeArc(level,a,b,seconds,strength);if(burst)g.sparkBurst(level,a,b-a+Point3{0,0,.3f},.9f,10);return true;}
+  const int level=int(r.u8());const unsigned how=r.u8();const bool burst=(how&1)!=0;const float seconds=float(r.u8())/50,strength=r.unit8();const Point3 a=at16(r),b=at16(r);if(r.bad||level>=g.chunkCount()||!g.inPlayerFrame(level))return true;
+  g.strikeArc(level,a,b,seconds,strength,(how&2)!=0);if(burst)g.sparkBurst(level,a,b-a+Point3{0,0,.3f},.9f,10);return true;}
  case Upset:{
   const size_t actor=r.u16();const bool fall=r.u8()!=0;const Point3 at=at16(r);Vec2 push;push.x=r.q16(1024);push.y=r.q16(1024);const float hurt=r.unit8();if(r.bad||actor>=g.m_friendlyActors.size())return true;
   if(fall){if(g.m_friendlyActors[actor].pose.clip!=4||!g.npcIncapacitated(actor))balance::floor(g,actor,push);}else g.upset(actor,at,push,hurt);return true;}

@@ -213,7 +213,7 @@ bool Game::summonFlight(Enemy& e,Vec2& goal,float& goalZ,float dt){
  const Vec2 facing{std::cos(e.heading),std::sin(e.heading)};
  Vec2 threat{};float nearest=1e9f;bool scared=false;
  auto consider=[&](Vec2 p,float mid,float reach,bool always){const float d=lengthSq(p-e.pos);if(d>=reach*reach||d>=nearest)return;
-  if(!always&&!aiCanSee(m_world,e.pos,e.z+.7f,facing,p,mid,reach,-.4f,2.5f))return;nearest=d;threat=p;scared=true;};
+  if(!always&&(!aiCanSee(m_world,e.pos,e.z+.7f,facing,p,mid,reach,-.4f,2.5f)||smokeThrough(e.pos,e.z+.7f,p,mid)<=SmokeBlind))return;nearest=d;threat=p;scared=true;};
  for(const auto&o:m_enemies)if(&o!=&e&&o.alive&&factionThreatens(AiFaction::Neutral,o.faction))consider(o.pos,(o.bodyBottom()+o.bodyTop())*.5f,7.f,false);
  for(size_t i=0;i<m_friendlyActors.size();++i){const auto&n=m_friendlyActors[i];if(n.level!=m_level||npcIncapacitated(i)||n.pose.clip==4)continue;
   if(factionThreatens(AiFaction::Neutral,npcFaction(n.track())))consider(n.pose.position,n.pose.z+1.f,7.f,false);}
@@ -253,17 +253,19 @@ void Game::updateSummons(float dt){
  for(auto&e:m_enemies){if(!e.alive||!e.traits||!e.traits->wrecked||!state(e.traits->wrecked)||e.traits->parts.empty())continue;
   int scattered=0;
   for(const auto&part:e.traits->parts){setState(part.state,0);
-   for(auto&c:m_clutter)if(c.broken&&c.traits&&c.traits->part==part.name){c.broken=false;c.sleeping=false;c.restTime=0;c.projectile=false;
+   if(part.name==e.traits->keeps){setState(stateId("kept_"+part.name),1);m_mutterClock=9;continue;}   // you have that one
+   for(auto&c:m_clutter)if(c.broken&&c.traits&&c.traits->part==part.name){c.broken=false;c.sleeping=false;c.restTime=0;c.projectile=false;c.yaw=float(scattered);c.pitch=c.roll=c.spin=c.pitchSpeed=c.rollSpeed=0;c.bodyImpactCooldown=1.5f;   // his own arm used to land on you for 40
     const float a=float(scattered)*2.1f+.4f;c.pos=e.pos+Vec2{std::cos(a),std::sin(a)}*(.55f+.12f*float(scattered));c.z=e.z+.6f;c.velocity={std::cos(a)*1.4f,std::sin(a)*1.4f};c.vz=1.6f;++scattered;break;}}
   setState(e.traits->wrecked,0);e.wakeState=e.traits->parts.back().state;e.hp=e.maxHp;e.state=Enemy::State::Idle;e.moving=false;
-  soundAt(Sound::OneMetalFall,{e.pos.x,e.pos.y,e.z+1.f},1.f,.9f);m_pickupNotice=(e.traits->display.empty()?std::string("IT"):e.traits->display)+" IS DOWN. HIS PARTS ARE ON THE FLOOR.";m_pickupNoticeTime=5;}
+  soundAt(Sound::OneMetalFall,{e.pos.x,e.pos.y,e.z+1.f},1.f,.9f);m_pickupNotice=(e.traits->display.empty()?std::string("IT"):e.traits->display)+" IS DOWN. PIECES ARE ON THE FLOOR."+(e.traits->keeps.empty()?"":" YOU HAVE THE "+upper(e.traits->keeps)+".");m_pickupNoticeTime=5;}
+ updateSentFollowers();updateKeptParts(dt);
  // Spoken orders (CREATURE orders=state): 1 follow, 2 stay where it stands, 3 fight what comes near.
  for(auto&e:m_enemies){if(!e.alive||e.sleeping()||!e.traits||!e.traits->orders)continue;const int v=state(e.traits->orders);
   const SummonOrder want=v==2?SummonOrder::Guard:v==3?SummonOrder::Hunt:SummonOrder::Follow;
   if(v<1||v>3||e.order==std::uint8_t(want))continue;
-  e.ordered=true;e.order=std::uint8_t(want);e.anchor=e.home=e.pos;e.anchorZ=e.homeZ=e.z;e.orderClock=0;
+  if(!e.summon)e.moveOut(m_level);e.ordered=true;e.order=std::uint8_t(want);e.anchor=e.home=e.pos;e.anchorZ=e.homeZ=e.z;e.orderClock=0;
   m_pickupNotice=(e.traits->display.empty()?std::string("IT"):e.traits->display)+(v==2?" IS STAYING.":v==3?" IS WATCHING YOUR BACK.":" IS FOLLOWING YOU.");m_pickupNoticeTime=3;}
- for(auto&e:m_enemies){if((!e.summon&&!e.ordered)||!e.alive||e.frozen||e.arrive>0)continue;e.orderClock-=dt;
+ for(auto&e:m_enemies){if((!e.summon&&!e.ordered)||!e.alive||e.frozen||e.arrive>0)continue;e.orderClock-=dt;if(!e.summon)e.moveOut(m_level);
   const auto order=SummonOrder(e.order);const bool unaware=e.awareness<=0;
   if(order==SummonOrder::Patrol&&unaware&&lengthSq(e.pos-e.home)<.36f){const bool out=lengthSq(e.home-e.anchor)<.01f;e.home=out?e.patrolTo:e.anchor;e.homeZ=out?e.patrolToZ:e.anchorZ;}
   else if(order==SummonOrder::Wander&&unaware&&(lengthSq(e.pos-e.home)<.36f||e.orderClock<=0)){e.orderClock=8.f;

@@ -563,6 +563,29 @@ live); each material says what it does with it in `PropMaterialTraits` (`soaks s
   A match's guests are sent the fires and what they burnt (docs/Systems/multiplayer.md).
 - Tubes: `heat`, `heat-film`, `burn-doors` (doors, the player, puddles).
 
+### Smoke, wind and the extinguisher (src/game/Smoke.cpp; tubes `smoke`, `smoke-film`)
+
+One field of smoke per map with something burning on it, five times a second: cells a metre across and 0.6 m high, 24 by
+24 by 12, soot and extinguisher powder kept apart. The same cells are drawn and looked through, so the picture and the
+guards agree.
+
+- **Filling.** A flame puts soot in at its top. It rises, spreads under the ceiling, comes down, and goes out through any
+  opening it can see through (a door that shuts is looked at again once a second). It thins by itself in a minute or two.
+- **Sight.** `Game::smokeThrough(a,az,b,bz)` is what is left of a look, 1 to 0; at `SmokeBlind` (.2) and under nobody sees:
+  guards, creatures, the drone, network players' bots. Between the two a guard is slower to be sure. Authored smoke and
+  steam emitters count too, where they are drawn.
+- **Wind.** EMITTER kind 11: drift and rise are its reach, radius its half width, strength 1 is 2.5 m/s. It pushes smoke,
+  lays flames over (`heat::Fire::lean`), carries heat downwind and stirs cloth. A growth under 0 makes it an extractor.
+  The `extraction_fan` model is one without being asked. `Game::windAt` answers for anything else.
+- **Extinguisher.** Every `med_extinguisher`, prop or wall fixture, is a prop with `liquid::Kind::Powder` in it and hangs
+  where it was put until somebody takes it. Held, FIRE sprays (the trigger in VR); a full one lasts about 14 seconds.
+  Powder puts out props, cloth, doors, oil, bodies and people. Shot or hit hard it bursts in one cloud. Empty, it is a
+  thing to throw. `p.fill` sets how much is in it.
+- **Being noticed.** `lightAt` counts flames. A guard on his round who sees a fire he has not been to goes to look, from
+  about 1.6 m short of it. Fires the map itself starts (`alight=1`) do not interest him. Everybody walks round flames.
+- **Resonance.** Crystals drink the flames near them in about three seconds and give what they drank back as an arc to
+  the nearest person, creature or metal.
+
 ### Keeping his feet
 
 `game/Balance.h`, `Balance.cpp`: a living man is an upside-down pendulum on two feet, stepped at 120 Hz only while something has upset him.

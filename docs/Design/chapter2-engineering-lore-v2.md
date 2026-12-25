@@ -12,7 +12,18 @@ Key points (full text as pasted by MJ is kept in the session transcript):
 
 ## Corrections from MJ (2026-12-01)
 - The skinbot is a bladed mining robot of a completely different model from the D-series; it is NOT D4. Origin A must be rewritten around that bladed unit.
-- D4, the supervisor unit (drone pack model), can be repaired by the player with snap-on parts and then helps in Engineering as an ally. Parts are found across the floors (stock sheet: actuators 0). Not yet designed or built.
+- D4, the supervisor unit (drone pack model), can be repaired by the player with snap-on parts and then helps in Engineering as an ally. Parts are found across the floors (stock sheet: actuators 0). Built (lab tube `d4-repair`).
 - D4 as companion (MJ): he speaks slightly corrupted corporate lines and is vaguely threatening, but he is on your side. Once repaired he follows you, and he can leave Engineering with you unless the skinbot trashes him first. So he is a loss you can suffer: protect him, or lose him (design: he is repairable again at a cost, or gone for good for that run; to decide).
 - D4's drive (MJ): if the skinbot wrecks his body you keep his drive in inventory; a spare chassis rebuilds him; the drive can still mutter lines (a noise risk).
 - D4 and the generator (MJ): he must help you get the generator working, which opens the Chapter 3 door (state engineering_power on the 189 door; the generator model stands in chunk 181). He does the part you cannot: heavy lifting or a hand-held start while you throw the breakers, so the skinbot hunts both of you during it.
+
+## The way through Chapter 2 (2026-12-24)
+
+Until now the chapter had two endings and you could only reach one: Engineering closed behind you, and its far end was a boarded door. If you went there first you never saw the mine gate, and there was no way back.
+
+- 68 to 109 first. The staff door out of Deep Access Control (108, west) is locked while the mine gate stands open, so nobody walks into Engineering early.
+- 109 is the mine gate. It seals. The message says so, the staff door's bolt goes (you hear it, 108), and the objective becomes the way through Engineering.
+- 180 to 201: Engineering. The blast door (189) jams. Until it does, the grille is bolted over the duct (203).
+- 203, 204: the duct. 202: the old tunnel. Three knocks, the lamps go out behind you, and somebody has lit one on the other side of the boards. That is the end of Chapter 2.
+
+Written by `tools/campaign/chapter2_route.py` (blocks `# ROUTE begin/end` in 108, 109, 189 and 202) and `vent_chase.py` (203). The lab tubes `chapter-play-*` play the whole of it with the player's own keys, in six orders, two of them saving and loading as they go.

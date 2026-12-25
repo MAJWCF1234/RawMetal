@@ -1,20 +1,48 @@
 """Build the XRK mining robot's runtime FBX and texture (creature kind Miner).
 
-  blender -b --python tools/BakeMiner.py -- XRKReduxShowcase.fbx TEXTURES_DIR OUT.fbx OUT.png [SHEET.png]
-  RawMetalAuthoredCreatureBake OUT.fbx OUT-animation.bin Miner_Idle Miner_Walk Miner_Attack Miner_Pain Miner_Death
+  blender -b --python tools/BakeMiner.py -- XRKReduxShowcase.fbx TEXTURES_DIR OUT.fbx OUT.png nightmare-creature-1_PSX.fbx [SHEET.png]
+  RawMetalAuthoredCreatureBake OUT.fbx OUT-animation.bin Miner_Idle Miner_Walk Miner_Attack Miner_Pain Miner_Death Miner_Crawl Miner_CrawlGrab
 
 The pack (O:/retro official/old-xrk-mining robot-standalone.zip / mining robot-drone.zip) brings a 65-bone rig, one
 skinned mesh on three sheets, and no usable takes. The mesh is thinned, its sheets packed into one, a lamp lens added to
-the face (material *_glow, which the engine lights while it is awake), and five clips keyed here at 30 fps from turns
+the face (material *_glow, which the engine lights while it is awake), and seven clips keyed here at 30 fps from turns
 about world axes, every frame set down on the floor.
+
+The crawl is somebody else's: the Pointer's captured one, put on this skeleton, with most of its poses thrown away and
+the joints left to get from one to the next like servos do. A dead man's crawl with a machine's idea of smooth.
 """
 import bpy, sys, os, math
 import numpy as np
 from mathutils import Matrix, Vector
 
-src, texdir, out_fbx, out_png = sys.argv[sys.argv.index('--') + 1:][:4]
-extra = sys.argv[sys.argv.index('--') + 1:][4:]
+src, texdir, out_fbx, out_png, crawler = sys.argv[sys.argv.index('--') + 1:][:5]
+extra = sys.argv[sys.argv.index('--') + 1:][5:]
 FPS, TRIS = 30, 5200
+# Which of its bones drives which of ours. Fingers, toes and the jaw stay home.
+DRIVES = {'Hips': 'Hips_ctrl', 'Spine': 'spine_2', 'Chest': 'spine_4', 'NeckLower': 'Neck', 'Head': 'Head'}
+for a, b in (('L', '.L'), ('R', '.R')):
+    DRIVES.update({'Shoulder_' + a: 'Clavicle' + b, 'Upperarm_' + a: 'Upper_arm' + b, 'Forearm_' + a: 'Bottom_arm' + b, 'Hand_' + a: 'Hand' + b,
+                   'Thigh_' + a: 'Upper_leg' + b, 'Shin_' + a: 'Bottom_low_leg' + b, 'Foot_' + a: 'Foot' + b})
+
+
+def capture(path, names):
+    """Each clip as [frame][our bone] -> how far its bone has turned from rest, in the world; and which way it pointed at rest."""
+    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=os.path.abspath(path))
+    rig = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE'); w = rig.matrix_world.to_quaternion(); out = {}
+    along = {t: (w @ (rig.data.bones[s].tail_local - rig.data.bones[s].head_local)).normalized() for t, s in DRIVES.items()}
+    for name in names:
+        act = next(a for a in bpy.data.actions if a.name.split('|')[-1] == name); rig.animation_data_create(); rig.animation_data.action = act
+        if act.slots:
+            rig.animation_data.action_slot = act.slots[0]
+        a, b = (int(round(v)) for v in act.frame_range); frames = []
+        for f in range(a, b + 1):
+            bpy.context.scene.frame_set(f); bpy.context.view_layer.update()
+            frames.append({t: (w @ rig.pose.bones[s].matrix.to_quaternion() @ (w @ rig.data.bones[s].matrix_local.to_quaternion()).inverted()) for t, s in DRIVES.items()})
+        out[name] = frames
+    return out, along
+
+
+CAPTURED, ALONG = capture(crawler, ('crawl', 'crawl_bite'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.fps = FPS
 bpy.ops.wm.fbx_import(filepath=os.path.abspath(src))
@@ -169,11 +197,13 @@ def skin(out):
 clips = {}
 
 
-def clip(name, frames, fn, grounded=True):
+def clip(name, frames, fn, grounded=True, make=None):
     act = bpy.data.actions.new(name); act.use_fake_user = True
     ad = arm.animation_data or arm.animation_data_create(); ad.action = act
     for i in range(frames + 1):
-        p = Pose(); fn(p, i / frames)
+        p = make(i / frames) if make else Pose()
+        if fn:
+            fn(p, i / frames)
         out = p.solve()
         if grounded:
             p.move.z -= float(skin(out)[:, 2].min()); out = p.solve()
@@ -267,7 +297,66 @@ def death(p, t):
     p.turn('Root', x=86 * fall); p.move.y += .5 * fall
 
 
+# Our bones at rest point somewhere else than its do: turn each onto its bone first, then turn both together.
+NEXT = {'Hips': 'Spine', 'Spine': 'Chest', 'Chest': 'NeckLower', 'NeckLower': 'Head', 'Head': 'Head_end'}
+for i in 'LR':
+    NEXT.update({'Shoulder_' + i: 'Upperarm_' + i, 'Upperarm_' + i: 'Forearm_' + i, 'Forearm_' + i: 'Hand_' + i, 'Hand_' + i: 'FingerMiddle_0_' + i, 'Thigh_' + i: 'Shin_' + i, 'Shin_' + i: 'Foot_' + i, 'Foot_' + i: 'Foot_' + i + '_end'})
+ONTO = {b: (REST[n].to_translation() - REST[b].to_translation()).normalized().rotation_difference(ALONG[b]) for b, n in NEXT.items()}
+for b in ('Hips', 'Head', 'Foot_L', 'Foot_R'):
+    ONTO[b] = Matrix.Identity(3).to_quaternion()              # these two agree on which way a face is; do not "correct" it
+
+
+def servo(name, t, step, loop=True):
+    """The captured clip at t with one pose in `step` kept. The joints go to each kept pose quickly, a hair too far, and wait there."""
+    frames = CAPTURED[name]; n = len(frames) - 1; keys = max(2, round(n / step)); u = t * keys; k = int(math.floor(u)); f = u - k
+    at = lambda i: frames[round((i % keys if loop else min(i, keys)) * n / keys)]
+    g = min(1., f / .62); g = g * g * (3 - 2 * g); g += .07 * S(math.pi * min(1., max(0., (f - .5) / .5)))
+    def between(a, b):
+        if g <= 1:
+            return a.slerp(b, max(0., g))
+        return Matrix.Identity(3).to_quaternion().slerp(b @ a.inverted(), g - 1) @ b
+    return {b: between(at(k)[b], at(k + 1)[b]) for b in DRIVES}
+
+
+class Driven(Pose):
+    def __init__(self, turns):
+        super().__init__(); self.turns = turns
+    def solve(self):
+        out = {}
+        for b in BONES:
+            up = b.parent.name if b.parent else None
+            m = (out[up] @ REST[up].inverted() @ REST[b.name]) if up else Matrix.Translation(self.move) @ REST[b.name]
+            if b.name in self.turns:
+                m = Matrix.Translation(m.to_translation()) @ (self.turns[b.name] @ ONTO[b.name] @ REST[b.name].to_quaternion()).to_matrix().to_4x4()
+            if b.name in self.t:
+                x, y, z = (math.radians(v) for v in self.t[b.name]); h = m.to_translation()
+                m = Matrix.Translation(h) @ (Matrix.Rotation(z, 4, 'Z') @ Matrix.Rotation(x, 4, 'X') @ Matrix.Rotation(y, 4, 'Y')) @ Matrix.Translation(-h) @ m
+            out[b.name] = m
+        return out
+
+
+def tipped(turns, by):
+    """Its arms are shorter than the creature's and its shins longer: tip the lot forward till the hands are the ones on the floor."""
+    over = lambda a: Matrix.Rotation(math.radians(a), 3, 'X').to_quaternion()
+    return {b: over(by * .25 if b == 'Head' else by * 1.9 if b[:4] in ('Shin', 'Foot') else by) @ q for b, q in turns.items()}
+
+
+def crawl(t):
+    p = Driven(tipped(servo('crawl', t, STEP), TIP)); j = jolt(t, .52, .016); p.turn('Head', z=24 * j, y=-28 * j); return p
+
+
+def grab(t):
+    p = Driven(tipped(servo('crawl_bite', t, STEP, False), TIP * (1 - .5 * ramp(t, .05, .25) * (1 - ramp(t, .3, .4))))); return p
+
+
+STEP, TIP = 4, 21
 clip('Miner_Idle', 96, idle); clip('Miner_Walk', 38, walk); clip('Miner_Attack', 32, attack); clip('Miner_Pain', 18, pain); clip('Miner_Death', 56, death)
+clip('Miner_Crawl', 40, None, make=crawl); clip('Miner_CrawlGrab', 30, None, make=grab)
+
+for name, make in (('crawl', crawl), ('grab', grab)):
+    tops = [skin(make(i / 20).solve()) for i in range(21)]
+    print('MINER', name, 'tall %.2f' % max(float(v[:, 2].max() - v[:, 2].min()) for v in tops), 'wide %.2f' % max(float(v[:, 0].max() - v[:, 0].min()) for v in tops),
+          'ahead %.2f' % max(float(-v[:, 1].min()) for v in tops), 'behind %.2f' % max(float(v[:, 1].max()) for v in tops))
 
 # How far a planted foot slides back in a walk cycle: the game's gaitPerMetre is 2 pi over it.
 toes = []
@@ -290,7 +379,7 @@ if extra:     # a contact sheet: each clip at eight phases, from the side and th
             arm.animation_data.action_slot = act.slots[0]
         row = []
         for k in range(8):
-            sc.frame_set(round(a + (b - a) * k / 7)); sc.camera = cams[0 if name != 'Miner_Idle' else 1]; sc.render.filepath = tmp; bpy.ops.render.render(write_still=True)
+            sc.frame_set(round(a + (b - a) * k / 7)); sc.camera = cams[0 if name not in ('Miner_Idle',) else 1]; sc.render.filepath = tmp; bpy.ops.render.render(write_still=True)
             im = bpy.data.images.load(tmp); row.append(np.array(im.pixels[:], np.float32).reshape(260, 260, 4)); bpy.data.images.remove(im)
         rows.append(np.concatenate(row, 1))
     s = np.concatenate(rows[::-1], 0); s[..., 3] = 1; im = bpy.data.images.new('s', s.shape[1], s.shape[0]); im.pixels = s.ravel(); im.filepath_raw = os.path.abspath(extra[0]); im.file_format = 'PNG'; im.save()
@@ -298,7 +387,9 @@ if extra:     # a contact sheet: each clip at eight phases, from the side and th
         bpy.data.objects.remove(cam)
 
 ad = arm.animation_data; ad.action = None
-for name, (act, first, last) in clips.items():
+# Idle goes on last, on top of the pile: whatever is up there is the pose we get saved in, and the engine sizes a body by how tall
+# it was saved. Saved in the crawl, every mining robot in the building came out 3.2 m.
+for name, (act, first, last) in reversed(clips.items()):
     tr = ad.nla_tracks.new(); tr.name = name; st = tr.strips.new(name, first, act)
     if hasattr(st, 'action_slot') and act.slots:
         st.action_slot = act.slots[0]

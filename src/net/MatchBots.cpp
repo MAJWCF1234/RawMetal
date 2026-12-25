@@ -40,7 +40,7 @@ bool Match::botSees(int level,Point3 from,Point3 to)const{
   if(!here->rayClear({a.x-q.x,a.y-q.y},a.z,{b.x-q.x,b.y-q.y},b.z,true,true,false,true))return false;
   if(next>=0&&next!=on){const Vec2 r=origin(next);const World* there=worldOf(next);if(!there||!there->rayClear({a.x-r.x,a.y-r.y},a.z,{b.x-r.x,b.y-r.y},b.z,true,true,false,true))return false;on=next;}
   a=b;}
- (void)o;return true;
+ (void)o;const Vec2 home=origin(m_game.level());return m_game.smokeThrough({from.x-home.x,from.y-home.y},from.z,{to.x-home.x,to.y-home.y},to.z)>Game::SmokeBlind;
 }
 // One step of the way there. Inside a map the guards' own graph knows it; between maps, the gap in the wall they share.
 bool Match::botWay(int slot,Bot& b,int level,Point3 goal,Vec2& step){

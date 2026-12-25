@@ -68,7 +68,7 @@
     SendMessageW(list, LB_RESETCONTENT, 0, 0);
     static const std::set<std::string> shown{"LIGHT", "FIXTURE", "DOOR", "SIGN", "CREATURE", "PICKUP", "TERMINAL", "STRUCT", "PRIM",
         "STAIR", "PIPE", "WATER", "HAZARD", "CLUTTER", "ZONE", "SCRIPT_EVENT", "EMITTER", "AMBIENT", "LEAD", "SPAWN", "BREAKABLE",
-        "JOINT", "CLOTH", "GLAZING", "BREACH", "COMPACTOR", "LIFT", "DARK", "STATION", "DECISION", "CHOICE"};
+        "JOINT", "CLOTH", "GLAZING", "BREACH", "COMPACTOR", "LIFT", "DARK", "STATION", "DECISION", "CHOICE", "CHASE"};
     const std::string mine = std::to_string(map);
     std::map<std::string, int> counted;
     for (size_t i = 0; i < doc.lines.size(); ++i) {

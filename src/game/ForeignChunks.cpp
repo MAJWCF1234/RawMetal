@@ -97,7 +97,7 @@ bool Game::atHeels(const Enemy& e,Vec2 prey){
 void Game::sendAfter(Enemy& e,int from,Vec2 local,Vec2 crossing){
  if(e.originLevel<0&&!e.scriptSpawned){e.originLevel=from;e.originHome=e.home;}
  const Vec2 in=crossing.y<1?Vec2{0,1}:crossing.y>World::Height-1?Vec2{0,-1}:crossing.x<1?Vec2{1,0}:crossing.x>World::Width-1?Vec2{-1,0}:normalized(crossing-local);
- e.pos=local;e.waypoint=crossing+in*.7f;e.arrive=std::clamp(length(local-e.waypoint)/std::max(1.f,creatureTraits(e.kind).speed*1.3f),.5f,8.f)+.5f;
+ e.pos=local;e.waypoint=crossing+in*.7f;e.arrive=std::clamp(length(local-e.waypoint)/std::max(1.f,creatureTraits(e.kind).speed*1.3f),.5f,e.companion()?25.f:8.f)+.5f;
  e.lastKnown=crossing;e.home=e.waypoint;
 }
 // The open zone needs none of this: everything there walks over the seams by itself.
