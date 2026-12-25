@@ -1199,7 +1199,7 @@ struct Editor {
     auto rows = NativeDocument::named(line);
     const auto f = NativeDocument::fields(line);
     std::vector<const char *> offered;
-    if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt", "desk"};
+    if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt", "desk", "info"};
     if (f.size() > 5 && f[0] == "FIXTURE" && plantModel(int(std::strtol(f[2].c_str(), nullptr, 10)))) offered = {"rooted"};
     if (!f.empty() && f[0] == "LIFT") offered = {"look", "floors", "stops", "sides", "speed", "wait", "start", "shaft", "wall", "tall", "gates", "lamp", "needs", "locked", "name"};
     if (!f.empty() && f[0] == "SURFACE") offered = {"skirting", "skirtheight"};
@@ -6019,6 +6019,7 @@ struct Editor {
         std::string text = f[0] == "SCRIPT_EVENT" ? "The area: " + id
                            : f[0] == "SCRIPT_TRIGGER" ? "Fires: " + (f.size() > 3 ? f[3] : "") + ", needs " + (f.size() > 4 ? f[4] : "") + (f.size() > 5 && f[5] == "1" ? ", again and again" : "")
                            : f[0] == "SCRIPT_REQUIRE" ? "Only if " + (f.size() > 5 ? decoded(f[3]) + " " + f[4] + " " + f[5] : "")
+                           : f.size() > 3 && f[3] == "TIP" ? "Info line: " + (f.size() > 4 ? decoded(f[4]) : "")
                            : f.size() > 3 && f[3] == "MESSAGE" ? "Says: " + (f.size() > 4 ? decoded(f[4]) : "")
                            : "Does: " + (f.size() > 3 ? f[3] : "") + " " + (f.size() > 4 ? decoded(f[4]) : "") + " " + (f.size() > 5 ? f[5] : "");
         auto n = SendMessageW(linkList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(text).c_str()));
@@ -6037,6 +6038,8 @@ struct Editor {
     switch (choice) {
     case 1: f = {"SCRIPT_ACTION", mi, id, "MESSAGE", "SOMETHING STIRS.", "4"}; break;
     case 2: f = {"SCRIPT_ACTION", mi, id, "STATE", "switch_1", "1"}; break;
+    // The blue "i" at the lower right. For what the player wants, not how to get it.
+    case 14: f = {"SCRIPT_ACTION", mi, id, "TIP", "Something to know.", "7"}; break;
     case 3: f = {"SCRIPT_ACTION", mi, id, "ADD", "counter", "1"}; break;
     case 4: f = {"SCRIPT_ACTION", mi, id, "TAKE", "item", "1"}; break;
     case 5: f = {"SCRIPT_REQUIRE", mi, id, "switch_1", "=", "1"}; break;
@@ -9153,7 +9156,9 @@ struct Editor {
 #endif
   }
   fs::path engineExecutable() const {
-    return root / L".build" / L"engine" / L"RawMetal.exe";
+    // A download has no build folder. It has this program, which is the engine as well.
+    std::error_code ec; const auto built = root / L".build" / L"engine" / L"RawMetal.exe";
+    return fs::exists(built, ec) || !fs::exists(root / L"RawMetal.exe", ec) ? built : root / L"RawMetal.exe";
   }
   // ---- --editor-perf-test: the builder's own timing run. The Starter Map,
   // hidden, with the live engine picture; every gesture goes through the real
@@ -12368,7 +12373,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
                                         L"Only if a switch is on", L"Fire when stepped in", L"Fire anywhere on this map",
                                         L"Fire anywhere in the campaign", L"Fire again and again (on/off)",
                                         L"Only if things are left in it", L"Only if they are worth enough", L"Only if enough players stand in it",
-                                        L"Only if a teammate is down"});
+                                        L"Only if a teammate is down", L"Show an info line (blue i)"});
     e.linkList = e.controlWindow(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER | LBS_NOINTEGRALHEIGHT, LinkList);
     e.recordList = e.controlWindow(
         L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER, RecordList);

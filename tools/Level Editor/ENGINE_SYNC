@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 65b0c8aefd27df7d7b4a3a503920ea11b77f55c1
-# 2026-12-24 21:57, feat: vaulting and climbing, fire that is noticed, companions that keep their post, Chase tool in the Builder, a full pass over the later floors
+commit 4904dafb63d1902d2ace56c7eb07494a409579f0
+# 2026-12-25 11:34, feat: info lines instead of instructions on signs, a freeze when climbing, flat things underfoot, a pass over the early floors

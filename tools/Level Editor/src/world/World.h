@@ -67,6 +67,9 @@ struct Door {
  // follow (DOOR field 25): the door is open exactly while its state holds its value, opening once every other
  // follower on that state has shut (an airlock's two hatches on one cycle state: never both open). Game::followDoors.
  bool follow=false;
+ // Something else is holding it open, so there is nothing for a hand to do. It used to say E / CLOSE GRILLE under a grille
+ // hanging off the wall by one screw.
+ bool heldOpen()const{return follow&&opening;}
  std::vector<Dent> dents;   // battered= (Dents.h): how it hangs before anyone touches it. What play adds is Game::doorDents
  int battered=0;   // as the record said it, for writing it back
  bool dentable()const{return leaf==0||leaf==2;}
@@ -439,7 +442,7 @@ struct Terminal {Vec2 position;const char* title;const char* line1;const char* l
  bool paper()const{return readable!=Readable::Screen;}
  // Paper that brings its own bench (not taped up, not lying on a desk).
  bool paperOnBench()const{return paper()&&!taped&&surface<0;}
- const char* prompt="";bool desk=false;};   // what using it does, after the key ("PATCH CAMERAS TO HANDSET"); empty for the usual words
+ const char* prompt="";bool desk=false;const char* info="";};   // info: what it tells you when it will not work yet. prompt: what using it does, after the key ("PATCH CAMERAS TO HANDSET"); empty for the usual words
 struct CargoLift {
  float x1=0,y1=0,x2=0,y2=0,lower=0,upper=0,speed=1.f;
  StateId callState=0,releaseState=0,positionState=0,downState=0,arrivedState=0,descendedState=0;
@@ -574,6 +577,7 @@ struct AuthoredTerminalData {
     // far above the floor; -1 gives the sheet a bench of its own.
     float surface=-1;
     std::string prompt; // what using it does (TERMINAL prompt=); empty for the usual words
+    std::string info;   // TERMINAL info=: said as an info line when it is tried before it can work
     bool desk=false;    // TERMINAL desk=1: a records computer on its own steel desk (a bare screen when z says it sits on something)
 };
 // A picture a sign carries (SIGN_ART record): ARGB, at most 256 on a side.

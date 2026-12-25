@@ -66,6 +66,13 @@ const SoftwareRenderer::Texture& SoftwareRenderer::lookFace(const Texture& base,
    face.emission[i]=0xff000000u|(c[0]<<16)|(c[1]<<8)|c[2];}}
  return m_lookFaces.emplace(key,std::move(face)).first->second;
 }
+// A lamp in another colour (a creature's eyeshine=, when it has a lamp for an eye).
+const SoftwareRenderer::Texture& SoftwareRenderer::glowFace(const Texture& base,int rgb){
+ const std::uint64_t key=(std::uint64_t(reinterpret_cast<std::uintptr_t>(&base))*1099511628211ull^std::uint64_t(rgb))*1099511628211ull+1;
+ const auto found=m_lookFaces.find(key);if(found!=m_lookFaces.end())return found->second;
+ Texture face=base;for(auto& p:face.emission){const unsigned lit=std::max({(p>>16)&255u,(p>>8)&255u,p&255u});p=0xff000000u;for(int k=0;k<3;++k)p|=(lit*((unsigned(rgb)>>(8*k))&255u)/255u)<<(8*k);}
+ return m_lookFaces.emplace(key,std::move(face)).first->second;
+}
 const SoftwareRenderer::Texture& SoftwareRenderer::lookedTexture(int model,int part,const EntityTraits* look){
  if(!look)return facilityTexture(model,part);
  const Texture& base=look->texture>=0&&look->texture<int(m_facilityMeshes.size())?facilityTexture(look->texture,0):facilityTexture(model,part);
@@ -655,6 +662,8 @@ SoftwareRenderer::CreatureStance SoftwareRenderer::poseCreatureMesh(const Enemy&
    }
    if(!corpse){height+=wind*(1-std::min(1.f,std::fabs(p.x)));localY+=e.strike*.22f;localY-=e.painFlash*.035f;}
   }
+  if(e.heldRoll!=0){const float c=std::cos(e.heldRoll),s=std::sin(e.heldRoll),mid=range.y*scale*.12f,h=height-mid;height=mid+h*c-p.x*s;p.x=p.x*c+h*s;}   // about its spine, once it is down
+  if(e.heldPitch!=0){const float c=std::cos(e.heldPitch),s=std::sin(e.heldPitch),f=localY*c-height*s;height=localY*s+height*c;localY=f;}   // nose up, about the ground it stands on
   if(e.kind==Enemy::Kind::Huntsman&&surface==1)v.p={e.pos.x+e.surfaceNormal.x*(height-.5f)-p.x*std::sin(angle),e.pos.y+e.surfaceNormal.y*(height-.5f)+p.x*std::cos(angle),e.z+localY+.5f};
   else if(e.kind==Enemy::Kind::Huntsman&&surface==2)v.p={e.pos.x+localY*std::cos(angle)-p.x*std::sin(angle),e.pos.y+localY*std::sin(angle)+p.x*std::cos(angle),e.z+1.05f-height};
   else v.p={e.pos.x+localY*std::cos(angle)-p.x*std::sin(angle),e.pos.y+localY*std::sin(angle)+p.x*std::cos(angle),e.z+height+.015f};
@@ -1688,7 +1697,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  if(level==game.level()){const auto&v=m_view;auto hands=exteriorLight({v.pos.x,v.pos.y,v.z+v.eye-.25f},.45f,.45f,.5f,kPi*.5f-v.angle,false);
   m_handNormals=hands.normals;m_handLight=hands.brightness;m_handLightReady=true;}
  auto prop=[&](Mesh&mesh,const Texture&texture,float x,float y,float height,float yaw,float footprint=.94f,float base=-999.f){
- perf::Scope propProfile(perf::Prop);
+ perf::Scope propProfile(perf::Prop);const GpuRenderer::Models model(m_gpuFrame?m_gpu.get():nullptr);
   if(base==-999.f)base=w.floorHeight(x,y);if(!m_staticGeometryBuild&&base+height<dormantFloor)return;Point3 receiver{x,y,base+height*.5f};if(!sphereVisible(receiver,std::max(height,footprint)))return;
   if(hidden({x-footprint,y-footprint,base},{x+footprint,y+footprint,base+height}))return;
   if(base-w.floorHeight(x,y)<.15f){
@@ -2000,6 +2009,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // A lamp face is the brightest thing in its room: past the bloom threshold, in the lamp's colour.
   m_emissionScale=light.intensity*power*6.f;const Point3 tone=light.tone();fittingTone=&tone;
   if(light.fitting>=0){facility(light.fitting,light.position.x,light.position.y,mount-light.fittingHeight,light.fittingWidth,light.fittingDepth,light.fittingHeight,light.yaw);fittingTone=nullptr;
+   // The glass on these two is painted on and it is always painted dark. A lit lamp with dark glass is a lamp in a museum.
+   if(power>0&&(light.fitting==model::mine_cage_lamp||light.fitting==model::scrap_lantern)){static const Texture flame=[]{Texture t{1,1,{0xffffd9a0u}};t.emission={0xffffa850u};return t;}();
+    const float x=light.position.x,y=light.position.y,r=light.fittingWidth*.36f,z=mount-light.fittingHeight*.7f,h=light.fittingHeight*.2f;box({x-r,y-r,z-h},{x+r,y+r,z+h},flame,1.6f);}
    // In a tall room the fitting hangs by a rod. These used to just float there. If it's sitting on a bench, leave it be.
    const float roof=w.clearanceAbove(light.position.x,light.position.y,light.z);
    if(roof>mount+.025f&&roof<mount+12.f&&light.z-w.supportBelow(light.position.x,light.position.y,light.z)>.7f){
@@ -2862,6 +2874,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // their extent is baked into the material, never drawn as a flat card.
   // A manually placed library prop keeps its ordinary mesh.
   auto bakeFixture=[&](const Fixture& fixture){
+  const GpuRenderer::Models model(m_gpuFrame?m_gpu.get():nullptr);
   if(m_gpuFrame && fixture.traits && (fixture.model==model::growth_moss_wall ||
      (fixture.model==model::growth_moss_floor && std::abs(fixture.base)<.06f))){
    const auto& art=*fixture.traits;
@@ -3357,7 +3370,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     }
     if(!head.toRoof)doorBox(door,x-half,x+half,front,back,head.top-.01f,head.top,fill,.9f);
    }
-   if(head.bottom<headerTop+.01f)doorBox(door,x-half,x+half,front,back,headerTop,headerTop+.02f,m_metal,.8f);
+   if(head.bottom<headerTop+.01f)doorBox(door,x-half,x+half,front,back,headerTop-.004f,headerTop+.02f,m_metal,.8f);
   }
   float bottom=base+door.open*Door::LiftHeight;
   if(door.leaf==1){
@@ -3445,7 +3458,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  if(staticFixtures&&!m_staticGeometryBuild&&!m_farChunk)for(const auto&puppet:game.animPuppets(level))if(puppet.rig==AnimRig::Model&&puppet.index>=0&&puppet.index<FacilityModelCount){
   const auto&mesh=m_facilityMeshes[puppet.index];const Point3 range=mesh.maximum-mesh.minimum;const auto&size=puppet.pose.size;
   const bool was=movingGeometry;movingGeometry=true;modelPitch=puppet.pose.pitch;modelRoll=puppet.pose.roll;
-  facility(puppet.index,puppet.pos.x,puppet.pos.y,puppet.z,range.x*puppet.scale*size[0],range.z*puppet.scale*size[2],range.y*puppet.scale*size[1],kPi*.5f-puppet.yaw);
+  facilityLook=puppet.look.get();   // tint= on its ANIM_SPAWN
+  facility(puppet.index,puppet.pos.x,puppet.pos.y,puppet.z,range.x*puppet.scale*size[0],range.z*puppet.scale*size[2],range.y*puppet.scale*size[1],kPi*.5f-puppet.yaw);facilityLook=nullptr;
   modelPitch=modelRoll=0;movingGeometry=was;
   // A car with no shadow is a car on a string. The sun's, out of doors; the shade right under it anywhere else.
   const Point3 body{range.x*puppet.scale*size[0],range.y*puppet.scale*size[1],range.z*puppet.scale*size[2]};const float reach=std::max(body.x,body.z)+body.y;
@@ -4455,7 +4469,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     float halfX=std::fabs(std::cos(terminalYaw))*.14f+std::fabs(std::sin(terminalYaw))*.105f;
     float halfY=std::fabs(std::sin(terminalYaw))*.14f+std::fabs(std::cos(terminalYaw))*.105f;
     box({keyboardX-halfX,keyboardY-halfY,deskTop+.07f},{keyboardX+halfX,keyboardY+halfY,deskTop+.10f},m_panelMetal,1.f);
-    facility(11,x,y,deskTop+(terminal.z>.2f?0.f:.065f),.386509f,.53235f,.50505f,terminalYaw);
+    facility(11,x,y,deskTop+(terminal.z>.2f?0.f:.0675f),.386509f,.53235f,.50505f,terminalYaw);
    }else if(!onFurniture){
     box({x-.24f,y-.24f,h},{x+.24f,y+.24f,h+.405f},m_panelMetal,.9f);
     box({x-.27f,y-.27f,h+.405f},{x+.27f,y+.27f,h+.445f},m_panelMetal,1.f);
@@ -5278,9 +5292,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
  std::vector<Enemy> withPuppets;std::vector<AnimPose> heldPoses;size_t living=0;
  for(const auto&puppet:game.animPuppets(level))if(puppet.rig==AnimRig::Creature){
   if(withPuppets.empty()){withPuppets=game.chunkEnemies(level);living=withPuppets.size();}
-  Enemy e;e.kind=CreatureKind(puppet.index);e.pos=puppet.pos;e.home=puppet.pos;e.z=puppet.z;e.heading=puppet.yaw;e.scale=puppet.scale;e.alive=true;
+  Enemy e;e.kind=CreatureKind(puppet.index);e.pos=puppet.pos;e.home=puppet.pos;e.z=puppet.z;e.heading=puppet.yaw;e.scale=puppet.scale;e.alive=true;e.traits=puppet.look;
   const auto&pose=puppet.pose;e.moving=pose.clip==1;e.gait=pose.phase*2*kPi;e.strike=pose.clip==2?std::max(.001f,1-pose.phase):0;e.painFlash=pose.clip==3?std::max(.001f,1-pose.phase):0;
-  if(pose.clip>3){e.heldClip=pose.clip;e.heldPhase=pose.phase;}
+  if(pose.clip>3){e.heldClip=pose.clip;e.heldPhase=pose.phase;}e.heldPitch=pose.pitch;e.heldRoll=pose.roll;
   withPuppets.push_back(e);heldPoses.push_back(pose);}
  // Eyes in the torch. An animal's throw the beam back where it came from, so they show long before the animal does.
  // The glint sits on the posed face the eye is on, turned to the camera; the depth test hides the ones behind a wall.
@@ -5393,7 +5407,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // The map's own paint (CREATURE texture= and tint=), and the pieces it is missing or has had put back (parts=).
   std::array<bool,8> pieceOff{};
   if(e.traits){const auto&look=*e.traits;
-   for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part){const auto&name=mesh.materialNames[part];if(name.ends_with("_glow"))continue;
+   for(size_t part=0;part<mesh.materialNames.size()&&part<parts.size();++part){const auto&name=mesh.materialNames[part];if(name.ends_with("_glow")){if(look.eyeshine>=0&&!parts[part]->emission.empty())parts[part]=&glowFace(*parts[part],look.eyeshine);continue;}
     if(look.texture>=0&&look.texture<int(m_facilityMeshes.size()))parts[part]=&facilityTexture(look.texture,0);
     if(look.tinted){EntityTraits paint;paint.tint=look.tint;paint.tinted=true;parts[part]=&lookFace(*parts[part],paint);}
     const auto at=name.find("_piece_");if(at==std::string::npos)continue;
