@@ -592,7 +592,7 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
   m_layers.push_back({source.name,source.elevation,source.thickness,rows,source.deck,source.edge,source.railing,source.deckTurn});
  }
  m_terminals.reserve(m_mapData->terminals.size());
- for(const auto& source:m_mapData->terminals)m_terminals.push_back({source.position,source.title.c_str(),source.line1.c_str(),source.line2.c_str(),source.z,source.control,source.reactorAction,source.activateState,source.toggleState,source.yaw,source.requireState,source.readable,source.taped,source.surface,source.prompt.c_str(),source.desk});
+ for(const auto& source:m_mapData->terminals)m_terminals.push_back({source.position,source.title.c_str(),source.line1.c_str(),source.line2.c_str(),source.z,source.control,source.reactorAction,source.activateState,source.toggleState,source.yaw,source.requireState,source.readable,source.taped,source.surface,source.prompt.c_str(),source.desk,source.info.c_str()});
  m_breakableFirst=int(m_structures.size());m_brokenBreakables.clear();m_breakableDamage.assign(breakables().size(),0);m_breakableAge.assign(breakables().size(),0);m_paneGlass.assign(breakables().size(),{});
  m_leadRopes.assign(leads().size(),{});for(size_t i=0;i<m_leadRopes.size();++i)m_leadRopes[i].torn=leads()[i].loose;
  m_jointStates.assign(joints().size(),{});for(size_t i=0;i<m_jointStates.size();++i){const auto& j=joints()[i];auto& s=m_jointStates[i];s.target=j.target;s.speed=j.speed;}
@@ -789,7 +789,7 @@ void World::adoptMapData(std::shared_ptr<const AuthoredMapData> data){
  for(size_t i=0;old&&i<m_terminals.size()&&i<old->terminals.size()&&i<m_mapData->terminals.size();++i){
   auto& t=m_terminals[i];const auto& was=old->terminals[i];const auto& now=m_mapData->terminals[i];
   auto point=[](const char*& text,const std::string& a,const std::string& b){if(text==a.c_str())text=b.c_str();};
-  point(t.title,was.title,now.title);point(t.line1,was.line1,now.line1);point(t.line2,was.line2,now.line2);point(t.prompt,was.prompt,now.prompt);t.z=now.z;}
+  point(t.title,was.title,now.title);point(t.line1,was.line1,now.line1);point(t.line2,was.line2,now.line2);point(t.prompt,was.prompt,now.prompt);point(t.info,was.info,now.info);t.z=now.z;}
 }
 void World::setSkybox(std::string id){
  if(!m_mapData||m_mapData->skybox==id)return;
@@ -1547,7 +1547,9 @@ static void swingStep(Door& d,float dt){
   if(d.open<=0&&d.velocity<0){d.open=0;d.hit|=d.velocity<-SlamSpeed?Door::HitSlam:Door::HitLatch;d.velocity=0;}
  }
 }
-void World::updateDoors(float dt,bool includeTransfers){for(auto&door:m_doors)if(includeTransfers||(!door.entry&&!door.transfer)){
+// (A doorway to the next map belongs to its pair and moves when you use it. One that follows a state has nobody to wait for: it
+// stood shut in the picture from next door while its own room had it jammed half open.)
+void World::updateDoors(float dt,bool includeTransfers){for(auto&door:m_doors)if(includeTransfers||door.follow||(!door.entry&&!door.transfer)){
  if(door.swinging&&!door.entry&&!door.transfer)swingStep(door,dt);
  else door.open=std::clamp(door.open+(door.opening?1.f:-1.f)*dt*.85f,0.f,door.maxOpen);}}
 bool World::openDoor(int index){if(index<0||size_t(index)>=m_doors.size()||(m_doors[index].opening&&m_doors[index].rest<0))return false;m_doors[index].opening=true;m_doors[index].rest=-1;return true;}

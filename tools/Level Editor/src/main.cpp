@@ -30,6 +30,7 @@
 #include "world/CampaignMaps.h"
 #include "world/CampaignExport.h"
 #pragma comment(lib,"shell32.lib")
+#include "renderer/GpuRenderer.h"
 #include "renderer/SoftwareRenderer.h"
 #include "renderer/DebugLayer.h"
 #include "renderer/Carcass.h"
@@ -317,7 +318,7 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
  if(!list){report<<"ERROR: cannot open scene list "<<listPath.string()<<'\n';return 21;}
  const bool bare=args.find(L"--perf-bare")!=nullptr,render=args.find(L"--perf-norender")==nullptr,software=args.find(L"--perf-software")!=nullptr;
  retro::perf::leafTimers=args.find(L"--perf-leaf")!=nullptr;
- retro::MinimapCache::sliced=true;   // as in play. Without it the map was drawn whole in one frame, which nobody playing ever sees
+ retro::GpuRenderer::playPace=true;retro::MinimapCache::sliced=true;   // as in play. Without it the map was drawn whole in one frame, which nobody playing ever sees
  // The game's own present path: a (hidden) window of the game's size that
  // Vulkan presents to, or that the software frame is blitted into.
  // --perf-offscreen renders without a window (Vulkan reads the frame back).
@@ -373,7 +374,7 @@ __declspec(noinline) static int perfProfile(const wchar_t* listArgument){
   return InputCounters{ticks(kernel)+ticks(user),mem.PageFaultCount,mem.PrivateUsage,true};
  };
  // Sections the renderer owns; the rest belong to Game::update.
- auto renderSection=[](size_t cost){using namespace retro::perf;for(Cost c:{Scene,Actor,Prop,Skin,Sky,ViewModel,PoseWait,RenderSetup,FenceWait,Overlay,GpuAllocation,GpuShadows,GpuScene,GpuOcclusion,GpuShafts,GpuExposure,GpuCompose,GpuTaa,GpuComposite})if(cost==size_t(c))return true;return false;};
+ auto renderSection=[](size_t cost){using namespace retro::perf;for(Cost c:{Scene,Actor,Prop,Skin,Sky,ViewModel,PoseWait,RenderSetup,FenceWait,Overlay,GpuAllocation,GpuRecord,GpuWait,GpuReadback,GpuShadows,GpuScene,GpuOcclusion,GpuShafts,GpuExposure,GpuCompose,GpuTaa,GpuComposite})if(cost==size_t(c))return true;return false;};
  csv<<"scene,frame";for(const auto&c:columns)csv<<','<<c;csv<<'\n';
  std::string line;int scenes=0;
  while(std::getline(list,line)){

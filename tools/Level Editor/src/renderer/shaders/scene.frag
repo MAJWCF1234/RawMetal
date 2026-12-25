@@ -632,7 +632,7 @@ vec4 vesselLiquid(){
 // A run of liquid in the air, or one drop of it: a rod or a ball of it with the room behind, upside down and tinted.
 vec4 liquidRun(){
  vec2 c=uv*2.0-1.0;bool drop=light0.z>0.5;float r2=drop?dot(c,c):c.x*c.x;if(r2>=1.0)discard;
- vec3 dx=dFdx(worldPos),dy=dFdy(worldPos);vec2 ux=dFdx(uv),uy=dFdy(uv);float det=ux.x*uy.y-ux.y*uy.x;if(abs(det)<1e-14)discard;
+ vec3 dx=dFdx(inWorldPos),dy=dFdy(inWorldPos);vec2 ux=dFdx(uv),uy=dFdy(uv);float det=ux.x*uy.y-ux.y*uy.x;if(abs(det)<1e-14)discard;
  vec3 T=normalize((dx*uy.y-dy*ux.y)*sign(det)),B=normalize((dy*ux.x-dx*uy.x)*sign(det)),V=normalize(view.eyeYaw.xyz-worldPos);B=normalize(B-T*dot(T,B));vec3 F=cross(T,B);if(dot(F,V)<0.0)F=-F;
  float deep=sqrt(1.0-r2);vec3 N=normalize(T*c.x+(drop?B*c.y:vec3(0.0))+F*deep);int kind=int(light0.y+0.5);
  vec3 toPixel=-V*length(view.eyeYaw.xyz-worldPos);float flatDepth=max((toPixel.x*view.eyeYaw.w+toPixel.y*view.basis.x)*view.basis.y+toPixel.z*view.basis.z,0.02);
@@ -646,7 +646,7 @@ vec4 liquidRun(){
  return vec4(mix(result,probeReflection(worldPos,reflect(-V,N),0.1,sky).rgb,shine*0.8)+glint*0.6,flatDepth);}
 
 void main(){
- worldPos=inWorldPos;
+ worldPos=inWorldPos+view.eyeYaw.xyz;   // (which way things face comes from inWorldPos: scene.vert)
  // surface.y: emission scale; 100 and up a resonance crystal (its emission scale above 100);
  // below 0 a finish with no emission: tenths of polish (how sharply it mirrors the room) in the
  // whole part of -y, metalness in the fraction.
@@ -665,7 +665,7 @@ void main(){
  }
  vec2 sampleUV=uv;
  vec2 uvDx=dFdx(uv),uvDy=dFdy(uv);
- vec3 dx=dFdx(worldPos),dy=dFdy(worldPos);
+ vec3 dx=dFdx(inWorldPos),dy=dFdy(inWorldPos);
 
  float materialDistance=length(worldPos-view.eyeYaw.xyz);
  // Magnification: screen pixels per source texel. Past a few pixels the relief
