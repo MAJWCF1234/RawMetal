@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 1fd4de6415d810943f4afd0451f96f7259d3a0a5
-# 2026-12-24 03:57, feat: swimming and air, ladders, Operations shifts and the company store, computer players, What next, live painting, all voices redone
+commit 65b0c8aefd27df7d7b4a3a503920ea11b77f55c1
+# 2026-12-24 21:57, feat: vaulting and climbing, fire that is noticed, companions that keep their post, Chase tool in the Builder, a full pass over the later floors
