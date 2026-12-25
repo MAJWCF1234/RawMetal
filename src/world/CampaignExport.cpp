@@ -420,6 +420,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
     else if(a.type==T::AddState&&a.id&&a.value&&range&&only(true,true,false,false))r.f("ADD").sth(a.id).i(a.value);
     else if(a.type==T::SetObjective&&a.id&&a.value>=0&&a.value<=3&&only(true,true,false,false))r.f("OBJECTIVE").sth(a.id).i(a.value);
     else if((a.type==T::GiveItem||a.type==T::TakeItem)&&a.id&&a.value>=1&&a.value<=99&&only(true,true,false,false))r.f(a.type==T::GiveItem?"ITEM":"TAKE").sth(a.id).i(a.value);
+    else if(a.type==T::ShowMessage&&a.value==ScriptAction::Info&&!a.text.empty()&&a.text.size()<=120&&a.amount>=1&&a.amount<=20&&only(false,true,true,true))r.t("TIP").t(a.text).n(a.amount);
     else if(a.type==T::ShowMessage&&!a.text.empty()&&a.text.size()<=96&&a.amount>=.5f&&a.amount<=15&&only(false,false,true,true)){r.t("MESSAGE").t(a.text).n(a.amount);if(!a.voice.empty())r.f("voice="+a.voice);}
     else if((a.type==T::Checkpoint||a.type==T::CompleteCampaign||a.type==T::EnterMainCampaign)&&only(false,false,false,false))r.f(a.type==T::Checkpoint?"CHECKPOINT":a.type==T::CompleteCampaign?"COMPLETE":"ENTER_CAMPAIGN");
     else if(a.type==T::Shake&&a.amount>0&&a.amount<=3&&only(false,false,false,true))r.f("SHAKE").n(a.amount);
@@ -606,7 +607,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  for(size_t i=0;i<std::min(a.stairs.size(),b.stairs.size());++i){const auto&p=a.stairs[i];const auto&q=b.stairs[i];auto w=at("stair",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".bottom",p.bottom,q.bottom);d.eq(w+".top",p.top,q.top);d.eq(w+".steps",p.steps,q.steps);
   d.eq(w+".alongY",p.alongY,q.alongY);d.eq(w+".ascending",p.ascending,q.ascending);d.eq(w+".openUnderside",p.openUnderside,q.openUnderside);d.eq(w+".tread",p.treadThickness,q.treadThickness);d.eq(w+".sideRails",p.sideRails,q.sideRails);}
  d.count("terminals",a.terminals.size(),b.terminals.size());
- for(size_t i=0;i<std::min(a.terminals.size(),b.terminals.size());++i){const auto&p=a.terminals[i];const auto&q=b.terminals[i];auto w=at("terminal",i);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".title",p.title,q.title);d.eq(w+".prompt",p.prompt,q.prompt);d.eq(w+".line1",p.line1,q.line1);d.eq(w+".line2",p.line2,q.line2);
+ for(size_t i=0;i<std::min(a.terminals.size(),b.terminals.size());++i){const auto&p=a.terminals[i];const auto&q=b.terminals[i];auto w=at("terminal",i);d.eq(w+".position",p.position,q.position);d.eq(w+".z",p.z,q.z);d.eq(w+".title",p.title,q.title);d.eq(w+".prompt",p.prompt,q.prompt);d.eq(w+".info",p.info,q.info);d.eq(w+".line1",p.line1,q.line1);d.eq(w+".line2",p.line2,q.line2);
   d.eq(w+".control",p.control,q.control);d.eq(w+".reactorAction",p.reactorAction,q.reactorAction);d.eq(w+".activateState",p.activateState,q.activateState);d.eq(w+".toggleState",p.toggleState,q.toggleState);d.eq(w+".requireState",p.requireState,q.requireState);
   d.eq(w+".yaw",p.yaw,q.yaw);d.eq(w+".readable",p.readable,q.readable);d.eq(w+".taped",p.taped,q.taped);d.eq(w+".surface",p.surface,q.surface);}
  d.count("signs",a.signs.size(),b.signs.size());

@@ -60,6 +60,30 @@ ACTOR_ROLE|map|actor|role
 ACTOR_RISE|map|actor|seconds
 ```
 
+Somebody who means the player no harm (modes 1 to 3, a Guard only while he is on patrol) steps aside when a player
+leans on him. A Scripted actor holds his mark, and so does anybody in the middle of a conversation.
+
+An objective set by a map's script follows the player into the next maps until it is done or a newer one is set. The
+`OBJECTIVE_TEXT` still has to be in every map file whose script changes that objective: files are checked one at a time.
+
+## Info lines
+
+```
+SCRIPT_ACTION|map|event|TIP|text|seconds
+TERMINAL|...|info=text
+```
+
+An info line is a small dark strip with a blue "i" at the lower right. It fades in, stays for its 1 to 20 seconds, and
+fades out; up to three stack, newest at the bottom, and they keep clear of the prompts in the middle. `{state}` in the
+text shows that state's value. Every new objective comes up as one, once, and after that it is on the pause page; it is no
+longer pinned to the corner card. In a headset the newest one uses the caption strip. Co-op guests see them all.
+
+`info=` on a terminal is what the player notices when its `requireState` is not set yet: the switch clunks, the line comes
+up, and no page opens. Without `info=` the old READ WHY LOCKED page is shown.
+
+Write what somebody would notice or want ("It swings loose. There is a piece missing out of it."), not the next step. A
+plate names the machine and what it feeds. `tools/campaign/no_meta_signs.py` holds all of Chapter 2's; run it last.
+
 `ACTOR_RISE` is how long he lies after he is knocked over before he gets up: 0 never, up to 120. Left out, 3 to 8
 seconds, longer the harder he went down. Choked out or shot, he stays where he is (`game/GetUp.cpp`).
 

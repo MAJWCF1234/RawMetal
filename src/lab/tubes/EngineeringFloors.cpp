@@ -76,13 +76,15 @@ const bool registered=add({
     if(f==8){go(g,187,{4,9},Up,West);result.breaker3=bool(use(g,"eng_substation_3")&2);run(g,10);
       result.substationOn=state(g,"eng_substation_on")==1;result.shutterAfter=!locked(g,"SHUTTER");}
     if(f==9){go(g,189,{12,18},Ground,North);run(g,4);use(g,"eng_generator");run(g,4);result.refusedWithoutD4=state(g,"eng_power_restored")==0;
-      g.setState(stateId("eng_d4_drive"),1);run(g,4);use(g,"eng_generator");run(g,10);result.power=state(g,"eng_power_restored")==1;result.blastAfter=!locked(g,"BLAST DOOR");}
+      g.setState(stateId("eng_d4_drive"),1);run(g,4);for(const char* on:{"eng_d4_crank","eng_start_1","eng_start_2","eng_start_3"})g.setState(stateId(on),1);   // (him at the crank and you at the starters: d4-crank does it properly)
+      run(g,1);result.power=state(g,"eng_power_restored")==1;go(g,189,{12,3},Ground,North);run(g,500);result.blastAfter=!locked(g,"BLAST DOOR")&&state(g,"eng_blast_jam")==1&&openness(g,"BLAST DOOR")>.15f;}
     if(f==10){go(g,189,{12,18},Ground,North);run(g,1000);result.d4Doomed=state(g,"eng_d4_wreck")==1;go(g,192,{20,14.5f},Ground,East);run(g,40);result.hallShutter=openness(g,"SHUTTER")>.55f;}
     if(f==11){
       crawl(g,194,{6,16.5f},{.3f,16.5f},Ground);crawl(g,195,{23.7f,16.5f},{17.5f,16.5f},Ground);crawl(g,195,{17.5f,16.5f},{17.5f,.3f},Ground);
       crawl(g,189,{17.5f,23.7f},{17.5f,18.2f},Ground);crawl(g,186,{16.5f,12.2f},{16.5f,23.7f},Up);crawl(g,188,{16.5f,.3f},{16.5f,9},Up);}
     // The creature taking a suit down, from the doorway: two panes of cage and their colliders between.
-    if(f==36){go(g,203,{22.6f,12},Ground,2.62f);run(g,40);result.dressing=skinbotOnStage(g);}
+    if(f==36){go(g,203,{22.6f,12},Ground,2.62f);g.setState(stateId("skinroam_room"),0);   // (the one that roams may be next door by now, and then this one waits)
+      run(g,40);result.dressing=skinbotOnStage(g);}
     if(f==38){go(g,203,{22.6f,12},Ground,2.62f);run(g,100);result.trunkDark=state(g,"eng_trunk_dark")==1;run(g,140);result.trunkOver=!skinbotOnStage(g)&&state(g,"eng_trunk_dark")==0;}
     for(const auto& shot:Walk)if(f==shot.frame){
       if(g.level()!=shot.level)LabAccess::loadLevel(g,shot.level);
@@ -105,8 +107,8 @@ const bool registered=add({
     r.check("the generator refuses to start before the breakers, and the Chapter 3 door is sealed",result.generatorRefusedEarly&&result.blastBefore);
     r.check("the part comes out of the crusher and breaker 3 then throws",result.part&&result.breaker3&&result.crusherCalls);
     r.check("all three breakers set eng_substation_on and open the way down to the lamp room",result.shutterBefore&&result.substationOn&&result.shutterAfter);
-    r.check("the generator restores power and the Chapter 3 door unlocks",result.power&&result.blastAfter);
-    r.check("the generator will not turn over without D4, and left standing he is wrecked",result.refusedWithoutD4&&result.d4Doomed);
+    r.check("the generator restores power, and the blast door tries, once somebody is there to see it",result.power&&result.blastAfter,std::string(result.power?"power":"no power")+(result.blastAfter?"":", door did not try"));
+    r.check("the generator will not turn over without D4, and nobody writes him off behind your back",result.refusedWithoutD4&&!result.d4Doomed);
     r.check("power opens the robotics hall's shutter back to Feed Isolation",result.hallShutter);
     r.check("both crawl ducts fit a prone body all the way, seams included",result.ductProne==result.ductProneOf,
             std::to_string(result.ductProne)+" of "+std::to_string(result.ductProneOf));

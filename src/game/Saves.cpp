@@ -4,6 +4,8 @@
 #include <chrono>
 #include <algorithm>
 #include "Game.h"
+#include "world/CampaignExport.h"
+#include "world/ModelIds.h"
 #include "EngineRegressionScene.h"
 #include "../world/CustomCampaign.h"
 #include <windows.h>
@@ -729,6 +731,8 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
     try{std::ofstream log("RawMetal-load.txt",std::ios::app);log<<"load: no clear place near the saved player on map "<<next.m_level<<"; set at its start\n";}catch(...){}}
    p.pos=safe;p.z=safeZ;p.verticalVelocity=0;p.grounded=true;next.m_velocity={};
   }
+  // Last, when every prop is back: a save from before extinguishers worked has them all full. Lucky.
+  for(auto& chunk:next.m_chunks)for(auto& c:chunk.clutter)if(c.model==model::med_extinguisher&&!c.liquid.charged())next.seedLiquid(c);
   return true;
  }catch(const std::exception& error){return refuse(error.what());}
 }
@@ -1328,25 +1332,31 @@ bool Game::testSaveFormat(std::ostream& report,int parts){
   if(length>0&&length<32768){sources.push_back(std::filesystem::path(local)/L"RawMetal"/L"saves");sources.push_back(std::filesystem::path(std::wstring(local)+L"RawMetalsaves"));}
   for(auto at=std::filesystem::current_path();;at=at.parent_path()){if(std::filesystem::is_directory(at/"lab"/"fixtures"/"saves",ignored)){sources.push_back(at/"lab"/"fixtures"/"saves");break;}if(at==at.parent_path())break;}
   struct Original {std::filesystem::path path;std::string bytes;std::filesystem::file_time_type time;};std::vector<Original> originals;std::vector<std::string> seen;
+  // Somebody saved in a custom map. The game would have it beside the exe; a test folder does not.
+  std::vector<std::shared_ptr<const CustomCampaign>> packs;if(const auto shelf=campaignWorkspace()/"custom maps";std::filesystem::is_directory(shelf,ignored)){Game shop;shop.loadCustomCampaignDirectory(shelf.wstring());packs=shop.m_customCampaigns;}
   const auto dir=root/"real";std::filesystem::create_directories(dir,ignored);int tested=0;
   for(const auto& source:sources){if(!std::filesystem::is_directory(source,ignored))continue;
    for(const auto& entry:std::filesystem::directory_iterator(source,ignored)){if(entry.path().extension()!=".rms"||!entry.is_regular_file(ignored))continue;
     const auto bytes=get(entry.path());originals.push_back({entry.path(),bytes,std::filesystem::last_write_time(entry.path(),ignored)});
     if(std::find(seen.begin(),seen.end(),bytes)!=seen.end())continue;seen.push_back(bytes);
     const auto copy=dir/(std::to_string(++tested)+"-"+entry.path().filename().string());std::filesystem::copy_file(entry.path(),copy,ignored);
-    const auto data=get(copy);const auto t0=clock::now();Game loaded;const bool ok=loaded.decodeSave(data);const std::string why=ok?std::string():lastLoadFailure();
+    const auto data=get(copy);const auto t0=clock::now();Game loaded;loaded.m_customCampaigns=packs;const bool ok=loaded.decodeSave(data);const std::string why=ok?std::string():lastLoadFailure();
     const int from=ok?loaded.loadedSaveVersion():0;const auto refit=ok?loaded.refitSaveFile(copy,data):SaveRefit{};const auto now=get(copy);
-    Game second;const bool again=ok&&second.decodeSave(now);const auto mine=again?encode(second):std::string();
+    Game second;second.m_customCampaigns=packs;const bool again=ok&&second.decodeSave(now);const auto mine=again?encode(second):std::string();
     // A save of this format from an older build is left as it lies, so ours differs from it by whatever its sections have learned
     // since. It still has to settle: what we write, we read back and write the same. And nothing taken comes back.
-    Game third;const bool exact=again&&(mine==now||(!refit.rewritten&&third.decodeSave(mine)&&encode(third)==mine));
+    Game third;third.m_customCampaigns=packs;const bool exact=again&&(mine==now||(!refit.rewritten&&third.decodeSave(mine)&&encode(third)==mine));
+    // Which line will not sit still. "NOT STABLE" on its own cost somebody an evening.
+    std::string drift;if(again&&!exact){const auto was=refit.rewritten?now:mine,is=refit.rewritten?mine:encode(third);std::istringstream x(was),y(is);std::string p,q,section;int line=0,shown=0;
+     while(shown<4){const bool hp=bool(std::getline(x,p)),hq=bool(std::getline(y,q));if(!hp&&!hq)break;++line;if(p!=q&&line>1){++shown;size_t at=0;while(at<p.size()&&at<q.size()&&p[at]==q[at])++at;const size_t from=at>60?at-60:0;
+       drift+="\n   line "+std::to_string(line)+" was ["+p.substr(0,28)+" .. "+p.substr(std::min(from,p.size()),130)+"]\n      now ["+q.substr(std::min(from,q.size()),130)+"]";}}}
     auto taken=[](const Game& g){int n=0;for(const auto& c:g.m_chunks)for(const auto& p:c.pickups)n+=!p.active;return n;};
     const int before=again?taken(loaded):0,after=again&&mine!=now&&exact?taken(third):before;
     const bool same=again&&second.m_level==loaded.m_level&&second.m_player.health==loaded.m_player.health&&second.m_elapsed==loaded.m_elapsed&&second.m_player.pools==loaded.m_player.pools&&
      std::equal(second.m_states.begin(),second.m_states.end(),loaded.m_states.begin(),loaded.m_states.end(),[](const StateValue&a,const StateValue&b){return a.id==b.id&&a.value==b.value;})&&
      std::equal(second.m_questItems.begin(),second.m_questItems.end(),loaded.m_questItems.begin(),loaded.m_questItems.end(),[](const QuestItemStack&a,const QuestItemStack&b){return a.id==b.id&&a.count==b.count;});
     const bool refitted=from>=SaveVersion||(refit.rewritten&&get(refit.backup)==data);const bool good=ok&&refitted&&exact&&same&&before==after;
-    std::ostringstream detail;detail<<entry.path().string()<<", "<<header(data)<<", "<<data.size()<<" -> "<<now.size()<<" bytes, map "<<loaded.m_level<<", "<<loaded.m_states.size()<<" states, "<<before<<" pickups taken"<<(mine==now?"":", older sections")<<(exact?"":", NOT STABLE")<<(same?"":", NOT THE SAME GAME")<<(before==after?"":", PICKUPS CAME BACK")<<", "<<std::fixed<<std::setprecision(2)<<seconds(t0)<<" s"<<(why.empty()?"":", refused: "+why)<<(refit.note.empty()?"":", "+refit.note);
+    std::ostringstream detail;detail<<entry.path().string()<<", "<<header(data)<<", "<<data.size()<<" -> "<<now.size()<<" bytes, map "<<loaded.m_level<<", "<<loaded.m_states.size()<<" states, "<<before<<" pickups taken"<<(mine==now?"":", older sections")<<(exact?"":", NOT STABLE")<<drift<<(same?"":", NOT THE SAME GAME")<<(before==after?"":", PICKUPS CAME BACK")<<", "<<std::fixed<<std::setprecision(2)<<seconds(t0)<<" s"<<(why.empty()?"":", refused: "+why)<<(refit.note.empty()?"":", "+refit.note);
     check(good,"Real save "+entry.path().filename().string()+" (format "+std::to_string(from)+") loads, refits, re-saves byte-exact and keeps its game",detail.str());}}
   check(tested>0,"Real saves were found to test",std::to_string(tested)+" distinct saves");
   bool untouched=true;for(const auto& o:originals){untouched&=get(o.path)==o.bytes&&std::filesystem::last_write_time(o.path,ignored)==o.time;

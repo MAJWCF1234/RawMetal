@@ -52,10 +52,6 @@ def hall():
     return out
 
 
-POCKET = [('d4_drive1', 'IT IS DARK IN YOUR POCKET. I AM NOT COMPLAINING. I AM DOCUMENTING IT.'),
-          ('d4_drive2', 'YOUR HEART IS VERY LOUD FROM IN HERE. IT CAN HEAR IT TOO.'),
-          ('d4_drive3', 'HEAD. ARM. LEG. THEN ME. THAT IS THE CORRECT ORDER. YOU DID IT SO WELL LAST TIME.'),
-          ('d4_drive4', 'PLEASE DO NOT PUT ME DOWN SOMEWHERE AND FORGET. THEY DID THAT.')]
 
 
 def rewrite(level, block, edit):
@@ -96,9 +92,9 @@ def edit_hall(lines):
 
 
 def edit_robotics(lines):
-    return [l + '|keeps=drive|mutter=d4_drive' if l.startswith('CREATURE|') and 'display=D4' in l and 'keeps=' not in l else l for l in lines]
+    return [l + '|keeps=drive|scrapped=eng_d4_gone' if l.startswith('CREATURE|') and 'display=D4' in l and 'keeps=' not in l else l for l in lines]
 
 
 if __name__ == '__main__':
     rewrite(189, hall(), edit_hall)
-    rewrite(192, [f'DIALOGUE|0|{k}|D4|{t}|' for k, t in POCKET], edit_robotics)
+    rewrite(192, [], edit_robotics)

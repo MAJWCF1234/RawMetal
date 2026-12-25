@@ -809,7 +809,7 @@ def nightwing(s):
     s.box(117.4, 32.4, 118.8, 33.8, 0, .6, 'basalt')
     s.model('res_crystal_s', 118.1, 33.1, .6, .9, solid=0)
     _, ex, ey = s.local(116.6, 31.8)
-    s.event(m, 'mus_got_it', (ex, ey, ex + 2.3, ey + 2.4), ('MESSAGE', 'YOU REACHED THE CRYSTAL. NOW GET BACK.', 4))
+    s.event(m, 'mus_got_it', (ex, ey, ex + 2.3, ey + 2.4), ('TIP', 'That is the crystal. The guard is still between you and the door.', 6))
     s.terminal(97.6, 33.4, 0, 'START THE COURSE', 'THE GUARD WAKES. REACH THE CRYSTAL UNSEEN.', 'LOCKERS HIDE YOU. HE HITS SOFTLY.', 'mus_stealth', PI, 0)
     s.zone(96, 25, 119, 34.4, 'STEALTH / reach the crystal unseen', 'THE COURSE')
     s.sign(100.2, 38.62, 3.35, 3.2, .45, 'THE THEATRE', 'step in and take a seat', 0)

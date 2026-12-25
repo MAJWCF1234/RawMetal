@@ -264,7 +264,7 @@ bool Match::handleCoopEvent(int slot,unsigned type,wire::Reader& r){
  }
  if(type==ScriptFx){
   const ScriptAction a=readAction(r);if(r.bad||int(a.type)>int(ScriptAction::Type::ShowMessage))return true;
-  if(a.type==ScriptAction::Type::ShowMessage)g.showMessage(a.text,a.amount,a.voice);
+  if(a.type==ScriptAction::Type::ShowMessage){if(a.value==ScriptAction::Info)g.showInfo(a.text,a.amount);else g.showMessage(a.text,a.amount,a.voice);}
   else if(a.type!=ScriptAction::Type::SpawnEnemy&&a.type!=ScriptAction::Type::Checkpoint&&a.type!=ScriptAction::Type::EnterMainCampaign)g.executeScriptAction(a);
   return true;
  }

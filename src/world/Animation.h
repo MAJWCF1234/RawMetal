@@ -6,11 +6,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace retro {
+struct EntityTraits;
 // What a key moves. Values a..f by channel; every channel works with every rig that can show it.
 //   root   right, forward, up (metres from the spawn), turn, nose up, roll (degrees)
 //   head   turn, up, cock (degrees)                                   skinbot
@@ -56,6 +58,8 @@ inline bool readAnimRig(std::string_view text,AnimClip& c){
 struct AnimSpawn {
  std::string name,clip;Vec2 pos{};float z=0,yaw=0;      // yaw in radians, 0 east, a quarter turn south
  std::string state;int value=1;float radius=0,delay=0,life=0,scale=1;bool once=true,face=false;
+ std::shared_ptr<const EntityTraits> look;   // tint= and eyeshine=, as a CREATURE has them: the thing under the door is the thing in the vent
+ std::string by;    // by=NAME: that creature (its name= or display=) plays it itself, once it is here and on its feet. Its own body, its own missing arm.
  bool held=false;   // while=1: it stops the moment its state stops holding, and starts again when it does. Anything with a switch.
 };
 

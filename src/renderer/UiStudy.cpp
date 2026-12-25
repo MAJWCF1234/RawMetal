@@ -494,13 +494,13 @@ void SoftwareRenderer::drawStudyHudCard(const Game& game,float hud){
  uiBake(Bake_h_pin,0,0,hud);
  const auto& p=game.player();const char* zone=game.world().zoneName(p.pos,p.z);
  std::string place=zone?zone:game.world().custom()?game.world().customMapName():!game.world().campaign()?"ASHFALL / SURFACE":CampaignMapNames[game.level()];
- place=upper(place);while(place.size()>4&&uiTextWidth(place.c_str(),Impact,32,1)>338)place=place.substr(0,place.size()-4)+"...";
+ place=upper(place);int tall=32;while(tall>22&&uiTextWidth(place.c_str(),Impact,tall,1)>338)--tall;   // a long name is set smaller, and only then cut
+ while(place.size()>4&&uiTextWidth(place.c_str(),Impact,tall,1)>338)place=place.substr(0,place.size()-4)+"...";
  char chapter[32];if(game.world().custom())std::snprintf(chapter,sizeof chapter,"CUSTOM MAP");else if(!game.world().campaign())std::snprintf(chapter,sizeof chapter,"ASHFALL");else std::snprintf(chapter,sizeof chapter,"CHAPTER %d",campaignChunkLabel(game.level()).chapter);
  uiTextIn(97,39,19,chapter,rgb(248,190,115),Mono,16,hud,2);
- uiTextIn(99,67,32,place.c_str(),rgb(7,8,7),Impact,32,.68f*hud,1);uiTextIn(97,64,32,place.c_str(),rgb(223,215,188),Impact,32,hud,1);
+ uiTextIn(99,67,32,place.c_str(),rgb(7,8,7),Impact,tall,.68f*hud,1);uiTextIn(97,64,32,place.c_str(),rgb(223,215,188),Impact,tall,hud,1);
  int y=103;
- if(auto goal=game.activeObjectiveText();!goal.empty()&&!game.dead()&&!game.won()){std::string line(goal);while(line.size()>4&&uiTextWidth(line.c_str(),Tahoma,18)>400)line=line.substr(0,line.size()-4)+"...";uiTextIn(97,y,26,line.c_str(),rgb(211,203,182),Tahoma,18,hud);y+=30;}
- char b[64];std::snprintf(b,sizeof b,"%d CONTACTS REMAIN",game.enemiesRemaining());if(!game.enemies().empty()){uiTextIn(97,y,17,b,rgb(184,181,159),Mono,14,hud,1);y+=22;}
+ char b[64];std::snprintf(b,sizeof b,"%d CONTACTS REMAIN",game.enemiesRemaining());if(!game.enemies().empty()&&game.countsContacts()){uiTextIn(97,y,17,b,rgb(184,181,159),Mono,14,hud,1);y+=22;}
  if(game.world().hasLift()&&game.world().liftPhase()!=World::LiftPhase::Crashed){uiTextIn(97,y,17,upper(game.world().liftStatus()).c_str(),rgb(248,190,115),Mono,14,hud,1);y+=22;}
  if(game.audioMuted())uiTextIn(97,y,17,"AUDIO MUTED  [M]",rgb(184,181,159),Mono,14,1,1);else if(!game.musicEnabled())uiTextIn(97,y,17,"MUSIC OFF  [N]",rgb(184,181,159),Mono,14,1,1);
  endStudy(saved);
@@ -557,12 +557,40 @@ void SoftwareRenderer::drawStudyPrompt(int bottom,const char* message,std::uint3
  text=title(text);
  const int textW=std::min(900,uiTextWidth(text.c_str(),Tahoma,20)),kw=key.empty()?0:std::max(29,uiTextWidth(key.c_str(),Mono,15)+16)+12;
  const int w=textW+kw+52,h=39,x=800-w/2,y=bottom*5/2-h;
+ m_promptBoxes.push_back({x,y,w,h});
  for(int i=0;i<w;++i){const float u=float(i)/float(w-1),a=u<.12f?u/.12f:u>.88f?(1-u)/.12f:1.f;fill(x+i,y,1,h,rgb(2,8,9),.74f*a);}
  int tx=x+26;if(!key.empty()){uiKbd(tx,y+5,key.c_str(),true);tx+=kw;}
  uiTextIn(tx,y,h,text.c_str(),rgb(221,216,190),Tahoma,20);
  endStudy(saved);
 }
 
+// Info lines (InfoLines.cpp): the blue "i" and a line of small print, lower right, newest at the bottom. They keep off
+// whatever the prompts in the middle are saying this frame.
+void SoftwareRenderer::drawInfoLines(const Game& game){
+ if(game.infoLines().empty()||game.dead()||game.won())return;
+ const auto saved=beginStudy();const float s=m_ui;
+ // Rounded by distance, on the canvas's own pixels: at 1600 across, a stepped corner is all you would see.
+ auto round=[&](float x,float y,float w,float h,float r,std::uint32_t c,float a){
+  const float X=x*s,Y=y*s,W=w*s,H=h*s,R=std::min({r*s,W*.5f,H*.5f});
+  for(int py=int(Y)-1;py<=int(Y+H)+1;++py)for(int px=int(X)-1;px<=int(X+W)+1;++px){
+   const float qx=std::fabs(float(px)+.5f-X-W*.5f)-W*.5f+R,qy=std::fabs(float(py)+.5f-Y-H*.5f)-H*.5f+R;
+   const float d=std::hypot(std::max(qx,0.f),std::max(qy,0.f))+std::min(std::max(qx,qy),0.f)-R,cover=std::clamp(.5f-d,0.f,1.f);
+   if(cover>0&&px>=0&&py>=0&&px<canvasW()&&py<canvasH())blendCanvas(px,py,c,a*cover);}};
+ int foot=776;
+ for(auto line=game.infoLines().rbegin();line!=game.infoLines().rend();++line){
+  const float a=Game::infoAlpha(*line);const auto rows=studyWrap(game.padPrompt(line->text.c_str()),Mono,17,620,3);
+  int w=0;for(const auto& row:rows)w=std::max(w,uiTextWidth(row.c_str(),Mono,17));w+=66;
+  const int h=14+21*int(rows.size()),x=1572-w;int y=foot-h;
+  for(bool moved=true;moved;){moved=false;for(const auto& b:m_promptBoxes)if(x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]+4&&y+h+4>b[1]){y=b[1]-h-6;moved=true;}}
+  round(float(x),float(y),float(w),float(h),9,rgb(16,18,20),.72f*a);
+  const float ix=float(x)+21,iy=float(y)+float(h)*.5f;
+  round(ix-13,iy-13,26,26,13,rgb(226,233,240),a);round(ix-11.5f,iy-11.5f,23,23,11.5f,rgb(34,98,204),a);
+  round(ix-9.5f,iy-10.5f,19,10,5,rgb(120,168,240),.38f*a);   // the shine every one of these has had since 1995
+  round(ix-1.9f,iy-7.6f,3.8f,3.8f,1.9f,rgb(255,255,255),a);round(ix-1.7f,iy-2.2f,3.4f,9.6f,.6f,rgb(255,255,255),a);
+  int row=y+7;for(const auto& text:rows){uiTextIn(x+45,row,21,text.c_str(),rgb(236,236,230),Mono,17,a);row+=21;}
+  foot=y-6;}
+ endStudy(saved);
+}
 // Photo mode's keys along the foot of the picture, and the bars of a shot the map is showing. Nothing at all on the frame
 // that is being saved.
 void SoftwareRenderer::drawCameraCard(const Game& game){

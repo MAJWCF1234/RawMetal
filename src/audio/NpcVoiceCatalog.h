@@ -3,7 +3,7 @@
 namespace retro {
 enum class NpcVoiceCue {Patrol,Investigate,Alert,Hurt,Down,Retreat,AllyDown,Support,Deploy,Repair,Treat,Follow,Wait,Danger,Witness,CheckLockers,Found,GiveUp,Warn,Betrayed,Greet,Plead,Talk,LastGasp};
 struct NpcVoiceClip {int role; NpcVoiceCue cue; float seconds; int stance=0; int mood=0; const char* line="";};
-inline constexpr std::array<NpcVoiceClip,509> NpcVoiceClips={{
+inline constexpr std::array<NpcVoiceClip,505> NpcVoiceClips={{
  {1,NpcVoiceCue::Patrol,3.9259f,0,0,""},
  {1,NpcVoiceCue::Patrol,2.4785f,0,0,""},
  {1,NpcVoiceCue::Investigate,1.8380f,0,0,""},
@@ -508,10 +508,6 @@ inline constexpr std::array<NpcVoiceClip,509> NpcVoiceClips={{
  {14,NpcVoiceCue::Talk,7.2668f,0,0,"d4_crank_hold"},
  {14,NpcVoiceCue::Talk,4.8946f,0,0,"d4_crank_slip"},
  {14,NpcVoiceCue::Talk,7.1463f,0,0,"d4_crank_ran"},
- {14,NpcVoiceCue::Talk,4.6659f,0,0,"d4_drive1"},
- {14,NpcVoiceCue::Talk,4.8925f,0,0,"d4_drive2"},
- {14,NpcVoiceCue::Talk,8.9039f,0,0,"d4_drive3"},
- {14,NpcVoiceCue::Talk,4.6856f,0,0,"d4_drive4"},
  {10,NpcVoiceCue::Talk,3.7996f,0,0,"eng_loop_hey"},
 }};
 }

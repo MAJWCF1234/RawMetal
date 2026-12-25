@@ -82,8 +82,9 @@ bool spots(){
  auto r=std::make_unique<SoftwareRenderer>(W,H);if(!r->enableHardware()){o<<"FAIL no card\n";return false;}r->setEnvironmentInspection(true);
  std::string text;int n=0;std::unique_ptr<Game> kept;while(std::getline(in,text)){std::istringstream s(text);std::string name,word;int level=0;float x=0,y=0,z=0,yaw=0,pitch=0;if(!(s>>name>>level>>x>>y>>z>>yaw>>pitch))continue;
   // One game for as long as the lines stay on one map: what an earlier line set stays set.
+  const bool follow=kept&&name[0]=='+';if(follow&&kept->level()!=level)LabAccess::loadLevel(*kept,level);   // a name with a + in front walks there from the line above
   const bool fresh=!kept||kept->level()!=level;if(fresh){kept=std::make_unique<Game>();kept->setDeveloperMode(true);LabAccess::setGod(*kept,true);LabAccess::loadLevel(*kept,level);}Game& g=*kept;float at=-1,run=.1f;
-  while(s>>word){const auto e=word.find('=');const float v=std::stof(word.substr(e+1));const auto k=word.substr(0,e);if(k=="hunter")at=v;else if(k=="play")r->setEnvironmentInspection(v==0);else if(k=="run")run=v;else g.setState(stateId(k),int(v));}
+  while(s>>word){const auto e=word.find('=');const float v=std::stof(word.substr(e+1));const auto k=word.substr(0,e);if(k=="hunter")at=v;else if(k=="play")r->setEnvironmentInspection(v==0);else if(k=="run")run=v;else if(k=="view")SoftwareRenderer::setDetailLayer(int(v));else g.setState(stateId(k),int(v));}
   // (z is where the eye is, not the feet. Half a day of looking at the outside of a duct went into this comment.)
   auto aim=[&]{LabAccess::setCamera(g,{x,y},z-LabAccess::player(g).eye,yaw*kPi/180,pitch*kPi/180*140);};aim();LabAccess::streaming(g);
   for(float t=0;t<run;t+=Dt)g.update({},Dt);

@@ -37,9 +37,9 @@ bool Game::ledgeAt(Vec2 dir,float arm,float low,float high,float skip,Ledge& out
  auto topOf=[&](Vec2 at,float most,bool& loose){const float fixed=groundHeight(at,most),prop=looseTop(at,most,.2f);loose=prop>fixed+.02f;return std::max(fixed,prop);};
  // The highest top that has air over it. A shelf with another shelf over it is why this is a loop.
  float top=0;int fit=-1;bool loose=false;
- for(float most=high;most>=low&&fit<0;){top=topOf(q,most,loose);if(top<low)return false;
+ for(float most=high;most>=low&&fit<0;){top=topOf(q,most,loose);if(top<low||top>most+.04f)return false;   // (the next map's floor answers from over her head too, and used to be asked for ever)
   for(int f=2;f>=0&&fit<0;--f)if(hullFits(q,top+.005f,hullOf(f)))fit=f;
-  most=top-.05f;}
+  most=std::min(top,most)-.05f;}
  if(fit<0)return false;
  // Room to go up in, this side of it. A wall with a coping on it is wider at the top than where she is leaning, so she may
  // have to hang back a hand's width to get past the lip; every wall anybody bothered to finish has one.

@@ -15,6 +15,7 @@ Top right of the HUD. `src/renderer/Minimap.cpp`, `src/renderer/MinimapCache.h`.
 - **Scale:** 4 pixels a metre indoors, 2 on an outdoor map.
 - **Settings:** GAMEPLAY > MINIMAP (off, normal, large) and MINIMAP TURNS WITH YOU (off keeps north up). Saved as `minimap SIZE TURNS`.
 - The headset draws no minimap.
+- A map with a CHASE on it draws none either.
 
 Check it with `--minimap-cache-test`, and look at it with `--map-shots=LIST --play-size`, which draws the HUD at the size the game is
 played at.

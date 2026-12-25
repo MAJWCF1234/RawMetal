@@ -549,9 +549,10 @@ void Match::sendCreatures(){
   do{wire::Writer w;w.u8(Creatures).u32(millis(m_clock)).u8(unsigned(level)).u16(unsigned(std::min<size_t>(list.size(),1024)));const size_t countAt=w.b.size();w.u16(0);unsigned n=0;
   for(;at<alive.size()&&n<50;++at,++n){const auto& e=list[size_t(alive[at])];const auto& t=creatureTraits(e.kind);
    w.u16(unsigned(alive[at])).u8(unsigned(e.kind)).q16(e.pos.x,256).q16(e.pos.y,256).q16(e.z,256).u8(unsigned(std::lround((e.heading/kTwoPi-std::floor(e.heading/kTwoPi))*256))&255u)
-    .u8((e.alive?1u:0u)|(e.moving?2u:0u)|(unsigned(std::clamp(e.surfaceMode,0,3))<<2)|(e.rise>=HollowedRise?16u:0u)).u8(unsigned(std::lround(std::fmod(std::fabs(e.gait),kTwoPi)/kTwoPi*255)))
+    .u8((e.alive?1u:0u)|(e.moving?2u:0u)|(unsigned(std::clamp(e.surfaceMode,0,3))<<2)|(e.rise>=HollowedRise?16u:0u)|(e.originLevel>=0&&e.originLevel!=level?32u:0u)).u8(unsigned(std::lround(std::fmod(std::fabs(e.gait),kTwoPi)/kTwoPi*255)))
     .unit8(t.windup>0?e.windup/t.windup:0).unit8(e.strike).unit8(e.painFlash).u16(unsigned(std::clamp(int(std::ceil(e.hp)),0,65535)))
-    .u8(unsigned(std::clamp(int(e.deathTime*10),0,255))).u8(unsigned(e.stalkMode)).u8(unsigned(std::clamp(int(e.stalkTimer*50),0,255)));}
+    .u8(unsigned(std::clamp(int(e.deathTime*10),0,255))).u8(unsigned(e.stalkMode)).u8(unsigned(std::clamp(int(e.stalkTimer*50),0,255)));
+   if(e.originLevel>=0&&e.originLevel!=level)w.u16(unsigned(e.originLevel)).q16(e.originHome.x,256).q16(e.originHome.y,256);}   // walked here from another map, and its paint is in that map's file
   w.b[countAt]=std::uint8_t(n&255);w.b[countAt+1]=std::uint8_t(n>>8);for(int i:recipients)send(m_slots[size_t(i)].peer,State,w,false);
   }while(at<alive.size());
  }
@@ -816,11 +817,12 @@ void Match::handleState(const Packet& p){
   for(int k=0;k<count;++k){
    const int index=int(r.u16());const auto kind=CreatureKind(r.u8());Vec2 pos;pos.x=r.q16(256);pos.y=r.q16(256);const float z=r.q16(256);const float heading=float(r.u8())/256.f*kTwoPi;
    const unsigned flags=r.u8();const float gait=float(r.u8())/255.f*kTwoPi;const float windup=r.unit8(),strike=r.unit8(),pain=r.unit8();const float hp=float(r.u16());
-   const float deathTime=float(r.u8())/10.f;const int stalk=int(r.u8());const float stalkTimer=float(r.u8())/50.f;
+   const float deathTime=float(r.u8())/10.f;const int stalk=int(r.u8());const float stalkTimer=float(r.u8())/50.f;int from=-1;Vec2 born{};if(flags&32){from=int(r.u16());born.x=r.q16(256);born.y=r.q16(256);}
    if(r.bad||index>=1024||int(kind)>=CreatureKindCount)break;
    if(size_t(index)>=list.size())list.resize(size_t(index)+1);
    auto& e=list[size_t(index)];const auto& t=creatureTraits(kind);
    if(e.kind!=kind||(e.visualClip<0&&e.home.x==0&&e.home.y==0)){e=Enemy{};e.kind=kind;e.hp=e.maxHp=std::max(hp,1.f);e.pos=e.home=pos;e.z=z;e.heading=heading;}
+   if(from>=0&&from<g.chunkCount()&&!e.traits)if(const auto* map=g.chunkWorld(from).mapData())for(const auto& spawn:map->creatureSpawns)if(spawn.kind==kind&&lengthSq(spawn.position-born)<.01f){e.traits=spawn.traits;e.originLevel=from;e.originHome=born;break;}
    const bool wasAlive=e.alive;
    if(here){if(m_creatureTargets.size()<=size_t(index))m_creatureTargets.resize(size_t(index)+1);m_creatureTargets[size_t(index)]={true,pos,z,heading};
     if(std::hypot(e.pos.x-pos.x,e.pos.y-pos.y)>3.f){e.pos=pos;e.z=z;e.heading=heading;}}

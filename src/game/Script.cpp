@@ -30,9 +30,13 @@ std::string_view Game::activeObjectiveText()const{
  // A campaign chunk written in the custom map format (the Security Office)
  // names its own objectives.
  if(!m_customCampaign&&m_world.m_mapData)for(const auto&label:m_world.m_mapData->objectiveTexts)if(objective(label.id)==ObjectiveStatus::Active)return label.text;
+ // Nothing here? Then it is still whatever you were last told, wherever that was. It used to be forgotten in the doorway, and
+ // Engineering kept a copy of all its goals in every one of its rooms to get round that.
+ if(!m_customCampaign)for(auto o=m_objectives.rbegin();o!=m_objectives.rend();++o)if(o->value==int(ObjectiveStatus::Active))
+  for(const auto&chunk:m_chunks)if(const auto&map=chunk.world.m_mapData)for(const auto&label:map->objectiveTexts)if(label.id==o->id)return label.text;
  return {};
 }
-void Game::setObjective(StateId id,ObjectiveStatus status){if(!id)return;int value=int(status),index=findValue(m_objectives,id);if(index<0){if(status!=ObjectiveStatus::Hidden)m_objectives.push_back({id,value});}else if(status==ObjectiveStatus::Hidden)m_objectives.erase(m_objectives.begin()+index);else m_objectives[size_t(index)].value=value;}
+void Game::setObjective(StateId id,ObjectiveStatus status){if(!id)return;int value=int(status),index=findValue(m_objectives,id);if(index<0){if(status!=ObjectiveStatus::Hidden)m_objectives.push_back({id,value});}else if(status==ObjectiveStatus::Hidden)m_objectives.erase(m_objectives.begin()+index);else{m_objectives[size_t(index)].value=value;if(status==ObjectiveStatus::Active)std::rotate(m_objectives.begin()+index,m_objectives.begin()+index+1,m_objectives.end());}}   // the last one told is the last one in the list
 int Game::questItemCount(StateId id)const{int index=findValue(m_questItems,id);return index<0?0:m_questItems[size_t(index)].count;}
 bool Game::hasQuestItem(StateId id,int count)const{return count>0&&questItemCount(id)>=count;}
 void Game::giveQuestItem(StateId id,int count){if(!id||count<=0)return;int index=findValue(m_questItems,id);if(index<0)m_questItems.push_back({id,std::min(99,count)});else m_questItems[size_t(index)].count=std::min(99,m_questItems[size_t(index)].count+count);}
@@ -142,7 +146,7 @@ void Game::executeScriptAction(const ScriptAction& action){
     else text+=action.text[i++];
    }
    {ScriptAction shown=action;shown.text=text;m_scriptFx.push_back({-1,std::move(shown)});}
-   showMessage(std::move(text),action.amount,action.voice);break;
+   if(action.value==ScriptAction::Info)showInfo(std::move(text),action.amount);else showMessage(std::move(text),action.amount,action.voice);break;
   }
  }
 }

@@ -150,6 +150,7 @@ add_executable(RawMetal WIN32
     game/Console.cpp
     game/Summon.cpp
     game/Followers.cpp
+    game/InfoLines.cpp
     game/Streaming.cpp
     game/ForeignChunks.cpp
     game/Elevators.cpp

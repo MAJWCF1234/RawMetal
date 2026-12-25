@@ -658,7 +658,7 @@ void Game::updateFrame(const InputState& input, float dt) {
      else m_pickupNotice="NO FLASHLIGHT";
      m_pickupNoticeTime=1.25f;
     }
-    m_pickupNoticeTime=std::max(0.f,m_pickupNoticeTime-std::min(dt,.05f));
+    m_pickupNoticeTime=std::max(0.f,m_pickupNoticeTime-std::min(dt,.05f));updateInfoLines(dt);
     // Entering a major area for the first time on this save: its title card and sting.
     // Shut in a locker, on the way in or out, and for a second and a half of
     // the player's own control after, the card waits, hidden, to fade in from

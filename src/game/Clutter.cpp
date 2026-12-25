@@ -552,7 +552,8 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
  for(int index=0;index<initialCount;++index){if(index==held||list[index].riding)continue;auto&c=list[index];
   if(c.broken||c.pinned||dormantEntity(c.z))continue;
   if(c.model>=0){auto e=c.extent();auto delta=c.pos-(m_player.pos-shift);
-   bool pushing=c.mass()>=8&&std::fabs(delta.x)<e[0]+.27f&&std::fabs(delta.y)<e[1]+.27f&&c.z<m_player.z+m_player.hullHeight()&&c.z+c.height()-softGive(c)>m_player.z&&(m_velocity.x*m_velocity.x+m_velocity.y*m_velocity.y>.001f||m_propPushAttempt);
+   const bool walkedOver=underfoot(c,m_player.z);
+   bool pushing=!walkedOver&&c.mass()>=8&&std::fabs(delta.x)<e[0]+.27f&&std::fabs(delta.y)<e[1]+.27f&&c.z<m_player.z+m_player.hullHeight()&&c.z+c.height()-softGive(c)>m_player.z&&(m_velocity.x*m_velocity.x+m_velocity.y*m_velocity.y>.001f||m_propPushAttempt);
    // Vectra: a container the player is closing on is marked as shoved a step before he meets it, so
    // what is in it rides from the first touch (Containers.h).
    if(rigidCore&&std::fabs(delta.x)<e[0]+.35f&&std::fabs(delta.y)<e[1]+.35f&&c.z<m_player.z+m_player.hullHeight()&&c.z+c.height()>m_player.z&&dot(m_velocity,delta)>0)c.blockedTime=std::max(c.blockedTime,.25f);
@@ -569,7 +570,7 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
    // (Vectra has the player in its solver as a body of his own: it pushes, and is held, by contact.
    // Only a light prop he pins head-on against a wall, where contact has no side to choose, is still set
    // aside as before.)
-   if(nx>0&&ny>0&&c.z<m_player.z+m_player.hullHeight()&&c.z+c.height()-softGive(c)>m_player.z){Vec2 n=nx<ny?Vec2{delta.x<0?-1.f:1.f,0}:Vec2{0,delta.y<0?-1.f:1.f};if(c.mass()<8||dot(c.velocity,n)>=-.05f){auto next=c.pos+n*(std::min(nx,ny)+.001f);auto fit=[&](Vec2 p){return sweepFits(c,c.pos,p,c.z,c.height());};
+   if(!walkedOver&&nx>0&&ny>0&&c.z<m_player.z+m_player.hullHeight()&&c.z+c.height()-softGive(c)>m_player.z){Vec2 n=nx<ny?Vec2{delta.x<0?-1.f:1.f,0}:Vec2{0,delta.y<0?-1.f:1.f};if(c.mass()<8||dot(c.velocity,n)>=-.05f){auto next=c.pos+n*(std::min(nx,ny)+.001f);auto fit=[&](Vec2 p){return sweepFits(c,c.pos,p,c.z,c.height());};
     // (A heavy prop he has leant on half a second yields, as it always has: Movement lets him through and it is
     // set out of his hull, with the old push's speed, below.)
     if(rigidCore&&c.model>=0&&((c.mass()>=8&&c.blockedTime<.5f)||(c.mass()<8&&c.z+c.height()>m_player.z+.25f)))goto rigidPush;
@@ -587,7 +588,7 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
   }else if(length(m_velocity)>.5f&&length(c.pos-(m_player.pos-shift))<.24f+c.footprint()*.5f&&c.z<m_player.z+1&&c.z+c.height()>m_player.z){c.velocity=m_velocity*.7f;c.pitchSpeed=5;c.rollSpeed=2;c.sleeping=false;c.restTime=0;}
   if(c.model>=0){auto probe=c.pos+shift;const auto&under=physicalWorld(probe);if(probe.x<0||probe.x>=24||probe.y<0||probe.y>=24||!chunkResident(under.level())){c.sleeping=true;c.restTime=-1;continue;}if(c.restTime<0){c.sleeping=false;c.restTime=0;}}
   if(c.model>=0){auto e=c.extent();
-   auto kick=[&](Vec2 actor,float z,float height,Vec2 velocity,int owner,float reach=.22f){auto delta=c.pos-actor;float nx=e[0]+reach-std::fabs(delta.x),ny=e[1]+reach-std::fabs(delta.y);if(nx<=0||ny<=0||c.z>=z+height||c.z+c.height()<=z||lengthSq(velocity)<.001f||(softGive(c)>0&&c.height()<.3f))return;Vec2 n=nx<ny?Vec2{delta.x<0?-1.f:1.f,0}:Vec2{0,delta.y<0?-1.f:1.f};
+   auto kick=[&](Vec2 actor,float z,float height,Vec2 velocity,int owner,float reach=.22f){auto delta=c.pos-actor;float nx=e[0]+reach-std::fabs(delta.x),ny=e[1]+reach-std::fabs(delta.y);if(nx<=0||ny<=0||c.z>=z+height||c.z+c.height()<=z||lengthSq(velocity)<.001f||(softGive(c)>0&&c.height()<.3f)||underfoot(c,z))return;Vec2 n=nx<ny?Vec2{delta.x<0?-1.f:1.f,0}:Vec2{0,delta.y<0?-1.f:1.f};
     // An approaching heavy prop reaches the body solver before a walking pose can kick it away.
     if(c.mass()>=8&&dot(c.velocity,n)<-.05f)return;
     float speed=std::max(.25f,dot(velocity,n)*std::min(1.f,4/c.mass()));c.velocity+=n*std::max(0.f,speed-dot(c.velocity,n));c.soundOwner=owner;c.sleeping=false;c.restTime=0;};

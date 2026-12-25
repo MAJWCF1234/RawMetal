@@ -357,6 +357,7 @@ void Game::updateEnemies(float dt){
   const float senseHeight=e.babyHuntsman?.7f*e.scale:.7f;
   if(dormantEntity(e.z))continue;
   struct Animate {Enemy&e;float time,dt;~Animate(){advanceCreatureAnimation(e,time,dt);}} animate{e,m_elapsed,dt};
+  if(e.staged>0){e.staged-=dt;continue;}   // an ANIM has him, and what he thinks about it does not come into it
   if(e.alive&&!m_aiOff&&!e.frozen&&chaseUpdate(e,dt))continue;   // on rails: nothing below here is any of its business
   // An authored spawn/saved foot starts at the centre's terrain height. Seat
   // its complete footprint on a legal step before testing movement, otherwise
@@ -1015,7 +1016,7 @@ void Game::migrateEnemiesAcrossChunks(){
  auto sourceOrigin=chunkOffset(m_level);
  for(auto it=m_enemies.begin();it!=m_enemies.end();){
   if(it->pos.x>=0&&it->pos.x<World::Width&&it->pos.y>=0&&it->pos.y<World::Height){++it;continue;}
-  if(it->arrive>0||(!open&&!follows(*it))){++it;continue;}
+  if(it->staged>0||it->arrive>0||(!open&&!follows(*it))){++it;continue;}
   Vec2 global=it->pos+sourceOrigin;int target=m_level;
   for(int level=0;level<chunkCount();++level){auto origin=chunkOffset(level);
    if(global.x>=origin.x&&global.x<origin.x+World::Width&&global.y>=origin.y&&global.y<origin.y+World::Height){target=level;break;}

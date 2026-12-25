@@ -12,6 +12,10 @@ namespace {
 constexpr float Reach=1.12f,Grab=.95f,Contact=.4f,Rest=.45f;   // metres its arm gets ahead of it; seconds of a grab, when the hand closes, and before the next
 constexpr float Snag=.55f;                                     // seconds a wound stops it for, the first time
 }
+// "1 CONTACTS REMAIN", in an empty duct, before anything has happened. Thanks. A map with a CHASE in it does not keep score.
+// Nor does one where the only thing alive is the robot who is helping you. "PURGED 00 / 01", it said, about him.
+bool Game::countsContacts()const{return m_world.chases().empty()&&contactsMet()>0;}
+int Game::contactsMet()const{int n=0;for(const auto& e:m_enemies)n+=!e.companion()&&e.deathTime<Enemy::Scrapped;return n;}
 int Game::chaseOf(int level,const Enemy& e)const{
  const auto& all=chunkWorld(level).chases();if(all.empty()||!e.traits||e.traits->name.empty())return -1;
  for(size_t i=0;i<all.size();++i)if(all[i].path.size()>1&&all[i].creature==e.traits->name&&state(all[i].state)&&!(all[i].done&&state(all[i].done)))return int(i);

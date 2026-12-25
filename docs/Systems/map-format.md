@@ -413,9 +413,11 @@ Tile rows, layer names and terminal text are views into the map record a `World`
 ## Companions in scripts (SEND, @follower:)
 
 - `SCRIPT_ACTION|map|event|SEND|WHO|x|y|z|yaw|STATE` walks the companion called WHO (its `display=`) to the spot and keeps it there (`z` is absolute, -999 for the floor it is on). `STATE` is 1 while it stands there, 0 as soon as it is called away or wrecked.
-- `SCRIPT_REQUIRE|map|event|@follower:WHO|=|1` is true while it is on its feet on this map. Without it a SEND to nobody is simply lost.
+- `SCRIPT_REQUIRE|map|event|@follower:WHO|=|1` is true while it is on its feet on this map. Without it a SEND to nobody is simply lost. The event's box still counts: the player has to be standing in it.
 - Its `orders=` state reads 4 while a script has posted it. Set that state to 1 to let it follow again. The player's own menu does the same, which is how you call it off.
-- `CREATURE ... keeps=drive|mutter=d4_drive`: wrecked, that part stays with the player (state `kept_drive`) and speaks the DIALOGUE nodes `d4_drive1`, `d4_drive2`... It can be heard. It goes back in last, by itself, when the player stands at the rebuilt body.
+- `CREATURE ... keeps=drive`: wrecked, that part stays with the player (state `kept_drive`). It says nothing. It goes back in last, by itself, when the player stands at a rebuilt body, his own or any other with the same `keeps=`, on any map.
+- `CREATURE ... scrapped=STATE`: when STATE is set he is destroyed for good. The parts that were on him come off where he is and stay there, the body goes, and only what `keeps=` names is left to you. A part whose own state goes back to 0 comes off by itself, so an ANIM can take him apart one piece at a time.
+- `ANIM_SPAWN ... by=D4`: the companion called D4 plays it himself instead of a stand-in. It waits until he is there, takes him from where he stands, and leaves him where it ends. `SEND` fetches him from another map first.
 - The generator start in 189 is built from these (`tools/campaign/engineering_generator.py`), the lab tube is `d4-crank`.
 
 ## Scares in Engineering
@@ -438,6 +440,14 @@ The scares of Engineering have a tube, `ch2-scares`: it walks into each, takes a
 
 `prompt=START THE PUMP` replaces OPERATE LOCAL CONTROL after the use key, until the terminal has been used.
 
+## Info lines: the blue i (SCRIPT_ACTION TIP, TERMINAL info=)
+
+`SCRIPT_ACTION|map|event|TIP|text|seconds` shows a small line at the lower right for 1 to 20 seconds, up to 120 characters. Three can be up at once; saying the same one again only starts its clock over. `{state_name}` works in it.
+
+`info=It turns over on air. The fuel rail is dry.` on a `TERMINAL` with a `requireState` is the line you get for trying it too early. It replaces nothing on the wall.
+
+Write what she wants or what she notices. Never write how it is done, which key it is, or what comes next. A plate names the machine and what it feeds; the way on is shown with light, sound, cables and things that happen. `tools/campaign/no_meta_signs.py` (Chapter 2) and `chapter1_signs.py` hold the plates to that.
+
 ## Multiplayer (MULTIPLAYER, SPAWN)
 `MULTIPLAYER|deathmatch=1|coop=1|dmmap=-1|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0` and `SPAWN|map=0|x=12.5|y=4|z=0|yaw=90|team=0` are the first records made of named fields alone (no positional fields; the map is `map=`). They need `FORMAT|2`, are campaign-wide (kept on map 0, written back under CAMPAIGN as read) and arrive as `CustomCampaign::multiplayer`. Ranges and meaning: docs/Systems/multiplayer.md "Maps". The Builder reads a SPAWN as the positional fields `map|x|y|z|turn|team` (NativeDocument `namedOnlyKeys`) so its tools work on it as on any record, and writes it back as named fields.
 
@@ -459,6 +469,9 @@ The scares of Engineering have a tube, `ch2-scares`: it walks into each, takes a
 - `slow` (1.42) and `fast` (3.4), metres a second: `slow` within `near` (2.4 m) of them, `fast` beyond `far` (8 m), in between in between. A crouched player does 1.65, so keeping moving is always enough and stopping never is.
 - `hurts` (45): one grab, a metre out in front of it. Shots do not kill it; they stop it for a moment, less each time.
 - It ends when `done` is set or it reaches the last bend (which sets `done`). `ends=breaks` kills it there, `ends=stops` (the default) lets it go.
+- A map with a CHASE on it shows no minimap and no contact counters: both told you where the thing was.
+- Gunfire slows it, less each time. Nothing kills it before the end of the line.
+- `ANIM_SPAWN` takes `tint=r,g,b` and `eyeshine=RRGGBB`, so an authored glimpse of the creature (or a wrecked model) can wear the same paint.
 - z is absolute, so the line can go down a shaft. Corners are rounded over a body's length. A CHASE_POINT whose CHASE is gone is ignored.
 - Its hands are planted, not played: `renderer/Handholds.cpp` samples the crawl clip for where each hand and knee comes down, finds the floor or wall there, and holds it until the next stride.
 - Three fields go with it, and work anywhere: LIGHT `rides=` a creature (it is on its head and shines where it faces), LIGHT `casts=1` (moving things throw shadows from it), FIXTURE `hollow=1` (the inside is lit by what gets in, not by the room around it).

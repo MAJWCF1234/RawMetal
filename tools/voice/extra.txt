@@ -37,8 +37,4 @@ d4_crank_go|14|YMMNvweRQDxdO49d23hj|[pleasant, corporate] The starting crank is 
 d4_crank_hold|14|YMMNvweRQDxdO49d23hj|[strained, polite] I am holding it. Please throw all three starters. [sinister] It is trying to hold me back.
 d4_crank_slip|14|YMMNvweRQDxdO49d23hj|[calm, managerial] It slipped. That is in the report as your mistake. [short pause] [encouraging] Again.
 d4_crank_ran|14|YMMNvweRQDxdO49d23hj|[bright, proud] It is running! Our performance was satisfactory. [sinister] Everyone down here heard our performance.
-d4_drive1|14|YMMNvweRQDxdO49d23hj|[faint, small, polite] It is dark in your pocket. I am not complaining. I am documenting it.
-d4_drive2|14|YMMNvweRQDxdO49d23hj|[whispering, warm] Your heart is very loud from in here. [sinister] It can hear it too.
-d4_drive3|14|YMMNvweRQDxdO49d23hj|[quiet, hopeful] Head. Arm. Leg. Then me. That is the correct order. You did it so well last time.
-d4_drive4|14|YMMNvweRQDxdO49d23hj|[small, sincere] Please do not put me down somewhere and forget. [short pause] They did that.
 eng_loop_hey|10|bIHbv24MWmeRgasZH58o|[casual, calling out across a room] Hey, you there? [pause] I'm on the catwalk. [short pause] [friendly] Hey.

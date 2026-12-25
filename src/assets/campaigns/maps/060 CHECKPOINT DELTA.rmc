@@ -377,4 +377,10 @@ FIXTURE|0|220|2.5|12.5|0|0.5|0.5|0.01|0|0
 FIXTURE|0|220|12.5|12.5|0|0.5|0.5|0.01|0|0
 # DRESSING end
 # BOARD CONTRAST: cold overhead lamps doubled (tools/campaign/board_contrast.py)
+# INFO_LINES begin
+OBJECTIVE_TEXT|0|c1_obj_delta|Delta opens for the security chief and nobody else.
+SCRIPT_EVENT|0|c1_obj_delta_seen|8.5|18|15.5|23.5|-100|100||1|0
+SCRIPT_REQUIRE|0|c1_obj_delta_seen|delta_override|=|0
+SCRIPT_ACTION|0|c1_obj_delta_seen|OBJECTIVE|c1_obj_delta|1
+# INFO_LINES end
 --- CUSTOM_CAMPAIGN_DATA_END ---

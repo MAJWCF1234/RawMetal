@@ -457,12 +457,12 @@ SCRIPT_EVENT|0|dr_fin_arrive|8.6|18.2|16.4|21.3|-100|100|dr_fin_sealed|1|1
 SCRIPT_ACTION|0|dr_fin_arrive|STATE|dr_fin_radio|1
 SCRIPT_EVENT|0|dr_fin_end|0|0|24|24|-100|100|dr_fin_done|1|0
 SCRIPT_ACTION|0|dr_fin_end|RAW|7||0|0|0|0|0|-999|0.7|119|
-SCRIPT_ACTION|0|dr_fin_end|MESSAGE|THE MINE HEAD IS SEALED / THERE IS ANOTHER WAY DOWN, THROUGH ENGINEERING|9
+SCRIPT_ACTION|0|dr_fin_end|TIP|The mine head is sealed.|6
 SCRIPT_ACTION|0|dr_fin_end|CHECKPOINT
 SCRIPT_EVENT|0|dr_ext_arrive|9|1|15|3.2|-100|100||1|0
 SCRIPT_ACTION|0|dr_ext_arrive|CHECKPOINT
 # ROUTE begin (tools/campaign/chapter2_route.py)
-OBJECTIVE_TEXT|0|dr_obj_engineering|THE MINE GATE IS DOWN, SO THE LOCK ON ENGINEERING LETS GO. THERE IS A WAY DOWN THROUGH THERE.
+OBJECTIVE_TEXT|0|dr_obj_engineering|The mine gate is down. There has to be another way.
 SCRIPT_EVENT|0|dr_fin_way_on|0|0|24|24|-100|100|dr_fin_done|1|0
 SCRIPT_ACTION|0|dr_fin_way_on|OBJECTIVE|dr_obj_engineering|1
 # ROUTE end

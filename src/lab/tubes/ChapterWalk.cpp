@@ -22,20 +22,22 @@
 namespace retro::lab {
 namespace {
 bool walk(int first,int last,const char* name){
- std::ofstream o(std::string(name)+".txt");std::vector<int> rooms;for(int i=67;i<=109;++i)rooms.push_back(i);for(int i=180;i<=204;++i)rooms.push_back(i);
+ std::ofstream o(std::string(name)+".txt");std::vector<int> rooms;for(int i=first>=68?67:0;i<=109;++i)rooms.push_back(i);for(int i=180;i<=204;++i)rooms.push_back(i);
  int walks=0,good=0,none=0,shut=0;float metres=0;std::set<std::string> locks;
- for(int level:rooms){if(level<first||level>last||level==67)continue;
+ for(int level:rooms){if(level<first||level>last||(level==67&&first>=68))continue;
   Game scout;scout.setDeveloperMode(true);LabAccess::loadLevel(scout,level);auto ways=waysOut(scout,level,rooms);
   // The walk is about the floor, not the plot: a door that only opens a crack (the blast door) still has to let a body through,
   // and a door that follows a story state (the control-room seal) must not slam shut behind the walker.
   auto through=[](World& w){auto doors=w.doors();for(auto& d:doors){d.maxOpen=1;d.follow=false;}w.restoreDoors(doors);};
   World& plan=LabAccess::world(scout);through(plan);for(int i=0;i<int(plan.doors().size());++i)plan.openDoor(i);plan.updateDoors(4);
   // A roof and the dirt under a floor both look like somewhere to stand, right at the line. Nobody gets far on either.
-  std::vector<Flood> grounds;for(size_t i=0;i<ways.size();){auto f=flood(scout,plan,ways[i].in,ways[i].z);if(f.seen.size()<40)ways.erase(ways.begin()+ptrdiff_t(i));else grounds.push_back(std::move(f)),++i;}
-  if(ways.empty()){o<<"FAIL "<<level<<" has no way in\n";++walks;continue;}
+  std::vector<Flood> grounds;for(size_t i=0;i<ways.size();){auto f=flood(scout,plan,ways[i].in,ways[i].z,{},true);if(f.seen.size()<40)ways.erase(ways.begin()+ptrdiff_t(i));else grounds.push_back(std::move(f)),++i;}
+  if(ways.empty()){o<<"FAIL "<<level<<" has no way in\n";++walks;++shut;continue;}
   o<<"# "<<level<<": "<<ways.size()<<" ways";for(const auto& w:ways)o<<' '<<w.side<<w.other<<"@"<<n1(w.in.x)<<','<<n1(w.in.y)<<','<<n1(w.z);o<<'\n';
   // Two gaps to the same neighbour at most, the widest: a border with pillars in it is not six ways out.
-  {std::vector<int> order;for(int i=0;i<int(ways.size());++i)order.push_back(i);std::sort(order.begin(),order.end(),[&](int a,int b){return ways[size_t(a)].width>ways[size_t(b)].width;});std::map<int,int> had;
+  // The ones that lead somewhere else first: the floor of the reactor shaft is the widest border on the map, and it leads nowhere.
+  {std::vector<int> order;for(int i=0;i<int(ways.size());++i)order.push_back(i);std::vector<int> leads(ways.size(),0);for(size_t i=0;i<ways.size();++i)for(size_t k=0;k<ways.size();++k)leads[i]+=i!=k&&ways[k].other!=ways[i].other&&!route(grounds[i],ways[k]).empty();
+   std::stable_sort(order.begin(),order.end(),[&](int a,int b){const bool x=leads[size_t(a)]>0,y=leads[size_t(b)]>0;return x!=y?x:ways[size_t(a)].width>ways[size_t(b)].width;});std::map<int,int> had;
    std::vector<Way> w2;std::vector<Flood> g2;for(int i:order)if(had[ways[size_t(i)].other]++<2)w2.push_back(ways[size_t(i)]),g2.push_back(std::move(grounds[size_t(i)]));ways=std::move(w2);grounds=std::move(g2);}
   std::vector<std::pair<int,int>> pairs;for(int i=1;i<int(ways.size());++i)pairs.push_back({0,i}),pairs.push_back({i,0});if(ways.size()==1)pairs.push_back({0,0});
   auto& floods=grounds;std::map<std::pair<int,int>,std::pair<bool,std::string>> between;
@@ -64,7 +66,7 @@ bool walk(int first,int last,const char* name){
     if(wedged>1.5f&&turned<5&&g->level()==level&&at+2<steps.size()){shut.insert(keyOf(steps[at]));if(at+3<steps.size())shut.insert(keyOf(steps[at+1]));++turned;wedged=stuck=0;
      // Behind an open door, usually: the plan does not see the leaf. Not this square either, then, and back out the way you came in.
      shut.insert(keyOf({me,p.z,false}));for(int back=0;back<4&&trail.size()>1;++back){trail.pop_back();for(int i=0;i<20;++i){const Vec2 b=trail.back()-(p.pos+g->chunkOffset(g->level())-zero);if(length(b)<.15f)break;p.angle=std::atan2(b.y,b.x);InputState k{};k.forward=true;g->update(k,Dt);t+=Dt;}}
-     if(auto again=route(flood(scout,plan,p.pos+g->chunkOffset(g->level())-zero,p.z,shut),to);!again.empty()){steps=std::move(again);steps.push_back({to.in,to.z,steps.back().low});steps.push_back({to.out,to.z,steps.back().low});at=0;continue;}}
+     if(auto again=route(flood(scout,plan,p.pos+g->chunkOffset(g->level())-zero,p.z,shut,true),to);!again.empty()){steps=std::move(again);steps.push_back({to.in,to.z,steps.back().low});steps.push_back({to.out,to.z,steps.back().low});at=0;continue;}}
     const int door=g->world().nearbyDoor(p.pos,normalized(d),p.z);if(press<=0){if(door>=0){const auto& leaf=g->world().doors()[size_t(door)];if(!leaf.opening&&leaf.open<leaf.maxOpen-.08f)keys.use=true,press=.7f;}else if(stuck>.5f)keys.use=true,press=.7f;}   // E on a door that is already open shuts it again
     if(stuck>.8f&&door<0){keys.right=std::fmod(t,3.2f)<1.6f;keys.left=!keys.right;}
     if(t-noted>2){noted=t;diary<<"\n      "<<n1(t,0)<<" s "<<n1(me.x,2)<<','<<n1(me.y,2)<<" for "<<n1(steps[at].at.x,2)<<','<<n1(steps[at].at.y,2)<<" stuck "<<n1(stuck,1)<<" block "<<LabAccess::moveBlock(*g,p.pos+normalized(d)*.05f);const auto& ps=g->npcActors();for(size_t i=0;i<ps.size();++i){const Vec2 q=ps[i].pose.position+g->chunkOffset(ps[i].level)-g->chunkOffset(g->level());if(length(q-p.pos)<2)diary<<", "<<i<<" at "<<n1(q.x,2)<<','<<n1(q.y,2)<<" clip "<<ps[i].pose.clip;}}
@@ -84,22 +86,30 @@ bool walk(int first,int last,const char* name){
  o<<(!shut&&good?"PASS ":"FAIL ")<<good<<" of "<<walks<<" walks finished, "<<none<<" have no way over the floor, "<<n1(metres,0)<<" m on foot\n";
  return !shut&&good;
 }
-#define WALK(id,a,b,text) const bool id=add({.name="chapter-walk-" text,.summary="Chapter 2 rooms " #a "-" #b " walked from every way in to every way out with the player's keys",.needsGpu=false,.standalone=[]{return walk(a,b,"chapter-walk-" text);}})
+#define WALK(id,a,b,text) const bool id=add({.name="chapter-walk-" text,.summary="Rooms " #a "-" #b " walked from every way in to every way out with the player's keys",.needsGpu=false,.standalone=[]{return walk(a,b,"chapter-walk-" text);}})
 WALK(one,68,76,"1");WALK(two,77,86,"2");WALK(three,87,97,"3");WALK(four,98,109,"4");WALK(five,180,192,"5");WALK(six,193,204,"6");
+WALK(firstWalk1,0,8,"c1-1");
+WALK(firstWalk2,9,16,"c1-2");
+WALK(firstWalk3,17,24,"c1-3");
+WALK(firstWalk4,25,32,"c1-4");
+WALK(firstWalk5,33,40,"c1-5");
+WALK(firstWalk6,41,49,"c1-6");
+WALK(firstWalk7,50,58,"c1-7");
+WALK(firstWalk8,59,67,"c1-8");
 #undef WALK
 // Holes. From everywhere a person can stand, with the doors open, look round, up and down, and count what nobody drew.
 // void-N.txt has a line a hole, the worst first; void-LEVEL-n.png is it in pink and as the player gets it.
 struct Hole {Vec2 eye{};float z=0,tall=1.42f,yaw=0,pitch=0;int pixels=0,views=0;Point3 at{};};
 bool holes(int first,int last,const char* name,bool shut=false){
- constexpr int W=480,H=270;std::ofstream o(std::string(name)+".txt");std::vector<int> rooms;for(int i=67;i<=109;++i)rooms.push_back(i);for(int i=180;i<=204;++i)rooms.push_back(i);
+ constexpr int W=480,H=270;std::ofstream o(std::string(name)+".txt");std::vector<int> rooms;for(int i=first>=68?67:0;i<=109;++i)rooms.push_back(i);for(int i=180;i<=204;++i)rooms.push_back(i);
  auto r=std::make_unique<SoftwareRenderer>(W,H);if(!r->enableHardware()){o<<"FAIL no card to draw it with\n";return false;}r->setEnvironmentInspection(true);const float lens=std::tan(37.5f*kPi/180);int total=0,bad=0;
  const auto pink=[](std::uint32_t c){const int red=int(c>>16&255),green=int(c>>8&255),blue=int(c&255);return std::min(red,blue)>140&&std::min(red,blue)-green>90;};
- for(int level:rooms){if(level<first||level>last||level==67)continue;
+ for(int level:rooms){if(level<first||level>last||(level==67&&first>=68))continue;
   const auto clock=[]{return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();};const double began=clock();
   const auto tick=[&](const char* what){if(std::getenv("RM_TICKS")){o<<"    "<<what<<" done at "<<n1(clock()-began)<<" s\n";o.flush();}};
   Game g;g.setDeveloperMode(true);LabAccess::loadLevel(g,level);tick("load");World& w=LabAccess::world(g);auto ways=waysOut(g,level,rooms);tick("the ways");
   for(int i=0;i<int(w.doors().size());++i)w.openDoor(i);w.updateDoors(4);
-  std::map<Key,Step> stand;for(const auto& way:ways){auto f=flood(g,w,way.in,way.z);if(f.seen.size()<40)continue;for(const auto& [k,v]:f.seen)stand.try_emplace(k,v.second);}
+  std::map<Key,Step> stand;for(const auto& way:ways){auto f=flood(g,w,way.in,way.z,{},true);if(f.seen.size()<40)continue;for(const auto& [k,v]:f.seen)stand.try_emplace(k,v.second);}
   std::vector<Step> eyes;for(const auto& [_,s]:stand){bool near_=false;for(const auto& e:eyes)near_|=length(e.at-s.at)<2.4f&&std::fabs(e.z-s.z)<1.2f;if(!near_)eyes.push_back(s);}
   // Doors shut: the room behind is not loaded, so whatever shows round the frame is nothing at all. Go and stand at each of them.
   if(shut){for(const auto& d:w.doors()){const Vec2 mid=d.centre();std::vector<Step> by;for(const auto& [_,s]:stand){const float off=length(s.at-mid);if(off<.6f||off>1.1f||std::fabs(s.z-w.floorHeight(mid.x,mid.y)-d.z)>.6f)continue;bool near_=false;for(const auto& e:by)near_|=length(e.at-s.at)<1.f;if(!near_)by.push_back(s);}
@@ -113,7 +123,7 @@ bool holes(int first,int last,const char* name,bool shut=false){
   if(!eyes.empty())for(int i=0;i<12;++i){LabAccess::setCamera(g,eyes[0].at,eyes[0].z,float(i)*.6f,0);r->render(g);}
   tick("first pictures");std::vector<Hole> found;
   // In a duct you are on your belly. A standing eye would be up through its lid, looking at the back of the map.
-  for(const auto& e:eyes)for(int v=0;v<14;++v){const float tall=w.fits(e.at.x,e.at.y,e.z+.02f,1.6f)?1.42f:w.fits(e.at.x,e.at.y,e.z+.02f,1.05f)?.92f:.42f;if(&e<&eyes[0]+3)tick("a look");const float pitch=v<6?0.f:v<10?-48.f:48.f,yaw=v<6?float(v)*kPi/3:(float(v%4)+.5f)*kPi*.5f;LabAccess::setCamera(g,e.at,e.z+tall-1.42f,yaw,pitch*kPi/180*140);if(!v)LabAccess::streaming(g);r->render(g);
+  for(const auto& e:eyes)for(int v=0;v<14;++v){const float tall=w.fits(e.at.x,e.at.y,e.z+.02f,1.6f)?1.42f:w.fits(e.at.x,e.at.y,e.z+.02f,1.05f)?.92f:.42f;if(&e<&eyes[0]+3)tick("a look");const float pitch=v<6?0.f:v<10?-48.f:48.f,yaw=v<6?float(v)*kPi/3:(float(v%4)+.5f)*kPi*.5f;LabAccess::setCamera(g,e.at,e.z+tall-1.42f,yaw,pitch*kPi/180*140);if(!v)for(int k=0;k<3;++k)LabAccess::streaming(g);r->render(g);
     // The biggest patch of it, and what the middle of that patch is pointing at.
     const auto* px=r->pixels();std::vector<char> seen(size_t(W*H));int most=0;float mx=0,my=0;
     for(int s=0;s<W*H;++s)if(!seen[size_t(s)]&&pink(px[s])){std::vector<int> q{s};seen[size_t(s)]=1;double sx=0,sy=0;for(size_t k=0;k<q.size();++k){const int x=q[k]%W,y=q[k]/W;sx+=x;sy+=y;for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){const int a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H)continue;const int n=b*W+a;if(!seen[size_t(n)]&&pink(px[n])){seen[size_t(n)]=1;q.push_back(n);}}}
@@ -138,12 +148,12 @@ bool holes(int first,int last,const char* name,bool shut=false){
 // The tour: a handful of pictures a room, from places a person can stand, picked so that between them every prop has been
 // looked at from nearby. For judging with eyes, which is the only instrument that knows a bad room when it sees one.
 bool tour(int first,int last,const char* name){
- constexpr int W=960,H=540,Views=6;std::ofstream o(std::string(name)+".txt");std::vector<int> rooms;for(int i=67;i<=109;++i)rooms.push_back(i);for(int i=180;i<=204;++i)rooms.push_back(i);
+ constexpr int W=960,H=540,Views=6;std::ofstream o(std::string(name)+".txt");std::vector<int> rooms;for(int i=first>=68?67:0;i<=109;++i)rooms.push_back(i);for(int i=180;i<=204;++i)rooms.push_back(i);
  auto r=std::make_unique<SoftwareRenderer>(W,H);if(!r->enableHardware()){o<<"FAIL no card to draw it with\n";return false;}r->setEnvironmentInspection(true);int made=0;
- for(int level:rooms){if(level<first||level>last||level==67)continue;
+ for(int level:rooms){if(level<first||level>last||(level==67&&first>=68))continue;
   Game g;g.setDeveloperMode(true);LabAccess::loadLevel(g,level);World& w=LabAccess::world(g);auto ways=waysOut(g,level,rooms);
   for(int i=0;i<int(w.doors().size());++i)w.openDoor(i);w.updateDoors(4);
-  std::map<Key,Step> stand;for(const auto& way:ways){auto f=flood(g,w,way.in,way.z);if(f.seen.size()<40)continue;for(const auto& [k,v]:f.seen)stand.try_emplace(k,v.second);}
+  std::map<Key,Step> stand;for(const auto& way:ways){auto f=flood(g,w,way.in,way.z,{},true);if(f.seen.size()<40)continue;for(const auto& [k,v]:f.seen)stand.try_emplace(k,v.second);}
   std::vector<Step> eyes;for(const auto& [_,s]:stand){if(!w.fits(s.at.x,s.at.y,s.z+.02f,1.6f))continue;bool near_=false;for(const auto& e:eyes)near_|=length(e.at-s.at)<1.8f&&std::fabs(e.z-s.z)<1.2f;if(!near_)eyes.push_back(s);}
   struct Seen {Vec2 at;float z;};std::vector<Seen> things;for(const auto& f:w.fixtures())things.push_back({f.position,w.floorHeight(f.position.x,f.position.y)+f.base+f.height*.6f});
   // Who sees what, once. Six views out of the same spots don't need it worked out six times.
@@ -162,14 +172,38 @@ bool tour(int first,int last,const char* name){
   int missed=0;for(char d:done)missed+=!d;o<<level<<": "<<things.size()<<" things, "<<missed<<" not seen in these\n";o.flush();}
  o<<"PASS "<<made<<" pictures\n";return made>0;
 }
-#define TOUR(id,a,b,text) const bool id=add({.name="tour-" text,.summary="Pictures of Chapter 2 rooms " #a "-" #b ", for a person to judge",.needsGpu=true,.standalone=[]{return tour(a,b,"tour-" text);}})
+#define TOUR(id,a,b,text) const bool id=add({.name="tour-" text,.summary="Pictures of rooms " #a "-" #b ", for a person to judge",.needsGpu=true,.standalone=[]{return tour(a,b,"tour-" text);}})
 TOUR(t1,68,75,"1");TOUR(t2,76,84,"2");TOUR(t3,85,93,"3");TOUR(t4,94,101,"4");TOUR(t5,102,109,"5");TOUR(t6,182,187,"6");TOUR(t7,188,193,"7");TOUR(t8,194,203,"8");TOUR(t9,204,204,"9");TOUR(t10,180,181,"10");
+TOUR(firstTour1,0,8,"c1-1");
+TOUR(firstTour2,9,16,"c1-2");
+TOUR(firstTour3,17,24,"c1-3");
+TOUR(firstTour4,25,32,"c1-4");
+TOUR(firstTour5,33,40,"c1-5");
+TOUR(firstTour6,41,49,"c1-6");
+TOUR(firstTour7,50,58,"c1-7");
+TOUR(firstTour8,59,67,"c1-8");
 #undef TOUR
-#define HOLES(id,a,b,text) const bool id=add({.name="void-" text,.summary="Chapter 2 rooms " #a "-" #b ": every place a person can stand, looking for what nobody drew",.needsGpu=true,.standalone=[]{return holes(a,b,"void-" text);}})
+#define HOLES(id,a,b,text) const bool id=add({.name="void-" text,.summary="Rooms " #a "-" #b ": every place a person can stand, looking for what nobody drew",.needsGpu=true,.standalone=[]{return holes(a,b,"void-" text);}})
 HOLES(h0,188,188,"one");HOLES(h1,68,73,"1");HOLES(h2,74,79,"2");HOLES(h3,80,86,"3");HOLES(h4,87,93,"4");HOLES(h5,94,100,"5");HOLES(h6,101,109,"6");HOLES(h7,182,185,"7");HOLES(h8,186,189,"8");HOLES(h9,190,191,"9");HOLES(h10,192,193,"10");HOLES(h11,194,197,"11");HOLES(h12,198,203,"12");HOLES(h13,180,181,"13");HOLES(h14,204,204,"14");
+HOLES(firstVoid1,0,8,"c1-1");
+HOLES(firstVoid2,9,16,"c1-2");
+HOLES(firstVoid3,17,24,"c1-3");
+HOLES(firstVoid4,25,32,"c1-4");
+HOLES(firstVoid5,33,40,"c1-5");
+HOLES(firstVoid6,41,49,"c1-6");
+HOLES(firstVoid7,50,58,"c1-7");
+HOLES(firstVoid8,59,67,"c1-8");
 #undef HOLES
-#define HOLES(id,a,b,text) const bool id=add({.name="shut-" text,.summary="Chapter 2 rooms " #a "-" #b " with every door shut: cracks round the frames, with nothing loaded behind them",.needsGpu=true,.standalone=[]{return holes(a,b,"shut-" text,true);}})
+#define HOLES(id,a,b,text) const bool id=add({.name="shut-" text,.summary="Rooms " #a "-" #b " with every door shut: cracks round the frames, with nothing loaded behind them",.needsGpu=true,.standalone=[]{return holes(a,b,"shut-" text,true);}})
 HOLES(s1,68,73,"1");HOLES(s2,74,79,"2");HOLES(s3,80,86,"3");HOLES(s4,87,93,"4");HOLES(s5,94,100,"5");HOLES(s6,101,109,"6");HOLES(s7,182,185,"7");HOLES(s8,186,189,"8");HOLES(s9,190,191,"9");HOLES(s10,192,193,"10");HOLES(s11,194,197,"11");HOLES(s12,198,203,"12");HOLES(s13,180,181,"13");HOLES(s14,204,204,"14");
+HOLES(firstShut1,0,8,"c1-1");
+HOLES(firstShut2,9,16,"c1-2");
+HOLES(firstShut3,17,24,"c1-3");
+HOLES(firstShut4,25,32,"c1-4");
+HOLES(firstShut5,33,40,"c1-5");
+HOLES(firstShut6,41,49,"c1-6");
+HOLES(firstShut7,50,58,"c1-7");
+HOLES(firstShut8,59,67,"c1-8");
 #undef HOLES
 }
 }

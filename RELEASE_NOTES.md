@@ -4,6 +4,28 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.0 - What you notice (2026-12-25)
+
+- Fixed first, because it is the worst one: the game could stop dead while you leaned on something you might climb. She was asking the floor above her head for a lower ledge, very politely, for ever. She takes no for an answer now. If you play 1.9.20, this is why you want this.
+- The plates in the first chapter used to tell you what to do. They were put there by people who have never worked anywhere. A plate says what the machine is and what it feeds. The rest is yours to work out.
+- In their place there is a small line with a blue mark beside it, now and then, when there is something to notice. It says what you see. It does not say what to do about it. Then it goes away, and you are alone with it.
+- What you are supposed to be doing comes up the same way, and is on the pause page if you forget. It follows you from one place to the next.
+- Look for the light, listen for the hum, follow the cable. Somebody laid it there for a reason.
+- Something heavy that lies flat on the floor is a floor. A fallen panel used to stop her like a wall and shake her about until she apologised.
+- People on your side move out of the doorway when you lean on them, even when they have just heard something. If they are being shot at, let them work.
+- Rooms you can see through a window are there now. The hall behind the warehouse glass had been missing for some time and nobody had filled in the form.
+- A crate was standing across the only way along the cooling tower. It has been moved. The man in the infirmary is in his bed, not over it.
+- Fixed: a key press near a door sometimes went to nobody.
+- Fixed: an extinguisher could come back from a save empty.
+- Fixed: walls turned to corduroy when a light skimmed along them.
+- Fixed: things that lay exactly on each other flickered, in a great many places.
+- If your graphics card stumbles, the game asks it to get up again. Three times. Then it says so.
+- Walking into a room for the first time costs less than it did, and the long stutters are shorter.
+- For map makers: the lines with the blue mark are yours too. A script can show one, and a terminal can give one when it refuses. There is one on the Starter Map to copy.
+- For map makers: an unzipped Campaign Builder should find its own engine for pictures and tests now.
+- Playing together: everyone needs this version.
+- The great door is still shut.
+
 ## v1.9.20 - Mind the edges (2026-12-24)
 
 - She can climb what she can reach. Go at a crate or a rail and she goes over it. Jump at a ledge, keep hold of the button, and she gets her fingers on it, and then the rest of her.

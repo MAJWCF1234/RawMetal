@@ -16,6 +16,7 @@
 - Whatever is on the far side decides how she arrives: standing, kneeling (a window) or flat (a duct).
 - A drop of more than 2.2 m on the far side is an edge, not a wall. She is not helped over it.
 - Loose crates of 8 kg and more can be gone over. Nobody can stand on one, so she never goes onto one.
+- Anything heavy that lies flat and is no higher than an ankle (9 cm: a fallen panel, a plank) is walked over. It neither stops her nor slides away (`Game::underfoot`, lab `walk-over`).
 - Not with a body, a prisoner, a teammate or a heavy crate in her hands, and not while hurt or lying down.
 - Out of breath (where a map has `stamina=`) it takes a third longer.
 - The gun goes away for it and comes back up after. No firing meanwhile.

@@ -292,9 +292,9 @@ LIGHT|0|5|19|-4.5|0|0|1.6|11|6200|0
 LIGHT|0|19|19|-4.5|0|0|1.6|11|6200|0
 LIGHT|0|8|22.68|-12.1|2|0|0.5|6|3600|0
 ZONE|0|0|0|24|24|ENGINEERING / POWER SUBSTATION|-1000|1000||0.1|0.11|0.13|0.006
-TERMINAL|0|2|3|7|0|BREAKER 1|E: THROW BREAKER 1.|FEEDS: PUMPS, LIGHTING.|eng_substation_1|0||1.5707964|desk=1
-TERMINAL|0|2|6|7|0|BREAKER 2|E: THROW BREAKER 2.|FEEDS: HALL, DOORS.|eng_substation_2|0||1.5707964|desk=1
-TERMINAL|0|2|9|7|0|BREAKER 3|E: FIT THE PART AND THROW BREAKER 3.|FEEDS: GENERATOR FIELD.|eng_substation_3|0|eng_breaker_part|1.5707964|desk=1
+TERMINAL|0|2|3|7|0|BREAKER 1|FEEDS: PUMPS, LIGHTING.||eng_substation_1|0||1.5707964|desk=1|prompt=THROW THE BREAKER
+TERMINAL|0|2|6|7|0|BREAKER 2|FEEDS: HALL, DOORS.||eng_substation_2|0||1.5707964|desk=1|prompt=THROW THE BREAKER
+TERMINAL|0|2|9|7|0|BREAKER 3|FEEDS: GENERATOR FIELD.||eng_substation_3|0|eng_breaker_part|1.5707964|desk=1|prompt=THROW THE BREAKER|info=It swings loose. There is a piece missing out of it.
 TERMINAL|0|2.2|10.4|7|0|LOCK-OUT TAG|DO NOT ENERGISE. BREAKER 3 PULLED FOR REPAIR. PART IN SCRAP.|R.T. 14:20||0||1.5707964|3
 SIGN|0|19.8|6.06|-6.3|2.2|0.65|0|LOCK OUT BEFORE SERVICE||13277517
 STAIR|0|10|12.04|14|21|-15|-8|37|1|0|1||1|tread=46|stringer=12
@@ -365,26 +365,8 @@ SCRIPT_TRIGGER|0|d4_substation|map|all|0
 SCRIPT_ACTION|0|d4_substation|MESSAGE|D4: THREE BREAKERS. YOU THROW THEM, AND I WILL WATCH YOU. VERY CLOSELY.|5|voice=d4_sub
 # D4 end
 # ENG-PASS begin
-OBJECTIVE_TEXT|0|eng_obj_card|SEALED IN. THE SUBSTATION CAN POWER THE WAY OUT. ITS KEYCARD HANGS IN THE FOREMAN'S OFFICE.
-OBJECTIVE_TEXT|0|eng_obj_breakers|THROW THE BREAKERS IN THE SUBSTATION.
-OBJECTIVE_TEXT|0|eng_obj_part|BREAKER 3 IS MISSING A PART. THE LOCK-OUT TAG SAYS IT IS IN SCRAP.
-OBJECTIVE_TEXT|0|eng_obj_fit|TAKE THE PART BACK TO BREAKER 3 IN THE SUBSTATION.
-OBJECTIVE_TEXT|0|eng_obj_gen|THE BREAKERS ARE ON. START THE GENERATOR IN THE BIG HALL.
-OBJECTIVE_TEXT|0|eng_obj_out|POWER IS BACK. GO THROUGH THE BLAST DOOR.
-SCRIPT_EVENT|0|eng_obj_c|0|0|24|24|-100|100||1|0
-SCRIPT_REQUIRE|0|eng_obj_c|eng_substation_1|=|1
-SCRIPT_REQUIRE|0|eng_obj_c|eng_substation_2|=|1
-SCRIPT_REQUIRE|0|eng_obj_c|eng_breaker_part|=|0
-SCRIPT_TRIGGER|0|eng_obj_c|map|all|0
-SCRIPT_ACTION|0|eng_obj_c|OBJECTIVE|eng_obj_breakers|2
-SCRIPT_ACTION|0|eng_obj_c|OBJECTIVE|eng_obj_part|1
-SCRIPT_EVENT|0|eng_obj_e|0|0|24|24|-100|100||1|0
-SCRIPT_REQUIRE|0|eng_obj_e|eng_substation_on|=|1
-SCRIPT_TRIGGER|0|eng_obj_e|map|all|0
-SCRIPT_ACTION|0|eng_obj_e|OBJECTIVE|eng_obj_breakers|2
-SCRIPT_ACTION|0|eng_obj_e|OBJECTIVE|eng_obj_part|2
-SCRIPT_ACTION|0|eng_obj_e|OBJECTIVE|eng_obj_fit|2
-SCRIPT_ACTION|0|eng_obj_e|OBJECTIVE|eng_obj_gen|1
+OBJECTIVE_TEXT|0|eng_obj_card|Sealed in. Get out of Engineering.
+OBJECTIVE_TEXT|0|eng_obj_out|The power is back. Get through the blast door.
 REVERB|0|0.25|1.2
 AMBIENT|0|static_electrical|6|7|-12.6|0.5|16|0
 AMBIENT|0|light_buzz|18|17|-14.6|0.45|14|0
@@ -646,4 +628,18 @@ FIXTURE|0|220|16.5|18.5|0|0.5|0.5|0.01|0|0
 FIXTURE|0|220|14.5|2.5|0|0.5|0.5|0.01|0|0
 # DRESSING end
 # BOARD CONTRAST: cold overhead lamps doubled (tools/campaign/board_contrast.py)
+# CLUES begin
+AMBIENT|0|static_electrical|1.9|9|-6.7|0.6|9|0|8|8|eng_breaker_part|0
+LIGHT|0|2.35|9|-6.6|2|0|0.8|2.8|9000|0|eng_breaker_part|0|0||||0.9
+DECAL|0|0|3|0|2.75|9.05|-8|0.34|0.4
+DECAL|0|5|3|0|3.1|9.5|-8|0.2|1.9
+DECAL|0|5|3|0|3.45|10.0|-8|0.17|3.3
+DECAL|0|5|3|0|3.8|10.45|-8|0.19|5.1
+DECAL|0|5|3|0|4.15|10.9|-8|0.15|0.8
+DECAL|0|5|3|0|4.5|11.35|-8|0.18|2.6
+DECAL|0|5|3|0|4.95|11.8|-8|0.16|4.2
+AMBIENT|0|light_buzz|1.9|3|-6.7|0.5|7|0|8|8|eng_substation_1|1
+AMBIENT|0|light_buzz|1.9|6|-6.7|0.5|7|0|8|8|eng_substation_2|1
+AMBIENT|0|light_buzz|1.9|9|-6.7|0.5|7|0|8|8|eng_substation_3|1
+# CLUES end
 --- CUSTOM_CAMPAIGN_DATA_END ---
