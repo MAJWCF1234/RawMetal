@@ -15,6 +15,7 @@ aliases: [Systems]
 - [[Systems/save-format|Save format]]
 - [[Systems/map-format|Map format 2]]
 - [[Systems/live-views|Live views]] (cameras, monitors, mirrors, lenses, portals: design, phases, edge cases)
+- [[Systems/walking|Walking]] (planted feet, predicted steps: guards, staff, players, VR legs)
 - [[Systems/water|Water]] (WATER fields, see-through drawing, waves, caustics, underwater)
 - [[Systems/climbing|Climbing]] (ladders, going over and up onto things, catching an edge, `climb=`)
 - [[Systems/dark-vision|Dark vision]] (the dark as an eye has it: adapting, shimmer, eyes in the torch, `dark_vision=`, `eyeshine=`)

@@ -1,3 +1,4 @@
+#include "../../Stride.h"
 #include "../../GetUp.h"
 #include "../../../core/FrameProfile.h"
 #include "../../Game.h"
@@ -276,7 +277,10 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
  // Idle/crouch must keep cycling phase or UAL loops stay stuck on sample 0 (bind).
  // Walk usually advances from displacement; when the clip is walk but feet have
  // not moved yet, keep a source-timed fallback so the stride does not freeze.
- if(pose.clip==1){float duration=cleanupAnimationDuration(track.visual,1);float rate=moved>.0001f?moved*1.1f:dt*(duration>0?1/duration:.9f);pose.phase=std::fmod(old.phase+rate,1.f);}
+ if(pose.clip==1){const Vec2 went=pose.position-old.position;
+  // Setting off, he starts with the foot that is behind.
+  float from=old.phase;if(old.clip!=1)if(const float first=npcFirstStep(actor,went);first>=0)from=first;
+  pose.phase=biped::share(from+dt*stride::rate(track.visual,went*(1/std::max(dt,1e-4f)),pose.yaw));}
  else if(pose.clip==0||pose.clip==5){float duration=cleanupAnimationDuration(track.visual,pose.clip);pose.phase=std::fmod(old.phase+dt*(duration>0?1/duration:pose.clip==5?.55f:.45f),1.f);}
  else pose.phase=0;
  // Pausing stall clocks while nav budget is empty is fine during an active hop
@@ -302,6 +306,7 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
  // the player alone (aiRadius -1), so no hunt changes. Before v1.4.6 only guards had any.
  if(moved>0&&humanActorVisual(track.visual)&&pose.clip!=4){const bool guard=config.mode==ActorAiMode::Guard;const float stride=moved/std::max(dt,1e-4f)>2.6f?1.45f:1.f;
   int steps=get("guard_step")+int(std::round(moved*1000/stride));
+  if(steps>=1000&&npcLegs(stride::minded(actor)))steps%=1000;   // (his feet are heard when they land: Stride.cpp)
   if(steps>=1000){const int take=get("step_take");put("step_take",(take+1)%4);const auto material=stepSoundAt(world,pose.position);
    SoundEvent step{guard?material:Sound(int(material)+take),pose.position+chunkOffset(level)-chunkOffset(m_level),guard?.3f:.34f,.96f+.03f*float(take%2),true,17,pose.z+.04f};if(!guard)step.aiRadius=-1;
    m_sounds.push_back(step);steps%=1000;}

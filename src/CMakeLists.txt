@@ -115,6 +115,7 @@ add_executable(RawMetal WIN32
     game/Heat.cpp
     game/Smoke.cpp
     game/Balance.cpp
+    game/Stride.cpp
     game/GetUp.cpp
     game/Climb.cpp
     game/Vault.cpp
@@ -273,6 +274,7 @@ add_executable(RawMetal WIN32
     world/Elevator.cpp
     world/Openings.cpp
     world/Decisions.cpp
+    world/Gait.cpp
     world/Chases.cpp
     world/CampaignExport.cpp
     world/Primitives.cpp
@@ -293,6 +295,7 @@ add_executable(RawMetal WIN32
     renderer/Foliage.cpp
     renderer/Humanoid.cpp
     renderer/Limber.cpp
+    renderer/Feet.cpp
     renderer/GoreFx.cpp
     renderer/Particles.cpp
     renderer/WaterRipples.cpp

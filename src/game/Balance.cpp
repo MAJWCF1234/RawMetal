@@ -2,13 +2,17 @@
 // RigidClutter.cpp's; this is what he does about it.
 #include "Game.h"
 #include "Balance.h"
+#include "Stride.h"
 #include <algorithm>
 #include <cmath>
 namespace retro {
 namespace {
 constexpr float Step=1.f/120,High=.95f;   // his weight's height
 const float W=std::sqrt(9.81f/High);      // how fast an upside-down pendulum that tall goes over
-struct Foot {Vec2 at{},from{},to{};float swing=-1,lift=0;};   // swing: 0..1 through the air, below 0 on the floor
+struct Foot {Vec2 at{},from{},to{};float swing=-1,lift=0;   // swing: 0..1 through the air, below 0 on the floor
+ // He balances as if his feet were side by side under him, which is what all of this was tuned on. Nobody stands like
+ // that. `off` is from there to where the foot really is: gone when he steps to save himself, back when he steps home.
+ Vec2 off{},offFrom{};};
 struct Man {
  size_t actor=0;int level=0;Vec2 x{},v{},root{},rootV{};std::array<Foot,2> foot{};int last=1,steps=0;
  float hurt=0,hurtAge=0,hurtFor=0,age=0,still=0,feet=0,walking=0;Point3 wound{};int clutch=1;   // wound: his own frame (right, ahead, up)
@@ -29,8 +33,13 @@ struct BalanceWork {
  static Vec2 right(float yaw){return {std::cos(yaw),-std::sin(yaw)};}   // the mesh's +x (Scene3D transform)
  static Vec2 ahead(float yaw){return {std::sin(yaw),std::cos(yaw)};}
  Vec2 home(const Man& m,const ActorPose& p,float scale,int side)const{return m.root+right(p.yaw)*((side?.11f:-.11f)*scale);}
+ // How he stands when nobody is shoving him.
+ Vec2 own(const Man& m,const ActorPose& p,const ActorTrack& t,int side)const{const auto* st=stride::Enabled?biped::standOf(stride::body(t.visual),p.clip==1?0:p.clip):nullptr;if(!st)return {};
+  const Vec2 r=right(p.yaw);return r*(st->x[size_t(side)]*t.scale)+ahead(p.yaw)*(st->z[size_t(side)]*t.scale)-(home(m,p,t.scale/1.75f,side)-m.root);}
  bool standing(size_t i)const{const auto& n=g.m_friendlyActors[i];const auto& t=n.track();return humanActorVisual(t.visual)&&n.pose.clip!=4&&!(t.deadState&&g.state(t.deadState))&&!g.npcIncapacitated(i)&&!g.npcHeld(i)&&!g.npcRising(i);}
- Man& man(size_t i){for(auto& m:u.men)if(m.actor==i)return m;Man m;const auto& n=g.m_friendlyActors[i];m.actor=i;m.level=n.level;m.x=m.root=n.pose.position;const float s=n.track().scale/1.75f;for(int k=0;k<2;++k)m.foot[size_t(k)].at=home(m,n.pose,s,k);u.men.push_back(m);return u.men.back();}
+ Man& man(size_t i){for(auto& m:u.men)if(m.actor==i)return m;Man m;const auto& n=g.m_friendlyActors[i];m.actor=i;m.level=n.level;m.x=m.root=n.pose.position;const float s=n.track().scale/1.75f;for(int k=0;k<2;++k)m.foot[size_t(k)].at=home(m,n.pose,s,k);
+  if(std::array<Vec2,2> at;g.npcFeet(i,at))for(int k=0;k<2;++k)m.foot[size_t(k)].off=held(at[size_t(k)]-m.foot[size_t(k)].at,.5f*s);   // where he had them
+  u.men.push_back(m);return u.men.back();}
  // Something to fall over: at his ankle or his shin, where the foot wants to go.
  bool snag(const Man& m,float z,Vec2 from,Vec2 to)const{const World& w=g.chunkWorld(m.level);
   for(const auto& c:g.chunkClutter(m.level)){if(c.broken||c.model<0||c.mass()<2||c.z>z+.25f||c.z+c.height()<z+.1f)continue;for(float t:{.5f,1.f})if(c.footprintContains(from+(to-from)*t))return true;}
@@ -83,18 +92,18 @@ struct BalanceWork {
    if(must&&walk<.5f){const float sideways=dot(now-on,r)/past;
     // Going over to one side it is that side's foot, or he would have to cross them; otherwise the one behind.
     const Vec2 d=(now-on)*(1/past);const float ahead0=dot(A.at-B.at,d);const int k=std::fabs(sideways)>.6f?(sideways>0?1:0):std::fabs(ahead0)>.06f*s?(ahead0>0?1:0):1-m.last;
-    auto& f=m.foot[size_t(k)];const Vec2 stance=m.foot[size_t(1-k)].at;f.from=f.at;f.to=clear(stance,place(k,stance,swingTime));f.swing=0;m.last=k;m.forced=true;m.caught=false;++m.steps;
+    auto& f=m.foot[size_t(k)];const Vec2 stance=m.foot[size_t(1-k)].at;f.from=f.at;f.offFrom=f.off;f.to=clear(stance,place(k,stance,swingTime));f.swing=0;m.last=k;m.forced=true;m.caught=false;++m.steps;
     if(n.track().ai.mode==ActorAiMode::Guard){const StateId busy=g.friendlyKey(m.actor,"weapon_recovery");g.setState(busy,std::max(g.state(busy),300));}   // nobody shoots straight on one leg
     }
    else if(walk<.5f&&std::max(strayA,strayB)>.07f*s){const int k=strayA>strayB?0:1;m.shift=k;const Vec2 stance=m.foot[size_t(1-k)].at;
-    if(length(now-stance)<.05f*s&&length(m.v)<.25f){auto& f=m.foot[size_t(k)];f.from=f.at;f.to=stance+held(home(m,n.pose,s,k)-stance,longest);f.swing=0;m.last=k;m.forced=false;m.shift=-1;}}}
+    if(length(now-stance)<.05f*s&&length(m.v)<.25f){auto& f=m.foot[size_t(k)];f.from=f.at;f.offFrom=f.off;f.to=stance+held(home(m,n.pose,s,k)-stance,longest);f.swing=0;m.last=k;m.forced=false;m.shift=-1;}}}
   for(int k=0;k<2;++k){auto& f=m.foot[size_t(k)];if(f.swing<0)continue;f.swing+=dt/swingTime;const Vec2 stance=m.foot[size_t(1-k)].at;
     // He keeps correcting while it is in the air; and a foot on its way home becomes one that saves him, if it has to.
     if(length(now-stance)>.16f*s)m.forced=true;
     if(m.forced&&f.swing<.75f)f.to=f.to+(clear(stance,place(k,stance,std::max(0.f,1-f.swing)*swingTime))-f.to)*std::min(1.f,dt*14);
     // His toe, or his heel, finds the crate he forgot about.
     if(m.forced&&!m.caught&&length(m.v)>.25f){const Vec2 way=f.to-f.from;const float l=length(way);if(l>.08f&&snag(m,z,f.at,f.at+way*(.13f*s/l))){m.caught=true;lay(m);if(n.pose.clip==4)return;m.down=false;}}
-    const float t=eased(0,1,f.swing);f.at=f.from+(f.to-f.from)*t;f.lift=std::sin(std::min(1.f,f.swing)*kPi)*std::min(.12f,.03f+.16f*length(f.to-f.from))*s;if(f.swing>=1){f.swing=-1;f.at=f.to;f.lift=0;}}
+    const float t=eased(0,1,f.swing);f.at=f.from+(f.to-f.from)*t;f.off=f.offFrom+((m.forced?Vec2{}:own(m,n.pose,n.track(),k))-f.offFrom)*t;f.lift=std::sin(std::min(1.f,f.swing)*kPi)*std::min(.12f,.03f+.16f*length(f.to-f.from))*s;if(f.swing>=1){f.swing=-1;f.at=f.to;f.lift=0;}}
   // Where he is goes with his feet: a guard who was shoved a metre is a metre over, and walks back when he feels like it.
   if(m.steps&&m.free&&walk<.5f){const Vec2 way=held((m.x-m.root)*5,1.4f)*dt;if(g.friendlyBodyFits(m.level,m.root+way,z,g.friendlyHullHeight(m.actor,n.track()))){m.root=m.root+way;n.pose.position=m.root;}}
   // Past saving: his weight is further from his foot than a leg is long.
@@ -106,7 +115,7 @@ struct BalanceWork {
   // His middle goes the other way from his feet; a hit folds him round it.
   const Vec2 fold=held(over*-.75f+ahead(n.pose.yaw)*(.42f*sore+.12f*upset),.6f);P.fold=P.fold+(fold-P.fold)*ease;
   float apart=0;for(const auto& f:m.foot)apart=std::max(apart,length(f.at-m.root-over*.9f));const float leg=.88f*s,drop=std::min(.22f*s,leg-std::sqrt(std::max(.01f,leg*leg-std::min(apart*apart,.6f*leg*leg)))+.035f*upset+.05f*sore);P.drop+=(drop-P.drop)*ease;
-  const float feet=1-walk;for(int k=0;k<2;++k){auto& f=m.foot[size_t(k)];P.foot[size_t(k)]={f.at.x,f.at.y,z+f.lift};P.footHold[size_t(k)]+=(feet-P.footHold[size_t(k)])*std::min(1.f,dt*18);}
+  const float feet=1-walk;for(int k=0;k<2;++k){auto& f=m.foot[size_t(k)];P.foot[size_t(k)]={f.at.x+f.off.x,f.at.y+f.off.y,z+f.lift};P.footHold[size_t(k)]+=(feet-P.footHold[size_t(k)])*std::min(1.f,dt*18);}
   const Vec2 toward=lean>.02f?off*(1/lean):Vec2{};
   for(int k=0;k<2;++k){const Vec2 r=right(n.pose.yaw)*(k?1.f:-1.f),q=m.x+r*(.46f*s)+toward*(.24f*s)+P.fold*(.42f*s);   // (his shoulders go where he is folded to)
    // Out to the sides, the one on the high side higher.
