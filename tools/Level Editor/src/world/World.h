@@ -36,11 +36,32 @@ struct Door {
  float maxOpen=1.f;
  // The leaf: 0 the engine's own (the bulkhead slab, or the enamel leaf of a
  // swinging door), 1 a steel grille that sight and sound pass through (a cage
- // gate; drawn on sliding doors), 2 a clean painted panel, 3 (swinging) a panelled wooden one. label names the door
+ // gate; drawn on sliding doors), 2 a clean painted panel, 3 (swinging) a panelled wooden one, 4 (swinging) the enamel
+ // leaf with a pane in its upper half: seen through, heard through once it is broken. label names the door
  // in its prompt ("GATE": E / OPEN GATE); locked is the prompt while it is locked.
  int leaf=0;
  std::string label,locked;
  bool seeThrough()const{return leaf==1;}
+ // The pane (leaf 4), in metres from the sill and in from each edge, and what has become of it. glassOut is play state.
+ static constexpr float GlassFoot=.98f,GlassHead=2.16f,GlassStile=.13f;
+ bool glassOut=false;
+ bool glazed()const{return leaf==4&&swinging;}
+ // Boards nailed across a swinging leaf (boards=1..4, DoorBreak.cpp): it does not open until they are off. boarded: it was
+ // built with some. boardHurt: what the next one to go has already taken.
+ static constexpr int BoardsMost=4;static constexpr float BoardHealth=40,BoardHalf=.085f;
+ int boards=0;bool boarded=false;float boardHurt=0;
+ static float boardHeight(int i){constexpr float at[BoardsMost]={1.22f,1.78f,.62f,2.10f};return at[i<0?0:i>=BoardsMost?BoardsMost-1:i];}
+ int boardAt(float z,float slack=0)const{for(int i=0;i<boards;++i)if(std::fabs(z-boardHeight(i))<BoardHalf+slack)return i;return -1;}
+ bool paneAt(float z)const{return glazed()&&z>GlassFoot&&z<GlassHead;}
+ // With the pane out a hand goes through to the bolt or the key. A reader or a dead power release is another matter.
+ bool reachThrough()const{return glassOut&&glazed()&&(lock==0||lock==2)&&!requireControl&&!follow;}
+ // Whether something between two heights over the sill has only the pane to deal with.
+ bool paneClear(float z0,float z1)const{if(!paneAt(z0)||!paneAt(z1))return false;for(int i=0;i<boards;++i)if(z1>boardHeight(i)-BoardHalf&&z0<boardHeight(i)+BoardHalf)return false;return true;}
+ // Something heavy in the way of a swinging leaf (Game::jamDoors, every frame): it goes no further than jamHi and shuts no
+ // further than jamLo. forced: how far a shoulder has put it regardless. knock: seconds until it may be shouldered again by a mind.
+ float jamLo=0,jamHi=1,forced=0,knock=0;
+ static constexpr float StopsAt=25;   // kilograms. Less than this the leaf just shoves (Clutter.cpp)
+ bool jammed()const{return swinging&&opening&&!broken&&jamHi<maxOpen-.03f&&open>=jamHi-.03f;}
  // The door's axis. Along X (the default) the leaf spans x from left to right
  // in a wall at y; along Y (alongY) it spans y from left to right in a wall at
  // x = this->y. hingeRight hangs a swinging leaf from `right` instead of `left`.
@@ -306,6 +327,8 @@ struct ClothSpec {
  float mass=0;                             // kg in all (0: a curtain 0.35 kg a square metre, a strap 0.25 kg, a cable 0.4 kg a metre)
  float stiffness=0;                        // how firmly its links hold (Hz; 0: 30)
  bool loose=false;
+ signed char attached=2;                   // what its fixed ends take before they let go (EntityTraits.h attached; 0 never lets go)
+ float folds=-1;                            // a curtain's: how deep it hangs in folds, metres (-1: 3 cm; 0: flat as a board)
  signed char burns=-1;                    // 1 or 0; -1: a curtain and a strap do, a cable does not
  bool alight=false;                        // burning from the bottom when the map opens
  bool flammable()const{return burns<0?kind!=ClothKind::Cable:burns>0;}
@@ -1049,6 +1072,10 @@ public:
     const std::vector<LeadRope>& leadRopes()const{return m_leadRopes;}
     const std::vector<PropJoint>& joints()const{static const std::vector<PropJoint> none;return m_mapData?m_mapData->joints:none;}
     const std::vector<PropJointState>& jointStates()const{return m_jointStates;}
+    // Nobody sees through a curtain, though anybody can walk through one. (Sound and rounds never cared.)
+    // One that has mostly burnt away is `down` and hides nothing: Cloth.cpp says which.
+    bool curtainBetween(Vec2 a,float az,Vec2 b,float bz)const;void curtainDown(int index,bool down){if(index<0||index>=64)return;const auto bit=1ull<<index;m_curtainsDown=down?m_curtainsDown|bit:m_curtainsDown&~bit;}
+    std::uint64_t m_curtainsDown=0;
     const std::vector<ClothSpec>& cloths()const{static const std::vector<ClothSpec> none;return m_mapData?m_mapData->cloths:none;}
     const AuthoredMapData* mapData()const{return m_mapData.get();}
     // Hang lead i's cable at rest from its anchor to `end` (its clip or fixed
@@ -1166,6 +1193,7 @@ public:
     // south), side how far along that the feet already are.
     bool railPerch(float x,float y,float radius,float feet,Vec2& across,float& side)const;
     bool structureBlocksHull(float x,float y,float radius,float feet,float height)const;
+    bool thinFixtureSegmentClear(Vec2 start,float feet,Vec2 goal,float height,float radius=.20f)const;
     bool structureSegmentClear(Vec2 start,float feet,Vec2 goal,float height,bool indexed=true,float radius=.20f)const;
     float wallHeight(int x,int y)const;
     bool controlReleased()const{return m_controlReleased;}
@@ -1241,7 +1269,10 @@ public:
     // are resolved by Game; this includes static and moving world geometry.
     float shotFraction(Point3 from,Point3 to,Point3&normal,ShotTrace* trace=nullptr)const;
     static bool testCollisionCandidates();
-    bool doorBlocks(float x,float y,float feet,float height,bool sight=false)const;
+    bool doorBlocks(float x,float y,float feet,float height,bool sight=false)const{return doorStops(x,y,feet,height,sight?1:0);}
+    // The same for a sound or a wisp of smoke: a pane you can see through is still shut in its face.
+    bool doorSeals(float x,float y,float feet,float height)const{return doorStops(x,y,feet,height,2);}
+    bool doorStops(float x,float y,float feet,float height,int what)const;   // 0 a body, 1 the eye, 2 air
     // While a plan is alive, the doors it marks count as standing at maxOpen to
     // doorBlocks, so route planning for an actor that operates doors passes them.
     struct DoorPlan {
@@ -1273,11 +1304,18 @@ public:
     bool batterDoor(int index,float blow,bool push){auto&d=m_doors.at(index);if(!d.breakable()||d.broken)return false;d.damage+=blow;
      if(d.damage>=d.strength){d.broken=true;d.opening=true;d.rest=-1;d.coasting=true;d.velocity=3.2f;return true;}
      if(push&&d.open<.2f){d.coasting=true;d.velocity=std::max(d.velocity,.45f);}return false;}
+    // The pane, the boards, and what is in the way (DoorBreak.cpp). hitBoards: how many came off.
+    void doorGlass(int index,bool out){m_doors.at(index).glassOut=out;}
+    void setBoards(int index,int boards,float hurt=0){auto&d=m_doors.at(index);d.boards=std::clamp(boards,0,Door::BoardsMost);d.boardHurt=hurt;}
+    int hitBoards(int index,float damage){auto&d=m_doors.at(index);int off=0;d.boardHurt+=damage;while(d.boards>0&&d.boardHurt>=Door::BoardHealth){d.boardHurt-=Door::BoardHealth;--d.boards;++off;}if(!d.boards)d.boardHurt=0;return off;}
+    void jamDoor(int index,float lo,float hi){auto&d=m_doors.at(index);d.jamLo=lo;d.jamHi=hi;if(d.open<=.001f&&!d.opening)d.forced=0;}
+    void forceDoor(int index,float open){auto&d=m_doors.at(index);d.forced=std::max(d.forced,open);d.jamHi=std::max(d.jamHi,std::min(1.f,open));}
+    void knockDoor(int index,float seconds){m_doors.at(index).knock=seconds;}
     // The host's word on a leaf (a match): off its hinges, or whole again on a map restarted.
     void breakDoor(int index,bool broken){auto&d=m_doors.at(index);d.broken=broken;if(!broken){d.damage=0;d.burntOut=false;}}
     // Burnt through: no leaf, so nothing swings, stops, blocks, or says CLOSE DOOR.
     void burnDoor(int index){auto&d=m_doors.at(index);d.broken=d.burntOut=d.opening=true;d.open=d.maxOpen;d.rest=-1;d.velocity=0;d.coasting=false;d.hit=0;}
-    void unloadGeometry(){m_fixtureRotation.clear();m_collisionCells={};m_collisionAll={};std::vector<LightSolid>{}.swap(m_lightSolids);std::vector<LightNode>{}.swap(m_lightNodes);std::vector<MapLayer>{}.swap(m_layers);std::vector<Structure>{}.swap(m_structures);std::vector<TerrainTriangle>{}.swap(m_terrain);std::vector<std::int8_t>{}.swap(m_terrainDensity);std::vector<std::uint8_t>{}.swap(m_terrainTops);std::vector<std::uint8_t>{}.swap(m_terrainMaterial);std::vector<std::vector<uint16_t>>{}.swap(m_structureCells);std::vector<WorldProp>{}.swap(m_props);std::vector<Fixture>{}.swap(m_fixtures);std::vector<PipeRun>{}.swap(m_pipes);std::vector<WorldLight>{}.swap(m_lights);std::vector<Hazard>{}.swap(m_hazards);std::vector<Compactor>{}.swap(m_compactors);std::vector<Terminal>{}.swap(m_terminals);}
+    void unloadGeometry(){m_fixtureRotation.clear();m_thinFixtures.clear();m_collisionCells={};m_collisionAll={};std::vector<LightSolid>{}.swap(m_lightSolids);std::vector<LightNode>{}.swap(m_lightNodes);std::vector<MapLayer>{}.swap(m_layers);std::vector<Structure>{}.swap(m_structures);std::vector<TerrainTriangle>{}.swap(m_terrain);std::vector<std::int8_t>{}.swap(m_terrainDensity);std::vector<std::uint8_t>{}.swap(m_terrainTops);std::vector<std::uint8_t>{}.swap(m_terrainMaterial);std::vector<std::vector<uint16_t>>{}.swap(m_structureCells);std::vector<WorldProp>{}.swap(m_props);std::vector<Fixture>{}.swap(m_fixtures);std::vector<PipeRun>{}.swap(m_pipes);std::vector<WorldLight>{}.swap(m_lights);std::vector<Hazard>{}.swap(m_hazards);std::vector<Compactor>{}.swap(m_compactors);std::vector<Terminal>{}.swap(m_terminals);}
     int nearbyDoor(Vec2 position,Vec2 forward,float feet=0)const;
     const std::vector<Door>& doors()const{return m_doors;}
     // The bit of wall that carries on over a lifting door's frame. We used to hang two sheets from the ceiling and
@@ -1373,6 +1411,7 @@ private:
     mutable std::array<std::vector<size_t>,4> m_collisionAll;
     bool m_collisionCandidatesEnabled=true;
     mutable std::vector<Vec2> m_fixtureRotation;
+    mutable std::vector<size_t> m_thinFixtures;
     bool insideFixtureCandidate(size_t index,float x,float y,float margin=0)const;
     std::span<const size_t> wallCandidates(Vec2 center,Vec2 along,float width,std::vector<size_t>& scratch)const;
     bool solidReference(float x, float y) const;

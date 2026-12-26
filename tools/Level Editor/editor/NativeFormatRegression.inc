@@ -60,7 +60,7 @@
     remember();doc.addOnLayer({"FIXTURE","0","24","8","8","0","1.4","0.7","0.75","0","1"},0);publish();
     auto fixture=[&]{return int(doc.records("FIXTURE",0).back());};
     selectRecord(fixture());fillFields(false);
-    require(positionalInputs>0&&namedKeys.size()==1&&namedKeys[0]=="+","a record without named fields shows only the add row");
+    require(positionalInputs>0&&namedKeys.size()==2&&namedKeys[0]=="attached"&&namedKeys[1]=="+","a prop without named fields offers Attached and the add row, and nothing else");
     captureEditorWindow(root/L".build"/L"interaction"/L"inspector-before.bmp");
     // A map offers its sky and a terminal its words, as empty rows that write nothing until filled in.
     {selectRecord(int(doc.records("MAP",0).front()));fillFields(false);
@@ -86,11 +86,11 @@
     const auto withFields=doc.lines[size_t(record)];
     require(doc.format()==2,"adding a named field did not put FORMAT|2 at the top");
     require(withFields.ends_with("|tint=1,0.5,0.5|p.code=1234|name=desk"),"the add row did not write key=value fields in order: "+withFields);
-    require(namedKeys.size()==4&&namedKeys[0]=="tint"&&namedKeys[3]=="+","the inspector does not list the named fields under the record's own");
+    require(namedKeys.size()==5&&namedKeys[0]=="tint"&&namedKeys[3]=="attached"&&namedKeys[4]=="+","the inspector does not list the named fields under the record's own");
     require(label(fieldLabels[positionalInputs]).find(L"Tint")!=std::wstring::npos,"the tint row is not labelled from the guide");
     SetWindowTextW(fieldInputs.back(),L"frozen=1");apply(true);fillFields(false);SetWindowTextW(fieldInputs.back(),L"faction=enemy");apply(true);fillFields(false);
     captureEditorWindow(root/L".build"/L"interaction"/L"inspector-after.bmp");
-    SetWindowTextW(fieldInputs[positionalInputs+3],L"");SetWindowTextW(fieldInputs[positionalInputs+4],L"");apply(true);fillFields(false);
+    for(const char* key:{"frozen","faction"})SetWindowTextW(fieldInputs[positionalInputs+size_t(std::find(namedKeys.begin(),namedKeys.end(),key)-namedKeys.begin())],L"");apply(true);fillFields(false);
     report<<"PASS: the add row writes named fields, FORMAT|2 goes in, rows are labelled from the guide\n"<<std::flush;
     // Edit one, empty another (removed), and check the positional fields are untouched.
     SetWindowTextW(fieldInputs[positionalInputs],L"0.2,0.2,1");SetWindowTextW(fieldInputs[positionalInputs+1],L"");apply(true);
@@ -156,6 +156,8 @@
     // The December fields: each offered on its record in words from the guide, kept as picked, and taken by the engine.
     {struct Ask{std::vector<std::string> record;const char* key;const wchar_t* title;const char* value;bool words;};
      const std::vector<Ask> asks{{{"CREATURE","0","0","6","6","0"},"throws",L"Throws things","often",true},{{"CLUTTER","0","0","6","7","-999","0"},"battered",L"Battered","2",true},
+      {{"CLUTTER","0","0","6","7","-999","0"},"attached",L"Attached","firm",true},{{"FIXTURE","0","7","6","7","0","1","1","1","0","1"},"attached",L"Attached","yes",true},
+      {{"DOOR","0","6","7","6.5","0","0","0","1","0","0"},"boards",L"Boarded up","3",true},
       {{"WATER","0","2","2","6","6","-1","-0.05"},"current",L"Current","1.4",true},{{"WATER","0","2","2","6","6","-1","-0.05"},"heading",L"Runs toward","90",true},
       {{"PRIM","0","ladder","7","7","0","0.5","0.3","3","0","8"},"rails",L"","both",true},
       {{"# EDITOR_FILM","0","look_here","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"when",L"Only when this is on","lever",false},

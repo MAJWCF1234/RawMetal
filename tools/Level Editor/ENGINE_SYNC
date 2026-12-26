@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 4904dafb63d1902d2ace56c7eb07494a409579f0
-# 2026-12-25 11:34, feat: info lines instead of instructions on signs, a freeze when climbing, flat things underfoot, a pass over the early floors
+commit 9aaf0037adda903eb6bcde148668abee584e24ff
+# 2026-12-25 19:57, release: v1.10.1, somebody at the door

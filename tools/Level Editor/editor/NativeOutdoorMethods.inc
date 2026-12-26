@@ -912,7 +912,7 @@
     if (code == TB_ENDTRACK || code == TB_THUMBPOSITION) {
       if (doc.text() != waterSliderStart) {
         history.push_back(waterSliderStart);
-        if (history.size() > 50)
+        if (history.size() > UndoSteps)
           history.erase(history.begin());
         future.clear();
         ++changeCount;

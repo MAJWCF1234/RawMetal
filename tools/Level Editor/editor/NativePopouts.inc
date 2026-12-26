@@ -48,7 +48,7 @@
       text.push_back(&future[i]);
     SendMessageW(list, WM_SETREDRAW, FALSE, 0);
     SendMessageW(list, LB_RESETCONTENT, 0, 0);
-    SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(history.size() >= 50 ? L"As far back as it goes" : L"When you opened it"));
+    SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(history.size() >= UndoSteps ? L"As far back as it goes" : L"When you opened it"));
     for (size_t i = 1; i < text.size(); ++i)
       SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>((std::to_wstring(i) + L".  " + stepWords(*text[i - 1], *text[i])).c_str()));
     SendMessageW(list, LB_SETCURSEL, history.size(), 0);
@@ -68,7 +68,8 @@
     SendMessageW(list, LB_RESETCONTENT, 0, 0);
     static const std::set<std::string> shown{"LIGHT", "FIXTURE", "DOOR", "SIGN", "CREATURE", "PICKUP", "TERMINAL", "STRUCT", "PRIM",
         "STAIR", "PIPE", "WATER", "HAZARD", "CLUTTER", "ZONE", "SCRIPT_EVENT", "EMITTER", "AMBIENT", "LEAD", "SPAWN", "BREAKABLE",
-        "JOINT", "CLOTH", "GLAZING", "BREACH", "COMPACTOR", "LIFT", "DARK", "STATION", "DECISION", "CHOICE", "CHASE"};
+        "JOINT", "CLOTH", "GLAZING", "BREACH", "COMPACTOR", "LIFT", "DARK", "STATION", "DECISION", "CHOICE", "CHASE",
+        "CARGO_LIFT", "SEQUENCE_CUE", "VISIBLE_GROUP", "TIMED_SEQUENCE"};
     const std::string mine = std::to_string(map);
     std::map<std::string, int> counted;
     for (size_t i = 0; i < doc.lines.size(); ++i) {

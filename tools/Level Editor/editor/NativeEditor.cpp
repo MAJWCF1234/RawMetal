@@ -665,6 +665,19 @@ static std::wstring plainKind(const std::string &kind) {
                              {"ACTOR_KEY", L"Person"},
                              {"ACTOR_AI", L"Person"},
                              {"ACTOR_PATROL", L"Guard post"},
+                             {"ACTOR_GUARD", L"Person: how well they see"},
+                             {"ACTOR_WEAPON", L"Person: gun"},
+                             {"ACTOR_ROLE", L"Person: job in the squad"},
+                             {"ACTOR_TACTICS", L"Person: tactics"},
+                             {"ACTOR_FACTION", L"Person: side and squad"},
+                             {"ACTOR_STANCE", L"Person: what the squad thinks of you"},
+                             {"ACTOR_VOICE", L"Person: voice"},
+                             {"ACTOR_HEALTH", L"Person: health"},
+                             {"ACTOR_RISE", L"Person: knocked over"},
+                             {"ACTOR_SUSPEND", L"Person: hung from above"},
+                             {"CARGO_LIFT", L"Cargo lift"},
+                             {"SEQUENCE_CUE", L"Sound on a clock"},
+                             {"VISIBLE_GROUP", L"Seen from here"},
                              {"TIMED_SEQUENCE", L"Clock"},
                              {"TERRAIN", L"Land"},
                              {"HORIZON", L"Past the edge"},
@@ -835,7 +848,7 @@ enum {
   LayerName,LayerElevationField,LayerThicknessField,LayerOpacity,LayerGroupField,LayerCommit,LayerReferences,
   LayerNew,LayerFromVisible,LayerNewGroup,LayerDuplicate,LayerMerge,LayerDelete,LayerRaise,LayerLower,
   LayerMaskArea,LayerMaskInvert,LayerMaskClear,LayerOpaque,LayerHalf,LayerGhost,LayerRotate,LayerFlipX,LayerFlipY,LayerHeight,LayerFootprint,
-  SoundList=640,PreyList,HunterList,CreatureBodyList,GuardRiseList,
+  SoundList=640,PreyList,HunterList,CreatureBodyList,GuardRiseList,PersonPageList,
   DoorToolList=660,DoorKindList,DoorAxisList,DoorSwingList,DoorHingeList,DoorLockList,DoorMadeList,DoorStrengthList,DoorOpenSlider,
   EmitterPresetList=690,EmitterKindList,EmitterRestyleList,EmitterHeadingSlider,EmitterStrengthSlider,
   LightViewButton=700,ThirdPersonToggle,FilmWrite,FilmRender,FilmMaker,
@@ -1020,7 +1033,7 @@ static constexpr Friendly friendlyFields[] = {
     {"SCRIPT_TRIGGER", "players", L"All players (co-op)"},
     {"DOOR", "state", L"Opens when switch..."},
     {"DOOR", "value", L"...is set to"},
-    {"DOOR", "leaf", L"Made of (0 steel, 1 bars, 2 panel, 3 wood)"},
+    {"DOOR", "leaf", L"Made of (0 steel, 1 bars, 2 panel, 3 wood, 4 glazed)"},
     {"DOOR", "label", L"Name in the prompt (GATE)"},
     {"DOOR", "locked", L"Says when locked"},
     {"DOOR", "maxOpen", L"Opens this far (0-1)"},
@@ -1099,6 +1112,56 @@ static constexpr Friendly friendlyFields[] = {
     {"HORIZON", "rise", L"Climbs away (m; below 0 falls)"},
     {"HORIZON", "models", L"Models (numbers, commas)"},
     {"TIMED_SEQUENCE", "startState", L"Clock name"},
+    {"ACTOR_AI", "mode", L"What they do (0 stand and act, 1 live here, 2 follow you, 3 guard)"},
+    {"ACTOR_AI", "enableState", L"Only once this is set"},
+    {"ACTOR_AI", "speed", L"Walks (m a second)"},
+    {"ACTOR_AI", "followDistance", L"Keeps this far behind (m)"},
+    {"ACTOR_AI", "dangerRange", L"Runs from trouble within (m)"},
+    {"ACTOR_GUARD", "sightRange", L"Sees this far (m)"},
+    {"ACTOR_GUARD", "sightDot", L"How narrow (0 half round - 0.9 a slot)"},
+    {"ACTOR_GUARD", "recognitionMs", L"Makes sure for (ms)"},
+    {"ACTOR_GUARD", "searchMs", L"Searches for (ms)"},
+    {"ACTOR_GUARD", "alertState", L"Sets this when alarmed"},
+    {"ACTOR_WEAPON", "weapon", L"Gun (1 shotgun, 2 pistol)"},
+    {"ACTOR_WEAPON", "aimMs", L"Aims for (ms)"},
+    {"ACTOR_WEAPON", "recoveryMs", L"Between shots (ms)"},
+    {"ACTOR_WEAPON", "attackRange", L"Shoots within (m)"},
+    {"ACTOR_WEAPON", "damage", L"Hurts"},
+    {"ACTOR_PATROL", "z", L"Floor height (m)"},
+    {"ACTOR_PATROL", "pauseMs", L"Waits here (ms)"},
+    {"ACTOR_PATROL", "look", L"Looks this way"},
+    {"ACTOR_ROLE", "role", L"Job (0 none, 1 assault, 2 engineer, 3 sharpshooter, 4 heavy, 5 medic, 6 rusher)"},
+    {"ACTOR_TACTICS", "suppress", L"Keeps heads down (0 no, 1 yes)"},
+    {"ACTOR_TACTICS", "grenades", L"Grenades"},
+    {"ACTOR_FACTION", "faction", L"Side (0 none, 1 yours, 2 facility, 3 creatures, 4 raiders, 5 nobody's)"},
+    {"ACTOR_FACTION", "squad", L"Squad name"},
+    {"ACTOR_STANCE", "state", L"State it is kept in"},
+    {"ACTOR_VOICE", "voice", L"Voice (1 - 12)"},
+    {"ACTOR_HEALTH", "health", L"Health"},
+    {"ACTOR_HEALTH", "damageState", L"Hurt so far, kept in"},
+    {"ACTOR_HEALTH", "deadState", L"Set when they die"},
+    {"ACTOR_RISE", "seconds", L"Lies there (s; 0 stays down)"},
+    {"ACTOR_SUSPEND", "ceiling", L"Hangs from (m)"},
+    {"CARGO_LIFT", "lower", L"Bottom floor (m)"},
+    {"CARGO_LIFT", "upper", L"Top floor (m)"},
+    {"CARGO_LIFT", "speed", L"Metres a second"},
+    {"CARGO_LIFT", "callState", L"Comes when this is set"},
+    {"CARGO_LIFT", "releaseState", L"Goes when this is set"},
+    {"CARGO_LIFT", "positionState", L"Keeps its height in"},
+    {"CARGO_LIFT", "downState", L"Set at the bottom"},
+    {"CARGO_LIFT", "arrivedState", L"Set when it arrives"},
+    {"CARGO_LIFT", "descendedState", L"Set when it has gone down"},
+    {"SEQUENCE_CUE", "clock", L"Clock"},
+    {"SEQUENCE_CUE", "timeMs", L"At (ms on the clock)"},
+    {"SEQUENCE_CUE", "sound", L"Sound (number)"},
+    {"SEQUENCE_CUE", "soundX", L"From x"},
+    {"SEQUENCE_CUE", "soundY", L"From y"},
+    {"SEQUENCE_CUE", "soundZ", L"From height (m)"},
+    {"SEQUENCE_CUE", "gain", L"Loudness"},
+    {"SEQUENCE_CUE", "caption", L"Caption"},
+    {"SEQUENCE_CUE", "voice", L"Recorded line"},
+    {"SEQUENCE_CUE", "aiRadius", L"Creatures hear it within (m)"},
+    {"VISIBLE_GROUP", "group", L"Group to keep drawn"},
 };
 static const wchar_t *friendlyLabel(const std::string &kind, const std::string &field) {
   for (auto &f : friendlyFields)
@@ -1201,12 +1264,13 @@ struct Editor {
     std::vector<const char *> offered;
     if (!f.empty() && f[0] == "TERMINAL") offered = {"prompt", "desk", "info"};
     if (f.size() > 5 && f[0] == "FIXTURE" && plantModel(int(std::strtol(f[2].c_str(), nullptr, 10)))) offered = {"rooted"};
+    else if (f.size() > 5 && f[0] == "FIXTURE") offered = {"attached"};
     if (!f.empty() && f[0] == "LIFT") offered = {"look", "floors", "stops", "sides", "speed", "wait", "start", "shaft", "wall", "tall", "gates", "lamp", "needs", "locked", "name"};
     if (!f.empty() && f[0] == "SURFACE") offered = {"skirting", "skirtheight"};
     if (!f.empty() && f[0] == "WATER") offered = {"clarity", "colour", "waves", "foam", "current", "heading"};
     if (!f.empty() && f[0] == "ZONE") offered = {"air", "airwhen"};
     if (f.size() > 2 && f[0] == "PRIM" && (f[2] == "ladder" || f[2] == "catwalk")) offered = {"rails"};
-    if (f.size() > 6 && f[0] == "CLUTTER") offered = {"battered", "alight", "burns", "conducts", "worth", "group", "charge"};
+    if (f.size() > 6 && f[0] == "CLUTTER") offered = {"attached", "battered", "alight", "burns", "conducts", "worth", "group", "charge"};
     if (f.size() > 7 && f[0] == "CLUTTER" && f[7] == std::to_string(retro::model::glass_bottle)) offered.insert(offered.begin(), {"p.liquid", "p.fill"});
     if (f.size() > 7 && ((f[0] == "CLUTTER" && f[7] == std::to_string(retro::model::med_extinguisher)) || (f[0] == "FIXTURE" && f[2] == std::to_string(retro::model::med_extinguisher))))
       offered.insert(offered.begin(), "p.fill");
@@ -1222,7 +1286,9 @@ struct Editor {
       if (f[2] == "teammate") offered = {"display", "character", "begins", "again"};
     }
     if (!f.empty() && f[0] == "CLOTH") offered = {"alight", "burns"};
-    if (f.size() > 8 && f[0] == "DOOR" && f[8] == "1") offered = {"battered", "alight", "burns"};
+    if (f.size() > 2 && f[0] == "CLOTH" && f[2] == "curtain") offered.push_back("folds");
+    else if (!f.empty() && f[0] == "CLOTH") offered.push_back("attached");
+    if (f.size() > 8 && f[0] == "DOOR" && f[8] == "1") offered = {"battered", "boards", "alight", "burns"};
     else if (!f.empty() && f[0] == "DOOR") offered = {"battered"};
     // A film camera with a state is also something the player is shown (Photo.cpp).
     if (!f.empty() && f[0] == "# EDITOR_FILM") offered = {"when", "zoom", "zoomto", "bars"};
@@ -1372,6 +1438,7 @@ struct Editor {
 #include "NativeCrewTool.inc"
 #include "NativeDecisionTool.inc"
 #include "NativeChaseTool.inc"
+#include "NativePeoplePages.inc"
 #include "NativeBreachRegression.inc"
 #include "NativeConnectTool.inc"
 #include "NativeConnectRegression.inc"
@@ -1945,7 +2012,18 @@ struct Editor {
       if (size_t(i) < head) return i;
       if (size_t(i) >= was.size() - tail) return i + int(now.size()) - int(was.size());
       const auto tag = [](const std::string &line) { return line.substr(0, line.find('|')); };
-      return was.size() == now.size() && tag(was[size_t(i)]) == tag(now[size_t(i)]) ? i : -1;
+      if (was.size() == now.size()) return tag(was[size_t(i)]) == tag(now[size_t(i)]) ? i : -1;
+      // The first extra setting on a map puts a FORMAT line at the very top, so everything between there and here looks
+      // changed. The third FIXTURE is still the third FIXTURE, as long as there are as many of them as before.
+      const auto kind = tag(was[size_t(i)]);
+      const auto only = [&](const std::vector<std::string> &lines) {
+        std::vector<int> at;
+        for (size_t k = head; k + tail < lines.size(); ++k)
+          if (tag(lines[k]) == kind) at.push_back(int(k));
+        return at;
+      };
+      const auto then = only(was), here = only(now);
+      return then.size() == here.size() ? here[size_t(std::find(then.begin(), then.end(), i) - then.begin())] : -1;
     };
     const int main = place(kept.main);
     if (main < 0) return;
@@ -2882,13 +2960,19 @@ struct Editor {
     if (statusText)
       SetWindowTextW(statusText, notice.c_str());
   }
+  static constexpr size_t UndoSteps = 200;
+  bool undoFull = false; // said once, not on every step from there on
   void remember() {
     if (ghosting)
       return;
     edperf::Scope perfScope("remember");
     history.push_back(doc.text());
-    if (history.size() > 50)
+    if (history.size() > UndoSteps) {
       history.erase(history.begin());
+      if (!undoFull)
+        message(L"Undo goes back " + std::to_wstring(UndoSteps) + L" steps. Anything older than that is now for keeps.");
+      undoFull = true;
+    }
     future.clear();
   }
   // The engine picture's control and status "files": memory when the picture
@@ -5496,7 +5580,7 @@ struct Editor {
       if(floorTransformSelection){std::vector<int> walls;for(int y=0;y<24;++y)for(int x=0;x<24;++x)if(doc.tile(map,layer,x,y)=='#')walls.push_back(y*24+x);clearCreationWalls(walls);
         for(auto i:doc.records("LAYER",map)){auto f=NativeDocument::fields(doc.lines[i]);if(f.size()>2&&int(number(f[2],-1))==layer){record=int(i);break;}}}
       history.push_back(dragDocument);
-      if (history.size() > 50)
+      if (history.size() > UndoSteps)
         history.erase(history.begin());
       future.clear();
       objectDrag = false;
@@ -5610,11 +5694,13 @@ struct Editor {
     if(ctrl&&shift&&(msg.wParam=='N'||msg.wParam=='D')){handleLayerCommand(msg.wParam=='N'?LayerNew:LayerDuplicate,0);return true;}
     if(ctrl&&shift&&msg.wParam=='V'){cycleRoomTheme();return true;}
     if(ctrl&&shift&&msg.wParam=='K'){pinRoomDressing();return true;}
+    if (ctrl && !shift && msg.wParam == 'C' && copyToHand()) return true;
+    if (ctrl && !shift && msg.wParam == 'V') { pasteFromHand(); return true; }
     if (ctrl) {
       int id = msg.wParam == 'Z'   ? (shift ? Redo : Undo)
                : msg.wParam == 'Y' ? Redo
                : msg.wParam == 'S' ? Save
-               : msg.wParam == 'D' || msg.wParam == 'C' ? Duplicate
+               : msg.wParam == 'D' ? Duplicate
                                    : 0;
       if (id) {
         SendMessageW(window, WM_COMMAND, id, 0);
@@ -6186,7 +6272,7 @@ struct Editor {
     for(HWND c:{layerStack,layerPreview,layerName,layerElevationInput,layerThicknessInput,layerOpacity,layerGroupList})if(c)ShowWindow(c,SW_HIDE);
     for(int id:{LayerMenu,LayerVisible,LayerLock,LayerCommit,LayerReferences})ShowWindow(GetDlgItem(window,id),SW_HIDE);
     for (HWND list : {upperFloorTiles, finishPartList, modelSearch, modelList, materialList, roleList, behaviourList, groundList, heightList,
-                      surfaceList, hazardList, soundList, preyList, hunterList, creatureBodyList, guardRiseList, doorToolList, doorKindList, doorAxisList,
+                      surfaceList, hazardList, soundList, preyList, hunterList, creatureBodyList, guardRiseList, personPageList, doorToolList, doorKindList, doorAxisList,
                       doorSwingList, doorHingeList, doorLockList, doorMadeList, doorStrengthList, doorOpenSlider, pickupList, pickupBackList, creatureList, tileList, primList, brushList,
                       clutterList, actionList, linkList, kindList, recordList, emitterPresetList, emitterKindList, emitterRestyleList,
                       emitterHeadingSlider, emitterStrengthSlider, GetDlgItem(window, FilmWrite), GetDlgItem(window, FilmRender),
@@ -6527,6 +6613,10 @@ struct Editor {
     if (showPick && guardRiseList && guardPicked()) {
       syncGuardRise();
       row(guardRiseList, L"Knocked over");
+    }
+    if (showPick && personPageList && selectedRecords.size() < 2 && personPicked() >= 0) {
+      syncPersonPages();
+      row(personPageList, L"More about them");
     }
     if (showPick && creaturePicked() && preyList && hunterList) {
       syncCreatureControls();
@@ -9093,6 +9183,13 @@ struct Editor {
     } else {
       NativeDocument next;
       next.open(file);
+      // A picture, a save game, last week's shopping: it used to open as an empty map, and Save then wrote over it.
+      if (next.records("MAP").empty() && next.records("CAMPAIGN").empty()) {
+        message(L"That file is not a map: there is no CAMPAIGN or MAP line in it. Nothing was opened, and the file was not touched.");
+        if (!quiet())
+          sfx::play(sfx::Error, .7f, .02f);
+        return;
+      }
       int clocks = repairRetiredEditorPeople(next);
       adoptDocument(std::move(next), fs::path(file), clocks > 0);
       recoverOnOpen(); // newer unsaved work on this map comes back (NativeStability.inc)
@@ -11327,6 +11424,11 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SendMessageW(e->actionList, CB_SETCURSEL, 0, 0);
         return 0;
       }
+      if (id == PersonPageList) {
+        if (notification == CBN_SELCHANGE)
+          e->openPersonPage(int(SendMessageW(e->personPageList, CB_GETCURSEL, 0, 0)));
+        return 0;
+      }
       if (id == PreyList || id == HunterList || id == CreatureBodyList || id == GuardRiseList) {
         e->creatureControlChanged(id, notification);
         return 0;
@@ -12298,6 +12400,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     // A picked creature: who it comes out for (a person on its map) and its recurring-animal name.
     e.preyList = choices(PreyList, {});
     e.guardRiseList = choices(GuardRiseList, {});
+    e.personPageList = choices(PersonPageList, {});
     e.creatureBodyList = choices(CreatureBodyList, {L"Work suit", L"Distilled: the ore's leavings", L"Hollowed: an empty suit, lies in wait", L"Receiver: calls for help, then for company"});
     e.hunterList = e.controlWindow(L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, HunterList);
     // The Door tool's kind of door, and a picked door's boxes (NativeDoorMethods.inc).
@@ -12354,7 +12457,9 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
       *slider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, id);
       SendMessageW(*slider, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
     }
-    e.pickupList =choices(PickupList, {L"Health", L"Shotgun shells", L"Handgun bullets", L"MAC-11 bullets", L"MAC-11", L"Handgun", L"Shotgun", L"Sniper rifle", L".308 rifle rounds", L"Medkit (for a teammate)", L"Volt Mine (energy drink)", L"Field meal", L"Bandage", L"Detta beer"});
+    e.pickupList =choices(PickupList, {L"Health", L"Shotgun shells", L"Handgun bullets", L"MAC-11 bullets", L"MAC-11", L"Handgun", L"Shotgun", L"Sniper rifle", L".308 rifle rounds", L"Medkit (for a teammate)"});
+    for (const auto &good : Editor::stockGoods())
+      SendMessageW(e.pickupList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(good.text));
     e.pickupBackList = choices(PickupBackList, {}, 0);
     for (const auto &wait : Editor::pickupWaits())
       SendMessageW(e.pickupBackList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wait.second.c_str()));
@@ -12533,7 +12638,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
                {Starter, L"Open the finished example to look around."}, {Export, L"Save under a new name."}, {FullGame, L"Leave the builder and play this map in the real game. The game's menu brings you back here."},
                {AddMap, L"Choose the edge to join a new map. Occupied edges are disabled."}, {AddFloor, L"Add a floor above this one."},
                {Furnish, L"Hang lamps over every open floor and sign each door."}, {Outdoors, L"Open the sky and grow land around this map."},
-               {Remove, L"Delete what is picked. Delete key."}, {Duplicate, L"Copy what is picked. Ctrl+D."},
+               {Remove, L"Delete what is picked. Delete key."}, {Duplicate, L"Copy what is picked, beside it. Ctrl+D. Ctrl+C and Ctrl+V copy it to where the pointer is, on any map."},
                {TurnSelected, e.turnHint()}, {Advanced, L"Show every number the game reads."},
                {TakeApart, L"Free a placed kit's pieces to move, change or remove one by one. Ctrl+Z puts it back."},
                {ListenMusic, L"Hear this map's music."}, {AutoDetail, L"Click to switch."}})
@@ -13105,6 +13210,10 @@ static int frontDoor(HINSTANCE instance, const fs::path &root, EditorDoor &out) 
 }
 
 int runNativeEditor(HINSTANCE instance) {
+  // On a screen set to 125% or 150% Windows blew the whole window up like a photocopy. The layout is in plain pixels all the
+  // way down, so it stays that way; this asks Windows to draw the text and lines at the screen's own size instead (10 1809 on).
+  if (auto set = reinterpret_cast<BOOL(WINAPI *)(HANDLE)>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext"))))
+    set(reinterpret_cast<HANDLE>(INT_PTR(-5)));
   loadLook();
   int argc = 0;
   auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);

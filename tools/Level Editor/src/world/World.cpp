@@ -314,7 +314,7 @@ void World::settleExclusionFacilityOnTerrain(){
  for(size_t index=0;index<m_structures.size();++index){const auto&s=m_structures[index];
   for(int y=int(std::floor(s.y1-.001f));y<=int(std::floor(s.y2+.001f));++y)for(int x=int(std::floor(s.x1-.001f));x<=int(std::floor(s.x2+.001f));++x)
    if(x>=0&&x<Width&&y>=0&&y<Height)m_structureCells[size_t(y*Width+x)].push_back(static_cast<uint16_t>(index));}
- m_fixtureRotation.clear();
+ m_fixtureRotation.clear();m_thinFixtures.clear();
  m_collisionCells={};m_collisionAll={};
 }
 StationLook stationLook(const Station& s){
@@ -427,10 +427,10 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  // fixture indices other records hold do not move.
  for(auto&f:m_fixtures)if((f.model==model::office_chair||f.model==model::wooden_chair||f.model==model::lab_boardroom_chair)&&f.visible&&!f.anchored&&f.base<.05f){
   m_clutterSpawns.push_back({ClutterModelKind,f.position,-999,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=f.traits;f.visible=false;f.solid=false;}
- // Every extinguisher on every wall is one you can take (Smoke.cpp). After the chairs, so nobody's place in the list
+ // Every extinguisher on every wall is one you can take (Smoke.cpp), and so is whatever else says attached=. After the chairs, so nobody's place in the list
  // moves; how high it hangs waits for the floor to be there (the end of this).
  std::vector<std::pair<size_t,float>> hung;
- for(auto&f:m_fixtures)if(f.model==model::med_extinguisher&&f.visible&&!f.anchored){
+ for(auto&f:m_fixtures)if((f.model==model::med_extinguisher||(f.traits&&f.traits->attached>0))&&f.visible&&!f.anchored){
   hung.push_back({m_clutterSpawns.size(),f.base});m_clutterSpawns.push_back({ClutterModelKind,f.position,0,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=f.traits;f.visible=false;f.solid=false;}
  // The crew's stations stand there like any other furniture, on the end so nobody's fixture numbers move.
  for(const auto& s:m_mapData->stations)if(const auto look=stationLook(s);look.model>=0)m_fixtures.push_back({look.model,s.position,s.z,look.width,look.depth,look.height,s.yaw,s.kind!=Station::Kind::Store});   // (what is for sale stands on something solid; it is not solid itself)
@@ -1021,7 +1021,8 @@ float World::terrainSurfaceAbove(float x,float y,float feet)const{
 ImpactMaterial World::impactMaterial(Point3 point,Point3 normal)const{
  using M=ImpactMaterial;
  auto finish=[](int surface,M legacy){switch(surface){case SurfaceConcrete:case SurfaceBrick:return M::Concrete;case SurfacePressure:case SurfaceLabPanel:case SurfaceCorrugated:return M::Metal;case SurfaceClinicTile:return M::Tile;case SurfaceRock:case SurfaceStone:return M::Rock;case SurfaceMineTimber:return M::Wood;case SurfaceOfficePlaster:case SurfacePaintedTeal:case SurfacePaintedGreen:case SurfacePaintedMaroon:return M::Plaster;default:return legacy;}};
- for(const auto& d:m_doors)if(d.leaf==3&&!d.broken){const Vec2 c=d.centre();if(std::fabs(normal.z)<.5f&&d.onLeaf(point,floorHeight(c.x,c.y)+d.z,d.open))return M::Wood;}
+ for(const auto& d:m_doors)if((d.leaf==3||d.leaf==4||d.boards)&&!d.broken){const Vec2 c=d.centre();const float sill=floorHeight(c.x,c.y)+d.z;if(std::fabs(normal.z)<.5f&&d.onLeaf(point,sill,d.open,d.boards?.08f:.02f)){
+   if(d.leaf==3||d.boardAt(point.z-sill)>=0)return M::Wood;if(d.leaf==4&&!d.glassOut&&d.paneAt(point.z-sill))return M::Glass;}}
  // The smallest built thing the point lies on.
  const Structure* struck=nullptr;float least=1e30f;const float skin=.035f;
  for(const auto&s:m_structures){if(point.x<s.x1-skin||point.x>s.x2+skin||point.y<s.y1-skin||point.y>s.y2+skin||point.z<s.bottom-skin||point.z>s.top+skin)continue;float volume=(s.x2-s.x1)*(s.y2-s.y1)*(s.top-s.bottom);if(volume<least){least=volume;struck=&s;}}
@@ -1087,7 +1088,7 @@ float World::ceilingHeight(float x,float y)const{
  return -5.6f; // Coolant Return
 }
 void World::buildCollisionCandidates()const{
- m_fixtureRotation.clear();
+ m_fixtureRotation.clear();m_thinFixtures.clear();
  m_collisionCells={};m_collisionAll={};for(auto&cells:m_collisionCells)cells.resize(Width*Height);
  auto add=[&](int kind,size_t index,float x1,float y1,float x2,float y2){
   m_collisionAll[kind].push_back(index);
@@ -1096,6 +1097,7 @@ void World::buildCollisionCandidates()const{
  };
  for(size_t i=0;i<m_fixtures.size();++i){
   const auto& f=m_fixtures[i];float cosine=std::cos(f.yaw),sine=std::sin(f.yaw);
+  if(f.solid&&std::min(f.width,f.depth)*f.core<.2f)m_thinFixtures.push_back(m_fixtureRotation.size());
   m_fixtureRotation.push_back({cosine,sine});float c=std::fabs(cosine),s=std::fabs(sine);
   float hx=(f.width*c+f.depth*s)*.5f,hy=(f.width*s+f.depth*c)*.5f;
   // solid expands each local fixture axis by .2, including rotated corners.
@@ -1296,10 +1298,10 @@ float World::supportHeight(float x,float y,bool dynamic,bool shelfCavities)const
  case 'T':return floor+2.62f;default:return floor;
  }
 }
-bool World::doorBlocks(float x,float y,float feet,float height,bool sight)const{
+bool World::doorStops(float x,float y,float feet,float height,int what)const{
  perf::count(perf::DoorBlocks);
  for(size_t index=0;index<m_doors.size();++index){const auto&door=m_doors[index];
-  if((sight&&door.seeThrough())||door.broken)continue;
+  if((what&&door.seeThrough())||door.broken)continue;
   float open=m_doorPlan.open&&index<m_doorPlan.open->size()&&(*m_doorPlan.open)[index]?door.maxOpen:door.open;
   if(door.swinging){
    const float width=door.width();
@@ -1310,6 +1312,8 @@ bool World::doorBlocks(float x,float y,float feet,float height,bool sight)const{
    float along=std::clamp(dot(delta,axis),std::min(.15f,width*.5f),width);
    Vec2 nearest=hinge+axis*along;
    if(lengthSq(Vec2{x,y}-nearest)<.15f*.15f){const Vec2 c=door.centre();float base=floorHeight(c.x,c.y)+door.z;
+    // Its pane: the eye goes through it, and once it is out so does anything small enough to go between the boards.
+    if(door.glazed()&&(what==1||door.glassOut)&&along>Door::GlassStile&&along<width-Door::GlassStile&&door.paneClear(feet-base,feet+height-base))continue;
     if(feet+height>base+.015f&&feet<base+Door::SwingHeight)return true;
    }
   }else if(door.spans({x,y})&&std::fabs(door.across({x,y})-door.y)<.13f){const Vec2 c=door.centre();float base=floorHeight(c.x,c.y)+door.z;
@@ -1512,6 +1516,13 @@ bool World::rayClear(Vec2 a,float az,Vec2 b,float bz,bool doors,bool dynamic,boo
   if(!fits(p.x,p.y,z,.015f,dynamic,shelfCavities)|| (doors&&doorBlocks(p.x,p.y,z,.015f,sight)))return false;
  }return true;
 }
+bool World::curtainBetween(Vec2 a,float az,Vec2 b,float bz)const{
+ const auto& all=cloths();
+ for(int i=0;i<int(all.size());++i){const auto& c=all[size_t(i)];if(c.kind!=ClothKind::Curtain||(i<64&&(m_curtainsDown>>i&1)))continue;
+  const Vec2 r{c.to.x-c.at.x,c.to.y-c.at.y},d=b-a,o{c.at.x-a.x,c.at.y-a.y};const float k=d.x*r.y-d.y*r.x;if(std::fabs(k)<1e-6f)continue;
+  const float t=(o.x*r.y-o.y*r.x)/k,u=(o.x*d.y-o.y*d.x)/k;if(t<=0||t>=1||u<0||u>1)continue;
+  const float z=az+(bz-az)*t,top=c.at.z+(c.to.z-c.at.z)*u;if(z<=top&&z>=top-(c.drop>0?c.drop:1.6f))return true;}
+ return false;}
 bool World::navigable(int x,int y,int nx,int ny,float height)const{
  perf::count(perf::Navigable);
  if(solid(nx+.5f,ny+.5f))return false;
@@ -1526,9 +1537,12 @@ bool World::navigable(int x,int y,int nx,int ny,float height)const{
 // lands where the frames would. Sliding doors keep their steady drive.
 static void swingStep(Door& d,float dt){
  constexpr float Top=1.35f,Accel=5.f,Brake=3.f,Arrive=.25f,Rebound=.35f,SlamSpeed=1.15f;
- const float target=std::clamp(d.rest>=0?d.rest:d.opening?d.maxOpen:0.f,0.f,d.maxOpen);
+ // What is in its way (jamLo, jamHi) is the end of its swing for now, and it stops there without the bounce.
+ const float lo=std::clamp(d.jamLo,0.f,std::max(0.f,d.open)),hi=std::max(std::min(d.maxOpen,d.jamHi),std::min(d.open,d.maxOpen));
+ const float target=std::clamp(d.rest>=0?d.rest:d.opening?d.maxOpen:0.f,lo,hi);
  const bool toStop=d.rest<0;
  for(float left=dt;left>1e-6f;){const float h=std::min(left,1.f/120);left-=h;
+  if((d.open>=hi&&hi<d.maxOpen&&d.velocity>0)||(d.open<=lo&&lo>0&&d.velocity<0)){d.open=d.velocity>0?hi:lo;if(std::fabs(d.velocity)>.15f)d.hit|=Door::HitStop;d.velocity=0;d.coasting=false;}
   const float gap=target-d.open,distance=std::fabs(gap);
   if(d.coasting){
    // Shoved: no hand on it, it runs on and slows; it bangs off a stop, and comes
@@ -1550,6 +1564,7 @@ static void swingStep(Door& d,float dt){
 // (A doorway to the next map belongs to its pair and moves when you use it. One that follows a state has nobody to wait for: it
 // stood shut in the picture from next door while its own room had it jammed half open.)
 void World::updateDoors(float dt,bool includeTransfers){for(auto&door:m_doors)if(includeTransfers||door.follow||(!door.entry&&!door.transfer)){
+ door.knock=std::max(0.f,door.knock-dt);
  if(door.swinging&&!door.entry&&!door.transfer)swingStep(door,dt);
  else door.open=std::clamp(door.open+(door.opening?1.f:-1.f)*dt*.85f,0.f,door.maxOpen);}}
 bool World::openDoor(int index){if(index<0||size_t(index)>=m_doors.size()||(m_doors[index].opening&&m_doors[index].rest<0))return false;m_doors[index].opening=true;m_doors[index].rest=-1;return true;}
@@ -1997,6 +2012,20 @@ bool World::fitsUncached(float x,float y,float feet,float height,bool dynamic,bo
  for(auto index:collisionCandidates(1,x,y)){const auto&p=m_props[index];if(std::fabs(x-p.position.x)<p.halfSize.x&&std::fabs(y-p.position.y)<p.halfSize.y){float base=floorHeight(p.position.x,p.position.y)+p.base;if(feet<base+p.height-.025f&&feet+height>base+.005f)return false;}}
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&feet<s.top-.025f&&feet+height>s.bottom+.005f&&!paneColumnOpen(index,x,y,std::max(feet,s.bottom+.005f),std::min(feet+height,s.top-.025f)-std::max(feet,s.bottom+.005f)))return false;}
  for(auto index:collisionCandidates(2,x,y)){const auto&t=m_terminals[index];if(!dynamic&&hasLift()&&t.control)continue;float base=floorHeight(t.position.x,t.position.y)+t.z;if(insideTerminal(*this,t,x,y)&&feet<base+terminalHeight(*this,t,x,y)-.025f&&feet+height>base)return false;}
+ return true;
+}
+// A body is asked about at nine points, 20 cm apart. A mesh fence is 6 cm thick. For a year every route planner in the
+// game walked straight through it, and then the legs stood there with their nose in the wire.
+bool World::thinFixtureSegmentClear(Vec2 start,float feet,Vec2 goal,float height,float radius)const{
+ for(const size_t index:m_thinFixtures){if(index>=m_fixtures.size())return true;const auto& f=m_fixtures[index];if(!f.solid||paddedFixture(f.model))continue;
+  const float hx=f.width*f.core*.5f+radius-.02f,hy=f.depth*f.core*.5f+radius-.02f,far=hx+hy;
+  if(std::min(start.x,goal.x)>f.position.x+far||std::max(start.x,goal.x)<f.position.x-far||std::min(start.y,goal.y)>f.position.y+far||std::max(start.y,goal.y)<f.position.y-far)continue;
+  const float base=floorHeight(f.position.x,f.position.y)+f.base;if(base+f.height<=feet+.265f||base>=feet+height-.005f)continue;
+  const Vec2 turn=m_fixtureRotation[index];auto local=[&](Vec2 p){const Vec2 d=p-f.position;return Vec2{d.x*turn.x-d.y*turn.y,d.x*turn.y+d.y*turn.x};};
+  const Vec2 a=local(start),b=local(goal);
+  // Already up against it: along it or away is fine, out the other side is not.
+  if(std::fabs(a.x)<hx&&std::fabs(a.y)<hy){const bool flat=f.depth<=f.width;if((flat?a.y*b.y:a.x*b.x)<0)return false;continue;}
+  if(rayBoxFraction({a.x,a.y,0},{b.x-a.x,b.y-a.y,0},{-hx,-hy,-1},{hx,hy,1})<1)return false;}
  return true;
 }
 bool World::structureSegmentClear(Vec2 start,float feet,Vec2 goal,float height,bool indexed,float radius)const{

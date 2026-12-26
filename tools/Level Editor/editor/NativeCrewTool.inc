@@ -8,7 +8,7 @@
   struct CrewChoice { const wchar_t *text, *value; };
   // The things every map already has (the engine's src/world/Goods.h): what the store sells, and what lies about to be found.
   static const std::vector<CrewChoice> &stockGoods() {
-    static const std::vector<CrewChoice> all{{L"Volt Mine (energy drink)", L"volt_mine"}, {L"Field meal", L"field_meal"}, {L"Bandage", L"bandage"}, {L"Detta beer", L"detta_beer"}};
+    static const std::vector<CrewChoice> all{{L"Volt Mine (energy drink)", L"volt_mine"}, {L"Field meal", L"field_meal"}, {L"Bandage", L"bandage"}, {L"Detta beer", L"detta_beer"}, {L"Suppressor (handgun)", L"suppressor"}};
     return all;
   }
   static const std::vector<CrewChoice> &crewChoices(int thing) {

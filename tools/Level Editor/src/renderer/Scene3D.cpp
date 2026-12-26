@@ -438,6 +438,7 @@ static Point3 closestOnTriangle(const MeshTriangle&f,Point3 p){
  float vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0){float w=d2/std::max(1e-12f,d2-d6);return a+ac*w;}
  float va=d3*d6-d5*d4;if(va<=0&&(d4-d3)>=0&&(d5-d6)>=0){float w=(d4-d3)/std::max(1e-12f,(d4-d3)+(d5-d6));return b+(c-b)*w;}
  float sum=va+vb+vc;if(std::fabs(sum)<1e-12f)return a;float denom=1.f/sum,v=vb*denom,w=vc*denom;return a+ab*v+ac*w;}
+static constexpr Point3 kPistolMuzzle{0,.0463f,.176f};   // the handgun mesh's own frame, as the pivots further down
 Point3 SoftwareRenderer::cameraPoint(Point3 v,const Game&)const{return cameraPoint(v,m_view);}
 Point3 SoftwareRenderer::cameraPoint(Point3 v,const Player&p)const{
 float yaw=p.angle,pitch=p.pitch/140.f;
@@ -958,6 +959,7 @@ static const std::vector<signed char>& innerFaces(int model,const std::vector<Me
  return inner;
 }
 void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
+ static const Texture* leafPane=nullptr;   // the windows' own pane sheet, for the doors
  perf::Scope frameProfile(perf::Scene);
  if(clearDepth&&!m_gpuFrame)std::fill(m_zbuffer.begin(),m_zbuffer.end(),std::numeric_limits<float>::infinity());
  // Opt-in CPU stage trace. Keep the stream buffered and isolate trace runs from benchmarks.
@@ -3240,7 +3242,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // room; then it turned out a ward full of shut doors spent a tenth of the frame polishing its own handles.
    const auto& bent=game.doorDents(level,int(&door-w.doors().data()));std::uint64_t bentKey=0;for(const auto& d:bent)bentKey=bentKey*0x100000001B3ull^std::uint64_t(std::lround(d.depth*4000)+std::lround((d.at.x+d.at.z*7)*512)*4096ll);
    const int slot=(80+int(&door-w.doors().data()))*Game::MaxChunks+level;
-   const bool resting=m_gpuFrame&&m_pixelLighting&&!door.breakable()&&!(fire&&fire->alight)&&(door.open==0||door.open==1);
+   const bool resting=m_gpuFrame&&m_pixelLighting&&!door.breakable()&&!door.glazed()&&!door.boards&&!(fire&&fire->alight)&&(door.open==0||door.open==1);
    if(!resting&&m_gpuFrame)m_gpu->dropStaticCache(slot);
    if(resting&&!m_gpu->beginStaticCache(slot,geometryKey^(door.open==0?17ull:19ull)^(fire?std::uint64_t(std::lround(fire->burnt*64))*0x9e3779b97f4a7c15ull:0ull)^(door.burntOut?0xb492b66fbe98f273ull:0ull)^bentKey)){movingGeometry=false;continue;}
    const auto doorBudget=shadowBudget;
@@ -3273,6 +3275,37 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
       if(resting)objectAir=l.air;NormalLighting lights=l.lights;const Point3 seat=point(hinge+axis*middle.x,middle.y,middle.z);const Point3 unit=out*(1/size);lights.surfaceNormal=cameraPoint(seat+unit,game)-cameraPoint(seat,game);objectNormalLighting=&lights;
       tri(f.v[0],f.v[1],f.v[2],lookedTexture(model::bld_door_wood,face.part,&stain),1.f);}
      objectNormalLighting=nullptr;objectLighting=false;objectAir=SoftwareRenderer::NoBounceAir;}
+   }
+   else if(door.glazed()){
+    // Enamel to the waist, a rail over the head, a stile each side, and between them the pane, or what is left of it.
+    if(sphereVisible((lo+hi)*.5f,width*.5f+1.2f)&&!hidden(lo,hi)){
+     const float eyeSide=(eye.x-hinge.x)*normal.x+(eye.y-hinge.y)*normal.y;constexpr float foot=Door::GlassFoot,head=Door::GlassHead,stile=Door::GlassStile;
+     objectLighting=true;objectLight=1;
+     auto sheet=[&](float side,float a0,float a1,float z0,float z1){if(eyeSide*side<-.12f)return;const Point3 out{normal.x*side,normal.y*side,0};
+      const auto at=point(hinge+axis*std::clamp((a0+a1)*.5f,.15f,width-.15f),side*.12f,std::clamp((z0+z1)*.5f,.15f,2.2f));NormalLighting lights=normalLightingAt(at);lights.surfaceNormal=cameraPoint(at+out,game)-cameraPoint(at,game);objectNormalLighting=&lights;
+      const float l=side<0?a0:a1,r=side<0?a1:a0,lit=illumination(at,out);auto V=[&](float a,float z){const auto p=point(hinge+axis*a,side*.045f,z);return MeshVertex{p,a*.5f,(2.35f-z)*.5f,lit*charAt(p)};};
+      const auto a=V(l,z0),b=V(r,z0),c=V(r,z1),d=V(l,z1);tri(a,b,c,doorLeaf,1.f);tri(a,c,d,doorLeaf,1.f);objectNormalLighting=nullptr;};
+     for(float side:{-1.f,1.f}){sheet(side,0,width*.5f,0,foot);sheet(side,width*.5f,width,0,foot);sheet(side,0,width,head,2.35f);sheet(side,0,stile,foot,head);sheet(side,width-stile,width,foot,head);}
+     if((eye.x-edge.x)*axis.x+(eye.y-edge.y)*axis.y>0){const float lit=illumination(point(hinge+axis*(width-.15f),0,1.175f),{axis.x,axis.y,0})*.9f;
+      const MeshVertex a{point(edge,-.045f,0),0,1.175f,lit},b{point(edge,.045f,0),.045f,1.175f,lit},c{point(edge,.045f,2.35f),.045f,0,lit},d{point(edge,-.045f,2.35f),0,0,lit};tri(a,b,c,doorLeaf,1.f);tri(a,c,d,doorLeaf,1.f);}
+     objectLighting=false;
+     // The thickness of the frame round the hole, seen from whichever side.
+     auto G=[&](float a,float s,float z){return point(hinge+axis*a,s,z);};
+     auto both=[&](Point3 a,Point3 b,Point3 c,Point3 d,const Texture& t,float light){quad(a,b,c,d,t,light);quad(d,c,b,a,t,light);};
+     both(G(stile,-.045f,foot),G(width-stile,-.045f,foot),G(width-stile,.045f,foot),G(stile,.045f,foot),doorLeaf,.8f);both(G(stile,-.045f,head),G(width-stile,-.045f,head),G(width-stile,.045f,head),G(stile,.045f,head),doorLeaf,.6f);
+     both(G(stile,-.045f,foot),G(stile,.045f,foot),G(stile,.045f,head),G(stile,-.045f,head),doorLeaf,.7f);both(G(width-stile,-.045f,foot),G(width-stile,.045f,foot),G(width-stile,.045f,head),G(width-stile,-.045f,head),doorLeaf,.7f);
+     if(!door.glassOut){// lit like the windows beside it, or it is a door with a very clean hole in it
+      const float side=eyeSide<0?-1.f:1.f,a0=side<0?stile:width-stile,a1=side<0?width-stile:stile;const Point3 out{normal.x*side,normal.y*side,0},at=point(hinge+axis*(width*.5f),side*.12f,(foot+head)*.5f);
+      NormalLighting lights=normalLightingAt(at);lights.surfaceNormal=cameraPoint(at+out,game)-cameraPoint(at,game);objectLighting=true;objectNormalLighting=&lights;
+      const float lit=std::max(.35f,illumination(at,out));auto V=[&](float a,float z,float u,float v){return MeshVertex{G(a,0,z),u,v,lit};};const auto p=V(a0,foot,0,0),q=V(a1,foot,1,0),s=V(a1,head,1,1),t=V(a0,head,0,1);const Texture& sheetGlass=leafPane?*leafPane:m_glassTexture;
+      tri(p,q,s,sheetGlass,1.05f);tri(p,s,t,sheetGlass,1.05f);objectNormalLighting=nullptr;objectLighting=false;}
+     else{// teeth: what the putty kept
+      const unsigned seed=unsigned(door.left*64)*131u+unsigned(door.y*64)*977u;const float span=width-stile*2,tall=head-foot;
+      for(int k=0;k<11;++k){const unsigned h=(seed+unsigned(k)*7919u)*2654435761u;const float at=float(h>>20&255)/255.f,len=.05f+.13f*float(h>>12&255)/255.f,half=.04f+.05f*float(h>>4&255)/255.f;const int edgeOf=k%4;
+       const bool level=edgeOf<2;const float run=level?span:tall,mid1=std::clamp(at*run,half,run-half);
+       auto place=[&](float along,float in){return level?G(stile+along,0,edgeOf==0?foot+in:head-in):G(edgeOf==2?stile+in:width-stile-in,0,foot+along);};
+       const Point3 a=place(mid1-half,0),b=place(mid1+half,0),c=place(mid1+half*(at-.5f),len);both(a,b,c,c,m_glassTexture,1.2f);}}
+    }
    }
    else if(door.leaf==1){
     // A grille gate (Door::seeThrough): a flat-bar frame, rails at the foot, the
@@ -3317,6 +3350,15 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
      const MeshVertex a{point(edge,-.045f,0),0,1.175f,lit[0]},b{point(edge,.045f,0),.045f,1.175f,lit[1]},c{point(edge,.045f,2.35f),.045f,0,lit[1]},d{point(edge,-.045f,2.35f),0,0,lit[0]};
      tri(a,b,c,doorLeaf,1.f);tri(a,c,d,doorLeaf,1.f);}
     objectLighting=false;objectAir=SoftwareRenderer::NoBounceAir;
+   }
+   if(door.boards&&!door.broken&&sphereVisible((lo+hi)*.5f,width*.5f+1.2f)){
+    // Nailed across the frame, not the leaf: whoever did it was on this side and in a hurry, so none of them is level.
+    const Texture& timber=facilityTexture(15,0);const float side=door.swing<0?-1.f:1.f;
+    for(int i=0;i<door.boards;++i){const float z=Door::boardHeight(i),lean=.035f*float((i*37+int(door.left*8))%5-2),c0=door.y+side*(.05f+.006f*float(i&1)),c1=c0+side*.03f,a0=door.left-.02f,a1=door.right+.02f;
+     auto B=[&](float a,float c,float up){return door.world(a,c,base+z+up+lean*((a-door.left)/std::max(.1f,width)-.5f)*2.f);};
+     auto both=[&](Point3 a,Point3 b,Point3 c,Point3 d,float light){quad(a,b,c,d,timber,light,{width,1.f});quad(d,c,b,a,timber,light,{width,1.f});};const float h=Door::BoardHalf;
+     both(B(a0,c1,-h),B(a1,c1,-h),B(a1,c1,h),B(a0,c1,h),1.f);both(B(a0,c0,-h),B(a1,c0,-h),B(a1,c0,h),B(a0,c0,h),1.f);both(B(a0,c0,h),B(a1,c0,h),B(a1,c1,h),B(a0,c1,h),1.1f);both(B(a0,c0,-h),B(a1,c0,-h),B(a1,c1,-h),B(a0,c1,-h),.75f);
+     for(float a:{a0+.07f,a1-.07f})for(float up:{-.035f,.04f}){const Point3 n0=B(a-.006f,c1+side*.003f,up-.006f),n1=B(a+.006f,c1+side*.003f,up-.006f),n2=B(a+.006f,c1+side*.003f,up+.006f),n3=B(a-.006f,c1+side*.003f,up+.006f);quad(n0,n1,n2,n3,iron,.8f);quad(n3,n2,n1,n0,iron,.8f);}}
    }
    // Its ironmongery, in the leaf's own frame (a from the hinge, s off the leaf's
    // middle toward `normal`), so it turns with the leaf: a lever on a rose at the
@@ -3539,6 +3581,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   return t;};
  static const Texture dirtySheet=asGlass(glazeSheet(Glaze::Dirty),"pane glass dirty"),tintedSheet=asGlass(glazeSheet(Glaze::Tinted),"pane glass tinted"),frostedSheet=asGlass(glazeSheet(Glaze::Frosted),"pane glass frosted");
  static const Texture wireSheet=[&](){Texture t{4,4,std::vector<std::uint32_t>(16,texel(.2f,.21f,.21f,.95f))};t.clampEdges=true;t.glossStrength=.4f;return t;}();
+ leafPane=&paneSheet; // the doors are drawn before the windows and want the same glass; one frame late is fine
  auto bodyOf=[&](const Breakable&b)->const Texture&{return b.glaze==Glaze::Dirty?dirtySheet:b.glaze==Glaze::Tinted?tintedSheet:b.glaze==Glaze::Frosted?frostedSheet:paneSheet;};
  static const Texture paneEdge=asGlass(Texture{4,4,std::vector<std::uint32_t>(16,texel(.12f,.25f,.21f,.62f))},"pane edge");
  // Cracks: white, at sixteen strengths, glossy enough that a lamp catches them.
@@ -4124,17 +4167,18 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    movingGeometry=false;}}
  // Curtains, straps and cables (Cloth.cpp) as they hang now: a curtain's beads as a sheet of the ward curtain fabric, lit
  // on both faces; a strap as a leather ribbon turned across as the map hung it; a cable as a rubber tube through its beads.
- if(game.clothCount()>0){std::vector<Point3> pts;
+ if(!m_staticGeometryBuild&&!w.cloths().empty()){std::vector<Point3> pts;const auto& hung=game.clothsSeen(level);const bool here=level==game.level();
   auto unitOf=[](Point3 v){const float l=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);return l>1e-6f?v*(1/l):Point3{};};
   auto crossOf=[](Point3 a,Point3 b){return Point3{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};};
-  for(int index=0;index<game.clothCount();++index){int cols=0,rows=0;float bead=0;if(!game.clothBeads(index,pts,cols,rows,bead)||pts.size()<2)continue;
-   const auto& spec=game.clothRun(index)->spec;Point3 lo=pts[0],hi=pts[0];
+  for(int index=0;index<int(hung.size());++index){const ClothRun& run=*hung[size_t(index)];const int cols=run.cols,rows=run.rows;pts.resize(size_t(run.beads));if(pts.size()<2)continue;
+   for(int i=0;i<run.beads;++i){const auto x=run.space.bodies[size_t(i)].x;pts[size_t(i)]={x.x,x.y,x.z};}
+   const auto& spec=run.spec;Point3 lo=pts[0],hi=pts[0];
    for(const auto& p:pts){lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};}
    {const auto span=hi-lo;if(!sphereVisible((lo+hi)*.5f,std::sqrt(span.x*span.x+span.y*span.y+span.z*span.z)*.5f+.3f))continue;}
    movingGeometry=true;objectLighting=false;objectNormalLighting=nullptr;
    auto quad=[&](MeshVertex a,MeshVertex b,MeshVertex c,MeshVertex d,const Texture& t){tri(a,b,c,t,1.f);tri(a,c,d,t,1.f);tri(a,c,b,t,1.f);tri(a,d,c,t,1.f);};   // both faces
    // Where fire has been (Heat.cpp): browned, then black, then not there, with a live edge round the hole while it eats.
-   const std::vector<float>* burnt=game.clothBurnt(index);if(burnt&&(int(burnt->size())!=cols*rows||std::none_of(burnt->begin(),burnt->end(),[](float b){return b>0;})))burnt=nullptr;
+   const std::vector<float>* burnt=here?game.clothBurnt(index):nullptr;if(burnt&&(int(burnt->size())!=cols*rows||std::none_of(burnt->begin(),burnt->end(),[](float b){return b>0;})))burnt=nullptr;
    static const EntityTraits glowing=[]{EntityTraits k;k.tinted=true;k.tint={1.1f,.32f,.08f};k.emissive=.55f;return k;}();
    auto weave=[](float u,float v){return .5f+.22f*std::sin(u*31.f+v*17.f)+.17f*std::sin(v*43.f-u*23.f)+.11f*std::sin(u*97.f+v*71.f);};
    constexpr float Through=.62f;   // how burnt it is where it comes apart
@@ -4152,6 +4196,18 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(spec.kind==ClothKind::Curtain){const Texture* fabric=finishMaterial(39);const Texture& t=fabric?*fabric:m_idFabricTexture;
     const Point3 rail=spec.to-spec.at;const float width=std::sqrt(rail.x*rail.x+rail.y*rail.y+rail.z*rail.z),drop=spec.drop>0?spec.drop:1.6f;
     auto at=[&](int col,int row){const float u=float(col)/float(cols-1)*width/1.2f,v=float(row)/float(rows-1)*drop/.8f;return MeshVertex{pts[size_t(row*cols+col)],u,v,1};};
+    // It hangs in folds. The beads are 20 cm apart and know nothing about folds, so these are only drawn: a wave along the
+    // rail, deeper toward the hem. A curtain hanging plumb and asleep needs three rows of them, not twelve.
+    const float folds=spec.folds<0?.03f:spec.folds;
+    if(folds>0&&!burnt){const float period=folds>.045f?.085f:.17f,cell=width/float(cols-1);const float away=length(Vec2{(lo.x+hi.x)*.5f,(lo.y+hi.y)*.5f}-player.pos);
+     const int cut=std::clamp(int(std::ceil(cell/period*(away>12?3.f:6.f))),1,18);bool plumb=true;
+     for(int col=0;col<cols&&plumb;++col){const auto &a=pts[size_t(col)],&b=pts[size_t((rows-1)*cols+col)];for(int row=1;row<rows;++row){const auto& p=pts[size_t(row*cols+col)];const float k=float(row)/float(rows-1);if(std::fabs(a.x+(b.x-a.x)*k-p.x)+std::fabs(a.y+(b.y-a.y)*k-p.y)>.03f){plumb=false;break;}}}
+     std::vector<int> downs;if(plumb)downs={0,(rows-1)/2,rows-1};else for(int row=0;row<rows;++row)downs.push_back(row);
+     const int across=(cols-1)*cut+1;auto fold=[&](int k,int row){const int col=std::min(k/cut,cols-2);const float t=float(k-col*cut)/float(cut);const auto &a=pts[size_t(row*cols+col)],&b=pts[size_t(row*cols+col+1)];Point3 p=a+(b-a)*t;
+      const float along=(float(col)+t)*cell,down=float(row)/float(rows-1),wave=std::sin(along*kTwoPi/period+.6f*std::sin(along*3.1f+float(index)));Vec2 face{-(b.y-a.y),b.x-a.x};const float fl=length(face);if(fl>1e-4f)face=face*(1/fl);
+      const float deep=folds*(.55f+.45f*down)*wave;p.x+=face.x*deep;p.y+=face.y*deep;return MeshVertex{p,along*1.35f/1.2f,down*drop/.8f,.86f+.14f*wave};};
+     for(size_t j=0;j+1<downs.size();++j)for(int k=0;k+1<across;++k)quad(fold(k,downs[j]),fold(k+1,downs[j]),fold(k+1,downs[j+1]),fold(k,downs[j+1]),t);
+     movingGeometry=false;continue;}
     for(int row=0;row+1<rows;++row)for(int col=0;col+1<cols;++col){if(!cellBurnt(col,row,1,1)){quad(at(col,row),at(col+1,row),at(col+1,row+1),at(col,row+1),t);continue;}
      const auto B=[&](int c,int l){return (*burnt)[size_t(l*cols+c)];};burntCell({at(col,row),at(col+1,row),at(col+1,row+1),at(col,row+1)},{B(col,row),B(col+1,row),B(col+1,row+1),B(col,row+1)},t);}}
    else if(spec.kind==ClothKind::Strap){const Point3 a0=spec.to-spec.at;Point3 across=unitOf({a0.x,a0.y,0});if(across.x==0&&across.y==0)across={1,0,0};const float half=(spec.width>0?spec.width:.05f)*.5f;
@@ -5755,6 +5811,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
      Point3 n=cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
      selectFaceLight(bodyLights,n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
      tri(face.v[0],face.v[1],face.v[2],gunTexture,.75f+.3f*std::fabs(n.z)/std::max(.001f,len));}
+    if(held==2&&game.suppressed()){const auto& can=m_facilityMeshes[model::item_suppressor];const auto middle=(can.minimum+can.maximum)*.5f;
+     for(auto face:can.triangles){for(auto& v:face.v){const Point3 q=v.p-middle;v.p=world(ClaireOutside::place(gun,socket,kPistolMuzzle+Point3{-q.z,q.y,q.x+.068f}));}
+      std::swap(face.v[1],face.v[2]);tri(face.v[0],face.v[1],face.v[2],facilityTexture(model::item_suppressor,face.part),.85f);}}
     if(game.hasFlashlight()){
      // The torch: a short dark tube on the gun's right, its lens toward the muzzle.
      const Point3 bore=gun.bore,side=gun.x*(pistol?-1.f:1.f),top=gun.y;const float radius=pistol?.014f:.018f,length=pistol?.09f:.13f;
@@ -5781,6 +5840,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     Point3 n=cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
     selectFaceLight(bodyLights,n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
     tri(face.v[0],face.v[1],face.v[2],gunTexture,.75f+.3f*std::fabs(n.z)/std::max(.001f,len));}
+   if(game.suppressed()){const auto& can=m_facilityMeshes[model::item_suppressor];const auto middle=(can.minimum+can.maximum)*.5f;
+    for(auto face:can.triangles){for(auto& v:face.v){const Point3 q=v.p-middle,p=kPistolMuzzle+Point3{-q.z,q.y,q.x+.068f};v.p=grip+(gunRight*p.x+gunUp*p.y+gunForward*p.z)*gunScale;}
+     tri(face.v[0],face.v[1],face.v[2],facilityTexture(model::item_suppressor,face.part),.85f);}}
   }
   objectLighting=false;objectNormalLighting=nullptr;movingGeometry=false;
  }
@@ -5795,15 +5857,17 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   objectLighting=false;objectNormalLighting=nullptr;movingGeometry=false;}
  // Recognizable authored supplies, with their original UVs and world depth.
  tracePhase("creatures");
+ // One of the goods set down somewhere. A full bottle is drawn as the bottles are, full: it was an empty with a price on it.
+ auto good=[&](int look,Point3 at,float yaw){const auto& mesh=m_facilityMeshes[size_t(look)];const auto size=mesh.maximum-mesh.minimum;
+  if(!liquid::vessel(look)){movingGeometry=true;facility(look,at.x,at.y,at.z,size.x,size.z,size.y,yaw);movingGeometry=false;return;}
+  Clutter bottle;bottle.kind=7;bottle.model=look;bottle.dims={size.x,size.z,size.y};bottle.pos={at.x,at.y};bottle.z=at.z;bottle.yaw=yaw;bottle.sleeping=true;Game::fillLiquid(bottle,liquid::Kind::Oil,.9f);drawClutter(bottle);};
  // What the company store has out (Store.cpp), one of each, the right way round for whoever is buying.
- if(const auto* map=w.mapData();map&&!m_staticGeometryBuild)for(const auto& s:map->stations)if(s.kind==Station::Kind::Store&&s.look==-2&&(!s.when||game.state(s.when)))if(const auto* item=game.itemText(s.sells);item&&item->look>=0){
-  const auto&mesh=m_facilityMeshes[size_t(item->look)];const auto size=mesh.maximum-mesh.minimum;
-  movingGeometry=true;facility(item->look,s.position.x,s.position.y,w.floorHeight(s.position.x,s.position.y)+s.z,size.x,size.z,size.y,s.yaw);movingGeometry=false;}
+ if(const auto* map=w.mapData();map&&!m_staticGeometryBuild)for(const auto& s:map->stations)if(s.kind==Station::Kind::Store&&s.look==-2&&(!s.when||game.state(s.when)))if(const auto* item=game.itemText(s.sells);item&&item->look>=0)
+  good(item->look,{s.position.x,s.position.y,w.floorHeight(s.position.x,s.position.y)+s.z},s.yaw);
  for(auto&p:game.chunkPickups(level))if(p.active){
   const float base=p.z>-999?p.z:w.floorHeight(p.pos.x,p.pos.y);
   if(p.kind==Pickup::Kind::Health)prop(m_medkitMesh,m_medkitTexture,p.pos.x,p.pos.y,.4f,-.3f,.65f,base);
-  else if(p.kind==Pickup::Kind::Good){if(const auto* item=game.itemText(p.item);item&&item->look>=0){const auto&mesh=m_facilityMeshes[size_t(item->look)];const auto size=mesh.maximum-mesh.minimum;
-   movingGeometry=true;facility(item->look,p.pos.x,p.pos.y,base,size.x,size.z,size.y,p.pos.x*7+p.pos.y*3);movingGeometry=false;}}   // stood down any old way, by whoever had it last
+  else if(p.kind==Pickup::Kind::Good){if(const auto* item=game.itemText(p.item);item&&item->look>=0)good(item->look,{p.pos.x,p.pos.y,base},p.pos.x*7+p.pos.y*3);}   // stood down any old way, by whoever had it last
   else if(p.kind==Pickup::Kind::HandgunAmmo)prop(m_nineMesh,m_nineTexture,p.pos.x,p.pos.y,.12f,-.3f,.34f,base);
   else if(p.kind==Pickup::Kind::MacAmmo)prop(m_macAmmoMesh,m_macAmmoTexture,p.pos.x,p.pos.y,.11f,-.3f,.24f,base);
   else if(p.kind==Pickup::Kind::Medkit)prop(m_facilityMeshes[size_t(model::med_first_aid_kit)],facilityTexture(model::med_first_aid_kit,0),p.pos.x,p.pos.y,.09f,-.3f,.42f,base);
@@ -6051,8 +6115,8 @@ void SoftwareRenderer::drawTrackedHands(const Game&game){
    VrHand frame;frame.position=at;frame.basis={right,up,back};
    if(pistol)for(auto face:mesh.triangles){for(auto&v:face.v)v.p=mac?vrMacPoint(v.p,true):vrPistolPoint(v.p,true);draw(face,texture,frame);}
    else{const auto center=(mesh.minimum+mesh.maximum)*.5f,range=mesh.maximum-mesh.minimum;const float scale=.85f/std::max({range.x,range.y,range.z});
-    for(auto face:mesh.triangles){if(face.part==3)continue;for(auto&v:face.v){const auto p=(v.p-center)*scale;v.p={-p.x,p.y,p.z};}draw(face,texture,frame);}}};
-  if(pose.back)holster(m_weaponMesh,m_weaponTexture,solve.backSlot,solve.torsoUp*-.75f+solve.torsoLeft*(pose.gunSide?-.65f:.65f),solve.torsoForward*-1.f,false);
+    for(auto face:mesh.triangles){if(face.part==3&&&mesh==&m_weaponMesh)continue;for(auto&v:face.v){const auto p=(v.p-center)*scale;v.p={-p.x,p.y,p.z};}draw(face,texture,frame);}}};
+  if(pose.back)holster(pose.back==int(WeaponId::Sniper)+1?m_sniperMesh:m_weaponMesh,pose.back==int(WeaponId::Sniper)+1?m_sniperTexture:m_weaponTexture,solve.backSlot,solve.torsoUp*-.75f+solve.torsoLeft*(pose.gunSide?-.65f:.65f),solve.torsoForward*-1.f,false);
   if(pose.hip==int(WeaponId::MachinePistol)+1)holster(m_macMesh,m_macTexture,solve.hipSlot,Point3{0,0,1},solve.bodyForward,true,true);
   else if(pose.hip)holster(m_handgunMesh,m_handgunTexture,solve.hipSlot,Point3{0,0,1},solve.bodyForward,true);
  }
@@ -6103,7 +6167,11 @@ void SoftwareRenderer::drawTrackedHands(const Game&game){
  Point3 shellMiddle{};{int n=0;for(const auto&face:m_weaponMesh.triangles)if(face.part==3)for(const auto&v:face.v){shellMiddle=shellMiddle+vrShotgunPoint(m_weaponMesh,v.p);++n;}if(n)shellMiddle=shellMiddle*(1.f/float(n));}
  const bool macOut=game.activeFirearm()==WeaponId::MachinePistol;
  if(offFrame&&view.held==1&&view.seat<0)drawMagazine(macOut,(macOut?macGeometry:pistolGeometry).magwell*-1.f,fist,off.gunBasis);
- if(offFrame&&view.held==2&&view.seat<0)drawPart(m_weaponMesh,m_weaponTexture,3,[&](Point3 p){return vrShotgunPoint(m_weaponMesh,p)-shellMiddle+Point3{0,.015f,0};},fist,off.gunBasis);
+ const bool vrRifle=game.activeFirearm()==WeaponId::Sniper;   // its round (3397) in the fingers instead of a shell
+ auto drawRound=[&](Point3 middle,Point3 at,const std::array<Point3,3>& basis){VrHand frame;frame.position=at;frame.basis=basis;
+  for(auto face:m_rifleRoundMesh.triangles){for(auto&v:face.v)v.p=v.p+middle;draw(face,m_brassTexture,frame);}};
+ if(vrRifle&&offFrame&&view.held==2&&view.seat<0)drawRound({0,.015f,0},fist,off.gunBasis);
+ if(!vrRifle&&offFrame&&view.held==2&&view.seat<0)drawPart(m_weaponMesh,m_weaponTexture,3,[&](Point3 p){return vrShotgunPoint(m_weaponMesh,p)-shellMiddle+Point3{0,.015f,0};},fist,off.gunBasis);
  if(hands[1].tracked&&!game.unarmed()&&(!game.holdingClutter()||game.vrCarryHand()!=1)){
   VrHand gun=hands[1];if(gun.handFrame){gun.position=gun.gunOrigin;gun.basis=gun.gunBasis;}
   gun.position=local(gun.position)+gunShift;
@@ -6134,6 +6202,8 @@ void SoftwareRenderer::drawTrackedHands(const Game&game){
   // magazine (part 5) in, out (drawn in the hand or on the floor) or part way up the well on its line.
   if(pistol){const float slide=view.slide;
    for(auto face:m_handgunMesh.triangles){if(face.part==5&&view.magOut)continue;for(auto&v:face.v){auto p=v.p;if(face.part==4)p.z-=slide;v.p=vrPistolPoint(p,hands[1].handFrame);}draw(face,m_handgunTexture,gun);}
+   if(game.suppressed()){const auto& can=m_facilityMeshes[model::item_suppressor];const auto middle=(can.minimum+can.maximum)*.5f;
+    for(auto face:can.triangles){for(auto& v:face.v){const Point3 q=v.p-middle;v.p=vrPistolPoint(kPistolMuzzle+Point3{-q.z,q.y,q.x+.068f},hands[1].handFrame);}draw(face,facilityTexture(model::item_suppressor,face.part),gun);}}
    if(view.held==1&&view.seat>=0&&view.magOut)drawMagazine(false,pistolGeometry.magAxis*-view.depth,gun.position,gun.basis);}
   // The MAC-11 (vrMacPoint): its cocking knob (part 9) back when locked or pulled by the support hand; its long
   // magazine (part 8) in, out, or part way up the grip on its line.
@@ -6143,14 +6213,15 @@ void SoftwareRenderer::drawTrackedHands(const Game&game){
   // The shotgun: its pump (part 2) slides back with the physical pump stroke. Its shell (part 3) is never drawn on
   // it: a spent case leaves through Game::ejectCasing from the pump; a fresh one is drawn in the support hand, or
   // part way into the loading port on its line.
-  else{const float pump=pose.pump;
-   for(auto face:m_weaponMesh.triangles){if(face.part==3)continue;
-    for(auto&v:face.v){auto p=(v.p-center)*scale;v.p={-p.x,p.y-gripLift,p.z-gripBack+(face.part==2?pump:0.f)};}
-    draw(face,m_weaponTexture,gun);}
+  else{const bool rifle=game.activeFirearm()==WeaponId::Sniper;const float pump=rifle?0.f:pose.pump;   // the rifle is modelled in the Remington's frame, so it sits in the same hands
+   for(auto face:(rifle?m_sniperMesh:m_weaponMesh).triangles){if(!rifle&&face.part==3)continue;
+    for(auto&v:face.v){auto p=(v.p-center)*scale;v.p={-p.x,p.y-gripLift,p.z-gripBack+(!rifle&&face.part==2?pump:0.f)};}
+    draw(face,rifle?m_sniperTexture:m_weaponTexture,gun);}
    if(view.held==2&&view.seat>=0&&hands[1].handFrame){const Point3 port=Game::vrGunGeometry(WeaponId::Shotgun).loadingPort;
     const Point3 d=fist-gun.position;const Point3 inGun{d.x*gun.basis[0].x+d.y*gun.basis[0].y+d.z*gun.basis[0].z,d.x*gun.basis[1].x+d.y*gun.basis[1].y+d.z*gun.basis[1].z,d.x*gun.basis[2].x+d.y*gun.basis[2].y+d.z*gun.basis[2].z};
     const Point3 middle=inGun+(port-inGun)*view.seat+Point3{0,0,-.03f*view.seat};
-    drawPart(m_weaponMesh,m_weaponTexture,3,[&](Point3 p){return vrShotgunPoint(m_weaponMesh,p)-shellMiddle+middle;},gun.position,gun.basis);}}
+    if(vrRifle)drawRound(middle,gun.position,gun.basis);
+    else drawPart(m_weaponMesh,m_weaponTexture,3,[&](Point3 p){return vrShotgunPoint(m_weaponMesh,p)-shellMiddle+middle;},gun.position,gun.basis);}}
  }
 }
 // --vr-test: the avatar's arms on scripted poses (no headset), numerically, and an OBJ of them.
@@ -6211,7 +6282,7 @@ namespace {
 // origin, +z to the muzzle and +x the gun's LEFT (the pack's slide stop and
 // safety are there), so the view map turns x round. The magazine leaves down
 // the well, 16 degrees back from straight down.
-constexpr Point3 kPistolMuzzle{0,.0463f,.176f},kPistolWell{0,-.961f,-.276f},kPistolHammerPivot{0,.0345f,-.0224f};
+constexpr Point3 kPistolWell{0,-.961f,-.276f},kPistolHammerPivot{0,.0345f,-.0224f};
 // The arms sit centred for the pistol and far enough forward that the elbows
 // are nearly straight with the gun out at arm's length.
 Point3 pistolArmOffset(){return {.1f,-.31f,.39f};}
@@ -6758,7 +6829,10 @@ void SoftwareRenderer::drawViewModel(const Game& game){
    m_macReport={true,(magTop+magBottom)*.5f,(gripTop+gripBottom)*.5f,macMotion(fpMacPoint({0,.031f,.165f},0)),empty?len(fpMacPoint({0,.057f,.072f},2)-fpMacPoint({0,.057f,.072f},0)):knobTravel,
     (fromLine(view("middle_01_r"),gripTop,gripBottom)+fromLine(view("ring_01_r"),gripTop,gripBottom))*.5f,fromLine(view("middle_01_l"),magTop,magBottom),clip.name,clip.phase};
   }
- }else{draw(armsMesh(),m_arms,true);if(pistol)draw(m_handgunMesh,m_handgunTexture,false);else if(!fists)draw(m_weaponMesh,m_weaponTexture,false);}
+ }else{draw(armsMesh(),m_arms,true);if(pistol){draw(m_handgunMesh,m_handgunTexture,false);
+   if(game.suppressed()){const auto& can=m_facilityMeshes[model::item_suppressor];const auto middle=(can.minimum+can.maximum)*.5f;carrier=true;
+    for(auto face:can.triangles){for(auto& v:face.v){const Point3 q=v.p-middle;v.p=hold.point(kPistolMuzzle+Point3{-q.z,q.y,q.x+.068f});}shade(face,facilityTexture(model::item_suppressor,face.part));}}}
+  else if(!fists)draw(m_weaponMesh,m_weaponTexture,false);}
  carrier=false;
  // The pack's slide is an open shell notched for the hammer: run back, its
  // rear shows the hollow inside. A breech face, slide steel, closes it.
@@ -6841,7 +6915,7 @@ void SoftwareRenderer::drawViewModel(const Game& game){
  // Only a real shot (Game::muzzleFlash): a finished reload restarts the shot clock.
  if(game.shotAge()<.10f&&game.muzzleFlash()>0&&!fists&&!m_inspectRig){
   Point3 tip{};int count=0;float flashScale=1;
-  if(pistol){tip=hold.point(kPistolMuzzle+Point3{0,0,.012f});count=1;flashScale=.35f;}
+  if(pistol){tip=hold.point(kPistolMuzzle+Point3{0,0,game.suppressed()?.16f:.012f});count=1;flashScale=game.suppressed()?.14f:.35f;}
   else if(macGun){if(fpMac){tip=rifleRig?fpMacPoint({0,-.03f,.71f},0):fpMacPoint({0,.031f,.178f},0);count=1;flashScale=rifleRig?.5f:.30f;}}
   else for(auto&t:m_weaponMesh.triangles)for(auto&v:t.v)if(v.p.z<m_weaponMesh.minimum.z+gunRange.z*.015f){tip=tip+v.p;++count;}
   if(count){auto center=assembly(pistol||macGun?tip:fpShotgun?fpShotgunPoint(tip*(1.f/count),false):animated(gunLocal(tip*(1.f/count))));float age=game.shotAge(),size=(.13f+std::sin(std::min(1.f,age/.07f)*kPi)*.15f)*flashScale;
