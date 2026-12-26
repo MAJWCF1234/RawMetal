@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit ec45c074cd6bb5c067f85185908d05921b8c2964
-# 2026-12-26 10:36, chore: sync the Campaign Builder for v1.10.3
+commit b6b960afc5487ea7b22fc490e7e5ee572d82c049
+# 2026-12-26 15:31, fix: preserve flashlight reach through the dark-zone recovery target and feather the final 2.5 m

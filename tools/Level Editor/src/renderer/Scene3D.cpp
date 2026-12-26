@@ -1178,7 +1178,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    startT=std::clamp(startT,0.f,.98f);auto start=eye+delta*startT;
    if(!w.rayClear({start.x,start.y},start.z,{point.x,point.y},point.z,true,false))return 0.f;
   }
-  return cone*facing*1.9f/(1.f+d2*.020f);
+  // Match the surface and haze shaders, including the zero slope at both ends.
+  const float t=std::clamp((14.f-distance)/2.5f,0.f,1.f);
+  return cone*facing*1.9f/(1.f+d2*.020f)*(t*t*(3.f-2.f*t));
  };
  // Sparks and arcs: a small source near the wall, so a steeper falloff and a gentler gain than a gun's,
  // all of them summed under a soft shoulder -- this rasteriser has no tone curve, and several strikes at
@@ -4993,7 +4995,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // Preserve the existing per-triangle distance rejection near a chunk's
   // far limit; ordinary nearby actors use hardware projection and clipping.
   const bool nearFarLimit=cameraPoint({pose.position.x,pose.position.y,pose.z+radius*.5f},game).z+radius*4.f>=farPlane;
-  const int gpuActor=m_gpuFrame&&m_gpuActorPreparation&&!nearFarLimit?m_gpu->beginActor(actorLights.normals,actorLights.brightness,actorLights.gloss,game.chunkOffset(level),player.pos,actorCenter):-1;
+  const int gpuActor=m_gpuFrame&&m_gpuActorPreparation&&!nearFarLimit?m_gpu->beginActor(actorLights.normals,actorLights.brightness,actorLights.gloss,game.chunkOffset(level),player.pos,actorCenter,false,m_filmPortrait):-1;
   std::array<GpuRenderer::ActorMaterial,4> gpuMaterials{};
   std::array<bool,4> gpuMaterialReady{};
   auto actorTriangle=[&](const MeshTriangle&face,const Texture&texture,GpuRenderer::ActorMaterial&material,bool&ready){
@@ -5491,7 +5493,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // here; the face's own scalar rides in ActorTriangle::light. Not while it dissolves (the stream has
   // no dissolve) and not near the far limit, where tri() drops the faces wholly past it.
   const float creatureReach=e.alive||deferredCarcass?1.8f:slot->carcass.radius()+.25f;
-  const int gpuCreature=creatureStream&&m_dissolve<=0.f&&cameraPoint(receiver,game).z+creatureReach*4.f<farPlane?m_gpu->beginActor(enemyLights.normals,enemyLights.brightness,enemyLights.gloss,game.chunkOffset(level),player.pos,receiver):-1;
+  const int gpuCreature=creatureStream&&m_dissolve<=0.f&&cameraPoint(receiver,game).z+creatureReach*4.f<farPlane?m_gpu->beginActor(enemyLights.normals,enemyLights.brightness,enemyLights.gloss,game.chunkOffset(level),player.pos,receiver,false,m_filmPortrait):-1;
   GpuRenderer::ActorStream creatureFaces;if(gpuCreature>=0)creatureFaces=m_gpu->beginActorStream(faces->size());
   std::uint32_t creatureEmitted=0,creatureRun=0;const Texture* runSheet=nullptr;GpuRenderer::ActorMaterial runMaterial{};
   std::array<std::pair<const Texture*,GpuRenderer::ActorMaterial>,10> creatureMaterials{};size_t creatureMaterialCount=0;
