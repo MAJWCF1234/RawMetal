@@ -47,9 +47,10 @@ float Clutter::mass()const{
 // The cart handle rises above its load-bearing tray. Preserve that space for desktop items.
 float Clutter::supportHeight()const{return model==model::med_crash_cart&&std::fabs(pitch)+std::fabs(roll)<.1f?dims[2]*.809f:height();}
 void Game::knockClutter(int level,size_t index,Point3 at,Point3 impulse){
- auto&list=level==m_level?m_clutter:m_chunks[level].clutter;auto&c=list.at(index);if(c.broken||c.pinned)return;
+ auto&list=level==m_level?m_clutter:m_chunks[level].clutter;auto&c=list.at(index);if(c.broken||(c.pinned&&!c.hung))return;
  // A match guest: the host's prop is struck there (MatchProps.cpp); the solver's own blows here stay here.
  if(m_netPropsRemote&&!m_netPropApply&&!m_propSimulating&&c.netId&&c.netId!=Clutter::NetDebris){m_netPropIntents.push_back({0,level,c.netId,at,impulse,0});return;}
+ if(c.hung&&!jarAttached(level,c,std::sqrt(impulse.x*impulse.x+impulse.y*impulse.y+impulse.z*impulse.z)/c.mass()))return;
  c.soundOwner=-1;
  auto wake=[&](Clutter&v){v.sleeping=false;v.restTime=0;};wake(c);
  for(auto&v:list)if(&v!=&c&&!v.broken&&std::fabs(v.z-c.z-c.supportHeight())<.03f&&length(v.pos-c.pos)<(v.footprint()+c.footprint())*.7f)wake(v);
@@ -136,8 +137,12 @@ void Game::seedClutter(){
   c.z=spawn.z==-999?m_world.supportBelow(c.pos.x,c.pos.y,m_world.floorHeight(c.pos.x,c.pos.y)+.5f):spawn.z;
   if(c.model>=0){c.authored=true;c.home=c.pos+chunkOffset(m_level);c.homeZ=spawn.z==-999?c.z:spawn.z;auto e=c.extent();float support=-100;
    for(auto offset:c.footprintOffsets()){float x=offset.x,y=offset.y;float z=m_world.supportBelow(c.pos.x+x,c.pos.y+y,c.z+.05f,true);for(const auto&other:m_clutter){auto oe=other.extent();if(other.broken)continue;if(other.model>=0){if(other.footprintContains(c.pos+Vec2{x,y}))z=std::max(z,containers::supportAt(other,c.pos+Vec2{x,y},c.z+.005f));}else if(std::fabs(c.pos.x+x-other.pos.x)<=oe[0]&&std::fabs(c.pos.y+y-other.pos.y)<=oe[1]&&other.z+other.supportHeight()<=c.z+.03f)z=std::max(z,other.z+other.supportHeight());}support=std::max(support,z);}
-   if(c.z-support>=-.025f&&c.z-support<=.03f){c.z=support;c.sleeping=true;}
-   else if(c.model==model::med_extinguisher&&c.z-support>.2f)c.hung=c.sleeping=true;
+   const int attached=c.traits?c.traits->attached:-1;const float gap=c.z-support;
+   if(attached>0||(attached<0&&c.model==model::med_extinguisher&&gap>.2f))c.hung=c.sleeping=true;
+   else if(gap>=-.025f&&gap<=.03f){c.z=support;c.sleeping=true;}
+   // Somebody sank it a little into the floor, or into what it leans on, and liked it there. It used to wake up as the map
+   // opened and climb out, with nobody in the room. Now it waits to be touched.
+   else if(gap<0)c.sleeping=true;
   }
   seedLiquid(c);seedHeat(c);c.netId=(std::uint32_t(m_level+1)<<16)|std::uint32_t(m_clutter.size()+1);m_clutter.push_back(c);
  }
@@ -145,7 +150,7 @@ void Game::seedClutter(){
 }
 void Game::refreshPinnedClutter(){
  for(int level=0;level<chunkCount();++level)for(auto& c:level==m_level?m_clutter:m_chunks[level].clutter)if(c.hung){
-  const bool there=!c.broken&&c.netHolder<0&&length(c.pos+chunkOffset(level)-c.home)<.03f&&std::fabs(c.z-c.homeZ)<.03f;c.hung=c.pinned=there;if(!there){c.sleeping=false;c.restTime=0;}else{c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;}}
+  const bool there=!c.broken&&c.netHolder<0&&length(c.pos+chunkOffset(level)-c.home)<.03f&&std::fabs(c.z-c.homeZ)<.03f;c.hung=c.pinned=there;if(!there){c.rattle=c.rattleRoll=0;c.sleeping=false;c.restTime=0;}else{c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;}}
  auto pin=[&](std::vector<Clutter>& list){for(auto& c:list)if(c.traits&&!c.hung){const auto& t=*c.traits;
   const bool was=c.pinned;c.pinned=t.anchored>0||(t.frozenState&&isEntityProperty(t.frozenState)?entityPropertyInt(t.frozenState)!=0:t.frozen>0)||c.seated;
   if(c.pinned){c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;c.projectile=false;}else if(was){c.sleeping=false;c.restTime=0;}}};
@@ -234,7 +239,7 @@ bool Game::interactClutter(int grabHand){
   c.sleeping=false;c.restTime=0;m_heldClutter=-1;m_carryHandVelocity={};m_carryHandVz=0;snapPart(c);return true;
  }
  if(interactSkinbotBlade(grabHand))return true;
- m_heldClutter=nearbyClutter(grabHand);if(holdingClutter()&&m_clutter[m_heldClutter].mass()>25){m_heldClutter=-1;return false;}if(holdingClutter()){auto&c=m_clutter[m_heldClutter];if(m_vrInputActive){float nearest=999;for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(distance<nearest){nearest=distance;m_vrCarryHand=hand;}}}c.projectile=false;if(c.model>=0)knockClutter(m_level,m_heldClutter,{c.pos.x,c.pos.y,c.z},{});c.sleeping=false;c.restTime=0;m_carryHandVelocity={};m_carryHandVz=0;sound(Sound::Pickup,.25f,.8f);return true;}return false;
+ m_heldClutter=nearbyClutter(grabHand);if(holdingClutter()&&m_clutter[m_heldClutter].mass()>25){m_heldClutter=-1;return false;}if(holdingClutter()&&pocketClutter(m_heldClutter))return true;if(holdingClutter()){auto&c=m_clutter[m_heldClutter];if(m_vrInputActive){float nearest=999;for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(distance<nearest){nearest=distance;m_vrCarryHand=hand;}}}c.projectile=false;if(c.model>=0)knockClutter(m_level,m_heldClutter,{c.pos.x,c.pos.y,c.z},{});c.sleeping=false;c.restTime=0;m_carryHandVelocity={};m_carryHandVz=0;sound(Sound::Pickup,.25f,.8f);return true;}return false;
 }
 namespace {
 // Oriented horizontal prop footprint against the actor's axis-aligned hull.
@@ -337,7 +342,7 @@ void Game::resolveHeldPropBodies(){
  const Clutter at=prop;pushBodiesFromCarried(prop,at);
 }
 void Game::updateClutter(const InputState&input,float dt){
- landShards();refreshPinnedClutter();updatePhysgloves(input,dt);updateSkinbotGrip(input,dt);
+ landShards();refreshPinnedClutter();rockAttached(dt);updatePhysgloves(input,dt);updateSkinbotGrip(input,dt);
  std::vector<std::pair<int,containers::Snapshot>> contents;for(int level=0;level<chunkCount();++level)if(level==m_level||chunkResident(level)){auto&list=level==m_level?m_clutter:m_chunks[level].clutter;contents.push_back({level,containers::capture(list,level==m_level?m_heldClutter:-1,!vectra::legacyProps())});
    // Vectra: what a carrying container holds rides from this step (out of the solver, set in place by
    // carry), not from the next: a crate shoved at a sprint would otherwise hit its own bottles at 5 m/s.
@@ -603,7 +608,9 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
    if(m_vrInputActive&&level==m_level&&!rigidCore)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]){auto p=m_vrHandPosition[hand],v=m_vrHandVelocity[hand];if(p.z>=c.z-.08f&&p.z<=c.z+c.height()+.08f&&std::fabs(p.x-c.pos.x)<e[0]+.08f&&std::fabs(p.y-c.pos.y)<e[1]+.08f){knockClutter(level,index,p,v*(std::min(2.f,c.mass())*.35f));c.soundOwner=-1;}}
   }
   if(c.model>=0){const auto&w=level==m_level?m_world:m_chunks[level].world;auto e=c.extent();
-   for(const auto&door:w.doors()){if(door.burntOut||(!door.opening&&door.open<=0))continue;const Vec2 centre=door.centre();float base=w.floorHeight(centre.x,centre.y)+door.z;if(c.z>=base+2.5f||c.z+c.height()<=base)continue;
+   for(const auto&door:w.doors()){if(door.burntOut||(!door.opening&&door.open<=0))continue;
+    if(door.swinging&&!door.entry&&!door.transfer&&c.mass()>=Door::StopsAt)continue;   // that stops the leaf, not the other way about (jamDoors)
+    const Vec2 centre=door.centre();float base=w.floorHeight(centre.x,centre.y)+door.z;if(c.z>=base+2.5f||c.z+c.height()<=base)continue;
     Vec2 axis=door.swinging?door.leafAxis(door.open):door.tangent(),hinge=door.swinging?door.hinge():door.world(door.left,door.y),nearest=hinge+axis*std::clamp(dot(c.pos-hinge,axis),0.f,door.width());auto d=c.pos-nearest;float radius=std::max(e[0],e[1])+.16f;
     if(lengthSq(d)>=radius*radius||!w.doorBlocks(nearest.x,nearest.y,c.z,c.height()))continue;Vec2 normal=lengthSq(d)>.00001f?d*(1/length(d)):Vec2{-axis.y,axis.x};auto next=nearest+normal*(radius+.02f);
     const bool clear=sweepFits(c,c.pos,next,c.z,c.height(),false);
@@ -1168,6 +1175,7 @@ void Game::blastProps(Point3 origin,bool tiles){
   for(int i=0;i<int(w.breakables().size());++i)if(w.breakableIntact(i)){const auto&b=w.breakables()[i];Point3 p{std::clamp(origin.x-shift.x,b.x1,b.x2),std::clamp(origin.y-shift.y,b.y1,b.y2),std::clamp(origin.z,b.bottom,b.top)};auto global=p+Point3{shift.x,shift.y,0};float strength;auto dir=direction(global,strength);if(strength>0&&tacticalGrenadeTrace(origin,global-dir*.04f).kind!=ShotKind::Solid)panes.push_back({level,i,100*strength,p,dir});}
   if(tiles)for(int y=0;y<24;++y)for(int x=0;x<24;++x){char t=w.tile(x,y);if(t!='B'&&t!='C')continue;Point3 p{x+.5f+shift.x,y+.5f+shift.y,w.floorHeight(x+.5f,y+.5f)+.3f};float strength;auto dir=direction(p,strength);if(strength>0&&tacticalGrenadeTrace(origin,p-dir*.75f).kind!=ShotKind::Solid)targets.push_back({level,x,y,t});}
  }
+ jarCloth(origin,4,1);
  // Snapshot the clear lines before any pane falls or a secondary barrel explodes.
  for(const auto&p:panes)damagePane(p.level,p.index,p.damage,p.point,p.direction,{PaneBlow::Blast});
  for(const auto&t:targets){auto&w=friendlyWorld(t.level);if(t.kind=='B')detonateBarrel(t.level,t.x,t.y);else if(w.tile(t.x,t.y)=='C'){w.destroyTile(t.x,t.y);rouseBodies(t.level,{float(t.x),float(t.y),w.floorHeight(t.x+.5f,t.y+.5f)},{t.x+1.f,t.y+1.f,w.floorHeight(t.x+.5f,t.y+.5f)+1.2f});auto&list=t.level==m_level?m_clutter:m_chunks[t.level].clutter;for(int i=0;i<6;++i){Clutter c;c.kind=6;c.pos={t.x+.5f,t.y+.5f};c.z=w.floorHeight(c.pos.x,c.pos.y)+.3f;c.velocity={std::cos(i*kPi/3)*3,std::sin(i*kPi/3)*3};c.vz=2;list.push_back(c);}}}

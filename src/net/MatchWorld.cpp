@@ -160,6 +160,9 @@ void Match::workHand(int slot,const NetHand& h){
  if(h.kind==K::Buy){const auto* map=h.level==s.latest.level&&g.chunkResident(h.level)?g.chunkWorld(h.level).mapData():nullptr;
   if(map&&h.actor>=0&&size_t(h.actor)<map->stations.size()&&far2(map->stations[size_t(h.actor)].position+origin(h.level),at)<=9)g.buy(slot,h.level,h.actor);
   return;}
+ if(h.kind==K::Shoulder){   // leaning on a door with something behind it
+  if(h.level==s.latest.level&&g.chunkResident(h.level)&&h.actor>=0&&size_t(h.actor)<g.chunkWorld(h.level).doors().size()&&far2(g.chunkWorld(h.level).doors()[size_t(h.actor)].centre()+origin(h.level),at)<=6)g.shoulderDoor(h.level,h.actor,-1);
+  return;}
  if(h.kind==K::Use){g.consume(slot,h.node,h.reply!=0);return;}
  if(h.kind==K::Owe){g.numbs(slot,float(std::clamp(h.reply,0,255)));return;}
  if(h.kind==K::Drag){
@@ -254,7 +257,7 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
  Game& g=m_game;auto& W=m_world;
  if(m_host){
   if(type==Hand){NetHand h;const unsigned kind=r.u8();h.creature=r.u8()!=0;h.level=int(r.u8());h.actor=int(r.u16());h.node=r.u32();h.reply=int(r.u16());
-   if(!r.bad&&slot>=0&&kind<=unsigned(NetHand::Kind::Owe)){h.kind=NetHand::Kind(kind);workHand(slot,h);}return true;}
+   if(!r.bad&&slot>=0&&kind<=unsigned(NetHand::Kind::Shoulder)){h.kind=NetHand::Kind(kind);workHand(slot,h);}return true;}
   if(type==CrateShove){const int level=int(r.u8());const size_t crate=r.u8();const Vec2 way{float(r.i8()),float(r.i8())};
    if(r.bad||slot<0||level>=g.chunkCount()||!g.chunkResident(level)||std::fabs(way.x)+std::fabs(way.y)!=1)return true;
    const auto& s=m_slots[size_t(slot)];const auto& crates=g.chunkWorld(level).pushCrates();if(!s.alive||crate>=crates.size()||far2(crates[crate].position+origin(level),{s.latest.world.x,s.latest.world.y})>crates[crate].size*.5f+1.6f)return true;

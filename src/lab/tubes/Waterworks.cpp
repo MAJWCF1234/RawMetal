@@ -66,10 +66,10 @@ bool rooms(const char* file,bool wet){
    check(afloat==6&&around>=5,std::to_string(around)+" of "+std::to_string(afloat)+" floating things went all the way round in 75 s"+worst);
    v.put({4.2f,14},.1f,-90);v.run(12);const float air=v.g->air();LabAccess::setState(*v.g,stateId("ww_pumps"),1);v.run(3);check(air<.8f&&v.g->air()>=1,"the pump room takes your breath ("+n2(air)+" after 12 s) until the pumps are on");
    v.put({9.6f,21.6f},.1f,-90);v.run(.3f);LabAccess::setState(*v.g,stateId("ww_look"),1);v.run(.5f);const bool away=v.g->cameraAway();v.run(11);check(away&&!v.g->cameraAway(),"LOOK ROUND takes the camera, and gives it back");}
-  else{Visit v(c,"Waterworks Yard");auto& props=LabAccess::clutter(*v.g);LabAccess::setGod(*v.g,true);
+  else{{Visit v(c,"Waterworks Yard");auto& props=LabAccess::clutter(*v.g);LabAccess::setGod(*v.g,true);
    v.put({12,2},.1f,90);v.run(1);std::vector<size_t> bent;for(const auto& q:props)if(q.model==model::ind_barrel&&q.pos.y<6&&q.pos.x<7)bent.push_back(q.dents.size());
    check(bent.size()==3&&bent[0]==0&&bent[1]>0&&bent[2]>bent[1],"three drums on the step: as new, knocked about, a wreck");
-   int steel=-1,wood=-1;const auto& doors=v.g->world().doors();for(size_t i=0;i<doors.size();++i)(doors[i].leaf==3?wood:doors[i].battered?steel:wood)=int(i);
+   int steel=-1,wood=-1;const auto& doors=v.g->world().doors();for(size_t i=0;i<doors.size();++i){if(doors[i].leaf==3)wood=int(i);else if(doors[i].battered)steel=int(i);}
    check(steel>=0&&!v.g->doorDents(v.level,steel).empty(),"the steel door has had a hard life");
    v.put({18.5f,6},.1f,90);for(float x:{18.15f,18.5f}){LabAccess::shootAt(*v.g,{x,6,1.5f},{x,9.42f,.1f});v.run(.8f);}
    const size_t oil=LabAccess::puddles(*v.g).size();for(int k=0;k<6;++k){LabAccess::shootAt(*v.g,{18.6f,6,1.5f},{18.05f+.12f*float(k),9.32f,0});v.run(.2f);}
@@ -77,11 +77,12 @@ bool rooms(const char* file,bool wet){
    v.put({14.3f,18.6f},3.05f,180);v.run(.3f);LabAccess::setState(*v.g,stateId("ww_brute"),1);int lifts=0,held=-1;float high=0,fast=0;
    v.until(40,{},[&]{for(const auto& e:LabAccess::enemies(*v.g)){if(e.kind!=CreatureKind::Brute)continue;high=std::max(high,e.z);if(held>=0&&e.liftProp<0)fast=std::max(fast,length(props[size_t(held)].velocity));if(e.liftProp>=0&&held<0)++lifts;held=e.liftProp;}return false;});
    check(lifts>=2&&fast>5&&high<1,"the brute threw "+std::to_string(lifts)+" things up at the gantry in 40 s (fastest "+n2(fast,1)+" m/s) and never got up there");
+   }{Visit v(c,"Waterworks Yard");auto& props=LabAccess::clutter(*v.g);LabAccess::setGod(*v.g,true);   // a tidy room: by now the brute has had every crate in that one
    v.put({17.2f,15.2f},.1f,60);v.run(.5f);int man=-1;auto& people=LabAccess::friendlies(*v.g);for(size_t i=0;i<people.size();++i)if(int(people[i].homeLevel)==v.level)man=int(i);
    if(man<0){check(false,"nobody on the mat");return false;}
-   for(auto& q:props)if(q.model==model::wooden_crate&&q.mass()>20&&q.mass()<30){const Vec2 at=v.g->npcActors()[size_t(man)].pose.position;q.pos={at.x,at.y-1.1f};q.z=.9f;q.velocity={0,Game::puntSpeed(q)};q.vz=1.2f;q.sleeping=false;break;}
+   for(auto& q:props)if(q.model==model::wooden_crate&&!q.broken&&!q.hung&&q.mass()>20&&q.mass()<30){const Vec2 at=v.g->npcActors()[size_t(man)].pose.position;q.pos={at.x,at.y-1.1f};q.z=.9f;q.velocity={0,Game::puntSpeed(q)};q.vz=1.2f;q.sleeping=false;break;}
    const float down=v.until(3,{},[&]{return v.g->npcIncapacitated(size_t(man));}),rising=v.until(16,{},[&]{return v.g->npcRising(size_t(man));}),stood=v.until(6,{},[&]{return !v.g->npcRising(size_t(man));});
-   check(down>=0&&rising>0&&stood>0,"a crate in the chest puts the guard down ("+n2(down)+" s), and he gets up "+n2(rising)+" s later");}
+   check(down>=0&&rising>0&&stood>0,"a crate in the chest puts the guard down ("+n2(down)+" s), and he gets up "+n2(rising)+" s later");}}
  return ok;
 }
 // The Claim: the shift played the way a person would, except that this one never drops anything.

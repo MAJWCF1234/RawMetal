@@ -102,7 +102,7 @@ bool Game::testPrologue(){
  std::ofstream report("prologue-test.txt");int checks=0,failed=0;
  auto check=[&](bool ok,const char*text){++checks;failed+=!ok;report<<(ok?"PASS ":"FAIL ")<<text<<'\n';report.flush();};
  try{
-  {Game menu;menu.showTitleScreen();menu.m_titleSelection=0;InputState accept{};accept.menuAccept=true;menu.update(accept,.01f);menu.update({},.01f);
+  {Game menu;menu.showTitleScreen();menu.m_titleSelection=0;InputState accept{};accept.menuAccept=true;menu.update(accept,.01f);menu.update({},.01f);menu.update(accept,.01f);menu.update({},.01f);
    check(menu.worldId()==WorldId::Campaign&&menu.level()==PrologueChunk&&!menu.titleScreen(),"New Game from the title opens the Security Office on the campaign grid");}
   auto saves=std::filesystem::temp_directory_path()/("rawmetal-prologue-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   std::filesystem::create_directories(saves);

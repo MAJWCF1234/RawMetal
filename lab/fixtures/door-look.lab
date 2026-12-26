@@ -1,0 +1,6 @@
+# An empty room to start from, with the gun and the menus drawn (tube door-look).
+world room
+size 960 540
+frames 2
+hud on
+

@@ -67,7 +67,7 @@ void Game::equipWeapon(WeaponId id){
  if(!playerFirearm(id)||!ownsWeapon(id))return;
  if(id!=m_equippedWeapon){m_reloadTimer=0;m_vrChamberEmpty=m_vrPumpBack=false;}
  m_handsLowered=false;m_equippedWeapon=id;m_weaponEquipped=true;m_holster=m_player.pool(id).total>0?0.f:1.f;
- if(sidearm(id))m_lastSidearm=id;
+ if(sidearm(id))m_lastSidearm=id;else if(id==WeaponId::Shotgun||id==WeaponId::Sniper)m_lastLongGun=id;
 }
 void Game::selectWeapon(WeaponId id){
  if(id==WeaponId::Fists){equipWeapon(id);return;}
@@ -376,8 +376,8 @@ void Game::shoot(){
  if(dead()||m_won)return;
  const auto&gun=equippedWeaponDef();auto&rounds=m_player.pool(m_equippedWeapon);
  if(rounds.total<=0||rounds.loaded<=0){sound(gun.cycle.emptySound,.55f);return;}
- --rounds.total;--rounds.loaded;m_weaponKick=1;m_shotAge=0;
- float pitch=m_player.pitch/140.f;Point3 origin{m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye},direction{std::cos(m_player.angle)*std::cos(pitch),std::sin(m_player.angle)*std::cos(pitch),std::sin(pitch)};
+ --rounds.total;--rounds.loaded;m_weaponKick=1;m_shotAge=0;m_quietShot=suppressed();
+ float pitch=m_player.pitch/140.f;Point3 origin{m_player.head().x,m_player.head().y,m_player.z+m_player.eye},direction{std::cos(m_player.angle)*std::cos(pitch),std::sin(m_player.angle)*std::cos(pitch),std::sin(pitch)};
  if(m_vrAimValid){origin=m_vrAimPosition;direction=m_vrAimDirection;}
  float size=std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);if(size>.0001f)direction=direction*(1/size);
  // Full auto: the round leaves anywhere in the bloomed cone (evenly over its disc),
@@ -395,7 +395,9 @@ void Game::shoot(){
  }
  // Each round's own report: a full-auto stream is not one sample repeated.
  const float pitchVary=gun.cycle.fullAuto?.94f+.12f*nextSpreadRandom():1.f;
- m_sounds.push_back({gun.cycle.fireSound,{origin.x,origin.y},.95f,pitchVary,false,17,origin.z});
+ m_sounds.push_back({m_quietShot?Sound::PistolQuiet:gun.cycle.fireSound,{origin.x,origin.y},.95f,pitchVary,false,17,origin.z});
+ // Quiet is not silent. Whoever is in the room with it knows, and it gets worse as the wipes go.
+ if(m_quietShot){m_sounds.back().aiRadius=suppressorLeft(m_netSlot)>10?5.f:8.f;if(!m_match)spendSuppressor(m_netSlot);}
  // The pistols throw their brass with every round (the pump gun when it is worked).
  if(sidearm(m_equippedWeapon)&&!(m_vrAimValid&&vrMagazineGun(m_equippedWeapon)))ejectCasing(m_equippedWeapon==WeaponId::Handgun?1:2,ejectionPort(m_equippedWeapon),ejectionVelocity(m_equippedWeapon));
  // In a match the host traces every shot, its own included (Match.cpp); the flash and recoil stay here.
@@ -747,7 +749,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         updateDarkness(dt);}
         {perf::Scope profile(perf::Hazards);updateHazards(dt);updateStorm(dt);
         for(size_t i=0;i<m_pendingBarrels.size();){if(m_elapsed>=m_pendingBarrels[i].time){auto b=m_pendingBarrels[i];m_pendingBarrels.erase(m_pendingBarrels.begin()+long(i));detonateBarrel(b.level,int(std::floor(b.pos.x)),int(std::floor(b.pos.y)));}else ++i;}}
-        {perf::Scope profile(perf::Interaction);updateInteraction(input,dt);updateDoorPlay(input,dt);}
+        {perf::Scope profile(perf::Interaction);jamDoors();updateLean(input,dt);updateInteraction(input,dt);updateDoorPlay(input,dt);leanOnDoors(input,dt);}
         perf::Scope streamingProfile(perf::Streaming);updateStreaming(dt);
         // Resident NPCs can operate ordinary doors without the player entering
         // their chunk. Transfer leaves are mirrored by the streamer instead.
@@ -756,7 +758,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         bool carryingAtStart=heldNpc()>=0||(holdingClutter()&&(!input.vrTracked||m_vrCarryHand==1));{perf::Scope profile(perf::Clutter);updateClutter(input,dt);}
 
         // A pending switch lowers the gun in hand, swaps it at the bottom and raises the new one.
-        if(m_switchTarget!=WeaponId::Fists&&m_holster>=1.f){m_equippedWeapon=m_switchTarget;m_switchTarget=WeaponId::Fists;m_switchRaise=true;m_vrChamberEmpty=m_vrPumpBack=false;if(sidearm(m_equippedWeapon))m_lastSidearm=m_equippedWeapon;}
+        if(m_switchTarget!=WeaponId::Fists&&m_holster>=1.f){m_equippedWeapon=m_switchTarget;m_switchTarget=WeaponId::Fists;m_switchRaise=true;m_vrChamberEmpty=m_vrPumpBack=false;if(sidearm(m_equippedWeapon))m_lastSidearm=m_equippedWeapon;else if(m_equippedWeapon==WeaponId::Shotgun||m_equippedWeapon==WeaponId::Sniper)m_lastLongGun=m_equippedWeapon;}
         const auto&cycle=equippedWeaponDef().cycle;const auto&melee=kUnarmedMelee;auto&rounds=m_player.pool(m_equippedWeapon);
         float oldReload=m_reloadTimer;m_reloadTimer=std::max(0.f,m_reloadTimer-dt);
         if(oldReload>0&&m_reloadLength>0){float before=1-oldReload/m_reloadLength,after=1-m_reloadTimer/m_reloadLength;
@@ -897,6 +899,7 @@ void Game::punchImpact(){
   if(hit.breakable>=0){auto shift=chunkOffset(m_level)-chunkOffset(hit.level);damagePane(hit.level,hit.breakable,melee.paneDamage,hit.point+Point3{shift.x,shift.y,0},direction,{PaneBlow::Fist});return;}
   for(const auto&p:hit.passed)if(p.kind==2){auto shift=chunkOffset(m_level)-chunkOffset(p.level);auto at=p.point+Point3{shift.x,shift.y,0};knockClutter(p.level,p.index,at,direction*melee.propImpulse);damageClutter(p.level,p.index,melee.damage,at,direction);return;}
   if(hit.kind==ShotKind::Prop){auto shift=chunkOffset(m_level)-chunkOffset(hit.level);auto at=hit.point+Point3{shift.x,shift.y,0};knockClutter(hit.level,hit.index,at,direction*melee.propImpulse);damageClutter(hit.level,hit.index,melee.damage,at,direction);}
+  if(hit.kind==ShotKind::Solid)strikeDoor(hit.level,hit.point,direction,melee.damage,true);
  }
 }
 void Game::applyPunchHit(Enemy&enemy){
@@ -980,10 +983,18 @@ bool Game::shieldBlow(float amount,Vec2 source){
  }
  return true;
 }
+// How hard it is. A deathmatch is always even; a guest in co-op plays the host's.
+int Game::hardness()const{
+ if(m_match&&m_matchView.mode==net::Mode::Deathmatch)return 1;
+ if(m_match&&!opsHost()){const int host=state(stateId("crew_difficulty"));return host?std::clamp(host-1,0,2):1;}
+ return std::clamp(m_settings.difficulty,0,2);
+}
+float Game::toughness()const{static constexpr float by[]{.6f,1.f,1.5f};return by[size_t(hardness())];}
 bool Game::receiveDamage(float amount,Vec2 source,bool blockable,bool shieldable){
  if(m_crewGrace>0)return false;   // just gone down to bleeding: one more bite in the same breath does not count
  if(shotShields(m_level))return false;   // she cannot see it coming: the map has her eyes
  if(shieldable&&shieldBlow(amount,source))return false;
+ amount*=toughness();
  const auto&melee=kUnarmedMelee;Vec2 facing{std::cos(m_player.angle),std::sin(m_player.angle)};
  bool blocked=blockable&&m_guarding&&unarmed()&&dot(normalized(source-m_player.pos),facing)>melee.guardFrontDot;
  if(blocked){amount*=melee.guardScale;m_verticalSpringVelocity-=.45f;sound(Sound::PunchHit,.35f,.75f);}
@@ -1019,7 +1030,7 @@ bool Game::playerTorch(const PlayerView& p)const{if(p.local)return flashlightOn(
 bool Game::hurtPlayer(const PlayerView& p,float amount,Vec2 source,bool blockable,bool shieldable){
  if(p.local)return receiveDamage(amount,source,blockable,shieldable);
  if(shotShields(p.level))return false;
- if(amount>0&&p.alive())m_netHurts.push_back({p.id,amount});
+ if(amount>0&&p.alive())m_netHurts.push_back({p.id,amount*toughness()});
  return true;
 }
 Game Game::weaponInspection(int mode,float age){auto game=validationScene(Enemy::Kind::Huntsman,3);

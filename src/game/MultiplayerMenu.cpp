@@ -1,6 +1,7 @@
 #include "Game.h"
 #include "../net/Loopback.h"
 #include "../world/CustomCampaign.h"
+#include "../world/CampaignExport.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -17,7 +18,7 @@ namespace retro {
 bool copyTextToClipboard(const std::string& text);
 namespace {
 enum Action:int{ActNone,ActQuick,ActBrowse,ActHost,ActJoin,ActCharacter,ActPlayerName,ActBack,ActQuickDeathmatch,ActQuickCoop,ActRefresh,ActMode,ActHideFull,
- ActLobby,ActHostMode,ActHostMap,ActHostPlayers,ActHostBots,ActHostAim,ActHostPrivate,ActHostRun,ActHostName,ActHostGo,ActCopy,ActLeave,ActJoinField,ActJoinGo,ActClaire,ActLimitator,ActLeon,ActKit,ActNameKey};
+ ActLobby,ActHostMode,ActHostMap,ActHostPlayers,ActHostBots,ActHostAim,ActHostPrivate,ActHostRun,ActHostName,ActHostGo,ActCopy,ActLeave,ActJoinField,ActJoinGo,ActClaire,ActLimitator,ActLeon,ActKit,ActNameKey,ActChapter1,ActChapter2,ActIntro,ActDifficulty};
 constexpr int BrowseTop=355,BrowseRow=66,BrowseRows=6;   // the study's table: rows under the header at 326
 constexpr int NameColumns=10,NameRows=4;
 constexpr std::string_view NameLetters="1234567890abcdefghijklmnopqrstuvwxyz";
@@ -139,6 +140,11 @@ std::vector<TitleItem> Game::titleItems()const{
    row(Y,"QUICK MATCH","",usable,ActQuick);row(Y+H,"BROWSE GAMES","",usable,ActBrowse);row(Y+2*H,"HOST A GAME","",usable,ActHost);row(Y+3*H,"JOIN BY CODE","",usable,ActJoin);
    row(Y+4*H+G,"NAME",m_settings.playerName.empty()?(m_netSession?m_netSession->displayName():std::string()):m_settings.playerName+(m_titleSelection==4?"_":""),true,ActPlayerName);
    row(Y+5*H+G,"CHARACTER",characterName(m_settings.character),true,ActCharacter);back(Y+6*H+2*G);break;
+  case TitlePage::NewGame:{
+   static constexpr const char* hard[]={"EASY","NORMAL","HARD"};int y=Y;
+   row(y,"CHAPTER 1","",true,ActChapter1);y+=H;
+   if(Chapter2Released||devCampaignTools()){row(y,"CHAPTER 2","",true,ActChapter2);y+=H;}
+   row(y+G,"INTRODUCTION",m_skipIntro?"SKIP":"PLAY",true,ActIntro);row(y+H+G,"DIFFICULTY",hard[std::clamp(m_settings.difficulty,0,2)],true,ActDifficulty);back(y+2*H+2*G);break;}
   case TitlePage::PlayerName:
    for(int key=0;key<=NameDone;++key){
     std::string label;
@@ -254,6 +260,7 @@ void Game::updateMultiplayerMenu(const InputState& input){
  if(pressed(input.escape,m_titlePrevious.escape)){
   if(m_titlePage==TitlePage::Lobby){for(int i=0;i<count;++i)if(items[size_t(i)].action==ActLeave)m_titleSelection=i;return;}
   if(m_titlePage==TitlePage::Multiplayer){m_titlePage=TitlePage::Main;m_titleSelection=TitleMultiplayer;return;}
+  if(m_titlePage==TitlePage::NewGame){m_titlePage=TitlePage::Main;m_titleSelection=TitleNewGame;return;}
   const TitlePage from=m_titlePage;openTitlePage(TitlePage::Multiplayer);
   m_titleSelection=from==TitlePage::QuickMatch?0:from==TitlePage::Browse?1:from==TitlePage::Host?2:from==TitlePage::JoinCode?3:5;return;}
  // The browser's list scrolls with the selection past its last shown row.
@@ -303,6 +310,8 @@ void Game::updateMultiplayerMenu(const InputState& input){
   case ActHostBots:if(change&&item.enabled){if(m_hostDraft.bots<0){const auto* rules=campaignMultiplayer(m_hostDraft.map);m_hostDraft.bots=rules?rules->bots:0;m_hostDraft.botSkill=rules?rules->botSkill:1;}
    m_hostDraft.bots=(m_hostDraft.bots+(change>0?1:15))%16;}return;
   case ActHostAim:if(change&&item.enabled){if(m_hostDraft.bots<0){const auto* rules=campaignMultiplayer(m_hostDraft.map);m_hostDraft.bots=rules?rules->bots:0;m_hostDraft.botSkill=rules?rules->botSkill:1;}m_hostDraft.botSkill=(m_hostDraft.botSkill+(change>0?1:2))%3;}return;
+  case ActIntro:if(change)m_skipIntro=!m_skipIntro;return;
+  case ActDifficulty:if(change){m_settings.difficulty=(std::clamp(m_settings.difficulty,0,2)+(change>0?1:2))%3;m_settingsSaveDue=true;}return;
   case ActHostRun:if(change)m_hostDraft.resume=!m_hostDraft.resume;return;
   case ActHostPrivate:if(change)m_hostDraft.privateGame=!m_hostDraft.privateGame;return;
   case ActMode:if(change){m_browseMode=(m_browseMode+(change>0?1:2))%3;browseRefresh();}return;
@@ -322,7 +331,10 @@ void Game::updateMultiplayerMenu(const InputState& input){
    m_nameUpper=false;
    openTitlePage(TitlePage::PlayerName);
    break;
-  case ActBack:if(m_titlePage==TitlePage::Multiplayer){m_titlePage=TitlePage::Main;m_titleSelection=TitleMultiplayer;}
+  case ActChapter1:startChapter(1,!m_skipIntro);break;
+  case ActChapter2:startChapter(2,false);break;
+  case ActBack:if(m_titlePage==TitlePage::NewGame){m_titlePage=TitlePage::Main;m_titleSelection=TitleNewGame;}
+   else if(m_titlePage==TitlePage::Multiplayer){m_titlePage=TitlePage::Main;m_titleSelection=TitleMultiplayer;}
    else{const TitlePage from=m_titlePage;openTitlePage(TitlePage::Multiplayer);m_titleSelection=from==TitlePage::QuickMatch?0:from==TitlePage::Browse?1:from==TitlePage::Host?2:from==TitlePage::JoinCode?3:4;}break;
   case ActQuickDeathmatch:case ActQuickCoop:{const auto mode=item.action==ActQuickCoop?net::Mode::Coop:net::Mode::Deathmatch;
    m_quickMode=int(mode);m_quickSearching=true;m_netSession->quickMatch(mode);break;}

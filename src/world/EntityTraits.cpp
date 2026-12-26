@@ -138,6 +138,8 @@ const std::vector<std::string_view>& knownNamedKeys(){
   "dark_vision","eyeshine","throws",
   // Bent metal: a CLUTTER prop's and a DOOR's.
   "bends","battered",
+  // On its hook until taken or knocked off it: CLUTTER, a FIXTURE that should be, a CLOTH's ends.
+  "attached",
   // WATER: how it looks (CustomCampaign.cpp).
   "clarity","colour","waves","foam","current","heading",
   // ZONE: is there anything to breathe in it.
@@ -151,7 +153,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Operations (Operations.cpp): a prop's group, worth and charge; what a STATION takes, sets and needs; the SHIFT and the crew rule.
   "group","worth","charge","sets","takes","seconds","radius","begins","again","character","counts","quota","warnings","lost","called",
   // The company store (Store.cpp): what a shelf sells and asks, what an item does, and where running wears you out.
-  "sells","price","credit","item","verb","numb","mends","stamina","climb",
+  "sells","price","credit","item","verb","numb","mends","quiet","boards","stamina","climb",
   // DECISION and CHOICE (Decisions.cpp).
   "who","chance","only",
   "respawn"}; // PICKUP: seconds until it is back (CustomCampaign.cpp)
@@ -161,6 +163,7 @@ std::string recordFieldKey(std::string_view tag,std::string_view parent,int ordi
  std::string k(tag);k+='/';k+=parent;k+='/';k+=std::to_string(ordinal);return k;
 }
 
+bool parseAttachedWord(std::string_view word,signed char& out){constexpr std::string_view names[]={"no","loose","yes","firm"};for(int i=0;i<4;++i)if(word==names[i]){out=static_cast<signed char>(i);return true;}return false;}
 EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
  EntityTraits t;t.tag=std::string(tag);const bool creature=tag=="CREATURE";
  for(const auto& f:fields){
@@ -208,6 +211,7 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="worth"&&tag=="CLUTTER"){t.worth=int(number(f,1,100000));}
   else if(k=="charge"&&tag=="CLUTTER"){t.charge=number(f,1,36000);}
   else if(k=="battered"){const auto v=decodeValue(f.value);if(v!="0"&&v!="1"&&v!="2")bad(f,"use 0 as new, 1 knocked about or 2 a wreck");t.battered=v[0]-'0';}
+  else if(k=="attached"&&(tag=="CLUTTER"||tag=="FIXTURE")){if(!parseAttachedWord(lower(decodeValue(f.value)),t.attached))bad(f,"use no, loose, yes or firm");}
   else if(k=="throws"){if(!creature)bad(f,"only a CREATURE throws things");const auto v=lower(decodeValue(f.value));if(v=="no")t.throws=0;else if(v=="yes")t.throws=1;else if(v=="often")t.throws=2;else bad(f,"use no, yes or often");}
   else if(k=="eyeshine"){if(!creature&&tag!="ANIM_SPAWN")bad(f,"only a CREATURE's eyes shine");const auto v=lower(decodeValue(f.value));if(v.empty())bad(f,"use RRGGBB, or off");
    if(v=="off"||v=="0")t.eyeshine=-2;

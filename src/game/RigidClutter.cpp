@@ -125,7 +125,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
  if(rp.open.size()<list.size())rp.open.resize(list.size());
  // How every door of a world stands (the flat-floor memo is good while it is unchanged).
  std::vector<std::pair<const World*,float>> doorStates;
- auto doorSignature=[&](const World& w){for(const auto&[k,v]:doorStates)if(k==&w)return v;float sum=0;int i=0;for(const auto&d:w.doors()){sum+=(d.open+(d.opening?2.f:0.f))*float(1+(i++%7));}doorStates.push_back({&w,sum});return sum;};
+ auto doorSignature=[&](const World& w){for(const auto&[k,v]:doorStates)if(k==&w)return v;float sum=0;int i=0;for(const auto&d:w.doors()){sum+=(d.open+(d.opening?2.f:0.f)+(d.glassOut?4.f:0.f)+float(d.boards)*8.f)*float(1+(i++%7));}doorStates.push_back({&w,sum});return sum;};
  // Each world's ramps (ShapeRamp, not solid: the slope its step proxies stand for), found once a frame.
  std::vector<std::pair<const World*,std::vector<int>>> ramps;
  auto rampsOf=[&](const World& w)->const std::vector<int>&{for(const auto&[k,v]:ramps)if(k==&w)return v;std::vector<int> found;
@@ -624,12 +624,14 @@ if(space.bodies[size_t(ev.a)].user<0||(ev.b>=0&&space.bodies[size_t(ev.b)].user<
    if(bUser>=0){auto&cb=list[size_t(bUser)];const int owner=len(before[size_t(ev.a)])>=len(before[size_t(ev.b)])?ca.soundOwner:cb.soundOwner;ca.soundOwner=cb.soundOwner=owner;}
    const bool aKinematic=space.bodies[size_t(ev.a)].kinematic,bKinematic=ev.b>=0&&space.bodies[size_t(ev.b)].kinematic;
    if(ev.approach>1.6f){const float joules=.5f*ev.effectiveMass*ev.approach*ev.approach;const Point3 at{ev.point.x,ev.point.y,ev.point.z},way{ev.normal.x,ev.normal.y,ev.normal.z};
-    if(joules>8){dentProp(level,size_t(a),at,way,joules);if(bUser>=0)dentProp(level,size_t(bUser),at,way,joules);else if(ev.b<0){const auto& v=before[size_t(ev.a)];dentDoor(level,at,{v.x,v.y,v.z},joules);}}}
+    if(joules>8){dentProp(level,size_t(a),at,way,joules);if(bUser>=0)dentProp(level,size_t(bUser),at,way,joules);else if(ev.b<0){const auto& v=before[size_t(ev.a)];if(joules<=12||!strikeDoor(level,at,{v.x,v.y,v.z},joules*.5f,true))dentDoor(level,at,{v.x,v.y,v.z},joules);}}}
    const float middles=std::max(0.f,dot(before[size_t(ev.a)]-(ev.b>=0?before[size_t(ev.b)]:V3{}),ev.normal));
    // A prop breaks by the speed it was struck at, or by the blow it took (the impulse over its own mass): a crate
    // dropped on a bottle crushes it however slowly the bottle was going. (The blow over (1 + restitution) is the
    // speed a drop on the floor would give the same blow.)
    auto blow=[&](const Clutter& v){return ev.approach<1?0.f:ev.impulse/std::max(.05f,v.mass())/(1+propMaterialOf(v).restitution);};   // (a crate set down gently crushes nothing)
+   // Something thrown at what hangs on the wall.
+   if(ca.hung)jarAttached(level,ca,blow(ca));if(bUser>=0&&list[size_t(bUser)].hung)jarAttached(level,list[size_t(bUser)],blow(list[size_t(bUser)]));
    if(!aKinematic)impact(a,ev.approach,std::max(middles,blow(ca)));
    if(bUser>=0&&!bKinematic){auto&cb=list[size_t(bUser)];const float bs=propMaterialTraits(cb.material()).breakSpeed;if(bs>0&&std::max(middles,blow(cb))>bs)breakClutter(level,size_t(bUser),{ev.normal.x,ev.normal.y,ev.normal.z});else if(aKinematic)impact(bUser,ev.approach);}
    if(aKinematic)continue;

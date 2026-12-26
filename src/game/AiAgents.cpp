@@ -167,7 +167,7 @@ void Game::seedAiAgents(){
 }
 void Game::updateAiAgents(float dt){
  if(m_aiMinds.size()!=m_aiAgents.size())m_aiMinds.assign(m_aiAgents.size(),{});
- learnHabits(dt);
+ learnHabits(dt);updateNerves(dt);
  for(size_t i=0;i<m_aiAgents.size();++i){const AiAgent& ai=m_aiAgents[i];AiMind& mind=m_aiMinds[i];
   // A beat's pulse lasts the one frame the blocks saw it.
   if(state(ai.pulse))setState(ai.pulse,0);
@@ -178,7 +178,7 @@ void Game::updateAiAgents(float dt){
   for(const auto& p:players()){if(!p.alive()||p.level!=ai.level)continue;Vec2 at=p.body->pos;if(p.level!=m_level)at=at+chunkOffset(m_level)-chunkOffset(p.level);
    if(!ai.contains(at.x,at.y,p.body->z))continue;++inside;if(p.local&&m_stepNoiseAge<1.f)noise=std::max(noise,m_stepNoise);
    // Heard: a footstep that carried, or a shot. A quiet walker leaves it nothing to remember.
-   if(p.local&&((m_stepNoiseAge<dt+.001f&&m_stepNoise>=3.f)||m_shotAge<dt+.001f)){
+   if(p.local&&((m_stepNoiseAge<dt+.001f&&m_stepNoise>=3.f)||(m_shotAge<dt+.001f&&!m_quietShot))){
     const int patch=patchOf(at);const StateId count=heardIn(ai,patch);setState(count,std::min(state(count)+1,100000));
     setState(lastHeard(ai),patch+1);const int best=state(mostHeard(ai));
     if(!best||state(count)>state(heardIn(ai,best-1)))setState(mostHeard(ai),patch+1);}}
@@ -195,7 +195,7 @@ void Game::updateAiAgents(float dt){
   // A beat: after the calm, once the menace is high enough for the pressure (or the peak wait is up). The
   // blocks decide what a beat is (a flicker, a noise behind, a monster sent); the beat lets the menace down a third.
   const float due=70.f-40.f*ai.pressure;
-  if(inside>0&&mind.quiet>=ai.calm&&(mind.tension>=due||mind.quiet>=ai.peak)){setState(ai.beat,state(ai.beat)+1);mind.quiet=0;mind.tension*=.66f;
+  if(inside>0&&mind.quiet>=ai.calm*beatWait(mind)&&(mind.tension>=due||mind.quiet>=ai.peak)){setState(ai.beat,state(ai.beat)+1);mind.quiet=0;mind.tension*=.66f;
    setState(ai.pulse,1);setState(ai.mood,state(ai.mood)==1?2:1);}
   setState(ai.tension,int(mind.tension));setState(ai.inside,inside);setState(ai.quiet,int(mind.quiet));
  }

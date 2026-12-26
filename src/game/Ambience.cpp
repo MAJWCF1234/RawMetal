@@ -118,7 +118,7 @@ bool Game::testAmbience(){
   bool breath=false,drone=false;for(const auto&a:morgue->ambients){breath|=a.sound==Sound::OneMonsterBreath&&a.mode==AmbientEmitter::Random;drone|=a.sound==Sound::AmbDrone;}
   report<<"  chunks 68-109: "<<total<<" emitters ("<<loops<<" beds), "<<least<<" to "<<most<<" a map\n";
   check(quiet==0&&most<=20&&outside==0&&loops>40&&total-loops>80,"Every Chapter 2 map has its sound ("+std::to_string(total)+" emitters, "+std::to_string(least)+" to "+std::to_string(most)+" a map), all inside the map and from the bank");
-  check(breath&&drone&&morgue->reverbWet==.3f&&bay->reverbSeconds==2.2f&&foundry->ambients.empty()&&foundry->reverbWet<0,"The Morgue breathes over a drone and rings like tile; the test bay rings longer; Chapter 1 is untouched");
+  check(breath&&drone&&morgue->reverbWet==.3f&&bay->reverbSeconds==2.2f&&foundry->ambients.size()>=3&&foundry->reverbWet<0,"The Morgue breathes over a drone and rings like tile; the test bay rings longer; the Foundry hums and drips, dry");
   // and the campaign map plays them
   Game g;g.startMainCampaign(78);g.m_god=true;int breaths=0;for(int i=0;i<60*150;++i){g.update({},1.f/60);for(const auto&e:g.sounds())breaths+=e.sound==Sound::OneMonsterBreath;}
   check(breaths>=1&&breaths<=4&&g.acoustics().wet==.3f,"In the Morgue the breath comes once or twice in two and a half minutes");}

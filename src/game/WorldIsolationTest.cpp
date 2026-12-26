@@ -14,8 +14,8 @@ bool Game::testWorldIsolation(){
  // The clutter counts are the authored loose props. Since v1.4.8 (save format 26) a chair FIXTURE standing
  // on the floor is a loose prop as well (World.cpp; FIXTURE field 14 anchors one), counted apart here:
  // the one chair in map 0, the four in map 1.
- constexpr int creatureCounts[]={8,9,6,3,0,0,2,4,2,3},pickupCounts[]={4,7,5,4,2,1,1,3,4,2};   // maps 1 and 7 count the drink on the desk
- constexpr int clutterCounts[]={6,6,6,6,4,2,2,0,6,19},looseChairCounts[]={1,4,0,0,0,0,0,0,0,0};
+ constexpr int creatureCounts[]={8,9,6,3,0,0,2,4,2,3},pickupCounts[]={4,7,5,4,3,1,1,3,5,2};   // maps 1 and 7 count the drink on the desk
+ constexpr int clutterCounts[]={9,10,19,16,8,15,12,5,12,39},looseChairCounts[]={1,4,0,0,0,0,0,0,0,0};
  auto chair=[](const Clutter& c){return c.kind==7&&(c.model==model::office_chair||c.model==model::wooden_chair||c.model==model::lab_boardroom_chair);};
  for(int level=0;level<int(std::size(creatureCounts));++level){
   const auto& chunk=campaign.m_chunks[level];
@@ -206,7 +206,7 @@ bool Game::testWorldIsolation(){
  Game menu;menu.loadCustomCampaignDirectory(L"custom maps");menu.showTitleScreen();menu.m_titleSelection=1;InputState accept{};accept.menuAccept=true;menu.update(accept,.01f);menu.update({},.01f);menu.update(accept,.01f);
  // The browser lists packs from "custom maps"; any selected pack runs as a Custom world.
  if(!check(menu.worldId()==WorldId::Custom&&!menu.titleScreen(),"Title browser loads custom world"))return false;
- menu.showTitleScreen();menu.update(accept,.01f);
+ menu.showTitleScreen();menu.update(accept,.01f);menu.update({},.01f);menu.update(accept,.01f);
  // New Game opens the main campaign at its embedded prologue, never the pack played before.
  return check(menu.worldId()==WorldId::Campaign&&menu.level()==PrologueChunk&&!menu.m_customCampaign&&!menu.titleScreen()&&!menu.world().outdoors(),"New Game returns to campaign");
 }

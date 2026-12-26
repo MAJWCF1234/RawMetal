@@ -312,6 +312,8 @@ int Game::nearbyTerminal()const{
 }
 bool Game::doorLocked(const Door& door)const{
  if(m_unlockAll)return false;
+ if(door.boards&&!door.broken)return true;
+ if(door.reachThrough())return false;   // the bolt was only ever on the other side of the glass
  return (door.requireEnemiesClear&&enemiesRemaining()>0)||
         (door.requireControl&&!m_world.controlReleased())||
         (door.requireState&&state(door.requireState)!=door.requireValue);
@@ -337,13 +339,15 @@ const char* Game::interactionHint()const{
  if(holdingSkinbotBlade())return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
  if(!m_vrInputActive&&nearbyTakedown()>=0)return "Q / REAR KNOCKOUT    E / GRAB    FISTS / KILL";
  if(nearReactorDisk())return m_vrInputActive?"GRIP / TAKE AUTH FLOPPY":"E / TAKE AUTH FLOPPY";
- const auto lift=[&](int item)->const char*{if(m_clutter[item].mass()>25)return "TOO HEAVY TO LIFT";if(sprays(m_clutter[item]))return m_vrInputActive?"GRIP / TAKE THE EXTINGUISHER":"E / TAKE THE EXTINGUISHER";return m_vrInputActive?"GRIP / LIFT":"E / LIFT";};
+ const auto lift=[&](int item)->const char*{if(m_clutter[item].mass()>25)return "TOO HEAVY TO LIFT";if(const auto* good=goodOf(m_clutter[item]);good&&goodsCarried(m_netSlot,good->id)+questItemCount(good->id)<9){static thread_local std::string take;take=(m_vrInputActive?"GRIP / TAKE ":"E / TAKE ")+good->name;return take.c_str();}if(sprays(m_clutter[item]))return m_vrInputActive?"GRIP / TAKE THE EXTINGUISHER":"E / TAKE THE EXTINGUISHER";return m_vrInputActive?"GRIP / LIFT":"E / LIFT";};
  if(clutterComesFirst())return lift(lookedAtClutter());
  int door=nearbyInteractionDoor();
  if(door>=0){auto&d=m_world.doors()[door];
   // A named door (a GATE, a DOOR) says so: E / OPEN GATE, DOOR / LOCKED.
   // (Held here: the hint is read once a frame, before the next call writes it.)
   static thread_local std::string named;
+  if(d.boards&&doorLocked(d))return "BOARDED UP";
+  if(d.reachThrough()&&!d.opening&&((d.requireState&&state(d.requireState)!=d.requireValue)||(d.requireEnemiesClear&&enemiesRemaining()>0)))return m_vrInputActive?"GRIP / REACH THROUGH AND OPEN":"E / REACH THROUGH AND OPEN";
   if(doorLocked(d)){if(!d.locked.empty())return d.locked.c_str();
    if(!d.label.empty()&&!d.transfer){named=d.label+" / LOCKED";return named.c_str();}
    return d.transfer?"TRANSFER INTERLOCK / LOCKED":"BULKHEAD / LOCKED";}

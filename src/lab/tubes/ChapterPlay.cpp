@@ -15,7 +15,7 @@ namespace {
 struct RoomPlan {struct Edge {int to=0;float cost=1;bool low=false;};struct Node {Key key{};Step here{};std::vector<Edge> edges;};std::vector<Way> ways;std::vector<Door> doors;std::vector<Node> nodes;std::map<Key,int> index;float floor=0;};
 // Which half-metre squares of a room lead to which, every door open. Working it out is three seconds a room, so it is kept
 // on disk for as long as the map file is the same one. Bump the number when the walking rules change.
-constexpr int PlanVersion=25;
+constexpr int PlanVersion=28;
 std::filesystem::path mapFile(int room){char head[8];std::snprintf(head,sizeof head,"%03d ",room);for(const auto& f:std::filesystem::directory_iterator(std::filesystem::path(__FILE__).parent_path()/"../../assets/campaigns/maps"))if(f.path().filename().string().rfind(head,0)==0)return f.path();return {};}
 RoomPlan roomPlan(int room,const std::vector<int>& rooms){
  RoomPlan r;std::ifstream map(mapFile(room),std::ios::binary);const std::string text((std::istreambuf_iterator<char>(map)),{});unsigned long long hash=1469598103934665603ull+PlanVersion;for(unsigned char c:text)hash=(hash^c)*1099511628211ull;

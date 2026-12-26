@@ -28,7 +28,7 @@ void writePlayerState(wire::Writer& w,const NetPlayerState& s,Vec2 o,bool withHe
  w.u8(unsigned(std::clamp(s.level,0,255))).q16(s.world.x-o.x,256).q16(s.world.y-o.y,256).q16(s.world.z,256).angle(s.angle).q16(s.pitch,10000)
   .q8(s.velocity.x,16).q8(s.velocity.y,16)
   .u8((s.crouched?1u:0u)|(s.prone?2u:0u)|(s.grounded?4u:0u)|(s.vr?8u:0u)|(s.alive?16u:0u)|(unsigned(std::clamp(s.weapon,0,4))<<5))
-  .u8(s.shots).u8(s.reloadAge>=25?255u:unsigned(std::lround(std::max(0.f,s.reloadAge)*10))).u8(s.life).u8((s.torch?1u:0u)|(s.hidden?2u:0u)|(s.pushing?4u:0u));
+  .u8(s.shots).u8(s.reloadAge>=25?255u:unsigned(std::lround(std::max(0.f,s.reloadAge)*10))).u8(s.life).u8((s.torch?1u:0u)|(s.hidden?2u:0u)|(s.pushing?4u:0u)|(s.suppressed?8u:0u));
  if(withHealth)w.u8(unsigned(std::clamp(int(std::ceil(s.health)),0,255)));
  if(!s.vr)return;
  const auto& p=s.pose;
@@ -44,7 +44,7 @@ bool readPlayerState(wire::Reader& r,NetPlayerState& s,bool withHealth){
  s.velocity.x=r.q8(16);s.velocity.y=r.q8(16);
  const unsigned flags=r.u8();s.crouched=flags&1;s.prone=flags&2;s.grounded=flags&4;s.vr=flags&8;s.alive=flags&16;s.weapon=int(flags>>5&7);
  s.shots=std::uint8_t(r.u8());const unsigned reload=r.u8();s.reloadAge=reload==255?99.f:float(reload)/10.f;s.life=std::uint8_t(r.u8());
- {const unsigned extra=r.u8();s.torch=extra&1;s.hidden=(extra&2)!=0;s.pushing=(extra&4)!=0;}
+ {const unsigned extra=r.u8();s.torch=extra&1;s.hidden=(extra&2)!=0;s.pushing=(extra&4)!=0;s.suppressed=(extra&8)!=0;}
  if(withHealth)s.health=float(r.u8());
  s.pose={};
  if(s.vr){auto& p=s.pose;
@@ -82,13 +82,13 @@ float Match::renderTime()const{return hostNow()-InterpolationDelay;}
 
 NetPlayerState Match::localState()const{
  const Game& g=m_game;const auto& p=g.m_player;NetPlayerState s;
- s.level=g.m_level;const Vec2 o=origin(g.m_level);s.world={p.pos.x+o.x,p.pos.y+o.y,p.z};
+ s.level=g.m_level;const Vec2 o=origin(g.m_level);const Vec2 stood=p.pos+(p.head()-p.pos)*.5f;s.world={stood.x+o.x,stood.y+o.y,p.z};   // leaning, they step half out with it: what the others see is what they can hit
  s.angle=p.angle;s.pitch=p.pitch/140.f;s.velocity=g.legVelocity();
  s.crouched=p.crouched&&!p.prone;s.prone=p.prone;s.grounded=p.grounded||g.climbing()||g.swimming();s.alive=!g.dead();
  s.weapon=g.m_weaponEquipped&&!g.unarmed()?int(g.m_equippedWeapon):0;s.shots=m_shotCounter;
  s.reloadAge=g.m_reloadTimer>0?g.m_reloadLength-g.m_reloadTimer:99.f;s.health=p.health;
  s.life=m_host&&m_selfSlot>=0?m_slots[size_t(m_selfSlot)].life:m_lifeLocal;
- s.vr=g.m_vrInputActive&&g.m_netAvatar.active;s.torch=g.flashlightOn();s.hidden=g.hiddenLocker()>=0;
+ s.vr=g.m_vrInputActive&&g.m_netAvatar.active;s.torch=g.flashlightOn();s.hidden=g.hiddenLocker()>=0;s.suppressed=g.suppressed();
  s.pushing=g.m_propPushAttempt&&length(g.m_velocity)<.3f;
  if(s.vr){s.pose=g.m_netAvatar;const Point3 feet{p.pos.x,p.pos.y,p.z};s.pose.head=s.pose.head-feet;s.pose.root=s.pose.root-feet;for(auto& h:s.pose.hands)h.wrist=h.wrist-feet;}
  return s;
@@ -265,9 +265,10 @@ void Match::resolveRay(int shooter,int weapon,int level,Point3 at,Point3 directi
  const bool player=hit.kind==ShotKind::Player&&hit.index>=1;
  const bool flesh=player||hit.kind==ShotKind::Enemy||hit.kind==ShotKind::Npc||hit.kind==ShotKind::Actor;
  const Point3 end=hit.kind==ShotKind::None?o+direction*range:hit.point;
- {wire::Writer w;w.u8(ShotFx).u8(unsigned(shooter)).u8(unsigned(weapon)).u8(unsigned(g.m_level)).f32(o.x).f32(o.y).f32(o.z).f32(end.x).f32(end.y).f32(end.z)
+ const bool quiet=weapon==int(WeaponId::Handgun)&&g.suppressorLeft(shooter)>0;const float quietFar=g.suppressorLeft(shooter)>10?5.f:8.f;if(quiet)g.spendSuppressor(shooter);
+ {wire::Writer w;w.u8(ShotFx).u8(unsigned(shooter)).u8(unsigned(weapon)|(quiet?0x80u:0u)).u8(unsigned(g.m_level)).f32(o.x).f32(o.y).f32(o.z).f32(end.x).f32(end.y).f32(end.z)
    .u8(flesh?1:hit.kind==ShotKind::None?2:0);writeUnit(w,hit.normal);broadcast(Events,w,true);}
- if(shooter!=m_selfSlot&&!melee&&pellet<=0){SoundEvent bang{gun.cycle.fireSound,{o.x,o.y},.9f,1,true,17,o.z};bang.told=true;g.m_sounds.push_back(bang);}   // (told: ShotFx)
+ if(shooter!=m_selfSlot&&!melee&&pellet<=0){SoundEvent bang{quiet?Sound::PistolQuiet:gun.cycle.fireSound,{o.x,o.y},.9f,1,true,quiet?9.f:17.f,o.z};if(quiet)bang.aiRadius=quietFar;bang.told=true;g.m_sounds.push_back(bang);}   // (told: ShotFx)
  if(player){
   if(!melee){g.m_shotRays.push_back({o,direction,hit.distance,g.m_elapsed,0,0,g.m_level});if(g.m_shotRays.size()>24)g.m_shotRays.erase(g.m_shotRays.begin());}
   g.hitBurst(g.m_level,hit.point,direction,ImpactMaterial::Flesh,-1,melee?.45f:.9f,false);
@@ -281,6 +282,7 @@ void Match::resolveRay(int shooter,int weapon,int level,Point3 at,Point3 directi
   const float flash=g.m_hitFlash;g.m_shooter=shooter==m_selfSlot?0:shooter;
   if(hit.kind==ShotKind::Enemy||hit.kind==ShotKind::Npc||hit.kind==ShotKind::Actor||hit.kind==ShotKind::Prop||hit.breakable>=0)
    g.resolveShot(hit,o,direction,blow,true);
+  if(hit.kind==ShotKind::Solid)g.strikeDoor(hit.level,hit.point,direction,fists.damage,true);
   g.m_shooter=0;if(shooter!=m_selfSlot)g.m_hitFlash=flash;
  }else{   // creatures, glass, props, the wall's mark: a player's shot, whoever fired it (Game::m_shooter)
   const float flash=g.m_hitFlash;g.m_shooter=shooter==m_selfSlot?0:shooter;
@@ -681,7 +683,7 @@ void Match::sendDoors(){
   if(!g.chunkResident(level))continue;const auto& doors=g.chunkWorld(level).doors();if(doors.empty())continue;
   std::vector<int> to;for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))to.push_back(i);if(to.empty())continue;
   wire::Writer w;w.u8(Doors).u8(unsigned(level));const unsigned n=unsigned(std::min<size_t>(doors.size(),255));w.u8(n);
-  for(unsigned i=0;i<n;++i)w.unit8(doors[i].open).u8((doors[i].opening?1u:0u)|(doors[i].broken?2u:0u));
+  for(unsigned i=0;i<n;++i)w.unit8(doors[i].open).u8((doors[i].opening?1u:0u)|(doors[i].broken?2u:0u)|(doors[i].glassOut?4u:0u)|(unsigned(doors[i].boards)<<3));
   for(int i:to)send(m_slots[size_t(i)].peer,State,w,false);
  }
 }
@@ -839,6 +841,9 @@ void Match::handleState(const Packet& p){
   for(int i=0;i<count;++i){const float open=r.unit8();const unsigned flags=r.u8();const bool opening=flags&1,broken=flags&2;if(r.bad||size_t(i)>=w.doors().size())break;
    // Off its hinges there, off its hinges here: he used to walk into a door his friends had walked through.
    if(w.doors()[size_t(i)].broken!=broken)w.breakDoor(i,broken);
+   // Its pane and its boards. Gone while we were in the room: we see them go.
+   if(const bool out=flags&4;w.doors()[size_t(i)].glassOut!=out){if(out&&level==g.m_level)g.shatterDoor(level,i,{});w.doorGlass(i,out);}
+   if(const int boards=int(flags>>3&7),gone=w.doors()[size_t(i)].boards-boards;gone){w.setBoards(i,boards);if(gone>0&&level==g.m_level)g.doorBoardsGone(level,i,gone,{});}
    if(level==g.m_level&&size_t(i)<m_doorTouched.size()&&m_clock-m_doorTouched[size_t(i)]<.6f)continue;   // the guest's own hand, still on its way
    const auto& d=w.doors()[size_t(i)];
    if(d.opening!=opening)w.toggleDoor(i);
@@ -882,13 +887,13 @@ void Match::handleEvent(const Packet& p){
  case SkinbotSquib:if(m_mode==Mode::Coop)readSkinbotSquib(r);break;
  case BodyPose:readBodyPose(r,-1);break;
  case ShotFx:{
-  const int shooter=int(r.u8());const int weapon=int(r.u8());const int level=int(r.u8());Point3 o,e;o.x=r.f32();o.y=r.f32();o.z=r.f32();e.x=r.f32();e.y=r.f32();e.z=r.f32();
+  const int shooter=int(r.u8());const int fired=int(r.u8()),weapon=fired&127;const bool quiet=fired&128;const int level=int(r.u8());Point3 o,e;o.x=r.f32();o.y=r.f32();o.z=r.f32();e.x=r.f32();e.y=r.f32();e.z=r.f32();
   const int kind=int(r.u8());const Point3 n=readUnit(r);if(r.bad||level>=g.chunkCount()||!g.inPlayerFrame(level))return;   // (a shot on another map is not seen here)
   const Vec2 shift=origin(level)-origin(g.m_level);o.x+=shift.x;o.y+=shift.y;e.x+=shift.x;e.y+=shift.y;
   Point3 d=e-o;const float range=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);if(range<.001f)return;d=d*(1/range);
   if(shooter!=m_selfSlot){
    if(weapon!=0){g.m_shotRays.push_back({o,d,range,g.m_elapsed,0,0,g.m_level});if(g.m_shotRays.size()>24)g.m_shotRays.erase(g.m_shotRays.begin());
-    g.m_sounds.push_back({playerWeaponDef(WeaponId(std::clamp(weapon,1,3))).cycle.fireSound,{o.x,o.y},.9f,1,true,17,o.z});}
+    g.m_sounds.push_back({quiet?Sound::PistolQuiet:playerWeaponDef(WeaponId(std::clamp(weapon,1,3))).cycle.fireSound,{o.x,o.y},.9f,1,true,quiet?9.f:17.f,o.z});}
    else g.sound(Sound::PunchSwing,.35f);}
   if(kind==2)return;
   const Vec2 aw=origin(g.m_level);const int at=levelAt({e.x+aw.x,e.y+aw.y},level);const World* w=worldOf(at);if(!w)return;
@@ -971,7 +976,7 @@ void Match::publish(float dt){
    if(t-s.history.back().t<=MaxExtrapolation)remoteFootstep(s,st,dt,m_host&&m_mode==Mode::Coop);
    else s.feet={};
    RemotePlayer rp;rp.slot=std::uint8_t(i);rp.name=s.name;rp.position={st.world.x-here.x,st.world.y-here.y,st.world.z};
-   rp.angle=st.angle;rp.pitch=st.pitch;rp.velocity=st.velocity;rp.crouched=st.crouched;rp.prone=st.prone;rp.grounded=st.grounded;rp.pushing=st.pushing;rp.weapon=st.weapon;
+   rp.angle=st.angle;rp.pitch=st.pitch;rp.velocity=st.velocity;rp.crouched=st.crouched;rp.prone=st.prone;rp.grounded=st.grounded;rp.pushing=st.pushing;rp.weapon=st.weapon;rp.suppressed=st.suppressed;
    rp.shotAge=std::max(0.f,t-s.lastShotAt);rp.reloadAge=st.reloadAge;rp.health=st.health;rp.alive=st.alive;
    rp.deathAge=!st.alive&&s.deathAt>=0?std::max(0.f,t-s.deathAt):0.f;
    rp.vr=st.vr;if(st.vr){rp.pose=st.pose;const Point3 feet=rp.position;rp.pose.head=rp.pose.head+feet;rp.pose.root=rp.pose.root+feet;for(auto& h:rp.pose.hands)h.wrist=h.wrist+feet;}

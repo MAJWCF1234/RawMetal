@@ -21,7 +21,8 @@ struct ObjectiveText {StateId id=0;std::string text;};
 // Named fields make it something a person can use up (Store.cpp): what it does, for how long, and what the company asks for it.
 struct ItemText {StateId id=0;std::string name,text;float weight=.1f;
  std::string verb;float health=0,speed=1,stamina=1,seconds=0;bool numb=false,mends=false;int price=0,look=-1;
- bool use()const{return health>0||speed>1||stamina>1||numb||mends;}};
+ int quiet=0;   // a suppressor for the handgun, good for so many rounds (Game::suppressorLeft)
+ bool use()const{return health>0||speed>1||stamina>1||numb||mends||quiet>0;}};
 // A spatter laid by hand (DECAL): job is the sheet (BloodJob: pool, splat, burst, streak, drip, drops), fluid is
 // Fluid (blood, goo, ichor, oil). plane 0 lies on the floor and yaw spins it; plane 1 stands on a wall that faces
 // yaw. door >= 0 rides that door's leaf. tinted: rgb multiplies the fluid's own colour; alpha thins it.

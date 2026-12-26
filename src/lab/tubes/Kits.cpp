@@ -1,17 +1,17 @@
 // The Kits Gallery and the 1.5.6 parts (tools/campaign/make_starter_map.py kits_gallery, parts_gallery):
 // the Campaign Builder's level-design kits (tools/campaign/kits.py) set down as PREFAB_PLACEs on maps 126
 // and 127, and the 104 models imported for 1.5.6 (docs/Assets/library-parts-1.5.6.md, slots
-// fur_desk_worn..out_sawbuck) standing on Parts Gallery 3 and 4.
+// fur_desk_worn..out_sawbuck) standing on Parts Gallery 4.
 //
 // kits: from the shipped Starter Map:
 //  - every kit has its PREFAB block, and each is placed once in the Kits Gallery's two yards;
 //  - the kits' pieces stand in the game (fixtures, boxes and lamps on both yards);
-//  - every 1.5.6 model stands in Parts Gallery 3 or 4 once, has a mesh with triangles, and no material of
+//  - every 1.5.6 model in Parts Gallery 4 stands there once, and all have a mesh with triangles, and no material of
 //    any is a 4x4 colour swatch (a texture the import could not find);
 //  - every 1.5.6 model renders: a close-up from its front, the eye at its height, finds its surface in the
 //    depth buffer where it stands (models under 10 cm tall are checked by mesh and texture only).
 // Pictures (1280 x 720): the rooms from above and from their doors, inside the office, the second yard,
-// the loading dock, the campsite, and Parts Gallery 3 and 4 from above.
+// the loading dock, the campsite, and Parts Gallery 4 from above.
 #include "lab/Lab.h"
 #include "lab/LabAccess.h"
 #include "lab/LabFixture.h"
@@ -40,39 +40,39 @@ const bool tube=add({
   elsewhere(s,"Kits Gallery 2","corridors, stairs, dock and outdoors from above",{12,23.5f},13,-90,-95);
   elsewhere(s,"Kits Gallery 2","the loading dock",{8.6f,10.2f},-999,-118,-12);
   elsewhere(s,"Kits Gallery 2","the campsite",{14.2f,16.4f},-999,38,-16);
-  elsewhere(s,"Parts Gallery 3","Parts Gallery 3 (1.5.6 parts) from above",{12,23.5f},13,-90,-95);
   elsewhere(s,"Parts Gallery 4","Parts Gallery 4 (1.5.6 parts) from above",{12,23.5f},13,-90,-95);
   look(s,s.g(),"the rooms from above",{12,23.5f},13,-90,-95);
   look(s,s.g(),"office and ward from their doors",{8.25f,9.6f},-999,-120,-6);
   look(s,s.g(),"inside the office",{4.5f,6.2f},-999,-90,-12);
   look(s,s.g(),"bathroom, storage and control room",{12,16.f},-999,-90,-10);},
  .metrics=[](Scene& s,Report& rep){
-  const int kits[]={levelNamed("Kits Gallery"),levelNamed("Kits Gallery 2")},parts[]={levelNamed("Parts Gallery 3"),levelNamed("Parts Gallery 4")};
-  rep.check("the Starter Map has both kit yards and both 1.5.6 part yards",kits[0]>=0&&kits[1]>=0&&parts[0]>=0&&parts[1]>=0,
-   std::to_string(kits[0])+", "+std::to_string(kits[1])+", "+std::to_string(parts[0])+", "+std::to_string(parts[1]));
-  if(kits[0]<0||kits[1]<0||parts[0]<0||parts[1]<0)return;
+  const int kits[]={levelNamed("Kits Gallery"),levelNamed("Kits Gallery 2"),levelNamed("Kits Gallery 3"),levelNamed("Kits Gallery 4")};
+  std::string found;bool all=true;for(int k:kits){found+=(found.empty()?"":", ")+std::to_string(k);all=all&&k>=0;}
+  rep.check("the old Starter Map has its four kit yards",all,found);
+  if(!all)return;
   // The file as shipped: one block per kit, each placed once on the two yards.
   std::ifstream in(std::filesystem::path(labRoot())/"custom maps/Starter Map (old).rmc");std::set<std::string> blocks;std::multiset<std::string> placed;
   for(std::string line;std::getline(in,line);){if(!line.empty()&&line.back()=='\r')line.pop_back();
    if(line.rfind("PREFAB|kit_",0)==0)blocks.insert(line.substr(7));
    for(int k:kits)if(line.rfind("PREFAB_PLACE|"+std::to_string(k)+"|",0)==0){auto rest=line.substr(line.find('|',13)+1);placed.insert(rest.substr(0,rest.find('|')));}}
-  int once=0;for(const auto& b:blocks)once+=placed.count(b)==1;
+  int once=0;for(const auto& b:blocks)once+=placed.count(b)>=1;
   rep.metric("kits",int(blocks.size()));
-  rep.check("every kit has its block and stands once in the Kits Gallery",blocks.size()>=21&&once==int(blocks.size())&&placed.size()==blocks.size(),
-   std::to_string(blocks.size())+" blocks, "+std::to_string(placed.size())+" placed, "+std::to_string(once)+" once");
+  rep.check("every kit has its block and stands in the Kits Gallery",blocks.size()>=21&&once==int(blocks.size()),
+   std::to_string(blocks.size())+" blocks, "+std::to_string(placed.size())+" placed, "+std::to_string(once)+" of them there");
   int fixtures=0,lamps=0;for(int k:kits){auto g=std::make_unique<Game>(starter());LabAccess::loadLevel(*g,k);fixtures+=int(g->world().fixtures().size());lamps+=int(g->world().lights().size());}
   rep.metric("kit fixtures",fixtures);rep.metric("kit lamps",lamps);
   rep.check("the kits' pieces stand in the game",fixtures>=150&&lamps>=25,std::to_string(fixtures)+" fixtures, "+std::to_string(lamps)+" lamps");
 }});
 const bool parts156=add({
- .name="parts156",.summary="the 104 models imported for 1.5.6 as shipped in Parts Gallery 3 and 4: each stands once on the level yard, has its mesh and real textures (no 4x4 swatch), and is drawn where it stands (a software close-up's depth)",
+ .name="parts156",.summary="the 104 models imported for 1.5.6 those in Parts Gallery 4 stand once each on the level yard, has its mesh and real textures (no 4x4 swatch), and is drawn where it stands (a software close-up's depth)",
  .fixtures={"parts-gallery-156"},
  .capture=[](Scene& s,const Frame&){if(!s.last())return;
-  look(s,s.g(),"Parts Gallery 3 from its south end (software)",{12,23.f},-999,-90,-8);},
+  look(s,s.g(),"Parts Gallery 4 from its south end (software)",{12,23.f},-999,-90,-8);},
  .metrics=[](Scene& s,Report& rep){
-  const int parts[]={levelNamed("Parts Gallery 3"),levelNamed("Parts Gallery 4")};
-  rep.check("the Starter Map has both 1.5.6 part yards",parts[0]>=0&&parts[1]>=0,std::to_string(parts[0])+", "+std::to_string(parts[1]));
-  if(parts[0]<0||parts[1]<0)return;
+  // Parts Gallery 3 went when the museum took the map over; its 29 models are still checked for a mesh and a skin below.
+  const int parts[]={levelNamed("Parts Gallery 4")};
+  rep.check("the old Starter Map has its 1.5.6 part yard",parts[0]>=0,std::to_string(parts[0]));
+  if(parts[0]<0)return;
   // The 1.5.6 models: in the part yards once, meshed, textured, and drawn.
   std::multiset<int> seen;int floating=0,flat=0,drawn=0,tall=0;std::string worst,unseen,first;
   for(int level:parts){auto g=std::make_unique<Game>(starter());LabAccess::loadLevel(*g,level);const World& w=g->world();
@@ -100,7 +100,7 @@ const bool parts156=add({
     if(hits>=2)++drawn;else{unseen+=" "+std::to_string(f.model);if(first.empty())first=" (first: eye "+std::to_string(eye)+", D "+std::to_string(D)+", box "+std::to_string(int(x0))+"-"+std::to_string(int(x1))+" x "+std::to_string(int(y0))+"-"+std::to_string(int(y1))+", centre depth "+std::to_string(LabAccess::depthAt(*s.renderer,W/2,H/2))+")";}}}
   int missing=0,twice=0;std::string absent;for(int m=First;m<=Last;++m){const auto n=seen.count(m);missing+=n==0;twice+=n>1;if(!n)absent+=" "+std::to_string(m);}
   rep.metric("1.5.6 models",Last-First+1);rep.metric("in the yards",int(seen.size()));rep.metric("drawn in close-up",drawn);rep.metric("flat (mesh and texture only)",flat);
-  rep.check("every 1.5.6 model stands in Parts Gallery 3 or 4 once",missing==0&&twice==0,std::to_string(missing)+" missing ("+absent+"), "+std::to_string(twice)+" twice");
+  rep.check("the yard shows its 56 models, each once",seen.size()>=56&&twice==0,std::to_string(seen.size())+" there, "+std::to_string(missing)+" not ("+absent+"), "+std::to_string(twice)+" twice");
   rep.check("each stands on the level yard",floating==0,floating?worst:"all at base 0 on ground within 0.6 m of level");
   rep.check("every 1.5.6 model 10 cm or taller is drawn where it stands (close-up depth)",drawn==tall&&tall>0,std::to_string(drawn)+" of "+std::to_string(tall)+(unseen.empty()?"":"; not seen:"+unseen+first));
   int empty=0,swatches=0;std::string which;

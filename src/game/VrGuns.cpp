@@ -87,6 +87,8 @@ void Game::vrShotFired(){
   // locks open on an empty magazine (with no magazine in it closes on nothing).
   vrEject(pistol?1:2,at(g.port),throwOut);
   m_vrGun.chambered=!m_vrGun.magOut&&rounds.loaded>0;m_vrGun.slideBack=!m_vrGun.magOut&&rounds.loaded<=0;return;}
+ // The rifle works its own bolt: a hand on the bolt while the other holds six kilos off the shoulder is nobody's idea of fun.
+ if(m_equippedWeapon==WeaponId::Sniper){m_vrGun.spent=true;m_vrGun.cycleAt=m_elapsed+1.08f;return;}
  if(m_equippedWeapon!=WeaponId::Shotgun)return;
  // The shotgun: a spent case in the chamber until the pump (or, fired one-handed, its own cycle a moment later).
  m_vrGun.spent=true;m_vrChamberEmpty=true;m_vrPumpBack=false;m_vrGun.cycleAt=two?-1.f:m_elapsed+.12f;}
@@ -120,7 +122,7 @@ void Game::updateVrGun(const InputState& input,float dt){
  // The pouch: the support hand takes a magazine for an emptied grip, or a shell for a tube with room.
  if(armed&&i.valid&&rising&&i.pouch&&!v.held&&!v.spentGrip){
   if(magGun&&v.magOut&&rounds.total>rounds.loaded){v.held=1;vrHaptic(0,.015f,120,.25f,"pouch");}
-  else if(m_equippedWeapon==WeaponId::Shotgun&&rounds.loaded<cycle.tubeCapacity&&rounds.total>rounds.loaded){v.held=2;vrHaptic(0,.015f,120,.25f,"pouch");}}
+  else if((m_equippedWeapon==WeaponId::Shotgun||m_equippedWeapon==WeaponId::Sniper)&&rounds.loaded<cycle.tubeCapacity&&rounds.total>rounds.loaded){v.held=2;vrHaptic(0,.015f,120,.25f,"pouch");}}
  v.seat=-1;v.depth=0;
  // A magazine up into the grip: on the well's line (within 5 cm of it) it slides with the hand; home, it seats.
  if(armed&&i.valid&&v.held==1&&magGun&&v.magOut){
@@ -130,11 +132,11 @@ void Game::updateVrGun(const InputState& input,float dt){
    if(below<=.012f){v.magOut=false;v.held=0;v.spentGrip=true;v.seat=-1;v.depth=0;rounds.loaded=std::min(cycle.tubeCapacity,rounds.total);
     soundAt(cycle.magInSound,base,.6f);vrHaptic(0,.03f,160,.5f,"magazine seated");vrHaptic(1,.03f,160,.4f,"magazine seated");}}}
  // A shell into the loading port: near it the shell is lined up with the tube; at it, it goes in.
- if(armed&&i.valid&&v.held==2&&m_equippedWeapon==WeaponId::Shotgun){
+ if(armed&&i.valid&&v.held==2&&(m_equippedWeapon==WeaponId::Shotgun||m_equippedWeapon==WeaponId::Sniper)){
   const Point3 port=at(g_vrShotgun.loadingPort);const float d=lenv(support-port);
   if(d<ShellReach){v.seat=std::clamp(1-(d-ShellHome)/(ShellReach-ShellHome),0.f,1.f);
    if(d<ShellHome){const bool empty=rounds.loaded<=0;if(rounds.loaded<cycle.tubeCapacity&&rounds.total>rounds.loaded)++rounds.loaded;
-    if(empty){m_vrChamberEmpty=true;v.spent=false;}   // into an empty gun: the tube has it, the chamber waits for a pump
+    if(empty&&m_equippedWeapon==WeaponId::Shotgun){m_vrChamberEmpty=true;v.spent=false;}   // into an empty gun: the tube has it, the chamber waits for a pump
     v.held=0;v.spentGrip=true;v.seat=-1;soundAt(Sound::Pickup,port,.4f,1.25f);vrHaptic(0,.02f,200,.4f,"shell");}}}
  // The slide by hand (the MAC-11: its charging knob): taken at its rear (when nothing is chambered), pulled 2 cm back
  // and let go, it chambers.
@@ -160,13 +162,15 @@ void Game::updateVrGun(const InputState& input,float dt){
   v.wasSupport=true;}
  else{v.wasSupport=false;m_vrPumpBack=false;m_vrPumpRest=m_vrPumpAlong;}
  // Fired one-handed, the shotgun cycles itself: the case out, the next shell in.
- if(v.cycleAt>0&&m_elapsed>=v.cycleAt){v.cycleAt=-1;if(v.spent&&m_equippedWeapon==WeaponId::Shotgun){v.spent=false;
+ if(v.cycleAt>0&&m_elapsed>=v.cycleAt){v.cycleAt=-1;
+  if(v.spent&&m_equippedWeapon==WeaponId::Sniper){v.spent=false;vrEject(3,i.valid?at(g_vrShotgun.port):origin,i.valid?i.right*1.7f+i.up*.9f+i.velocity[1]:Point3{0,0,1});vrHaptic(1,.03f,150,.4f,"bolt");}
+  if(v.spent&&m_equippedWeapon==WeaponId::Shotgun){v.spent=false;
    vrEject(0,i.valid?at(g_vrShotgun.port):origin,i.valid?i.right*1.5f+i.up*.8f+i.velocity[1]:Point3{0,0,1});m_vrChamberEmpty=rounds.loaded<=0;soundAt(Sound::Pump,i.valid?i.grip:origin,.65f);}}
  // A pull on a gun that is not ready (nothing chambered, the pump not worked) clicks.
  if(armed&&input.fire&&!m_previousFire&&!vrGunReady()&&m_holster<cycle.raiseHolster){soundAt(cycle.emptySound,i.valid?i.grip:origin,.5f);vrHaptic(1,.012f,220,.2f,"dry");}
 }
 Game Game::vrGunScene(WeaponId gun,AmmoPool rounds,bool leftHanded){
- auto g=validationScene(Enemy::Kind::Huntsman,3);g.m_enemies.clear();g.grantHandgun(0);if(gun==WeaponId::MachinePistol)g.grantMachinePistol(0);g.m_player.pool(gun)=rounds;g.equipWeapon(gun);g.m_settings.vrLeftHanded=leftHanded;
+ auto g=validationScene(Enemy::Kind::Huntsman,3);g.m_enemies.clear();g.grantHandgun(0);if(gun==WeaponId::MachinePistol)g.grantMachinePistol(0);if(gun==WeaponId::Sniper)g.grantSniper(0);g.m_player.pool(gun)=rounds;g.equipWeapon(gun);g.m_settings.vrLeftHanded=leftHanded;
  for(int k=0;k<24;++k)g.update({},1.f/60);return g;}
 // --vr-test / engine.vr: the hand reloads, the pump, the recoil and the haptic pulses, from scripted hands.
 bool Game::testVrGuns(std::ostream& report){
@@ -214,6 +218,12 @@ bool Game::testVrGuns(std::ostream& report){
   check(took&&pulled>.025f&&!g.m_vrGun.slideBack&&g.vrGunReady()&&has(g,"slide",0),"or the support hand takes the slide, pulls it back 3 cm and lets go: chambered");
   h.support=rear+in.up*.01f;h.grip=true;frame(g,h);check(!g.vrRacking(),"with a round chambered the slide is not taken (the hand holds the gun instead)");}
  // --- The shotgun: shells one at a time, the pump ---------------------------------------------------------------
+ // The rifle, two hands: a shot, the bolt by itself, and a round pushed in at the port.
+ {auto g=scene(WeaponId::Sniper,{12,3});Hands h;h.support={g.player().pos.x+.2f,g.player().pos.y-.3f,g.player().z+.9f};auto in=frame(g,h);const Point3 port=local(in,vrGunGeometry(WeaponId::Sniper).loadingPort);
+  h.pouch=true;h.grip=true;frame(g,h);const bool took=g.vrGunView().held==2;h.pouch=false;h.support=port;frame(g,h);h.grip=false;frame(g,h);
+  check(took&&g.player().pool(WeaponId::Sniper).loaded==4&&g.vrGunReady(),"the rifle: a round from the pouch into the port, ready at once ("+std::to_string(g.player().pool(WeaponId::Sniper).loaded)+" in)");
+  h.fire=true;frame(g,h);h.fire=false;for(int k=0;k<150;++k)frame(g,h);
+  check(g.player().pool(WeaponId::Sniper).loaded==3&&g.m_vrEjected.size()==1&&g.m_vrEjected[0].kind==3,"and it fires from the hands and throws its own .308 case");}
  {auto g=scene(WeaponId::Shotgun,{20,2});Hands h;h.support={g.player().pos.x+.2f,g.player().pos.y-.3f,g.player().z+.9f};auto in=frame(g,h);
   const Point3 port=local(in,vrGunGeometry(WeaponId::Shotgun).loadingPort);int inserted=0;bool each=true,mid=false;
   for(int s=0;s<4;++s){h.pouch=true;h.grip=true;frame(g,h);h.pouch=false;each&=g.vrGunView().held==2;

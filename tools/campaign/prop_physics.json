@@ -89,6 +89,11 @@
     "mass": 0.4,
     "health": 0
   },
+  "item_suppressor": {
+    "material": "Metal",
+    "mass": 0.2,
+    "health": 0
+  },
   "item_bandage": {
     "material": "Cloth",
     "mass": 0.03,
@@ -598,5 +603,35 @@
   "gib_wooden_crate_end_b": {
     "material": "Wood",
     "mass": 1.014
+  },
+  "store_jerrycan": {
+    "material": "Metal",
+    "mass": 4.5,
+    "health": 0
+  },
+  "store_toolbox": {
+    "material": "Metal",
+    "mass": 9,
+    "health": 0
+  },
+  "urb_cone": {
+    "material": "Plastic",
+    "mass": 3,
+    "health": 0
+  },
+  "dress_bucket": {
+    "material": "Metal",
+    "mass": 1.6,
+    "health": 0
+  },
+  "home_trash_can": {
+    "material": "Metal",
+    "mass": 6,
+    "health": 0
+  },
+  "dress_garbage_bag": {
+    "material": "Plastic",
+    "mass": 5,
+    "health": 0
   }
 }

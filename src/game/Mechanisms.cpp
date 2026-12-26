@@ -97,6 +97,7 @@ float Game::muzzleFlash()const{
  // (a finished reload also restarts the shot clock, with a small kick).
  float age=m_shotAge,dark=darkness(),length=.05f+.07f*dark;
  if(unarmed()||age<0||m_weaponKick<=0||m_weaponKick+3.f*age<.97f)return 0.f;
+ if(m_quietShot)return age<length?(1.f-age/length)*.4f:0.f;
  if(age<length)return (1.f-age/length)*(1.f+1.6f*dark);
  float tail=(age-length)/.2f;return tail<1?dark*.16f*(1-tail)*(1-tail):0.f;
 }

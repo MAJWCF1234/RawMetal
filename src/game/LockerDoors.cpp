@@ -195,6 +195,7 @@ Player Game::view()const{
  if(crewWatching()&&!m_vrInputActive)return watchBody();
  if(m_titleScreen&&!m_vrInputActive){const auto& cams=titleCameras();if(size_t(m_holo.camera)<cams.size())return cams[size_t(m_holo.camera)];}
  Player v=m_player;if(dead()||m_vrInputActive)return v;
+ v.pos=v.head();v.lean=0;
  if(vaulting()){v.pitch=std::max(std::min(v.pitch,-1.1f*140),v.pitch+vaultNod()*140);return v;}
  const auto&fixtures=m_world.fixtures();const int hidden=hiddenLocker();
  auto inside=[&](int index,Player p){const auto&f=fixtures[size_t(index)];p.pos=front(f,-LockerInset);p.eye=ventEye(f,m_world.floorHeight(f.position.x,f.position.y)+f.base)-p.z;return p;};

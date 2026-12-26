@@ -13,6 +13,7 @@ inline const std::vector<ItemText>& stockGoods(){
   {auto& t=add("field_meal","FIELD MEAL","Pasta and meat. Gives back 25 health. Where running wears you out, you last twice as long for five minutes.",.6f,"EAT",10,model::mre_pouch);t.health=25;t.stamina=2;t.seconds=300;}
   {auto& t=add("bandage","BANDAGE","Clean, mostly. Gives back 20 health, or stops a teammate bleeding.",.1f,"USE",12,model::item_bandage);t.health=20;t.mends=true;}
   {auto& t=add("detta_beer","DETTA BEER","You feel nothing for 45 seconds. You will feel all of it afterwards.",.7f,"DRINK",20,model::glass_bottle);t.numb=true;t.seconds=45;}
+  {auto& t=add("suppressor","SUPPRESSOR","For the handgun. Good for about 30 rounds, and the last ten are louder. Nobody signed for it.",.2f,"FIT",40,model::item_suppressor);t.quiet=30;}
   return all;}();
  return stock;
 }

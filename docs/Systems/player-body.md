@@ -537,3 +537,13 @@ RetroWeaponPack's animated first-person rig and its shotgun clips are baked by
   `exteriorLight` her body and props use).
 - `--arms-inspection` gates the shotgun on contact: left fingertips within
   0.05 m of the pump's axis, the right index within 0.03 m of the trigger.
+
+## Leaning round a corner (src/game/Lean.cpp; tube `peek`)
+
+- Hold Q (left) or E (right) when that key has nothing else to do: no one to knock out, nothing to use. The key decides when it
+  goes down, so a prompt that turns up while you lean does not pull you back.
+- `Player::lean` is metres to the right, up to 0.44, less if something is in the way (`Game::leanRoom`). Only `Player::head()`
+  moves: the view, the sights and the shot start there. The body, its collision and what hits it stay.
+- Guards and creatures test the head as well as the body while it is out.
+- Not at a run, prone, off the ground, hidden, carrying something, or in VR. Not saved.
+- In a match the others see you step half as far out as your head goes; there is no leaning pose.

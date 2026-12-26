@@ -26,7 +26,7 @@ namespace {
 enum Row:int{RMaster=1,RMusic,REffects,RVoiceVolume,RRenderScale,RDepth,RLens,RFrameTime,RSensitivity,RInvert,RPull,RCharacter,
  RTextChat,RChatFilter,RVoiceMode,RTalkKey,ROpenMic,RMic,RSpeakers,RMicVolume,RProximity,RMuted,RMicTest,
  RVrTurn,RVrVignette,RVrSeated,RVrHeight,RVrBodyHeight,RVrArms,RVrLefty,RVrScale,RVrRate,RViewDistance,
- RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RFrameCap,RMinimap,RMinimapTurns,RDark,RDarkNoise,RMutedName=200};
+ RPadLook,RPadDead,RPadSteady,RPadFilter,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadCurve,RPadAssist,RPadRumble,RReset,RMutedBack,RLowVideo,RPostEffects,RFrameCap,RMinimap,RMinimapTurns,RDark,RDarkNoise,RDifficulty,RMutedName=200};
 constexpr int TabCount=int(SettingsTab::Count);   // the page column's rows; BACK is row TabCount
 struct TalkKey{int code;const char* name;};
 constexpr TalkKey TalkKeys[]={{0x56,"V"},{0x42,"B"},{0x58,"X"},{0x48,"H"},{0x14,"CAPS LOCK"},{0xA4,"LEFT ALT"},{0x05,"MOUSE 4"},{0x06,"MOUSE 5"}};
@@ -67,7 +67,7 @@ std::vector<int> Game::settingsRows()const{
   case SettingsTab::Video:return {RRenderScale,RDepth,RLens,RDark,RDarkNoise,RFrameTime,RViewDistance,RPostEffects,RFrameCap,RLowVideo,RReset};
   case SettingsTab::Controls:return {RSensitivity,RInvert,RReset};
   case SettingsTab::Controller:return {RPadLook,RPadCurve,RPadDead,RPadSteady,RPadFilter,RPadAssist,RPadAim,RPadSprint,RPadCrouch,RPadBumpers,RPadSwap,RPadRumble,RReset};
-  case SettingsTab::Gameplay:return {RMinimap,RMinimapTurns,RPull,RCharacter,RReset};
+  case SettingsTab::Gameplay:return {RMinimap,RMinimapTurns,RPull,RCharacter,RDifficulty,RReset};
   case SettingsTab::Communication:return {RTextChat,RChatFilter,RVoiceMode,RTalkKey,ROpenMic,RMic,RSpeakers,RMicVolume,RVoiceVolume,RProximity,RMuted,RMicTest,RReset};
   case SettingsTab::Vr:return {RVrTurn,RVrVignette,RVrSeated,RVrHeight,RVrBodyHeight,RVrArms,RVrLefty,RVrScale,RVrRate,RReset};
   default:return {RReset};
@@ -128,6 +128,8 @@ std::vector<MenuItem> Game::settingsItems()const{
    case RMinimapTurns:m.label="MINIMAP TURNS WITH YOU";m.value=onOff(s.minimapTurns);m.enabled=s.minimap!=0;m.help="On: up is the way you face. Off: up is always north.";break;
    case RPull:m.kind=MenuItem::Choice;m.label="PULL HIGHLIGHT";m.value=s.pullHighlight?"SUBTLE":"NONE";m.help="The outline on what the Physgloves would pull. The reticle tightens either way.";break;
    case RCharacter:m.kind=MenuItem::Choice;m.label="CHARACTER";m.value=s.character==3?"KIT":s.character==2?"LEON":s.character==1?"THE LIMITATOR":"CLAIRE";m.help="Who the others see in multiplayer. It takes hold the next time you join.";break;
+   case RDifficulty:{static constexpr const char* n[]={"EASY","NORMAL","HARD"};m.kind=MenuItem::Choice;m.label="DIFFICULTY";m.value=n[std::clamp(s.difficulty,0,2)];m.enabled=!(m_match&&!opsHost());
+    m.help="How much a blow takes out of you, how soon a guard makes you out and how long a suppressor lasts. In co-op it is the host's.";break;}
    case RTextChat:m.label="TEXT CHAT";m.value=onOff(s.textChat);m.help="Press T in a match to type. Off hides the others' lines and keeps the notices.";break;
    case RChatFilter:m.label="CHAT FILTER";m.value=onOff(s.chatFilter);m.help="Masks a short list of foul words with asterisks in what you read.";break;
    case RVoiceMode:m.kind=MenuItem::Choice;m.label="VOICE CHAT";m.value=net::voiceModeName(net::VoiceMode(std::clamp(s.voiceMode,0,2)));m.warn=s.voiceMode==0;
@@ -192,7 +194,7 @@ void Game::settingsReset(SettingsTab tab){
   case SettingsTab::Video:s.depthOfField=d.depthOfField;s.lensEffects=d.lensEffects;s.darkVision=d.darkVision;s.darkNoise=d.darkNoise;s.viewDistance=d.viewDistance;s.postEffects=d.postEffects;s.frameCap=d.frameCap;m_renderScale=1;m_showFps=false;break;
   case SettingsTab::Controls:s.sensitivity=d.sensitivity;s.invertMouse=d.invertMouse;break;
   case SettingsTab::Controller:s.pad=d.pad;break;
-  case SettingsTab::Gameplay:s.minimap=d.minimap;s.minimapTurns=d.minimapTurns;s.pullHighlight=d.pullHighlight;s.character=d.character;break;
+  case SettingsTab::Gameplay:s.minimap=d.minimap;s.minimapTurns=d.minimapTurns;s.pullHighlight=d.pullHighlight;s.character=d.character;s.difficulty=d.difficulty;break;
   case SettingsTab::Communication:s.textChat=d.textChat;s.chatFilter=d.chatFilter;s.voiceMode=d.voiceMode;s.pushToTalkKey=d.pushToTalkKey;s.openMicThreshold=d.openMicThreshold;
    s.micDevice=d.micDevice;s.speakerDevice=d.speakerDevice;s.micVolume=d.micVolume;s.voiceVolume=d.voiceVolume;s.proximityVoice=d.proximityVoice;break;
   case SettingsTab::Vr:s.vrHeightCm=d.vrHeightCm;s.vrArmLength=d.vrArmLength;s.vrTurnSpeed=d.vrTurnSpeed;s.vrVignette=d.vrVignette;s.vrSeated=d.vrSeated;s.vrLeftHanded=d.vrLeftHanded;s.vrRenderScale=d.vrRenderScale;s.vrFrameRate=d.vrFrameRate;break;
@@ -255,6 +257,7 @@ void Game::settingsChange(int id,int direction,bool activate){
   case RMinimapTurns:s.minimapTurns=!s.minimapTurns;break;
   case RPull:s.pullHighlight=s.pullHighlight?0:1;break;
   case RCharacter:s.character=cycle(std::clamp(s.character,0,3),4);break;
+  case RDifficulty:s.difficulty=cycle(std::clamp(s.difficulty,0,2),3);break;
   case RTextChat:s.textChat=!s.textChat;break;
   case RChatFilter:s.chatFilter=!s.chatFilter;break;
   case RVoiceMode:s.voiceMode=cycle(std::clamp(s.voiceMode,0,2),3);break;

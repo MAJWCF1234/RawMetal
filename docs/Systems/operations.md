@@ -68,6 +68,14 @@ In co-op the host saves the run after every shift (`run-FILE.rms` beside the sav
 - An AI zone with `learns=` watches how the crew gets about inside it: running, creeping, hiding in lockers, torches on. Each is a number from 0 to 100 in a state: `NAME_runs`, `NAME_creeps`, `NAME_hides`, `NAME_torch`. A block can read them.
 - A creature that has just lost somebody in that zone looks where people like that go: on ahead for runners, close by for creepers, the locker they use most for hiders. It never knows where anybody is.
 - Two creatures after the same person inside that zone split up (`Game::goRound`): the near one comes straight on and is loud, the far one walks round and comes in from behind, quietly. It needs a real way round on its own floor of at most 34 metres, gives up when it is seen within 3 m or hurt, and no creature does it where nothing learns.
+- It also reads how each of you is taking it (`Nerves.cpp`): fear from running, backing off, looking behind you, hiding and being hurt; calm from strolling. `NAME_fear` (0-100) can drive scripts. Frightened people wait up to a third longer for the next thing, calm ones a third less (`Game::beatWait`).
+- Whoever is 7 m from the nearest friend for 4 seconds has strayed: `NAME_strayed` is their seat + 1, and creatures prefer them. It never tells a creature where anybody is.
+- From two creatures up each gets a role (`Game::giveRoles`): one presses, one goes round, one stands at the way out, the rest wait in the dark until you run. `NAME_roles` is how many are at it.
+
+## Difficulty and where a game starts
+
+- `Settings::difficulty` (Easy, Normal, Hard; New Game page and Settings): what hurts you is multiplied by 0.6, 1 or 1.5 (`Game::toughness`), guards recognise you slower or faster, a suppressor lasts longer or shorter. Normal is the game as it was. In a match it is the host's.
+- `Game::startChapter`: Chapter 1 with or without its introduction, or Chapter 2 (only listed once it is released, or with the dev tools).
 - It keeps this through a lost run. A new game forgets it.
 - `NOISE` can be told to come from `nook` (the hiding place used most) or `alone` (near whoever is furthest from the others).
 

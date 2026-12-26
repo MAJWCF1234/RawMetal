@@ -208,7 +208,7 @@ void Game::updateStealth(const InputState&input,float dt){
   if(!clear){releaseNpc(true);return;}
   npc.pose.position=target;npc.pose.z=feet;npc.pose.yaw=wrapAngle(kPi*.5f-m_player.angle);npc.pose.clip=0;npc.pose.phase=0;saveRestrainedPose(size_t(index));
   equipWeapon(WeaponId::Fists);m_punchAge=10;m_shotCooldown=.25f;
- }else if(subdue){int target=nearbyTakedown();if(target>=0)restrainNpc(size_t(target),false);else{m_pickupNotice="GET CLOSE BEHIND AN UNAWARE GUARD";m_pickupNoticeTime=1.5f;}}
+ }else if(subdue){int target=nearbyTakedown();if(target>=0)restrainNpc(size_t(target),false);else if(!m_leanKey[0]){m_pickupNotice="GET CLOSE BEHIND AN UNAWARE GUARD";m_pickupNoticeTime=1.5f;}}
 }
 // --- Lockers -----------------------------------------------------------------
 // Any solid double-door steel locker whose leaves (the model's local +x) open

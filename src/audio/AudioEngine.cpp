@@ -136,6 +136,7 @@ void AudioEngine::configureMask(MaskFilter& mask,int kind){
 }
 int soundResourceId(Sound sound){
  const auto i=size_t(sound);
+ if(sound==Sound::PistolQuiet)return 3616;
  if(i>=size_t(Sound::UiHum))return UiSoundResource+int(i-size_t(Sound::UiHum));
  if(i>=size_t(Sound::CityBirds))return CitySoundResource+int(i-size_t(Sound::CityBirds));
  if(i>=size_t(Sound::SkinbotBlade))return SkinbotSoundResource+int(i-size_t(Sound::SkinbotBlade));

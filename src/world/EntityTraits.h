@@ -86,6 +86,9 @@ struct EntityTraits {
  int throws=-1;
  // bends=yes or no: whether a blow leaves a dent (Dents.cpp; sheet metal does). battered=0, 1, 2: as new, knocked about, a wreck.
  int bends=-1,battered=0;
+ // attached=no, loose, yes or firm: it stays where it was put, wall or floor or nothing at all, until a hand takes it or a blow
+ // worth the name knocks it off (Attached.cpp). Then it is a prop like any other. -1: an extinguisher is, the rest are not.
+ signed char attached=-1;
  // rooted=1 on a FIXTURE: it came up through the floor, and the floor has to look like it (CustomCampaign.cpp).
  bool rooted=false;
  // hollow=1 on a FIXTURE: a duct, a tank, a locker. Its inner faces take the light that is in there, not the light outside coming
@@ -113,11 +116,12 @@ struct EntityTraits {
  bool looks()const{return tinted||emissive>0||texture>=0;}
  bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0||burns>=0||conducts>=0||alight>=0;}
  bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||throws>=0||bends>=0||battered>0||talk||orders||wrecked||!keeps.empty()||scrapped;}
- bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty()||group||worth||charge>0;}
+ bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty()||group||worth||charge>0||attached>=0;}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;
 // The known keys of `fields` for a record of `tag`. Throws std::runtime_error
 // naming the key for a bad value; unknown keys are left alone.
+bool parseAttachedWord(std::string_view word,signed char& out);   // no 0, loose 1, yes 2, firm 3
 EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields);
 // The keys parseEntityTraits reads (the guide's named-field table documents each;
 // tools/campaign/make_custom_map_guide.py NAMED_FIELDS must list the same).

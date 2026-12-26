@@ -166,6 +166,23 @@ def wet(r, corner=False, north=False):
     r.zone(1, 18.4, 14, 24, 'THE WATERWORKS / everything new', 'THE WATERWORKS')
 
 
+def glazed_doors(r):
+    """Two doors in a wall that keeps nothing in: one latched behind its pane, one somebody boarded up. And a quiet gun.
+    They stood by the climbing block first, and it went straight through the second door."""
+    r.st(6.5, 7.4, 7.3, 7.7, 0, 2.9, 'render')
+    r.st(8.7, 7.4, 10.1, 7.7, 0, 2.9, 'render')
+    r.st(11.5, 7.4, 12.3, 7.7, 0, 2.9, 'render')
+    r.st(7.3, 7.4, 8.7, 7.7, 2.5, 2.9, 'render')
+    r.st(10.1, 7.4, 11.5, 7.7, 2.5, 2.9, 'render')
+    r.rec('DOOR', 7.3, 8.7, 7.55, 0, 0, 0, 1, 0, 0, 'ww_latch', 1, '', 1, '', '', '', 4, 'OFFICE', 'LATCHED ON THE INSIDE', '')
+    r.rec('DOOR', 10.1, 11.5, 7.55, 0, 0, 0, 1, 0, 0, '', '', '', 1, '', '', '', 4, 'STORE', '', '', '', 120, 'boards=3')
+    r.prop('ind_barrel', 12.3, 6.5, 0, 0, 1.0, 'mass=60')
+    r.rec('PICKUP', 10, 9.4, 7, .03, 'item=suppressor')
+    r.light(9.4, 6.2, 3.2, 1.0, 6, 3800, mount=2)
+    r.terminal(6, 7.2, N, 'TWO DOORS', 'ONE IS LATCHED BEHIND GLASS. ONE IS BOARDED UP.', 'ROLL THE DRUM IN FRONT OF EITHER AND TRY IT AGAIN.')
+    r.zone(6.3, 5.8, 12.7, 9.6, 'DOORS / glass, boards, and what is in the way', 'TWO DOORS')
+
+
 def dry(r, east=True):
     """Dents, fire, a man to knock down and a brute with an arm on it. east: the way through to the Claim."""
     r.tiled(23, 1, 23, 4 if east else 23, W)
@@ -204,6 +221,7 @@ def dry(r, east=True):
     r.st(15.2, 13.0, 23, 13.3, 0, 3.0, BRICK)
     r.st(15.1, 9.3, 23, 13.4, 3.0, 3.2, 'rust')
     r.door(17.6, 19.6, 9.55, 1, 3, 'WOODEN DOOR')
+    glazed_doors(r)
     for n, x in enumerate((17.8, 18.15, 18.5, 18.85)):
         r.prop('glass_bottle', x, 9.42, 0, n, 1.0, 'p.liquid=oil', 'p.fill=0.95')
     r.prop('prop_cardboard_box', 19.3, 9.2, 0, .1)

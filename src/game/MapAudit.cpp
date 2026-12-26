@@ -263,6 +263,9 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   if(!w.fits(s.position.x,s.position.y,(s.z>-900?s.z:w.supportBelow(s.position.x,s.position.y,w.floorHeight(s.position.x,s.position.y)+.5f))+.03f,.3f,false))fail("STUCK "+name);}
  for(const auto& c:w.clutterSpawns())if(c.kind!=ClutterModelKind&&!w.fits(c.position.x,c.position.y,(c.z>-900?c.z:w.supportBelow(c.position.x,c.position.y,w.floorHeight(c.position.x,c.position.y)+.5f))+.03f,.2f,false))fail("STUCK clutter at "+at(c.position));
  int propCount=0;
+ // Everything below measures props with a ruler, by their footprints. The solver has their real shapes. Whatever the ruler
+ // doesn't like gets woken up at the end and asked to stay where it is.
+ std::vector<std::pair<size_t,std::string>> doubted;
  // Sample the model footprint, not the empty corners of its world AABB.
  auto footprint=[](const Clutter& c){auto points=c.footprintOffsets();for(auto& p:points)p+=c.pos;return points;};
  auto intersects=[](const Clutter& a,const Clutter& b){auto aa=a,bb=b;aa.yaw=bb.yaw=0;auto ae=aa.extent(),be=bb.extent();Vec2 ax{std::cos(a.yaw),std::sin(a.yaw)},ay{-ax.y,ax.x},bx{std::cos(b.yaw),std::sin(b.yaw)},by{-bx.y,bx.x},d=b.pos-a.pos;for(Vec2 n:{ax,ay,bx,by})if(std::fabs(dot(d,n))>=ae[0]*std::fabs(dot(ax,n))+ae[1]*std::fabs(dot(ay,n))+be[0]*std::fabs(dot(bx,n))+be[1]*std::fabs(dot(by,n))-.01f)return false;return true;};
@@ -270,14 +273,19 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   for(auto p:footprint(c)){float support=w.supportBelow(p.x,p.y,c.z+.05f,true);for(const auto&other:game.m_clutter)if(&c!=&other&&other.model>=0&&!other.broken){auto oe=other.extent();if(other.footprintContains(p))support=std::max(support,containers::supportAt(other,p,c.z));}low=std::min(low,support);high=std::max(high,support);buried|=!w.fits(p.x,p.y,c.z+.011f,std::max(.001f,c.height()-.02f),true,true);}
   if(std::getenv("RAWMETAL_AUDIT_VERBOSE"))report<<"PROP "<<c.model<<" at "<<c.pos.x<<' '<<c.pos.y<<" z "<<c.z<<" dims "<<c.dims[0]<<' '<<c.dims[1]<<' '<<c.dims[2]<<" yaw "<<-c.yaw<<" support "<<low<<' '<<high<<" buried "<<buried<<'\n';
   // Hung on a joint: it is held up by that, not by the floor, and hangs wherever it has swung to.
-  bool jointed=false;for(const auto& j:w.joints())for(int end:{j.propA,j.propB})jointed|=end>=0&&game.jointProp(level,end,-1)==int(&c-game.m_clutter.data());if(jointed&&!buried)continue;
-  if(c.z-high>.02f)fail("FLOATING "+name);if(c.z-high<-.01f||buried)fail("BURIED "+name);
+  bool jointed=false;for(const auto& j:w.joints())for(int end:{j.propA,j.propB})jointed|=end>=0&&game.jointProp(level,end,-1)==int(&c-game.m_clutter.data());if((jointed||c.hung)&&!buried)continue;
+  const auto doubt=[&](const std::string& what){doubted.emplace_back(size_t(&c-game.m_clutter.data()),what);};
+  // On a wall bracket. Its back is in the plaster, which is what brackets are for.
+  if(c.hung){bool backed=c.z-high<.05f;const float mid=c.z+c.height()*.5f,reach=std::max(e[0],e[1])+.12f;
+   for(int k=0;k<16&&!backed;++k)for(const float far:{reach*.5f,reach})backed|=!w.fits(c.pos.x+std::cos(k*kPi/8)*far,c.pos.y+std::sin(k*kPi/8)*far,mid-.04f,.08f,true,true);
+   backed|=!w.fits(c.pos.x,c.pos.y,c.z+c.height(),.15f,true,true);if(!backed)fail("ATTACHED TO NOTHING "+name);continue;}
+  if(c.z-high>.02f)doubt("FLOATING "+name);if(c.z-high<-.01f||buried)doubt("BURIED "+name);
   // Over the edge a little is how people leave boxes. Over the edge by half is how they fall off.
-  if(high-low>.04f){float held=1e9f;for(auto p:footprint(c)){p=c.pos+(p-c.pos)*.5f;float s=w.supportBelow(p.x,p.y,c.z+.05f,true);for(const auto&other:game.m_clutter)if(&c!=&other&&other.model>=0&&!other.broken&&other.footprintContains(p))s=std::max(s,containers::supportAt(other,p,c.z));held=std::min(held,s);}if(high-held>.04f)fail("HANGING "+name);}
+  if(high-low>.04f){float held=1e9f;for(auto p:footprint(c)){p=c.pos+(p-c.pos)*.5f;float s=w.supportBelow(p.x,p.y,c.z+.05f,true);for(const auto&other:game.m_clutter)if(&c!=&other&&other.model>=0&&!other.broken&&other.footprintContains(p))s=std::max(s,containers::supportAt(other,p,c.z));held=std::min(held,s);}if(high-held>.04f)doubt("HANGING "+name);}
   if(c.mass()>60||std::max({c.dims[0],c.dims[1],c.dims[2]})>3.f)fail("TOO HEAVY "+name);
-  for(const auto&f:w.fixtures())if(f.solid){float base=w.floorHeight(f.position.x,f.position.y)+f.base;if(std::min(c.z+c.height(),base+f.height)-std::max(c.z,base)<=.01f)continue;bool overlap=false;float cosine=std::cos(f.yaw),sine=std::sin(f.yaw);for(auto p:footprint(c)){auto delta=p-f.position;if(std::fabs(delta.x*cosine-delta.y*sine)<f.width*f.core*.5f&&std::fabs(delta.x*sine+delta.y*cosine)<f.depth*f.core*.5f)overlap=true;}if(overlap){bool surface=false;for(auto p:footprint(c)){auto delta=p-f.position;float px=std::fabs(delta.x*cosine-delta.y*sine),py=std::fabs(delta.x*sine+delta.y*cosine);if(px>=f.width*f.core*.5f||py>=f.depth*f.core*.5f)continue;float top=w.fixtureSurface(f,p.x,p.y,c.z+.011f,true),bottom=w.fixtureSurface(f,p.x,p.y,c.z+.011f,false);surface|=top<c.z+c.height()-.01f||bottom>c.z+.025f;}if(surface)fail("OVERLAP "+name+" with solid fixture");}}
+  for(const auto&f:w.fixtures())if(f.solid){float base=w.floorHeight(f.position.x,f.position.y)+f.base;if(std::min(c.z+c.height(),base+f.height)-std::max(c.z,base)<=.01f)continue;bool overlap=false;float cosine=std::cos(f.yaw),sine=std::sin(f.yaw);for(auto p:footprint(c)){auto delta=p-f.position;if(std::fabs(delta.x*cosine-delta.y*sine)<f.width*f.core*.5f&&std::fabs(delta.x*sine+delta.y*cosine)<f.depth*f.core*.5f)overlap=true;}if(overlap){bool surface=false;for(auto p:footprint(c)){auto delta=p-f.position;float px=std::fabs(delta.x*cosine-delta.y*sine),py=std::fabs(delta.x*sine+delta.y*cosine);if(px>=f.width*f.core*.5f||py>=f.depth*f.core*.5f)continue;float top=w.fixtureSurface(f,p.x,p.y,c.z+.011f,true),bottom=w.fixtureSurface(f,p.x,p.y,c.z+.011f,false);surface|=top<c.z+c.height()-.01f||bottom>c.z+.025f;}if(surface)doubt("OVERLAP "+name+" with solid fixture");}}
   const auto&own=model::propSize[c.model];float minRatio=1e9f,maxRatio=0;for(int a=0;a<3;++a)if(own[a]>.04f){minRatio=std::min(minRatio,c.dims[a]/own[a]);maxRatio=std::max(maxRatio,c.dims[a]/own[a]);}if(model::size[c.model][0]>0&&maxRatio>minRatio*1.2f)fail("DISTORTED "+name);
-  for(const auto&other:game.m_clutter)if(&other>&c&&other.model>=0){auto oe=other.extent();if(std::min(c.z+c.supportHeight(),other.z+other.supportHeight())-std::max(c.z,other.z)>.01f&&intersects(c,other)&&!containers::holds(c,other)&&!containers::holds(other,c))fail("OVERLAP "+name);}
+  for(const auto&other:game.m_clutter)if(&other>&c&&other.model>=0){auto oe=other.extent();if(std::min(c.z+c.supportHeight(),other.z+other.supportHeight())-std::max(c.z,other.z)>.01f&&intersects(c,other)&&!containers::holds(c,other)&&!containers::holds(other,c))doubt("OVERLAP "+name);}
  }
  if(propCount>120)report<<"WARN "<<propCount<<" props exceeds 120 per chunk\n";
  for(int i=0;i<int(w.breakables().size());++i){const auto&b=w.breakables()[i];std::string name="breakable["+std::to_string(i)+"]";
@@ -956,6 +964,13 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
    views<<spot.x<<' '<<spot.y<<' '<<v<<'\n';
   }
  }
+ if(!doubted.empty()){
+  // (Not in a running game: that one would like its furniture left alone.)
+  const auto before=game.m_clutter;const auto wake=[&]{for(const auto& [i,what]:doubted){auto& c=game.m_clutter[i];c.sleeping=false;c.restTime=0;}};
+  if(!findings){wake();for(int f=0;f<180;++f)game.updateClutter({},1/60.f);}
+  for(const auto& [i,what]:doubted){const auto &a=before[i],&b=game.m_clutter[i];const float moved=std::max(length(a.pos-b.pos),std::fabs(a.z-b.z)),turned=std::max(std::fabs(a.pitch-b.pitch),std::fabs(a.roll-b.roll));
+   if(!findings&&!b.broken&&moved<.03f&&turned<.1f)report<<"INFO RESTS "<<what<<" ("<<int(moved*1000)<<" mm when woken)\n";else fail(what+(findings?"":" (moves "+std::to_string(int(moved*1000))+" mm when woken)"));}
+  game.m_clutter=before;}
  report<<(problems?"FAIL: ":"PASS: ")<<problems<<" placement problems\n";
  return problems==0;
 }

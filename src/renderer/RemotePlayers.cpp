@@ -1,4 +1,5 @@
 #include "SoftwareRenderer.h"
+#include "world/ModelIds.h"
 #include "Projection.h"
 #include "../net/NetTypes.h"
 #include <algorithm>
@@ -228,12 +229,15 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
     std::swap(v[1],v[2]);const Point3 n=cross(v[1].p-v[0].p,v[2].p-v[0].p);hooks.face(n,(v[0].p+v[1].p+v[2].p)*(1.f/3.f)-receiver);
     const int m=materialOf(remoteArms,face.part);hooks.tri(v[0],v[1],v[2],m>=0?(&character==&all.characters[3]?m_kitArmTextures:&character==&all.characters[2]?m_leonArmTextures:m_claireTextures)[size_t(m)]:m_arms,.85f);}
    // The gun in the hand that holds it: the bore along the fingers, kept level about it.
-   if(r.pose.inHand>=2&&r.pose.inHand<=4){const int g=r.pose.gunSide&1;const bool pistol=r.pose.inHand>=3,mac=r.pose.inHand==4;
+   if(r.pose.inHand>=2&&r.pose.inHand<=5){const int g=r.pose.gunSide&1;const bool rifle=r.pose.inHand==5,pistol=r.pose.inHand>=3&&!rifle,mac=r.pose.inHand==4;
     const Point3 wrist=rigToWorld(rig,solve,remoteArms.bonePosition(g?"hand.R":"hand.L"))+shift;
     const Point3 bore=unit(r.pose.hands[size_t(g)].forward),back=bore*-1.f;Point3 up=Point3{0,0,1}-bore*bore.z;up=unit(dot(up,up)<1e-4f?Point3{1,0,0}:up);const Point3 side=cross(back,up);
     const Point3 origin=wrist+bore*.07f;held=mac?3:pistol?2:1;
     auto place=[&](Point3 p){return origin+side*p.x+up*p.y+back*p.z;};
     if(pistol)for(auto face:(mac?m_macMesh:m_handgunMesh).triangles){for(auto& v:face.v)v.p=place({-v.p.x,v.p.y,-v.p.z});std::swap(face.v[1],face.v[2]);hooks.face(cross(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p),face.v[0].p-receiver);hooks.tri(face.v[0],face.v[1],face.v[2],mac?m_macTexture:m_handgunTexture,.8f);}
+    else if(rifle){const auto c=(m_weaponMesh.minimum+m_weaponMesh.maximum)*.5f,rr=m_weaponMesh.maximum-m_weaponMesh.minimum;const float s=.85f/std::max({rr.x,rr.y,rr.z});
+     for(auto face:m_sniperMesh.triangles){for(auto& v:face.v){const auto p=(v.p-c)*s;v.p=place({-p.x,p.y,p.z-.13f});}std::swap(face.v[1],face.v[2]);
+      hooks.face(cross(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p),face.v[0].p-receiver);hooks.tri(face.v[0],face.v[1],face.v[2],m_sniperTexture,.8f);}}
     else{const auto c=(m_weaponMesh.minimum+m_weaponMesh.maximum)*.5f,rr=m_weaponMesh.maximum-m_weaponMesh.minimum;const float s=.85f/std::max({rr.x,rr.y,rr.z});
      for(auto face:m_weaponMesh.triangles){if(face.part==3)continue;for(auto& v:face.v){const auto p=(v.p-c)*s;v.p=place({-p.x,p.y,p.z-.13f});}std::swap(face.v[1],face.v[2]);
       hooks.face(cross(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p),face.v[0].p-receiver);hooks.tri(face.v[0],face.v[1],face.v[2],m_weaponTexture,.8f);}}}}
@@ -243,7 +247,11 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
     {bool near=false;for(const auto& v:face.v){const Point3 d=v.p-eye;near=near||dot(d,d)<.3f*.3f;}if(near)continue;}
     const Point3 n=cross(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);const float len=std::sqrt(dot(n,n));
     hooks.face(n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
-    hooks.tri(face.v[0],face.v[1],face.v[2],gunTexture,.75f+.3f*std::fabs(n.z)/std::max(.001f,len));}}
+    hooks.tri(face.v[0],face.v[1],face.v[2],gunTexture,.75f+.3f*std::fabs(n.z)/std::max(.001f,len));}
+   // Their suppressor, or the shot that made no noise came out of a gun that looks like it should have.
+   if(held==2&&r.suppressed){const auto& can=m_facilityMeshes[model::item_suppressor];const auto middle=(can.minimum+can.maximum)*.5f;
+    for(auto face:can.triangles){for(auto& v:face.v){const Point3 q=v.p-middle;v.p=world(ClaireOutside::place(heldGun,socket,Point3{0,.0463f,.176f}+Point3{-q.z,q.y,q.x+.068f}));}std::swap(face.v[1],face.v[2]);
+     const Point3 n=cross(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);hooks.face(n,face.v[0].p-receiver);hooks.tri(face.v[0],face.v[1],face.v[2],facilityTexture(model::item_suppressor,face.part),.85f);}}}
   report.drawn=true;report.held=held;report.low=low;report.high=high;report.head=headCount?head*(1.f/float(headCount)):Point3{at.x,at.y,feet+1.6f};
   all.reports.push_back(report);
  }

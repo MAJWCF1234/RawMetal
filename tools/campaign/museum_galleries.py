@@ -224,6 +224,13 @@ def walls(s, models):
 def galleries(s, models, big):
     case, wall, floor = split(models, big)
     sets, left = compose(floor)
+    # A floor that has filled up lends its last sets to one that has not. (Seven bays a row, four rows.)
+    room = 4 * (9 - len(PASSAGES))
+    for level in range(3):
+        while len(sets[level]) > room:
+            other = min(range(3), key=lambda k: len(sets[k]))
+            if len(sets[other]) >= room: break
+            sets[other].append(sets[level].pop())
     number = 0
     for level in range(3):
         z = FLOORS[level]

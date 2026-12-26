@@ -422,7 +422,7 @@ SoftwareRenderer::SoftwareRenderer(int w,int h):m_width(w),m_height(h),m_pixels(
    auto joints=loadResource(resources.skin);uint32_t corners=0;if(joints.size()<104||std::memcmp(joints.data(),"RMC2",4))throw std::runtime_error("Invalid cleanup attachment calibration");std::memcpy(&corners,joints.data()+100,4);
    const auto&mesh=*cleanupMeshes()[size_t(role)];if(corners!=mesh.triangles.size()*3||joints.size()!=104+size_t(corners)*4)throw std::runtime_error("Cleanup attachment topology mismatch");
    std::memcpy(m_cleanupArms[role].data(),joints.data()+4,72);std::memcpy(m_cleanupPalms[role].data(),joints.data()+76,24);m_cleanupWeights[role].resize(corners);std::memcpy(m_cleanupWeights[role].data(),joints.data()+104,size_t(corners)*4);for(const auto&weight:m_cleanupWeights[role])if(weight[3]>1)throw std::runtime_error("Invalid cleanup arm side");}
- m_handgunTexture=loadTexture(338);deriveSurfaceNormal(m_handgunTexture,.3f);m_handgunTexture.glossStrength=.25f;
+ m_handgunTexture=loadTexture(338);deriveSurfaceNormal(m_handgunTexture,.12f);m_handgunTexture.glossStrength=.25f;
  // Parkerized black: a little sheen, no relief taken from the sheet's noise (it sparkled grey).
  m_macTexture=loadTexture(3354);m_macTexture.glossStrength=.08f;
  m_sniperTexture=loadTexture(3391);m_sniperTexture.glossStrength=.3f;
