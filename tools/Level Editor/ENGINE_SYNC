@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit 3297f3f313bd7999a988c59f3495bc0530925c9d
-# 2026-12-26 09:53, release: v1.10.3, do not lean on the furniture
+commit ec45c074cd6bb5c067f85185908d05921b8c2964
+# 2026-12-26 10:36, chore: sync the Campaign Builder for v1.10.3
