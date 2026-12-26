@@ -4,6 +4,18 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.2 - Mind your feet (2026-12-26)
+
+- People have been told about corners. They pick their feet up for one now, and put them down again somewhere sensible.
+- The same goes for setting off, stopping, stairs, going sideways, going backwards, and being pushed.
+- When they come down on a foot, the rest of them comes down with it.
+- Walking in a straight line is as it was. There was nothing wrong with it.
+- Near you, you hear a boot when it lands. Before, you heard it once a metre, whatever the boot was doing. There are more footsteps about than you were used to. There are not more people.
+- The people you play with have the same feet, and so do you, if you look down.
+- In a headset, walk about your own room and your legs come too. Duck, and the knees do it.
+- Playing together: everyone needs this version.
+- The great door is still shut. Standing in front of it does not count as a step.
+
 ## v1.10.1 - Somebody at the door (2026-12-25)
 
 - Doors have learned what they are for. There are ones with glass in them, and you can see who is on the other side. So can they.
