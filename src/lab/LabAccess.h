@@ -58,6 +58,27 @@ struct LabAccess {
  static bool lensFits(const Game& g,Point3 p){return g.lensFits(p);}
  static bool screened(const Game& g,Vec2 a,float az,Vec2 b,float bz){return g.propScreens(a,az,b,bz);}
  static void setState(Game& g,StateId id,int value){g.setState(id,value);}
+ static int strikeDoor(Game& g,Point3 at,Point3 way,float damage,bool blunt=false){return g.strikeDoor(g.m_level,at,way,damage,blunt);}
+ static bool doorLocked(const Game& g,int i){return g.doorLocked(g.m_world.doors()[size_t(i)]);}
+ static void useDoor(Game& g,int i){g.useDoor(i);}
+ static bool shoulder(Game& g,int i){return g.shoulderDoor(g.m_level,i,-1);}
+ static void useGood(Game& g,StateId id){g.useGood(id);}
+ static const char* goodRefused(const Game& g,StateId id){const auto* t=g.itemText(id);return t?g.goodRefused(*t):"NO SUCH THING";}
+ static bool consume(Game& g,int who,StateId id){return g.consume(who,id,true);}
+ static int suppressorLeft(const Game& g,int who){return g.suppressorLeft(who);}
+ static Settings& settings(Game& g){return g.m_settings;}
+ static float toughness(const Game& g){return g.toughness();}
+ static int hardness(const Game& g){return g.hardness();}
+ static void startChapter(Game& g,int chapter,bool intro){g.startChapter(chapter,intro);}
+ static int& titleSelection(Game& g){return g.m_titleSelection;}
+ static auto& nerves(Game& g){return g.m_nerves;}
+ static float beatWait(const Game& g,size_t ai){return g.beatWait(g.m_aiMinds.at(ai));}
+ static void nervesStep(Game& g,float dt){g.updateNerves(dt);}
+ static GuardState guardIs(const Game& g,size_t actor){return g.guardState(actor);}
+ static bool guardSees(const Game& g,size_t actor,Vec2 from,float yaw){ActorPose p=g.m_friendlyActors[actor].pose;p.position=from;p.yaw=yaw;return g.guardCanSee(actor,p,g.resolveGuardTarget(actor,{ShotKind::Player,0,0}));}
+ static void guardMode(Game& g,size_t actor,GuardState s){g.setState(g.friendlyKey(actor,"guard_mode"),int(s));}
+ static void guardKick(Game& g,size_t actor,Vec2 from,Vec2 goal,float dt=1/60.f){ActorPose p=g.m_friendlyActors[actor].pose;p.position=from;g.guardKicksDoor(g.m_world,g.m_level,actor,p,goal,dt);}
+ static const char* hint(const Game& g){return g.interactionHint();}
  static void guestAt(Game& g,int id,Vec2 at,float z){Game::RemoteBody b;b.id=id;b.level=g.m_level;b.body.pos=at;b.body.z=z;b.body.health=100;g.m_remoteBodies={b};}
  static float guestHurt(Game& g){float all=0;for(const auto& h:g.m_netHurts)all+=h.amount;return all;}
  static void setCamera(Game& g,Vec2 pos,float z,float yaw,float pitch){g.m_inspectionCamera=true;g.m_player.pos=pos;g.m_player.angle=yaw;g.m_player.pitch=pitch;
@@ -241,6 +262,12 @@ struct LabAccess {
  static void heatStep(Game& g,float dt){g.updateHeat(dt);}
  // The player's hand on the prop in front of him (or off the one he holds), as the use key does.
  static bool grab(Game& g){return g.interactClutter();}
+ static bool pocket(Game& g,int prop){return g.pocketClutter(prop);}
+ static void knock(Game& g,int prop,Point3 impulse){auto& c=g.m_clutter[size_t(prop)];g.knockClutter(g.m_level,size_t(prop),{c.pos.x,c.pos.y,c.z+c.height()*.5f},impulse);}
+ static bool glovePull(Game& g,int prop){return g.physglovePull(prop,1);}
+ static void cloth(Game& g,float dt){g.stepCloth(dt);}
+ static bool clothBeads(Game& g,int i,std::vector<Point3>& at){int c=0,r=0;float b=0;return g.clothBeads(i,at,c,r,b);}
+ static void shootCloth(Game& g,Point3 a,Point3 b){g.shootCloth(a,b);}
  static int held(const Game& g){return g.m_heldClutter;}
  static void hold(Game& g,int prop){g.m_heldClutter=prop;}
  static void smoke(Game& g,float dt){g.updateSmoke(dt);}
@@ -299,7 +326,6 @@ struct LabAccess {
  static net::MatchView& matchView(Game& g){return g.m_matchView;}
  static void holdScoreboard(Game& g,bool on){g.m_scoreboardHeld=on;}
  static std::vector<std::shared_ptr<const CustomCampaign>>& customCampaigns(Game& g){return g.m_customCampaigns;}
- static int& titleSelection(Game& g){return g.m_titleSelection;}
  static void pause(Game& g,bool on){g.m_paused=on;g.m_menuPage=Game::MenuPage::Pause;g.m_menuFromTitle=false;g.m_menuSelection=g.m_matchView.active?PauseMatchLeave:PauseResume;g.m_menuArmed=-1;}
  // SETTINGS on a page (the communication tube); the rows have the keys, on row (or the column when row < 0).
  static void settings(Game& g,SettingsTab tab,int row){g.m_paused=true;g.m_menuFromTitle=false;g.openSettings(tab);if(row>=0){g.m_settingsOnTabs=false;g.m_menuSelection=row;}}
@@ -308,7 +334,6 @@ struct LabAccess {
  static void openMutedList(Game& g){g.m_settingsMuted=true;g.m_settingsOnTabs=false;g.m_menuSelection=1;}
  static void micTest(Game& g,bool on){g.m_micTest=on;}
  static void scoreboardPick(Game& g,int row){g.m_scoreboardPick=row;}
- static Settings& settings(Game& g){return g.m_settings;}
  // The body the local player was last drawn as (-1 before the first frame).
  static int localCharacter(const SoftwareRenderer& r){return r.m_localCharacter;}
  // The body's faces drawn last frame (index, world corners), while collecting.

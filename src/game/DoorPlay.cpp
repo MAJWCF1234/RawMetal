@@ -47,7 +47,7 @@ void Game::updateDoorPlay(const InputState& input,float dt){
  // are heard close by. Creatures and guards hear them as they hear the player.
  for(int i=0;i<doors;++i){const int hit=m_world.takeDoorHit(i);if(!hit)continue;const auto&d=m_world.doors()[size_t(i)];
   const Vec2 c=d.swinging?d.hinge()+d.leafAxis(d.open)*(d.width()*.5f):d.centre();const float z=m_world.floorHeight(d.centre().x,d.centre().y)+d.z+1.1f;
-  const float pitch=d.leaf==1?.72f:d.leaf==2?1.12f:.9f;
+  const float pitch=d.leaf==1?.72f:d.leaf==2?1.12f:d.leaf==4?1.f:.9f;
   auto emit=[&](Sound s,float gain,float p,float heard){SoundEvent e{s,c,gain,p,true,heard>8?14.f:8.f,z};e.aiRadius=heard;m_sounds.push_back(e);};
   if(hit&Door::HitStart)emit(Sound::LockerCreak,.2f,pitch*.85f,2.f);
   if(hit&Door::HitStop)emit(Sound::LockerShut,.26f,pitch*.82f,3.f);
@@ -68,6 +68,8 @@ bool Game::batterDoor(Enemy& e,Vec2 goal){
   const Vec2 c=d.centre();const float base=m_world.floorHeight(c.x,c.y)+d.z;if(std::fabs(e.z-base)>.6f)continue;
   const Vec2 at=d.nearestOnLine(e.pos,.2f),to=at-e.pos;e.heading=std::atan2(to.y,to.x);
   const auto& traits=creatureTraits(e.kind);e.attackCooldown=std::max(1.1f,traits.cooldown);
+  if(d.boards){splinterDoor(m_level,i,std::max(25.f,traits.damage),{to.x,to.y,0},-2-int(&e-m_enemies.data()));return true;}
+  if(d.glazed()&&!d.glassOut)shatterDoor(m_level,i,{to.x,to.y,0},-2-int(&e-m_enemies.data()));
   dentDoor(m_level,{at.x,at.y,base+std::clamp(e.hull()*.62f,.6f,1.7f)},{to.x,to.y,0},700+traits.damage*22,.34f);
   const bool push=off*d.swing<0,broke=m_world.batterDoor(i,traits.damage,push);
   // Its own blows are marked as its own (-2-index): every other creature and guard hears the door go,

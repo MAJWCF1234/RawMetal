@@ -35,7 +35,7 @@ enum class Environment { Interior, Outdoor };
 enum class FloorMaterial { Industrial, OfficeCarpet };
 // 24-38: OFFICE pack furniture and computers (assets/office, OFFICE-SOURCE.md).
 // 39-46: Mega Pack industrial set pieces (assets/facility/industrial).
-inline constexpr int FacilityModelCount=661;
+inline constexpr int FacilityModelCount=662;
 enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine, Miner, Pointer };
 inline constexpr int CreatureKindCount=int(CreatureKind::Pointer)+1;
 // One record per creature kind: what it is called, how much it takes, the

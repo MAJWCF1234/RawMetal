@@ -82,6 +82,7 @@ describe the route and its bounded script records.
 | Mouse wheel up / down | Select shotgun / fists |
 | E | Use doors, terminals, items, and friendly commands |
 | Q behind an unaware hostile guard | Nonlethal knockout |
+| Hold Q or E with nothing to use | Lean left or right round a corner |
 | E behind an unaware hostile guard | Grab and hold the guard in front |
 | Fire with fists from behind | Existing lethal rear melee |
 | E / Q / Fire while holding a guard | Release / knock out / kill |

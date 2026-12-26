@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Containers.h"
 #include "../world/Goods.h"
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,7 @@ const SeatKeys& keys(){
  return all;
 }
 bool seated(int who){return who>=0&&who<Seats;}
+StateId quietKey(int who){static const auto all=[]{std::array<StateId,Seats> k{};for(int i=0;i<Seats;++i)k[size_t(i)]=stateId("suppressor_"+std::to_string(i));return k;}();return all[size_t(who)];}
 StateId bagState(int who,StateId item){return stateId("bag/"+std::to_string(who)+"/"+std::to_string(item));}
 constexpr StateId ShiftOn=stateId("shift_on");
 constexpr StateId ShiftNumber=stateId("shift_number");
@@ -42,6 +44,27 @@ std::vector<const ItemText*> Game::goods()const{
  if(m_customCampaign&&m_worldId==WorldId::Custom)for(const auto& map:m_customCampaign->maps)if(map)for(const auto& t:map->itemTexts)if(t.use())out.push_back(&t);
  const size_t own=out.size();for(const auto& t:stockGoods())if(std::none_of(out.begin(),out.begin()+std::ptrdiff_t(own),[&](const auto* o){return o->id==t.id;}))out.push_back(&t);
  return out;
+}
+// The maps are full of bandages somebody put down as props. You could pick one up, carry it about and throw it at a man,
+// and that was all it was good for. Now one in your hand is one in your pack, wherever it came from.
+// (Not a bottle: a bottle holds whatever it holds, and an empty one is not a beer.)
+const ItemText* Game::goodOf(const Clutter& c)const{
+ if(c.model<0||c.broken||liquid::vessel(c.model)||(c.traits&&!c.traits->part.empty()))return nullptr;
+ for(const auto* t:goods())if(t->look==c.model)return t;
+ return nullptr;
+}
+bool Game::pocketClutter(int index){
+ if(index<0||index>=int(m_clutter.size()))return false;
+ const auto* item=goodOf(m_clutter[size_t(index)]);if(!item||goodsCarried(m_netSlot,item->id)+questItemCount(item->id)>=9)return false;   // no room: it is a prop again
+ giveQuestItem(item->id);m_heldClutter=-1;takeAwayClutter(m_level,size_t(index));
+ m_pickupNotice="TOOK "+item->name+(item->mends&&crewRule()?" / FOR WHOEVER IS BLEEDING":m_vrInputActive?" / IT IS IN YOUR PACK":" / I TO USE");m_pickupNoticeTime=2;sound(Sound::Pickup,.6f);return true;
+}
+// Gone from the world with no noise and no pieces: kept as a broken prop is, so a save and a late guest agree it is not there.
+void Game::takeAwayClutter(int level,size_t index){
+ auto& list=level==m_level?m_clutter:m_chunks[size_t(level)].clutter;auto& c=list.at(index);if(c.broken)return;
+ if(c.netId&&c.netId!=Clutter::NetDebris){if(m_netPropsRemote&&!m_netPropApply)m_netPropIntents.push_back({3,level,c.netId,{c.pos.x,c.pos.y,c.z}});if(m_netPropsHost)m_netPropEvents.push_back({level,c.netId,{},true});}
+ rouseBodies(level,{c.pos.x-.3f,c.pos.y-.3f,c.z},{c.pos.x+.3f,c.pos.y+.3f,c.z+.6f});containers::release(list,index);
+ c.broken=true;c.sleeping=true;c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;
 }
 int Game::goodsCarried(int who,StateId item)const{return seated(who)?state(bagState(who,item)):0;}
 int Game::effectLeft(int who,Effect e)const{return seated(who)?state(keys().left[int(e)][who]):0;}
@@ -119,11 +142,18 @@ void Game::updateStoreTalk(float dt){
  if(!m_shopped&&state(ShiftNumber)>0&&m_storeClock>Forgotten)storeTalk(ShiftSay::When::Spend,.2f);
 }
 
+// ----- The suppressor -----
+int Game::suppressorLeft(int who)const{return seated(who)?std::max(0,state(quietKey(who))):0;}
+bool Game::suppressed()const{return m_equippedWeapon==WeaponId::Handgun&&suppressorLeft(m_netSlot)>0;}
+int Game::quietRounds(const ItemText& item)const{const int hard=hardness();return std::max(1,hard==0?item.quiet*3/2:hard==2?item.quiet*2/3:item.quiet);}
+void Game::spendSuppressor(int who){if(const int left=suppressorLeft(who);left>0)setState(quietKey(who),left-1);}
+
 // ----- What it does to you -----
 const char* Game::goodRefused(const ItemText& item)const{
  if(crewState(m_netSlot)!=CrewState::Fit)return "NOT WHILE YOU ARE BLEEDING";
  // One at a time, or a determined enough drunk would never have to die of anything.
  if(item.numb&&effectLeft(m_netSlot,Effect::Numb)>0)return "YOU HAVE HAD ENOUGH";
+ if(item.quiet>0){if(suppressorLeft(m_netSlot)>0)return "ONE IS ALREADY ON";if(!hasHandgun())return "NOTHING TO FIT IT TO";}
  if(item.health>0&&item.speed<=1&&item.stamina<=1&&!item.numb&&m_player.health>=100)return "NOTHING NEEDS FIXING";
  return nullptr;
 }
@@ -134,11 +164,13 @@ void Game::useGood(StateId id){
  if(opsHost())consume(m_netSlot,id,own);
  else{net::NetHand h;h.kind=net::NetHand::Kind::Use;h.node=id;h.reply=own?1:0;m_netHands.push_back(h);}
  sound(Sound::Pickup,.5f,.8f);m_pickupNotice=item->name;m_pickupNoticeTime=1.5f;
+ if(item->quiet>0){sound(Sound::LockerLatch,.35f,1.5f);m_pickupNotice="SUPPRESSOR ON / "+std::to_string(quietRounds(*item))+" ROUNDS";m_pickupNoticeTime=2.5f;}
 }
 bool Game::consume(int who,StateId id,bool own){
- const auto* item=itemText(id);if(!opsHost()||!seated(who)||!item||crewState(who)!=CrewState::Fit||(item->numb&&effectLeft(who,Effect::Numb)>0))return false;
+ const auto* item=itemText(id);if(!opsHost()||!seated(who)||!item||crewState(who)!=CrewState::Fit||(item->numb&&effectLeft(who,Effect::Numb)>0)||(item->quiet>0&&suppressorLeft(who)>0))return false;
  if(!own){const int have=goodsCarried(who,id);if(have<=0)return false;setState(bagState(who,id),have-1);}
  const auto start=[&](Effect e,float by){setState(keys().by[int(e)][who],int(std::lround(by*100)));setState(keys().left[int(e)][who],std::max(1,int(std::ceil(item->seconds))));m_effectClock[size_t(e)][size_t(who)]=item->seconds;};
+ if(item->quiet>0)setState(quietKey(who),quietRounds(*item));
  if(item->speed>1)start(Effect::Fast,item->speed);
  if(item->stamina>1)start(Effect::Fed,item->stamina);
  if(item->numb){start(Effect::Numb,1);setState(keys().owed[who],0);m_owed[size_t(who)]=0;}
@@ -165,7 +197,13 @@ void Game::updateGoods(float dt){
  if(drunk&&!m_vrInputActive){const float t=m_elapsed;m_player.angle+=(std::cos(t*1.27f)*.075f+std::cos(t*.61f)*.05f)*dt;m_player.pitch+=std::cos(t*.93f)*5*dt;}
  if(m_wasDrunk&&!drunk&&!dead()){m_pickupNotice="IT WEARS OFF";m_pickupNoticeTime=2.5f;m_damageFlash=std::max(m_damageFlash,.7f);sound(Sound::Hurt,.6f,.8f);}
  m_wasDrunk=drunk;
+ // The can wears out in the hand, and the hand is told: once when it starts to go, once when it has gone.
+ const int quiet=suppressorLeft(m_netSlot);
+ if(!dead()&&quiet<m_quietWas){if(quiet==10){m_pickupNotice="THE SUPPRESSOR IS GOING";m_pickupNoticeTime=2.5f;}
+  else if(!quiet&&m_quietWas==1){m_pickupNotice="THE SUPPRESSOR IS SHOT OUT";m_pickupNoticeTime=2.5f;sound(Sound::LockerLatch,.4f,1.2f);}}
+ m_quietWas=quiet;
  if(!opsHost())return;
+ if(m_match)if(const int hard=hardness()+1;state(stateId("crew_difficulty"))!=hard)setState(stateId("crew_difficulty"),hard);
  for(int i=0;i<Seats;++i)for(int e=0;e<3;++e){
   const int left=state(keys().left[e][i]);auto& clock=m_effectClock[size_t(e)][size_t(i)];if(left<=0){clock=0;continue;}
   if(int(std::ceil(clock))!=left)clock=float(left);
@@ -174,7 +212,7 @@ void Game::updateGoods(float dt){
   const int owed=state(keys().owed[i]);setState(keys().owed[i],0);m_owed[size_t(i)]=0;if(owed>0)order({CrewOrder::Kind::Settle,i,m_level,{},float(owed)});}
  // They left, and their pockets went with them. The next one into that seat starts with their own.
  std::array<bool,Seats> here{};for(const auto& m:crew())if(!m.practice&&seated(m.id))here[size_t(m.id)]=true;
- for(int i=0;i<Seats;++i){if(m_seatTaken[size_t(i)]&&!here[size_t(i)]){wearOff(i);for(const auto* t:goods())if(goodsCarried(i,t->id))setState(bagState(i,t->id),0);}m_seatTaken[size_t(i)]=here[size_t(i)];}
+ for(int i=0;i<Seats;++i){if(m_seatTaken[size_t(i)]&&!here[size_t(i)]){wearOff(i);setState(quietKey(i),0);for(const auto* t:goods())if(goodsCarried(i,t->id))setState(bagState(i,t->id),0);}m_seatTaken[size_t(i)]=here[size_t(i)];}
 }
 void Game::effectLines(std::vector<OpsLine>& out)const{
  static constexpr const char* say[]{"WIRED","WELL FED","FEELING NO PAIN"};

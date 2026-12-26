@@ -4,6 +4,35 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.1 - Somebody at the door (2026-12-25)
+
+- Doors have learned what they are for. There are ones with glass in them, and you can see who is on the other side. So can they.
+- Glass breaks. After that it is a door with a hole in it, and an arm goes through a hole.
+- Somebody has nailed boards over some of them. They had a reason. You may take the boards off and find out what it was.
+- A heavy thing in front of a door keeps it shut. So does a person, whether or not they are still using themselves. Lean on it, or run at it. Everybody will hear.
+- A guard who knows you are behind a locked door no longer stands there being polite.
+- Hold E or Q with nothing to use and you put your head round the corner: right, or left. Only your head. If you can see them, that is how it works for them as well.
+- There is a suppressor for the handgun. It is not silent. Nothing is. It wears out, and it does not tell you when.
+- New Game asks how hard, and whether you would like the introduction again. Easy, Normal or Hard. Normal is what it always was. You may change your mind later in Settings; nobody writes it down.
+- What hunts you can tell when you are frightened, and gives you a moment. It can also tell when you are not.
+- It knows who has wandered off from the others. Stay together. When there are several of them, they do not all come from the same side any more.
+- You can pick up a bandage, keep it, and use it when you need it, which is what bandages are for.
+- Some of the bottles have something left in them.
+- Curtains move when you walk into them.
+- The first chapter is less nailed down. Boxes, cans, cones, bins and toolboxes are things now, not pictures of things. Clocks and first aid boxes hang on the wall until somebody takes them or hits them. Lamps swing. A few cables gave up.
+- It is also rustier, damper and louder, in the places that have earned it.
+- In a headset the sniper rifle is a sniper rifle, loaded a round at a time. The bolt sees to itself.
+- The handgun glittered under cold lamps like something for sale. It has been asked to stop.
+- For map makers: copy with Ctrl+C, put it down where you point with Ctrl+V, on any map. Ctrl+D still makes one beside it.
+- For map makers: a copied guard used to arrive without his gun, his post or his orders. He brings them now.
+- For map makers: pick a person and "More about them" lists everything about them: eyes, gun, job, side, voice, health. Freight lifts and sounds on a clock have pages too.
+- For map makers: doors can be glazed or boarded, and a prop can be "attached" until somebody has it.
+- For map makers: Undo goes back two hundred steps, and says so when it runs out. A file that is not a map is left alone. The window's words should be sharper on a screen that is scaled up.
+- For map makers: undoing the first extra setting on a map no longer drops what you were holding.
+- Fixed: very old saves could find the extinguisher in the room empty the first time they were opened.
+- Playing together: everyone needs this version.
+- The great door is still shut. That one is not glass.
+
 ## v1.10.0 - What you notice (2026-12-25)
 
 - Fixed first, because it is the worst one: the game could stop dead while you leaned on something you might climb. She was asking the floor above her head for a lower ledge, very politely, for ever. She takes no for an answer now. If you play 1.9.20, this is why you want this.

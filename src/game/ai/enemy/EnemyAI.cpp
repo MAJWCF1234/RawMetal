@@ -71,7 +71,7 @@ static bool roughSegment(const World&w,Vec2 from,float fromZ,Vec2 to,float heigh
  auto delta=to-from;float distance=length(delta);if(distance<.001f){if(endZ)*endZ=fromZ;return navFits(w,from,fromZ,height,radius);}
  float pitch=aiWalkSamplePitch(w.hasTerrain());int samples=std::max(1,int(std::ceil(distance/pitch)));float z=fromZ;
  for(int i=1;i<=samples;++i){Vec2 p=from+delta*(float(i)/samples);float ground=navSupport(w,p,z+stepHeight+.03f,radius);
-  if(sweep&&!aiStructureSegment(w,from+delta*(float(i-1)/samples),z,p,height,true,radius))return false;
+  if(sweep&&(!aiStructureSegment(w,from+delta*(float(i-1)/samples),z,p,height,true,radius)||!w.thinFixtureSegmentClear(from+delta*(float(i-1)/samples),z,p,height,radius)))return false;
   float rise=ground-z,drop=z-ground;if(rise>stepHeight+.025f||drop>std::max(.48f,stepHeight*1.45f)||!navFits(w,p,ground,height,radius))return false;z=ground;
  }
  if(endZ)*endZ=z;return true;
@@ -328,6 +328,7 @@ const Game::PlayerView& Game::creatureTarget(Enemy& e,bool huntsPlayer){
   float score=-d;
   if(huntsPlayer&&!playerHidden(p)&&aiCanSee(m_world,e.pos,e.z+.7f,facing,b.pos,b.z+b.eye,traits.sightRange,traits.sightDot,2.5f)&&smokeThrough(e.pos,e.z+.7f,b.pos,b.z+b.eye)>SmokeBlind)score+=40;
   if(p.id==e.aggro&&m_elapsed-e.aggroTime<6)score+=25;
+  score+=strayPull(e,p.id);   // the one who has wandered off (Nerves.cpp)
   if(e.awareness>0&&lengthSq(e.lastKnown-b.pos)<9)score+=12;
   for(const auto& o:m_enemies)if(&o!=&e&&o.alive&&o.targetSince>-98&&o.target==p.id&&lengthSq(o.pos-e.pos)<144)score-=8;
   if(&p==current)currentScore=score;
@@ -418,7 +419,7 @@ void Game::updateEnemies(float dt){
   // Shut in a locker the player is out of sight of anything that hunts by eye.
   // One that goes by light has that for a sight, and a hand's reach for a body in front of it.
   const bool byLight=traits.lightSight>0;
-  const bool seen=huntsPlayer&&leashed(P.pos)&&!playerHidden(prey)&&((byLight&&seesMovingLight(e,prey))||(aiCanSee(m_world,e.pos,e.z+senseHeight,facing,target,targetFeet+targetEye,traits.sightRange,traits.sightDot,2.5f)&&smokeThrough(e.pos,e.z+senseHeight,target,targetFeet+targetEye)>SmokeBlind));
+  const bool seen=huntsPlayer&&leashed(P.pos)&&!playerHidden(prey)&&((byLight&&seesMovingLight(e,prey))||((aiCanSee(m_world,e.pos,e.z+senseHeight,facing,target,targetFeet+targetEye,traits.sightRange,traits.sightDot,2.5f)||(P.lean!=0&&aiCanSee(m_world,e.pos,e.z+senseHeight,facing,P.head(),targetFeet+targetEye,traits.sightRange,traits.sightDot,2.5f)))&&smokeThrough(e.pos,e.z+senseHeight,target,targetFeet+targetEye)>SmokeBlind));
   // Making the player out, as a guard does (aiRecognitionRate) at its own
   // notice time and need of light. Inside 2.5 m it knows them at once, and a
   // wound the player dealt fills it where it was dealt (Hitscan, the punch, a
@@ -629,7 +630,7 @@ void Game::updateEnemies(float dt){
       (e.kind!=Enemy::Kind::Chimera||dot(normalized(to),facing)>.55f)){
    e.heading=std::atan2(to.y,to.x);e.windup=traits.windup;enemySound(e,1,.9f);continue;
   }
-  if(e.awareness>0&&creatureTraits(e.kind).opensDoors)requestAiDoor(m_world,m_level,e.pos,e.z,goal);
+  if(e.awareness>0&&creatureTraits(e.kind).opensDoors)requestAiDoor(m_world,m_level,e.pos,e.z,goal,-2-int(&e-m_enemies.data()));
   // A Brute, a Chimera or the Machine at a door that gives stands and beats it (DoorPlay.cpp).
   if(e.awareness>0&&battersDoors(e.kind)&&batterDoor(e,goal)){enemySound(e,1,.85f);continue;}
   // Its pace scales every stalking speed and shortens its stare-downs.
@@ -870,7 +871,9 @@ void Game::updateEnemies(float dt){
    }
   }
   stalkProfile.stop();
-  if(huntsPlayer&&!fleeing&&!watching&&(!stalker||(!visible&&!snatcher))&&goRound(e,goal,goalZ,visible&&dist<3.f,dt)&&e.state==Enemy::State::Search)e.state=Enemy::State::Investigate;
+  const bool placed=huntsPlayer&&!fleeing&&!watching&&!stalker&&playRole(e,goal,goalZ,dist,dt);
+  if(placed&&e.state==Enemy::State::Search)e.state=Enemy::State::Investigate;
+  if(huntsPlayer&&!fleeing&&!watching&&!placed&&(e.role==Enemy::Role::None||e.role==Enemy::Role::Round)&&(!stalker||(!visible&&!snatcher))&&goRound(e,goal,goalZ,visible&&dist<3.f,dt)&&e.state==Enemy::State::Search)e.state=Enemy::State::Investigate;
   if(e.state==Enemy::State::Search){e.heading+=dt*1.4f;continue;}
   auto look=visible&&!fleeing?to:goal-e.pos;
    if(lengthSq(look)>.01f&&(!scheduleMove||watching||canMelee))e.heading+=wrapAngle(std::atan2(look.y,look.x)-e.heading)*std::min(1.f,dt*(e.kind==Enemy::Kind::Brute?3.5f:14.f));

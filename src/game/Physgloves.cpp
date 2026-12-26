@@ -43,7 +43,7 @@ int Game::physgloveAim(int hand)const{
  else{const float pitch=m_player.pitch/140.f;from={m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye};dir={std::cos(m_player.angle)*std::cos(pitch),std::sin(m_player.angle)*std::cos(pitch),std::sin(pitch)};}
  const float n=lengthOf(dir);if(n<1e-4f)return -1;dir=dir*(1/n);
  const vectra::V3 o{from.x,from.y,from.z},d{dir.x,dir.y,dir.z};
- auto loose=[&](int i){const auto&c=m_clutter[size_t(i)];return i!=m_heldClutter&&i!=m_physglove.flying&&!c.pinned&&!dormantEntity(c.z);};
+ auto loose=[&](int i){const auto&c=m_clutter[size_t(i)];return i!=m_heldClutter&&i!=m_physglove.flying&&(!c.pinned||c.hung)&&!dormantEntity(c.z);};
  auto seen=[&](const vectra::QueryHit& h){const Point3 at{h.point.x-dir.x*.02f,h.point.y-dir.y*.02f,h.point.z-dir.z*.02f};Point3 normal;
   if(clutterPathFraction(from,at,normal)<.999f)return false;
   return !m_vrInputActive||clutterPathFraction({m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye},at,normal)>=.999f;};
@@ -56,7 +56,8 @@ int Game::physgloveAim(int hand)const{
  return best;
 }
 bool Game::physglovePull(int index,int hand){
- if(index<0||index>=int(m_clutter.size())||index==m_heldClutter)return false;auto&c=m_clutter[size_t(index)];if(c.broken||c.pinned||c.model<0)return false;
+ if(index<0||index>=int(m_clutter.size())||index==m_heldClutter)return false;auto&c=m_clutter[size_t(index)];if(c.broken||(c.pinned&&!c.hung)||c.model<0)return false;
+ if(c.hung)jarAttached(m_level,c,1e6f);   // off its hook and into the hand
  auto&s=m_physglove;
  // Lying in an open container: first popped straight up, clear of its rim (the arc from inside would meet its
  // wall); the arc is launched from the top of the hop (updatePhysgloves).

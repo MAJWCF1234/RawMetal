@@ -724,7 +724,8 @@ private:
         Mesh{7293},Mesh{7295},
         Mesh{7297},Mesh{7299},Mesh{7300},Mesh{7301},Mesh{7302},Mesh{7303},Mesh{7304},Mesh{7305},Mesh{7307},
         Mesh{7308},Mesh{7310},Mesh{7311},Mesh{7312},Mesh{7313},Mesh{7314},Mesh{7315},Mesh{7316},
-        Mesh{7317},Mesh{7318},Mesh{7319}};
+        Mesh{7317},Mesh{7318},Mesh{7319},
+        Mesh{7321}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
     static std::string signKey(const AuthoredSign& sign);
     std::future<std::vector<std::pair<std::string,Texture>>> m_signJob;

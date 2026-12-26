@@ -103,7 +103,7 @@ void Match::hostProps(float dt){
  }
  // The breaks of this frame.
  for(const auto& e:g.m_netPropEvents){wire::Writer w;w.u8(PropBreak);writeId(w,e.level,e.id);
-  const float l=std::sqrt(e.way.x*e.way.x+e.way.y*e.way.y+e.way.z*e.way.z),k=l>1?1/l:1;w.q8(e.way.x*k,127).q8(e.way.y*k,127).q8(e.way.z*k,127);broadcast(Events,w,true);m_propBytes+=w.b.size();}
+  const float l=std::sqrt(e.way.x*e.way.x+e.way.y*e.way.y+e.way.z*e.way.z),k=l>1?1/l:1;w.q8(e.way.x*k,127).q8(e.way.y*k,127).q8(e.way.z*k,127).u8(e.taken?1:0);broadcast(Events,w,true);m_propBytes+=w.b.size();}
  g.m_netPropEvents.clear();
  // What a guest carries stays where its hand last put it; a hand gone quiet (or a guest gone) lets go.
  for(auto it=m_carried.begin();it!=m_carried.end();){const auto& s=m_slots[size_t(it->slot)];
@@ -275,6 +275,7 @@ bool Match::handlePropEvent(int slot,unsigned type,wire::Reader& r){
    int found=-1;std::size_t index=0;Clutter* c=propById(level,id,&found,&index);if(!c||c->broken)return true;
    const Vec2 shift=g.chunkOffset(level)-g.chunkOffset(found);at.x+=shift.x;at.y+=shift.y;
    const float size=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);if(!std::isfinite(size)||!std::isfinite(amount))return true;
+   if(kind==3){if(g.goodOf(*c)){m_carried.erase(std::remove_if(m_carried.begin(),m_carried.end(),[&](const PropCarried& k){return k.id==id;}),m_carried.end());if(found==g.m_level&&int(index)==g.m_heldClutter)g.m_heldClutter=-1;g.takeAwayClutter(found,index);}return true;}
    if(kind==0){if(size>200)v=v*(200/size);g.knockClutter(found,index,at,v);}
    else g.damageClutter(found,index,std::clamp(amount,0.f,500.f),at,v);
    return true;
@@ -282,8 +283,8 @@ bool Match::handlePropEvent(int slot,unsigned type,wire::Reader& r){
   return false;
  }
  if(type==PropBreak){
-  int level=0;const std::uint32_t id=readId(r,level);Point3 way;way.x=r.q8(127);way.y=r.q8(127);way.z=r.q8(127);if(r.bad)return true;
-  int found=-1;std::size_t index=0;if(Clutter* c=propById(level,id,&found,&index);c&&!c->broken){m_propTracks.erase(id);g.m_netPropApply=true;g.breakClutter(found,index,way);g.m_netPropApply=false;}
+  int level=0;const std::uint32_t id=readId(r,level);Point3 way;way.x=r.q8(127);way.y=r.q8(127);way.z=r.q8(127);const bool taken=r.u8()!=0;if(r.bad)return true;
+  int found=-1;std::size_t index=0;if(Clutter* c=propById(level,id,&found,&index);c&&!c->broken){m_propTracks.erase(id);g.m_netPropApply=true;if(taken){if(found==g.m_level&&int(index)==g.m_heldClutter)g.m_heldClutter=-1;g.takeAwayClutter(found,index);}else g.breakClutter(found,index,way);g.m_netPropApply=false;}
   return true;
  }
  if(type==PropSpawn){

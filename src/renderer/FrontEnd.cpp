@@ -76,6 +76,7 @@ void SoftwareRenderer::drawTitleItems(const Game& game){
  const net::Session* session=game.netSession();
  const char* heading="Multiplayer";const char* line="Others came down after you. Not all of them came to help.";
  switch(page){
+  case Game::TitlePage::NewGame:heading="New game";line="The lift is waiting. It has been waiting for some time.";break;
   case Game::TitlePage::QuickMatch:heading="Quick match";line="The fullest open game of its kind, or one of your own.";break;
   case Game::TitlePage::Browse:heading="Open games";line="Lamps in the dark. Each one is somebody's shift.";break;
   case Game::TitlePage::Host:heading="Host a game";line="Your map, your rules. They come down on your word.";break;
@@ -88,14 +89,15 @@ void SoftwareRenderer::drawTitleItems(const Game& game){
  const std::string word=game.sessionWord();
  std::string me=game.settings().playerName;if(me.empty()&&session)me=session->displayName();if(me.empty())me="NO NAME";
  std::vector<std::pair<std::string,std::string>> keys{{"ESC","Back"},{"ARROWS","Navigate"},{"ENTER","Select"}};
- if(page==Game::TitlePage::Host||page==Game::TitlePage::Browse)keys.push_back({"< >","Change"});
- studyPlate("Multiplayer",word.c_str(),upper(me).c_str(),heading,keys);
+ if(page==Game::TitlePage::Host||page==Game::TitlePage::Browse||page==Game::TitlePage::NewGame)keys.push_back({"< >","Change"});
+ if(page==Game::TitlePage::NewGame)studyPlate("New game","Single player","Campaign",heading,keys);
+ else studyPlate("Multiplayer",word.c_str(),upper(me).c_str(),heading,keys);
  int number=0,bottom=TitleMenuLayout::Y;
  for(size_t i=0;i<items.size();++i){const auto& t=items[i];const bool on=int(i)==selected&&t.enabled;bottom=std::max(bottom,t.y+t.h);
   switch(t.kind){
    case TitleItem::Row:case TitleItem::Back:{
     const bool isBack=t.kind==TitleItem::Back;++number;char index[4];std::snprintf(index,sizeof index,"%02d",number);
-    std::string value=t.value;if(page==Game::TitlePage::Host&&on&&!value.empty()&&t.label!="HOST GAME")value="<  "+value+"  >";
+    std::string value=t.value;if((page==Game::TitlePage::Host||page==Game::TitlePage::NewGame)&&on&&!value.empty()&&t.label!="HOST GAME")value="<  "+value+"  >";
     if(!value.empty())value=fit(upper(value),Mono,17,t.w-300,1);
     if(t.enabled)studyChoice(t.x,t.y,t.w,index,fit(t.label,TahomaBold,29,t.w-110-(value.empty()?0:uiTextWidth(value.c_str(),Mono,17,1)+20),2).c_str(),on,value.empty()?nullptr:value.c_str());
     else{uiTextIn(t.x+14,t.y+20,19,index,faded,Mono,16);uiTextIn(t.x+54,t.y+2,54,t.label.c_str(),faded,TahomaBold,29,1,2);
@@ -151,6 +153,14 @@ void SoftwareRenderer::drawTitleItems(const Game& game){
   studySpread(RX,y,RW,"CHARACTER",c==3?"Kit":c==2?"Leon":c==1?"The Limitator":"Claire",cream);
   studySpread(RX,y+57,RW,"LINK",word.c_str(),game.sessionUsable()?cream:word=="OFFLINE"?red:amber);
   studySpread(RX,y+114,RW,"MUTED",std::to_string(game.settings().mutedPlayers.size()).c_str(),cream);
+ }else if(page==Game::TitlePage::NewGame){
+  static constexpr const char* says[]={"Blows take less out of you, guards are slower to be sure and a suppressor lasts longer.","As it was meant to be walked.","Everything down here hits harder. Guards make you out sooner. Nothing you find lasts."};
+  const int hard=std::clamp(game.settings().difficulty,0,2);const std::string at=selected>=0&&selected<int(items.size())?items[size_t(selected)].label:std::string();
+  if(at=="CHAPTER 2")intro("CHAPTER 2","Research","It opens where the great door did, with what you would have been carrying.");
+  else if(at=="INTRODUCTION")intro("CHAPTER 1","Introduction","The night shift in the Security Office, and how you came to be under it. Skip it to start at the bottom of the shaft.");
+  else if(at=="DIFFICULTY")intro("DIFFICULTY",hard==0?"Easy":hard==2?"Hard":"Normal",says[hard]);
+  else if(at=="BACK")intro("NEW GAME","Not yet","Back to the title.");
+  else intro("CHAPTER 1","The foundry",line);
  }else if(page==Game::TitlePage::PlayerName){
  }else if(page==Game::TitlePage::Browse){
   int listed=0,lobbies=0;for(const auto& t:items)lobbies+=t.kind==TitleItem::Lobby;

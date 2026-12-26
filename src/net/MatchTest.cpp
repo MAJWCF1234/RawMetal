@@ -766,7 +766,7 @@ bool Match::selfTest(std::ostream& report){
  // ===== The same room with the host on another map: what guards throw and send out, and what a guest's hands push =====
  {
   std::string text=worldText();const std::string end="--- CUSTOM_CAMPAIGN_DATA_END ---\n";text.erase(text.size()-end.size());
-  text+="CLUTTER|0|7|9|18.5|-999|0|17|0.3|0.3|0.3|0|0|#0\nCLUTTER|0|7|5.5|20.4|-999|0|"+std::to_string(model::wooden_crate)+"|0.5|0.5|0.5|0|0|#0\nCLUTTER|0|7|6.6|18.2|-999|0|"+std::to_string(model::med_extinguisher)+"|0.24|0.16|0.66|0|0|#0\nMAP|1|Away|48|0|3.5|16.5|0|0|3.4|0.3|industrial_night|0|0|0|0|0\nLAYER|1|0|Floor|0|0\n";
+  text+="CLUTTER|0|7|9|18.5|-999|0|17|0.3|0.3|0.3|0|0|#0\nCLUTTER|0|7|5.5|20.4|-999|0|"+std::to_string(model::wooden_crate)+"|0.5|0.5|0.5|0|0|#0\nCLUTTER|0|7|6.6|18.2|-999|0|"+std::to_string(model::med_extinguisher)+"|0.24|0.16|0.66|0|0|#0\nCLUTTER|0|7|14|15.5|-999|0|"+std::to_string(model::item_bandage)+"|0.1|0.1|0.06|0|0|#0\nMAP|1|Away|48|0|3.5|16.5|0|0|3.4|0.3|industrial_night|0|0|0|0|0\nLAYER|1|0|Floor|0|0\n";
   for(int row=0;row<24;++row){std::string r(24,'.');r.front()=r.back()='#';if(row==0||row==23)r=std::string(24,'#');text+="ROW|1|0|"+std::to_string(row)+"|"+r+"\n";}
   text+="DOOR|0|17|18|15.5|0|0|0|1|0|-1||||||||3\nDOOR|0|19|20.2|15.5|0|0|0|1|0|-1|||||||||||||120\n";text+=end;   // one of wood, and one a brute could have down
   const std::string awayFile="Net Away.rmc";{std::ofstream(hostMaps/awayFile,std::ios::binary)<<text;std::ofstream(guestMaps/awayFile,std::ios::binary)<<text;}
@@ -787,6 +787,10 @@ bool Match::selfTest(std::ostream& report){
    guest->m_vrInputActive=false;guest->m_netAvatar=AvatarPose{};frames(int(1.f/dt));
    const float moved=list[box].pos.y-was.y,err=length(list[box].pos-guest->m_clutter[box].pos);
    check(list[box].mass()<12&&moved>.15f&&moved<1.5f&&err<.05f&&host->m_netReaches.empty(),"a VR guest's open hand pushes a box on the host ("+std::to_string(moved).substr(0,4)+" m), the same place on both");}
+  // A bandage off the floor into a guest's pack: one of it, in one pack, and gone from the floor for both.
+  {const StateId id=stateId("bandage");size_t at=0;while(at<guest->m_clutter.size()&&guest->m_clutter[at].model!=model::item_bandage)++at;host->m_match->placePlayer(gs,0,{14.f,14.7f,0.f});frames(20);
+   const bool there=at<guest->m_clutter.size()&&!guest->m_clutter[at].broken,took=there&&guest->pocketClutter(int(at));frames(40);
+   check(took&&guest->m_clutter[at].broken&&host->m_chunks[0].clutter[at].broken&&guest->questItemCount(id)==1&&host->questItemCount(id)==0,"a bandage a guest picks up is in the guest's pack and off the host's floor (there "+std::to_string(there)+", taken "+std::to_string(took)+", carried "+std::to_string(guest->questItemCount(id))+")");}
   // A crate carried into a man: he gives way on the host too.
   {const size_t crate=2;auto& man=host->m_friendlyActors[1].pose;const Vec2 stood=man.position;host->m_match->placePlayer(gs,0,{stood.x+3.f,stood.y,0.f});guest->m_player.angle=kPi;guest->m_player.pitch=0;frames(20);
    auto& c=guest->m_clutter[crate];c.pos=guest->m_player.pos+Vec2{-1.f,0};c.z=.6f;c.sleeping=false;guest->m_heldClutter=int(crate);guest->equipWeapon(WeaponId::Fists);frames(20);
@@ -818,7 +822,14 @@ bool Match::selfTest(std::ostream& report){
     host->dentDoor(0,{19.4f,15.5f,.8f},{0,1,0},1200);auto& c=host->m_chunks[0].clutter[2];auto t=std::make_shared<EntityTraits>();if(c.traits)*t=*c.traits;t->bends=1;c.traits=t;host->dentProp(0,2,{c.pos.x+c.size()[0]*.5f,c.pos.y,c.z+c.height()*.5f},{-1,0,0},900);frames(int(1.f/dt));
     const float was=deep(c.dents),there=deep(guest->m_clutter[2].dents);
     check(first>.006f&&std::fabs(first-mine)<.002f&&guest->doorDents(0,1).size()==host->doorDents(0,1).size()&&host->doorDents(0,1).size()==2&&was>.01f&&std::fabs(was-there)<.002f,"dents: a guest's round marks a door on the host, and what is bent on the host is bent for the guest ("+std::to_string(first*100).substr(0,4)+" cm, "+std::to_string(mine*100).substr(0,4)+"; a prop "+std::to_string(was*100).substr(0,4)+", "+std::to_string(there*100).substr(0,4)+")");}
-   host->m_chunks[0].world.batterDoor(1,500,true);frames(20);check(host->m_chunks[0].world.doors()[1].broken&&guest->m_world.doors()[1].broken&&!guest->m_world.doors()[1].burntOut,"a door battered down on the host is down for a guest");}
+   host->m_chunks[0].world.batterDoor(1,500,true);frames(20);check(host->m_chunks[0].world.doors()[1].broken&&guest->m_world.doors()[1].broken&&!guest->m_world.doors()[1].burntOut,"a door battered down on the host is down for a guest");
+   // Its pane and its boards travel in the same byte.
+   {auto& hw=host->m_chunks[0].world;auto& gw=guest->m_world;hw.breakDoor(1,false);hw.setBoards(1,3);hw.doorGlass(1,true);frames(30);const bool there=gw.doors()[1].boards==3&&gw.doors()[1].glassOut&&!gw.doors()[1].broken;hw.setBoards(1,0);hw.doorGlass(1,false);frames(30);
+    check(there&&!gw.doors()[1].boards&&!gw.doors()[1].glassOut,"a door's boards and its broken pane are the same for a guest");hw.breakDoor(1,true);frames(20);}
+   {host->setState(stateId("suppressor_"+std::to_string(gs)),12);frames(20);guest->grantHandgun(15);guest->equipWeapon(WeaponId::Handgun);frames(40);host->m_match->placePlayer(gs,0,{4.f,13.f,0.f});frames(20);const int was=host->suppressorLeft(gs);const bool on=guest->suppressed();guest->m_shotCooldown=0;guest->shoot();frames(30);
+    check(on&&was==12&&host->suppressorLeft(gs)==11&&guest->suppressorLeft(gs)==11,"a guest's suppressor is the host's to count: one round, one off ("+std::to_string(was)+", "+std::to_string(host->suppressorLeft(gs))+", "+std::to_string(guest->suppressorLeft(gs))+")");
+    host->setState(stateId("suppressor_"+std::to_string(gs)),0);frames(10);}
+   {host->m_settings.difficulty=2;frames(20);check(guest->hardness()==2&&host->hardness()==2,"co-op is as hard as the host has it");host->m_settings.difficulty=1;frames(20);}}
   // What is spilt: there for him if it is there for the host, and not otherwise.
   {const Point3 at{15.f,18.f,0.f};host->m_puddles.push_back({at,liquid::Kind::Oil,2e-4f,Game::puddleRadius(liquid::Kind::Oil,2e-4f),0});frames(int(1.f/dt));auto lies=[&](const Game& g){for(const auto& p:g.puddles())if(p.level==0&&p.kind==liquid::Kind::Oil&&length(Vec2{p.at.x-at.x,p.at.y-at.y})<.05f)return p.radius;return 0.f;};
    const float there=lies(*guest);std::erase_if(host->m_puddles,[](const auto& p){return p.kind==liquid::Kind::Oil;});frames(int(1.f/dt));check(there>.05f&&std::fabs(there-Game::puddleRadius(liquid::Kind::Oil,2e-4f))<.01f&&lies(*guest)==0,"oil on the host's floor is on a guest's, and is gone when it is gone");}

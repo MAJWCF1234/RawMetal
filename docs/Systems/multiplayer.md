@@ -131,7 +131,10 @@ Single player and co-op run the same code. Scripts, creatures and people read `G
 - **Not sent:** the scripted breach of map 14's receiving bay runs on each machine as before.
 - **The host leaves:** in deathmatch the new host carries on from its own state, and the others hello it again. In co-op the guests' match ends with the line "The host left the game".
 
-## What a guest sees, hears and does (src/net/MatchWorld.cpp; protocol 11)
+## What a guest sees, hears and does (src/net/MatchWorld.cpp; protocol 16)
+
+The player state's flags byte carries `suppressed`, so everybody sees the suppressor on the handgun that made no noise.
+
 A guest runs no minds, no heat and no scripts, so everything those would have shown or sounded like is sent. Everything goes only to the guests on that map or beside it.
 - **Hands on people** (Hand, HandPose): a guest's choke (F), hold (E), release, knock-out, kill, order (Follow, Wait), stowing a body in a locker and answers in a conversation are asked of the host, which checks that the guest is near enough and that the man can be taken (a guard already on alert cannot), and does them. A held guard carries his holder's number (`restraint_by`), so `heldNpc()` is only ever this player's own man. While he is held the guest says where he is 15 times a second; if the holder dies, leaves or goes quiet for 2 s, the man is dropped, out cold. The guest believes its own hands for 0.9 s, so a grab does not slip while the news travels.
 - **Conversations:** the man stops for a guest as he does for the host. The states a reply sets and a squad's stance are the host's, so they count for everyone.

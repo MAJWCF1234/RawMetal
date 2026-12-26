@@ -437,8 +437,9 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     else if(k=="health")item.health=float(multiplayerValue(n,0,100,false));else if(k=="speed")item.speed=float(multiplayerValue(n,1,1.5,false));
     else if(k=="stamina")item.stamina=float(multiplayerValue(n,1,10,false));else if(k=="seconds")item.seconds=float(multiplayerValue(n,0,3600,false));
     else if(k=="numb")item.numb=multiplayerFlag(n);else if(k=="mends")item.mends=multiplayerFlag(n);
+    else if(k=="quiet")item.quiet=int(multiplayerValue(n,0,999,true));   // a suppressor, and how many rounds it is good for
     else if(k=="price")item.price=int(multiplayerValue(n,0,100000,true));else if(k=="look")item.look=int(multiplayerValue(n,0,FacilityModelCount-1,true));
-    else throw std::runtime_error("ITEM_TEXT has no field "+k+" (it takes verb, health, speed, stamina, numb, mends, seconds, price, look)");}
+    else throw std::runtime_error("ITEM_TEXT has no field "+k+" (it takes verb, health, speed, stamina, numb, mends, quiet, seconds, price, look)");}
    if((item.speed>1||item.stamina>1||item.numb)&&item.seconds<=0)throw std::runtime_error("ITEM_TEXT speed=, stamina= and numb= need seconds=, how long it lasts");
    map->itemTexts.push_back(std::move(item));
   }else if(tag=="SCRIPT_EVENT"){
@@ -683,8 +684,11 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(given(24))d.lock=integer(f,24,"door lock");
    // |follow: 1 the door is open exactly while its state (fields 11-12) holds; it needs that state.
    if(given(25)){d.follow=boolean(f,25,"door follow");if(d.follow&&!d.requireState)throw std::runtime_error("a following DOOR needs a state to follow (field 11)");}
-   if(f.size()>26||!(d.strength>=0&&d.strength<=10000)||d.lock<0||d.lock>3||d.maxOpen<=0||d.maxOpen>1||d.open<0||d.open>1||d.leaf<0||d.leaf>3||d.label.size()>24||d.locked.size()>40)throw std::runtime_error("malformed DOOR record");
-   if(d.leaf==3&&(!d.swinging||d.entry||d.transfer))throw std::runtime_error("a wooden DOOR (leaf 3) swings, and is not a seam door");
+   if(f.size()>26||!(d.strength>=0&&d.strength<=10000)||d.lock<0||d.lock>3||d.maxOpen<=0||d.maxOpen>1||d.open<0||d.open>1||d.leaf<0||d.leaf>4||d.label.size()>24||d.locked.size()>40)throw std::runtime_error("malformed DOOR record");
+   if((d.leaf==3||d.leaf==4)&&(!d.swinging||d.entry||d.transfer))throw std::runtime_error(d.leaf==3?"a wooden DOOR (leaf 3) swings, and is not a seam door":"a glazed DOOR (leaf 4) swings, and is not a seam door");
+   // boards=1..4: nailed across it. Nobody opens it until they are off.
+   if(const auto* nailed=findNamedField(namedFields,"boards")){if(nailed->value.size()!=1||nailed->value[0]<'0'||nailed->value[0]>'0'+Door::BoardsMost)throw std::runtime_error("door boards is 0 to 4: "+nailed->value);
+    d.boards=nailed->value[0]-'0';d.boarded=d.boards>0;if(d.boarded&&(!d.swinging||d.entry||d.transfer||d.follow))throw std::runtime_error("a boarded DOOR swings, is not a seam door and does not follow a state");}
    // burns=1|0, alight=1: whether the leaf takes fire (wood does), and whether it is burning when the map opens.
    for(const auto& n:namedFields)if(n.key=="burns"||n.key=="alight"){if(n.value!="0"&&n.value!="1")throw std::runtime_error("door "+n.key+" is 1 or 0: "+n.value);if(n.key=="burns")d.burns=n.value=="1";else d.alight=n.value=="1";}
    if(const auto* worn=findNamedField(namedFields,"battered");worn&&d.dentable()&&(worn->value=="1"||worn->value=="2")){d.battered=worn->value[0]-'0';d.dents=dents::worn(d.width(),.09f,d.swinging?Door::SwingHeight:Door::SlabHeight,worn->value[0]-'0',unsigned(int(d.left*64)*131+int(d.y*64)),true);}
@@ -1129,6 +1133,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     else if(k=="radius")c.radius=num(v,"radius",.003f,.1f);
     else if(k=="mass")c.mass=num(v,"mass",.01f,50);
     else if(k=="stiffness")c.stiffness=num(v,"stiffness",1,120);
+    else if(k=="attached"){if(!parseAttachedWord(v,c.attached))throw std::runtime_error("cloth attached is no, loose, yes or firm: "+v);}
+    else if(k=="folds")c.folds=num(v,"folds",0,.15f);
     else if(k=="loose"){if(v=="1"||v=="yes"||v=="true")c.loose=true;else if(v=="0"||v=="no"||v=="false")c.loose=false;else throw std::runtime_error("cloth loose is 1 or 0: "+v);}
     else if(k=="burns"||k=="alight"){if(v!="0"&&v!="1")throw std::runtime_error("cloth "+k+" is 1 or 0: "+v);if(k=="burns")c.burns=v=="1";else c.alight=v=="1";}}
    if(c.kind==ClothKind::Curtain){const float dx=c.to.x-c.at.x,dy=c.to.y-c.at.y;if(dx*dx+dy*dy<.04f)throw std::runtime_error("a curtain's rail is at least 0.2 m long");}

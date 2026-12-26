@@ -129,6 +129,8 @@ add_executable(RawMetal WIN32
     game/Script.cpp
     game/AiAgents.cpp
     game/Habits.cpp
+    game/Lean.cpp
+    game/Nerves.cpp
     game/Animations.cpp
     game/Settings.cpp
     game/SettingsMenu.cpp
@@ -142,6 +144,7 @@ add_executable(RawMetal WIN32
     game/AiDirectorTest.cpp
     game/SniperTest.cpp
     game/DoorPlay.cpp
+    game/DoorBreak.cpp
     game/GantryTest.cpp
     game/EngineRegressionTest.cpp
     game/GameplayRegressionTest.cpp
@@ -250,6 +253,7 @@ add_executable(RawMetal WIN32
     game/Crates.cpp
     game/ServiceMapTest.cpp
     game/Clutter.cpp
+    game/Attached.cpp
     game/EntityProperties.cpp
     game/MapFormatTest.cpp
     game/GlassPanes.cpp

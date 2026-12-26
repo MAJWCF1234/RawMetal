@@ -8,6 +8,7 @@
 #include "lab/LabAccess.h"
 #include "lab/LabFixture.h"
 #include "game/physics/PropBodies.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -48,6 +49,8 @@ const bool tube=add({
  .setup=[](Scene& s){Game& g=s.g();Rig& r=rig(s);r=Rig{};LabAccess::playerCamera(g);LabAccess::setGod(g,true);LabAccess::equip(g,WeaponId::Fists);
   const auto& list=LabAccess::clutter(g);const World& w=g.world();
   for(size_t i=0;i<list.size();++i){const auto& c=list[i];if(c.model<0||c.broken||(c.mass()<8&&c.footprint()<.3f))continue;
+   // On a rope: shove it and it comes back, which is not the same as being stuck.
+   if(std::any_of(w.joints().begin(),w.joints().end(),[&](const PropJoint& j){return j.propA==int(i)||j.propB==int(i);}))continue;
    if(inSolid(w,c)){r.log+="prop "+std::to_string(i)+" starts in a solid (skipped); ";continue;}
    Trial t{i};t.large=c.footprint()>=.3f&&c.dims[2]>=.1f;t.start=c.pos;t.startZ=c.z+c.height()*.5f;t.wall=99;for(Vec2 d:{Vec2{1,0},Vec2{-1,0},Vec2{0,1},Vec2{0,-1}}){const float a=clearAlong(w,c,d);if(a<t.wall){t.wall=a;t.dir=d;}}
    if(t.wall<5.f)r.trials.push_back(t);}

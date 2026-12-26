@@ -16,13 +16,23 @@ std::string Game::customMenuLabel(int row)const{
  if(item>=0&&item<int(m_customCampaigns.size()))return m_customCampaigns[size_t(item)]->name;
  return "BACK TO TITLE";
 }
-void Game::startMainCampaign(int level){
- if(m_asyncLoads&&!m_match){m_pendingMainCampaign=false;beginCampaignLoad({},level);return;}
- m_pendingMainCampaign=false;m_customCampaign.reset();m_customCampaignKey=0;m_worldId=WorldId::Campaign;m_titleScreen=false;m_menuFromTitle=false;m_customMapsOpen=false;m_level=level;restart();m_suppressFire=true;
+void Game::startMainCampaign(int level,int start){
+ if(m_asyncLoads&&!m_match){m_pendingMainCampaign=false;beginCampaignLoad({},level,start);return;}
+ m_pendingMainCampaign=false;m_customCampaign.reset();m_customCampaignKey=0;m_worldId=WorldId::Campaign;m_titleScreen=false;m_menuFromTitle=false;m_customMapsOpen=false;m_level=level;restart();beginAt(start);m_suppressFire=true;
 }
 // New Game: the night shift in the Security Office, on the campaign grid north
 // of the Foundry; the crashed lift's shaft passage walks into Map 0.
 void Game::startNewGame(){startMainCampaign(PrologueChunk);}
+void Game::startChapter(int chapter,bool introduction){
+ if(chapter==2)startMainCampaign(68,2);
+ else if(introduction)startNewGame();
+ else startMainCampaign(0,1);
+}
+// What somebody who walked here would have behind them.
+void Game::beginAt(int start){
+ if(start==1)setState(stateId("office_prologue_done"),1);
+ if(start==2){setState(stateId("chapter2_open"),1);if(!hasFlashlight())giveQuestItem(Flashlight);if(!hasHandgun())grantHandgun(45);}
+}
 void Game::selectCustomCampaign(int index){
  if(index<0||index>=int(m_customCampaigns.size()))return;
  startCustomCampaign(m_customCampaigns[size_t(index)]);
@@ -81,7 +91,7 @@ void Game::updateTitle(const InputState& input){
   if(item>=0&&item<int(m_customCampaigns.size()))selectCustomCampaign(item);
   else {m_customMapsOpen=false;m_customMenuOffset=0;m_titleSelection=TitleCustomMaps;}
  }else if(activate){
-  if(m_titleSelection==TitleNewGame)startNewGame();
+  if(m_titleSelection==TitleNewGame)openTitlePage(TitlePage::NewGame);
   else if(m_titleSelection==TitleCustomMaps){if(!m_customMapDirectory.empty())loadCustomCampaignDirectory(m_customMapDirectory);m_customMapsOpen=true;m_customMenuOffset=0;m_titleSelection=0;}
   else if(m_titleSelection==TitleLoadGame){m_titleScreen=false;m_menuFromTitle=true;m_paused=true;m_menuPage=MenuPage::Load;m_menuSelection=0;m_menuMessage.clear();refreshSaveSlots();m_menuPrevious=input;}
   else if(m_titleSelection==TitleMultiplayer){if(!m_customMapDirectory.empty())loadCustomCampaignDirectory(m_customMapDirectory);openTitlePage(TitlePage::Multiplayer);}
@@ -157,6 +167,7 @@ void Game::loadSettings(const std::wstring& path){
      if(tag=="postfx")settings.postEffects=value!="0";
      else if(tag=="dark"){float seen=1,noise=1;std::istringstream in(value);if(in>>seen>>noise&&std::isfinite(seen)&&std::isfinite(noise)){settings.darkVision=std::clamp(seen,0.f,1.f);settings.darkNoise=std::clamp(noise,0.f,1.f);}}
      else if(tag=="minimap"){int size=1,turns=1;std::istringstream in(value);if(in>>size>>turns){settings.minimap=std::clamp(size,0,2);settings.minimapTurns=turns!=0;}}
+     else if(tag=="difficulty")settings.difficulty=value=="0"?0:value=="2"?2:1;
      else if(tag=="name")settings.playerName=value.substr(0,24);
      else if(tag=="pad"){int v[12]={3,0,0,0,0,0,0,0,0,1,1,2};std::istringstream in(value);for(int& x:v)if(!(in>>x))break;   // an older file stops at 9: the rest keep their defaults
       settings.pad={std::clamp(v[0],0,6),std::clamp(v[1],0,3),std::clamp(v[2],0,3),std::clamp(v[3],0,3),v[4]!=0,v[5]!=0,v[6]!=0,v[7]!=0,v[8]!=0,std::clamp(v[9],0,2),std::clamp(v[10],0,2),std::clamp(v[11],0,2)};}
@@ -177,6 +188,7 @@ void Game::saveSettings(const std::wstring& path)const{
  file<<"postfx "<<int(s.postEffects)<<'\n';
  file<<"dark "<<s.darkVision<<' '<<s.darkNoise<<'\n';
  file<<"minimap "<<s.minimap<<' '<<int(s.minimapTurns)<<'\n';
+ file<<"difficulty "<<s.difficulty<<'\n';
  file<<"pad "<<s.pad.look<<' '<<s.pad.dead<<' '<<s.pad.steady<<' '<<s.pad.filter<<' '<<int(s.pad.toggleAim)<<' '<<int(s.pad.toggleSprint)<<' '<<int(s.pad.toggleCrouch)<<' '<<int(s.pad.bumpers)<<' '<<int(s.pad.swapSticks)<<' '<<s.pad.curve<<' '<<s.pad.assist<<' '<<s.pad.rumble<<'\n';
  if(s.vrHeightCm||s.vrArmLength)file<<"vrbody "<<s.vrHeightCm<<' '<<s.vrArmLength<<'\n';
  if(!s.playerName.empty())file<<"name "<<oneLine(s.playerName)<<'\n';
@@ -240,6 +252,8 @@ bool Game::testSettings(){
   if(title.holo().camera!=2||title.titleCameraLocation()!=labels[2]||length(title.view().pos-positions[2])>.001f)return false;
  }
  {Game title;title.m_level=3;title.showTitleScreen();InputState accept{};accept.menuAccept=true;title.update(accept,.02f);
+ if(!title.titleScreen()||title.titlePage()!=TitlePage::NewGame)return false;   // New Game asks which chapter; the first row is where it always began
+ title.update({},.02f);title.update(accept,.02f);
  if(title.titleScreen()||title.paused()||title.level()!=PrologueChunk||title.worldId()!=WorldId::Campaign)return false;
  }
  // Custom Maps lists installed campaigns and Back. An empty catalog must

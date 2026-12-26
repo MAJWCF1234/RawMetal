@@ -34,6 +34,11 @@ int Game::hipHolster(WeaponId inHand)const{
  if(pistol&&mac)return int(m_lastSidearm==WeaponId::MachinePistol?WeaponId::MachinePistol:WeaponId::Handgun)+1;
  return pistol?int(WeaponId::Handgun)+1:mac?int(WeaponId::MachinePistol)+1:0;
 }
+int Game::backHolster(WeaponId inHand)const{
+ const bool rifle=hasSniper()&&inHand!=WeaponId::Sniper,shotgun=inHand!=WeaponId::Shotgun;
+ if(rifle&&shotgun)return int(m_lastLongGun==WeaponId::Sniper?WeaponId::Sniper:WeaponId::Shotgun)+1;
+ return rifle?int(WeaponId::Sniper)+1:shotgun?int(WeaponId::Shotgun)+1:0;
+}
 float Game::shotSpread()const{
  const auto&cycle=equippedWeaponDef().cycle;if(!cycle.fullAuto)return 0.f;
  // Wider on the move and in the air; down the sights it tightens.

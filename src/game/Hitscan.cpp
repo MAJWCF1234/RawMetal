@@ -124,7 +124,13 @@ void Game::resolveShot(const ShotHit& hit,Point3 origin,Point3 direction,const H
   const float push=sealed&&target.liquid.holed?.12f:1.f;knockClutter(level,size_t(index),point,direction*(push*definition.propImpulse*propDamage/definition.dmgNear));};
  for(const auto&p:hit.passed)if(p.kind){if(p.kind==2)prop(p.level,p.index,p.point,p.distance);else{auto shift=chunkOffset(m_level)-chunkOffset(p.level);damagePane(p.level,p.index,hitscanDamageAt(definition,p.distance)*attenuation,p.point+Point3{shift.x,shift.y,0},direction);attenuation*=.8f;}}
  if(hit.kind==ShotKind::Prop){prop(hit.level,hit.index,hit.point,hit.distance);return;}
- if(hit.kind==ShotKind::Solid&&!m_blastShot)dentDoor(hit.level,hit.point,direction,hitscanDamageAt(definition,hit.distance)*attenuation*3,.13f);
+ if(hit.kind==ShotKind::Solid&&!m_blastShot){const float force=hitscanDamageAt(definition,hit.distance)*attenuation;const int took=strikeDoor(hit.level,hit.point,direction,force,false);
+  if(!took)dentDoor(hit.level,hit.point,direction,force*3,.13f);
+  if(took==1)return;   // the board keeps it
+  // The round that took a door's pane out is still going, and somebody is standing behind it.
+  if(took==2){const auto o=chunkOffset(m_level)-chunkOffset(hit.level);const Point3 from=hit.point+Point3{o.x,o.y,0}+direction*.05f;const float left=definition.maxRange-hit.distance;if(left<=.1f)return;
+   auto on=traceShot(from,direction,left,-1,!playerFired,nullptr,attacker);on.distance+=hit.distance;on.damageDistance+=hit.distance;for(auto& p:on.passed)p.distance+=hit.distance;
+   definition.dmgNear*=.8f;definition.dmgMid*=.8f;definition.dmgFar*=.8f;definition.actorDamage*=.8f;resolveShot(on,origin,direction,definition,playerFired,damageOverride*.8f,attacker);return;}}
  definition.dmgNear*=attenuation;definition.dmgMid*=attenuation;definition.dmgFar*=attenuation;definition.actorDamage*=attenuation;if(damageOverride>0)damageOverride*=attenuation;
  auto source=Vec2{origin.x,origin.y};auto shift=chunkOffset(m_level)-chunkOffset(hit.level);auto&world=friendlyWorld(hit.level);
  if(hit.kind==ShotKind::Player){if(const auto* p=playerById(hit.index)){

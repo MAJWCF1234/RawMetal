@@ -241,7 +241,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    r.f(door.requireControl?"1":"").f(door.swing!=1?num(door.swing):"").f(door.maxOpen!=1?num(door.maxOpen):"").f(door.open!=0?num(door.open):"").f(door.opening?"1":"");
    r.f(door.leaf?std::to_string(door.leaf):"").f(door.label.empty()?"":encode(door.label)).f(door.locked.empty()?"":encode(door.locked));
    r.f(door.alongY?"1":"").f(door.hingeRight?"1":"").f(door.strength>0?num(door.strength):"").f(door.lock?std::to_string(door.lock):"");if(door.follow)r.f("1");
-   if(door.burns>=0||door.alight||door.battered>0){r.s=r.trimmed(13);if(door.burns>=0)r.f(door.burns?"burns=1":"burns=0");if(door.alight)r.f("alight=1");if(door.battered>0)r.f(door.battered==1?"battered=1":"battered=2");}line(r,13);}
+   if(door.burns>=0||door.alight||door.battered>0||door.boards>0){r.s=r.trimmed(13);if(door.burns>=0)r.f(door.burns?"burns=1":"burns=0");if(door.alight)r.f("alight=1");if(door.battered>0)r.f(door.battered==1?"battered=1":"battered=2");if(door.boards>0)r.f("boards="+std::to_string(door.boards));}line(r,13);}
   {// A PRIM goes back as the PRIM it was (its named fields riding on it), where its first box
    // stood among the STRUCTs, so the boxes come back in the same order. One whose boxes were
    // changed after it was laid (or that no longer expands the same) is written as its boxes.
@@ -349,7 +349,11 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    if(j.latch>0)r.f("latch="+num(j.latch));
    line(r);}
   // Curtains, straps and cables likewise (a strap hung from a point alone writes its one end).
-  for(const auto& c:m.cloths){Rec r("CLOTH");r.i(mi).f(clothWord(c.kind)).n(c.at.x).n(c.at.y).n(c.at.z);if(c.kind!=ClothKind::Strap||c.to.x!=c.at.x||c.to.y!=c.at.y||c.to.z!=c.at.z)r.n(c.to.x).n(c.to.y).n(c.to.z);line(r);}
+  for(const auto& c:m.cloths){Rec r("CLOTH");r.i(mi).f(clothWord(c.kind)).n(c.at.x).n(c.at.y).n(c.at.z);if(c.kind!=ClothKind::Strap||c.to.x!=c.at.x||c.to.y!=c.at.y||c.to.z!=c.at.z)r.n(c.to.x).n(c.to.y).n(c.to.z);
+   // (It used to stop there. Every curtain that went out and came back was 1.6 m long.)
+   auto named=[&](const char* k,float v,bool given){if(given)r.f(std::string(k)+"="+num(v));};
+   named("drop",c.drop,c.drop>0);named("length",c.length,c.length>0);named("width",c.width,c.width>0);named("radius",c.radius,c.radius>0);named("mass",c.mass,c.mass>0);named("stiffness",c.stiffness,c.stiffness>0);named("folds",c.folds,c.folds>=0);if(c.attached!=2)r.f(c.attached==0?"attached=no":c.attached==1?"attached=loose":"attached=firm");
+   if(c.loose)r.f("loose=1");if(c.burns>=0)r.f(c.burns?"burns=1":"burns=0");if(c.alight)r.f("alight=1");line(r);}
   for(const auto& p:m.pipes)line(Rec("PIPE").i(mi).n(p.start.x).n(p.start.y).n(p.end.x).n(p.end.y).n(p.z).n(p.radius).n(p.endZ).i(p.material));
   for(const auto& c:m.animClips){line(Rec("ANIM").i(mi).f(encode(c.name)).f(animRigText(c)).n(c.seconds).b(c.loop));
    for(const auto& k:c.keys){Rec r("ANIM_KEY");r.i(mi).f(encode(c.name)).f(AnimChannelNames[int(k.channel)]).n(k.time).b(k.ease);

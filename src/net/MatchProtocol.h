@@ -54,7 +54,7 @@ enum Message:std::uint8_t{
                  //   (its hand let go: dropped, punted or thrown; the host carries on from there)
  PropKnock=41,   // guest -> host: u8 level, u8 map named on, u16 id, u8 kind (0 a blow: v the impulse; 1 damage: v the way; 2 a door dented: id its place),
                  //   f32 at x y z, f32 v x y z, f32 amount
- PropBreak=42,   // host -> all: u8 level, u8 map named on, u16 id, i8 way x y z (the host broke it; shards are each machine's own)
+ PropBreak=42,   // host -> all: u8 level, u8 map named on, u16 id, i8 way x y z, u8 taken (the host broke it; shards are each machine's own. taken: it went into somebody's pack)
  PropSpawn=43,   // host -> all: u8 level, u16 id, u8 kind, i16 model, u16 size x y z (mm), i16 x y z (1/256 m), u32 orientation
  PaneBreak=44,   // host -> all: u8 level, u16 breakable (a pane or a wall the host's world lost)
  // MapData (reliable)

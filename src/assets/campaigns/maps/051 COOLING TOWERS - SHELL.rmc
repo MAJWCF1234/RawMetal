@@ -12,6 +12,7 @@ META_CAMPAIGN_NAME: COOLING TOWERS / SHELL
 # CAMPAIGN_BASE|chunk=51|version=1.9.5|hash=b8100689053846bbf4b75fe0197ef57c2449428c6c008b51977650c404e38151
 
 --- CUSTOM_CAMPAIGN_DATA_START ---
+FORMAT|2
 CAMPAIGN|COOLING TOWERS / SHELL|0
 
 # ==== Map 0: COOLING TOWERS / SHELL (campaign chunk 51, WATER AND COOLING) ====
@@ -1419,10 +1420,16 @@ PIPE|0|9|20.12|14.6|20.12|-20.88|0.085|-24.48|2
 PIPE|0|9|21.679998|14.6|21.679998|-20.88|0.085|-24.48|2
 PIPE|0|2.2199998|13|2.2199998|15.8|-19.08|0.085|-20.88|2
 PIPE|0|3.73|13|3.73|15.8|-19.08|0.085|-20.88|2
-WATER|0|2|0|22|23|-29.2|-28.35
+WATER|0|2|0|22|23|-29.2|-28.35|clarity=2.2|colour=#35564F|waves=0.8|foam=0.2
 SCRIPT_EVENT|0|wat_shell_apron|18|0|22|3.5|-28.5|-26|water_isolated|1|0
 SCRIPT_ACTION|0|wat_shell_apron|CHECKPOINT
 SCRIPT_EVENT|0|wat_fill_gallery|20|6|24|10|-19.5|-17||1|0
 SCRIPT_ACTION|0|wat_fill_gallery|CHECKPOINT
 # BOARD CONTRAST: cold overhead lamps doubled (tools/campaign/board_contrast.py)
+# REFRESH begin (tools/campaign/refresh.py)
+AMBIENT|0|light_buzz|8|8|-28.25|0.22|4.5
+AMBIENT|0|light_buzz|15.5|20.8|-28.25|0.22|4.5
+AMBIENT|0|water_drip|12|11.5|-28.05|0.45|9
+AMBIENT|0|metal_creak|15|12|19.7|0.36|16|1|71|58
+# REFRESH end
 --- CUSTOM_CAMPAIGN_DATA_END ---

@@ -46,6 +46,7 @@ void Game::dentDoor(int level,Point3 at,Point3 way,float joules,float radius){
 }
 // A grenade or a barrel by a door: the leaf goes in where it stood nearest.
 void Game::blastDoors(Point3 origin){
+ blastDoorPlay(origin);
  for(int level=0;level<chunkCount();++level){if(!chunkResident(level))continue;const Vec2 shift=chunkOffset(level)-chunkOffset(m_level);auto& w=friendlyWorld(level);const Point3 from{origin.x-shift.x,origin.y-shift.y,origin.z};
   for(const auto& d:w.doors()){if(!d.dentable()||d.broken||d.burntOut)continue;const Vec2 mid=d.centre();const float base=w.floorHeight(mid.x,mid.y)+d.z;Vec2 near1;float z=from.z;
    if(d.swinging){const Vec2 h=d.hinge(),axis=d.leafAxis(d.open),v{from.x-h.x,from.y-h.y};near1=h+axis*std::clamp(v.x*axis.x+v.y*axis.y,.12f,d.width()-.12f);z=std::clamp(z,base+.2f,base+Door::SwingHeight-.2f);}

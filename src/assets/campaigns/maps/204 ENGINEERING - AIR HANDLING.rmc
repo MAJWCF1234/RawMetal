@@ -609,4 +609,7 @@ OBJECTIVE_TEXT|0|eng_obj_vent|The door is jammed. It is still trying to get in.
 SCRIPT_ACTION|0|vent_done|RAW|7||0|0|0|16.45|10.35|-16.35|1|109|
 SCRIPT_ACTION|0|vent_done|RAW|7||0|0|0|16.45|10.35|-16.35|1|107|
 # CLOSE end
+# REFRESH begin (tools/campaign/refresh.py)
+WEAR|0|6|5.2|21.9|5.2|21.9|1.67|0.85|-17.4|-17.4
+# REFRESH end
 --- CUSTOM_CAMPAIGN_DATA_END ---

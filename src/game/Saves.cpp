@@ -733,6 +733,7 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
   }
   // Last, when every prop is back: a save from before extinguishers worked has them all full. Lucky.
   for(auto& chunk:next.m_chunks)for(auto& c:chunk.clutter)if(c.model==model::med_extinguisher&&!c.liquid.charged())next.seedLiquid(c);
+  for(auto& c:next.m_clutter)if(c.model==model::med_extinguisher&&!c.liquid.charged())next.seedLiquid(c);   // the room you stand in keeps its own list
   return true;
  }catch(const std::exception& error){return refuse(error.what());}
 }
@@ -813,18 +814,18 @@ bool Game::beginCustomCampaignScan(std::wstring directory){
  });
  m_loadJob=std::move(job);return true;
 }
-bool Game::beginCampaignLoad(std::shared_ptr<const CustomCampaign> campaign,int level){
+bool Game::beginCampaignLoad(std::shared_ptr<const CustomCampaign> campaign,int level,int start){
  if(m_loadJob)return false;
  if(m_netSession)m_netSession->setTalking(false);
  auto job=std::make_shared<LoadJob>();job->kind=LoadJob::Kind::Campaign;job->custom=bool(campaign);
  job->expected=std::max(1,campaign?int(campaign->maps.size()):CampaignChunkCount);
- job->worker=std::thread([job,this,campaign=std::move(campaign),level]{
+ job->worker=std::thread([job,this,campaign=std::move(campaign),level,start]{
   loadProgressCounter=&job->progress;
   try{
    job->result.emplace(Game(WorldId::Campaign,true));auto& next=*job->result;
    adoptSession(next);next.m_asyncLoads=false;
    next.m_netSession=m_netSession;next.m_god=m_god;next.m_peaceful=m_peaceful;next.m_unlockAll=m_unlockAll;next.m_noclip=m_noclip;
-   if(campaign)next.startCustomCampaign(campaign);else next.startMainCampaign(level);
+   if(campaign)next.startCustomCampaign(campaign);else next.startMainCampaign(level,start);
    next.m_asyncLoads=true;next.m_customCampaignErrors=m_customCampaignErrors;next.refreshSaveSlots();job->ok=true;
   }catch(const std::exception& error){job->failure=error.what();}catch(...){job->failure="unknown error";}
   loadProgressCounter=nullptr;job->done.store(true);
@@ -1288,7 +1289,9 @@ bool Game::testSaveFormat(std::ostream& report,int parts){
     return k;};
    const bool keptFirst=ok&&kept(loaded),keptSecond=again&&kept(second),exact=again&&first==rewritten&&secondBytes==rewritten;
    const bool fine=ok&&loaded.loadedSaveVersion()==version&&refit.rewritten&&refit.backup==backup&&get(backup)==data&&header(rewritten).rfind("RAWMETAL_SAVE 28 ",0)==0&&exact&&keptFirst&&keptSecond&&second.loadedSaveVersion()==SaveVersion&&!twice.rewritten&&twice.backup.empty();
-   good+=fine;std::ostringstream detail;detail<<"loaded "<<ok<<(why.empty()?"":" ["+why+"]")<<", rewritten "<<refit.rewritten<<(refit.note.empty()?"":" ["+refit.note+"]")<<", backup "<<(get(backup)==data)<<", state kept "<<keptFirst<<"/"<<keptSecond<<", byte-exact "<<exact<<", "<<data.size()<<" -> "<<rewritten.size()<<" bytes, "<<std::fixed<<std::setprecision(2)<<seconds(t0)<<" s";
+   good+=fine;std::ostringstream detail;detail<<"loaded "<<ok<<(why.empty()?"":" ["+why+"]")<<", rewritten "<<refit.rewritten<<(refit.note.empty()?"":" ["+refit.note+"]")<<", backup "<<(get(backup)==data)<<", state kept "<<keptFirst<<"/"<<keptSecond<<", byte-exact "<<exact;
+   if(!exact)for(const auto* other:{&first,&secondBytes}){size_t at=std::min(other->find('\n'),rewritten.find('\n'));while(at<other->size()&&at<rewritten.size()&&(*other)[at]==rewritten[at])++at;if(at<rewritten.size()||other->size()!=rewritten.size())detail<<" ["<<(other==&first?"first":"second")<<" differs at "<<at<<": "<<other->substr(at<60?0:at-60,130)<<" / "<<rewritten.substr(at<60?0:at-60,130)<<"]";}
+   detail<<", "<<data.size()<<" -> "<<rewritten.size()<<" bytes, "<<std::fixed<<std::setprecision(2)<<seconds(t0)<<" s";
    check(fine,world+": format "+std::to_string(version)+" save loads, is refitted to 28 beside its backup, keeps its game and re-saves byte-exact",detail.str());
   }
  };

@@ -1404,7 +1404,7 @@ PIPE|0|14|14|14|14|-19.8|0.05|-18.8|6
 PIPE|0|14|18|14|18|-19.8|0.05|-18.8|6
 PIPE|0|5|7.12|9.2|7.12|-25.08|0.085|-28.08|2
 PIPE|0|5|8.4800005|9.2|8.4800005|-25.08|0.085|-28.08|2
-WATER|0|2|9|22|24|-29.2|-28.35
+WATER|0|2|9|22|24|-29.2|-28.35|clarity=2.2|colour=#35564F|waves=0.8|foam=0.2
 SCRIPT_EVENT|0|wat_basin_hum_prime|0|7|6|13|-25.5|-22.5|water_isolated|0|0
 SCRIPT_ACTION|0|wat_basin_hum_prime|STATE|wat_basin_hum_ms|9000
 SCRIPT_EVENT|0|wat_tower_arrival|0|7|5|12|-25.5|-23||1|0
@@ -1439,8 +1439,21 @@ PIPE|0|10.206|1.05|10.206|1.05|-26.06|0.02|-25.64|2
 PIPE|0|10.326|1.05|10.326|1.05|-26.06|0.015|-25.64|2
 FIXTURE|0|337|0.4|11.92|3.75|0.24|0.16|0.66|3.1416|0
 FIXTURE|0|337|0.59|8.08|3.75|0.24|0.16|0.66|0|0
-FIXTURE|0|211|12.13|1.02|1.6|0.4|0.03|0.4|0|0
+FIXTURE|0|211|12.13|1.02|1.6|0.4|0.03|0.4|0|0|attached=yes
 FIXTURE|0|220|4.5|4.5|0|0.5|0.5|0.01|0|0
 # DRESSING end
 # BOARD CONTRAST: cold overhead lamps doubled (tools/campaign/board_contrast.py)
+# REFRESH begin (tools/campaign/refresh.py)
+AMBIENT|0|water_drip|4.5|4.5|-28|0.4|7
+AMBIENT|0|light_buzz|12|19.5|-21.8|0.22|4.5
+AMBIENT|0|light_buzz|6.5|15.5|-21.8|0.22|4.5
+AMBIENT|0|water_drip|12|16.5|-28.05|0.45|9
+AMBIENT|0|metal_creak|21|3|19.7|0.36|16|1|54|47
+CLOTH|0|cable|11.81|1.1|-25.435|11.81|1.6|-27.0544|length=1.67|radius=0.014|loose=1
+WEAR|0|6|2.8|8.62|2.8|8.62|1.3|0.85|-22.6|-22.6
+WEAR|0|6|19.7|6|19.7|6|1.22|0.85|-27.2|-27.2
+WEAR|0|7|4.5|4.5|4.5|4.5|1.56|0.85
+WEAR|0|7|2|8.5|22|8.5|1.4|0.85
+WEAR|0|3|1.6|13.26|1.6|13.26|1.1|0.45
+# REFRESH end
 --- CUSTOM_CAMPAIGN_DATA_END ---

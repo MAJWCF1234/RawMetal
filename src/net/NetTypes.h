@@ -154,6 +154,7 @@ struct RemotePlayer{
  Vec2 velocity{};             // m/s, for the legs' clip and phase
  bool crouched=false,prone=false,grounded=true;
  bool pushing=false;          // walking keys held while something stops them: a prop goes the way they face
+ bool suppressed=false;       // a suppressor on the handgun they hold
  int weapon=0;                // WeaponId: 0 fists, 1 shotgun, 2 handgun, 3 the MAC-11, 4 the sniper rifle (three bits on the wire)
  float shotAge=99;            // seconds since their last shot (muzzle flash, recoil)
  float reloadAge=99;          // seconds since a reload began (99 none)
@@ -191,7 +192,7 @@ struct MatchView{
 // Something a guest's hands (or mouth) did to somebody, for the host to do (MatchWorld.cpp). Up to Stow the host's word on
 // that man is held off for a moment, so a grab does not come undone while the news of it is still in the post.
 struct NetHand{
- enum class Kind:std::uint8_t{Choke,Hold,LetGo,KnockOut,Kill,Stow,Order,Talk,Reply,Mend,Drag,Buy,Use,Owe};
+ enum class Kind:std::uint8_t{Choke,Hold,LetGo,KnockOut,Kill,Stow,Order,Talk,Reply,Mend,Drag,Buy,Use,Owe,Shoulder};
  Kind kind=Kind::Talk;int actor=-1,level=0;bool creature=false;   // creature: actor is its place in that map's list
  std::uint32_t node=0;int reply=0;                                // Reply: which line, which answer. Order: held or following. Stow: the locker
 };

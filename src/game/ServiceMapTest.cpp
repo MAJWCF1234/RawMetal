@@ -109,7 +109,7 @@ bool Game::testServiceMaps(){
   contact=std::max(contact,debris.world().floorHeight(heavy.pos.x+dx,heavy.pos.y+dy));
  if(!check(std::fabs(heavy.z-contact)<.035f,"Heavy debris settles against the sloped basin floor"))return false;
  Game restored;
- if(!check(restored.decodeSave(debris.encodeSave())&&restored.level()==5&&restored.world().waterVolumes().size()==1&&std::count_if(restored.clutter().begin(),restored.clutter().end(),[](const Clutter& c){return !c.hung;})==2,   // (a wall gets its extinguisher back)
+ if(!check(restored.decodeSave(debris.encodeSave())&&restored.level()==5&&restored.world().waterVolumes().size()==1&&std::count_if(restored.clutter().begin(),restored.clutter().end(),[](const Clutter& c){return !c.hung;})>=2,   // (a wall gets its extinguisher back, and a floor the boxes this test swept off it)
            "Saving and restoring retains channel geometry and debris state"))return false;
  return true;
 }

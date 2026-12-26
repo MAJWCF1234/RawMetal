@@ -27,7 +27,7 @@ struct ClothRun {
  std::vector<Point3> safe;std::vector<float> floor;std::vector<Point3> probe;   // per bead: last place clear of walls, the floor under it and where it was asked
  std::vector<char> gone;                 // per bead: burnt away (Heat.cpp), holding nothing and held by nothing
  std::vector<char> open;                 // per bead: no wall within a bead and 5 cm of where it was asked
- Point3 lo{},hi{};                       // its beads' box (last step)
+ Point3 lo{},hi{};bool boxed=false;      // its beads' box (last step)
  float carry=0;                          // time not yet stepped
  bool asleep()const{for(int i=0;i<beads;++i)if(!space.bodies[size_t(i)].sleeping&&!space.bodies[size_t(i)].kinematic)return false;return true;}
  // A bead burnt through: it stops being there, and whatever hung from it finds out.

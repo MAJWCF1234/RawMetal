@@ -31,7 +31,7 @@ bool goods(){
      else if(std::fabs(f.position.x-put.x)>std::max(f.width,f.depth)*.5f+.05f||std::fabs(f.position.y-put.y)>std::max(f.width,f.depth)*.5f+.05f)continue;const float c=std::cos(f.yaw),s=std::sin(f.yaw);float best=1e9f;Vec2 to{};
      for(float u=-.5f*f.width+.07f;u<=.5f*f.width-.07f;u+=.1f)for(float v=-.5f*f.depth+.07f;v<=.5f*f.depth-.07f;v+=.1f){const Vec2 q=f.position+Vec2{u*c+v*s,-u*s+v*c};if(length(q-put)<best&&reach(q)){best=length(q-put);to=q;}}
      if(best<1e8f){o<<"MOVE "<<level<<' '<<n2(put.x)<<' '<<n2(put.y)<<' '<<n2(to.x)<<' '<<n2(to.y)<<" model "<<f.model<<" height "<<n2(f.height)<<'\n';if(!pass){had=true;break;}}}}}
- o<<(seen>=40&&got==seen&&kinds.size()==4?"PASS ":"FAIL ")<<got<<" of "<<seen<<" things to eat, drink and bandage with can be picked up, "<<kinds.size()<<" kinds\n";return seen>=40&&got==seen&&kinds.size()==4;
+ o<<(seen>=40&&got==seen&&kinds.size()==5?"PASS ":"FAIL ")<<got<<" of "<<seen<<" things to eat, drink and bandage with can be picked up, "<<kinds.size()<<" kinds\n";return seen>=40&&got==seen&&kinds.size()==5;
 }
 bool rails(){
  std::ofstream o("rails.txt");bool ok=true;auto check=[&](bool c,const std::string& w){o<<(c?"PASS ":"FAIL ")<<w<<'\n';ok&=c;};

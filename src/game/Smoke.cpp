@@ -53,7 +53,7 @@ float dot3(Point3 a,Point3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 bool through(const World& w,Point3 a,Point3 b,int& rays){
  const bool sideways=std::fabs(a.z-b.z)<.01f;const Vec2 d{b.x-a.x,b.y-a.y};
  for(const float k:{0.f,.28f,-.28f}){const Vec2 o=sideways?normalized(Vec2{-d.y,d.x})*k:Vec2{k,k*.7f};++rays;
-  if(w.doorBlocks(a.x+o.x,a.y+o.y,a.z,.05f,true)||w.doorBlocks(b.x+o.x,b.y+o.y,b.z,.05f,true))continue;
+  if(w.doorSeals(a.x+o.x,a.y+o.y,a.z,.05f)||w.doorSeals(b.x+o.x,b.y+o.y,b.z,.05f))continue;
   if(w.rayClear({a.x+o.x,a.y+o.y},a.z,{b.x+o.x,b.y+o.y},b.z,true,true,false,true))return true;}
  return false;}
 }

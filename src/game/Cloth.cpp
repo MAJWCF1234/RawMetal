@@ -28,8 +28,8 @@ std::shared_ptr<ClothRun> buildCloth(const ClothSpec& c){
   for(int k=0;k<r.cols;++k){pos.push_back(a-V3{0,0,length*float(k)/float(r.cols-1)});pinned.push_back(k==0);}
   total=c.mass>0?c.mass:.25f;}
  else{
-  // A cable: along a parabola from end to end as deep as its spare length asks (length = span + 8 d^2 / 3 span); loose,
-  // laid straight toward where its free end lies.
+  // A cable: along a parabola from end to end as deep as its spare length asks (length = span + 8 d^2 / 3 span). Loose, it
+  // is measured straight here and hung further down.
   const float span=std::max(.05f,len(b-a)),length=std::max(span,c.length>0?c.length:1.15f*span);
   r.cols=std::clamp(int(std::lround(length/.08f))+1,5,32);r.rows=1;r.bead=std::max(.012f,c.radius>0?c.radius:.012f);
   const float sag=c.loose?0.f:std::sqrt(3*span*(length-span)/8);const V3 way=c.loose?norm(b-a)*length:b-a;
@@ -53,6 +53,13 @@ std::shared_ptr<ClothRun> buildCloth(const ClothSpec& c){
  if(r.rows==1)for(int col=0;col+2<r.cols;++col)join(JointKind::Spring,id(col,0),id(col+2,0),bend);
  // Two joint passes a substep (four substeps a step): a grid of ropes this light converges in two, at half the cost.
  r.space.settings.sleepTime=.4f;r.space.settings.jointIterations=2;
+ // A torn cable has been hanging there for years. Laid out straight it was a pole leaning on nothing until the room woke up:
+ // so straight down it goes, and what is left over lies on the floor in a curl. (The joints are measured on the straight one.)
+ if(c.kind==ClothKind::Cable&&c.loose){const float step=len(pos[1]-pos[0]),drop=std::max(0.f,a.z-b.z);float turn=std::atan2(b.y-a.y,b.x-a.x);V3 at=a;
+  for(int i=1;i<r.beads;++i){const float down=std::clamp(at.z-(a.z-drop),0.f,step);
+   if(down>=step*.999f)at.z-=step;
+   else{const float along=std::sqrt(std::max(0.f,step*step-down*down));at=at+V3{std::cos(turn)*along,std::sin(turn)*along,-down};turn+=along/.28f;}
+   r.space.bodies[size_t(i)].x=at;r.safe[size_t(i)]={at.x,at.y,at.z};}}
  r.spacing=r.rows>1?len(pos[size_t(id(1,0))]-pos[size_t(id(0,0))]):len(pos[1]-pos[0]);
  return run;}
 // The capsule a person is (a standing man's height, a creature's), kept for the step.
@@ -60,6 +67,7 @@ const Shape& personShape(float radius,float height){static std::deque<std::pair<
  for(auto& [k,s]:cache)if(k==key)return s;cache.push_back({key,{}});Shape& s=cache.back().second;s.addCapsule({},radius,std::max(0.f,height*.5f-radius));s.finish();return s;}
 }
 
+static void letGo(ClothRun& r,int bead);
 void Game::stashClothPoses(int level){
  const auto shelf=m_clothShelf.find(level);const auto& cloths=level==m_clothLevel?m_cloths:shelf!=m_clothShelf.end()?shelf->second.cloths:m_cloths;
  if(level<0||cloths.empty()||(&cloths==&m_cloths&&level!=m_clothLevel))return;
@@ -72,13 +80,26 @@ void Game::applyClothPoses(int level){
   ClothRun& r=*m_cloths[size_t(pose.index)];if(int(pose.beads.size())!=r.beads)continue;
   for(int b=0;b<r.beads;++b){auto& body=r.space.bodies[size_t(b)];const auto& p=pose.beads[size_t(b)];
    if(!std::isfinite(p[0])||!std::isfinite(p[1])||!std::isfinite(p[2]))continue;
+   // Fixed, and saved somewhere else: it had come off.
+   if(body.kinematic&&len(V3{p[0],p[1],p[2]}-body.x)>.05f)letGo(r,b);
    body.x={p[0],p[1],p[2]};body.v={p[3],p[4],p[5]};body.sleeping=false;body.sleepTime=0;
    if(size_t(b)<r.safe.size())r.safe[size_t(b)]={p[0],p[1],p[2]};}}}
+// Every cloth on a map, for drawing: live where somebody is, and next door as it was left. (The ward on the far side of
+// the door used to have no curtains until you were in it. Then it had all of them.)
+const std::vector<std::shared_ptr<ClothRun>>& Game::clothsSeen(int level)const{
+ if(level==m_clothLevel)return m_cloths;
+ if(const auto* live=clothsOn(level))return *live;
+ const World& w=chunkWorld(level);auto& far=m_clothFar[level];
+ if(far.map!=w.mapData()){far.map=w.mapData();far.cloths.clear();for(const auto& c:w.cloths())far.cloths.push_back(buildCloth(c));
+  for(const auto& pose:m_clothPoses){if(pose.level!=level||pose.index<0||pose.index>=int(far.cloths.size()))continue;auto& r=*far.cloths[size_t(pose.index)];if(int(pose.beads.size())!=r.beads)continue;
+   for(int b=0;b<r.beads;++b){const auto& p=pose.beads[size_t(b)];if(std::isfinite(p[0]+p[1]+p[2]))r.space.bodies[size_t(b)].x={p[0],p[1],p[2]};}}}
+ return far.cloths;}
 // Hung afresh at the next step from what a load (or a restart) says of it: only fire takes pieces off one for good.
-void Game::clothAgain(){m_clothShelf.clear();if(std::none_of(m_cloths.begin(),m_cloths.end(),[](const auto& r){return !r->gone.empty();}))return;m_cloths.clear();m_clothMap=nullptr;m_clothLevel=-1;}
+void Game::clothAgain(){m_clothShelf.clear();m_clothFar.clear();if(std::none_of(m_cloths.begin(),m_cloths.end(),[](const auto& r){return !r->gone.empty();}))return;m_cloths.clear();m_clothMap=nullptr;m_clothLevel=-1;}
 // Another map's cloth takes the stage; what was up goes on the shelf as it hangs.
 void Game::turnCloths(int level){
  if(m_clothLevel==level)return;
+ m_clothFar.erase(level);m_clothFar.erase(m_clothLevel);
  if(m_clothLevel>=0)m_clothShelf[m_clothLevel]={std::move(m_cloths),m_clothMap,m_clothPlayerAt,m_clothPlayerSeen};
  m_cloths.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;
  if(const auto it=m_clothShelf.find(level);it!=m_clothShelf.end()){auto& h=it->second;m_cloths=std::move(h.cloths);m_clothMap=h.map;m_clothPlayerAt=h.playerAt;m_clothPlayerSeen=h.playerSeen;m_clothLevel=level;m_clothShelf.erase(it);}}
@@ -108,15 +129,18 @@ void Game::stepCloth(float dt){
  if(open){const float storm=std::clamp(stormIntensity(),0.f,1.f),gust=.5f+.5f*std::sin(now*.37f)*std::sin(now*.11f+1.f);
   const float speed=tune("plants.wind",1.f)*(1.f+.35f*std::sin(now*.21f)+.25f*std::sin(now*.57f+1.3f))*(1.f+2.5f*storm)*(.6f+.8f*gust),angle=.7f+.35f*std::sin(now*.031f);
   breeze=V3{std::cos(angle),std::sin(angle),0}*(speed*tune("cloth.wind",1.2f));}
+ for(int i=0;i<int(m_cloths.size())&&i<64;++i){const auto& r=*m_cloths[size_t(i)];m_world.curtainDown(i,!r.gone.empty()&&std::count(r.gone.begin(),r.gone.end(),1)*5>r.beads*2);}
  for(auto& run:m_cloths){ClothRun& r=*run;r.carry=std::min(r.carry+dt,4*ClothStep);
   while(r.carry>=ClothStep){r.carry-=ClothStep;
    Space& s=r.space;s.bodies.resize(size_t(r.beads));
    // Its box, and what moves in or near it: props, the player, creatures (kinematic bodies of their own shapes).
-   V3 lo{1e9f,1e9f,1e9f},hi{-1e9f,-1e9f,-1e9f};for(int i=0;i<r.beads;++i){const V3 x=s.bodies[size_t(i)].x;lo={std::min(lo.x,x.x),std::min(lo.y,x.y),std::min(lo.z,x.z)};hi={std::max(hi.x,x.x),std::max(hi.y,x.y),std::max(hi.z,x.z)};}
-   r.lo={lo.x,lo.y,lo.z};r.hi={hi.x,hi.y,hi.z};const float reach=.4f;
+   // A ward has thirty of these, and most of them are asleep. A sleeping one has not moved, and nothing asleep can wake it.
+   const bool still=r.boxed&&r.asleep();
+   V3 lo{1e9f,1e9f,1e9f},hi{-1e9f,-1e9f,-1e9f};if(still){lo={r.lo.x,r.lo.y,r.lo.z};hi={r.hi.x,r.hi.y,r.hi.z};}else for(int i=0;i<r.beads;++i){const V3 x=s.bodies[size_t(i)].x;lo={std::min(lo.x,x.x),std::min(lo.y,x.y),std::min(lo.z,x.z)};hi={std::max(hi.x,x.x),std::max(hi.y,x.y),std::max(hi.z,x.z)};}
+   r.lo={lo.x,lo.y,lo.z};r.hi={hi.x,hi.y,hi.z};r.boxed=true;const float reach=.4f;
    auto inReach=[&](V3 c,float radius,float top,float bottom){return c.x+radius>lo.x-reach&&c.x-radius<hi.x+reach&&c.y+radius>lo.y-reach&&c.y-radius<hi.y+reach&&top>lo.z-reach&&bottom<hi.z+reach;};
    bool stirring=open;
-   for(int i=0;i<int(m_clutter.size());++i){const Clutter& c=m_clutter[size_t(i)];if(c.model<0||c.broken)continue;const auto e=c.extent();const float rad=std::max(e[0],e[1])*1.5f;
+   for(int i=0;i<int(m_clutter.size());++i){const Clutter& c=m_clutter[size_t(i)];if(c.model<0||c.broken||(still&&c.sleeping&&i!=m_heldClutter)||c.pos.x<lo.x-4||c.pos.x>hi.x+4||c.pos.y<lo.y-4||c.pos.y>hi.y+4)continue;const auto e=c.extent();const float rad=std::max(e[0],e[1])*1.5f;
     if(!inReach({c.pos.x,c.pos.y,0},rad,c.z+2*e[2],c.z))continue;Body b;vectra::toBody(c,b);b.kinematic=true;b.setMass(1);b.sleeping=false;b.group=0;b.id=100000+i;b.user=-1;b.updateInertia();
     if(!c.sleeping&&(lenSq(b.v)>1e-6f||lenSq(b.w)>1e-6f))stirring=true;else{b.v={};b.w={};}s.bodies.push_back(b);}
    auto person=[&](Vec2 at,float z,float radius,float height,V3 velocity,int id){if(!inReach({at.x,at.y,0},radius,z+height,z))return;Body b;b.shape=&personShape(radius,height);b.x={at.x,at.y,z+height*.5f};b.kinematic=true;b.setMass(1);b.v=velocity;b.group=0;b.id=id;b.user=-1;b.updateInertia();b.material={.12f,.08f,0,.002f};   // (cloth slides over clothes and skin: it parts round her, it is not carried along)
@@ -148,10 +172,23 @@ void Game::stepCloth(float dt){
     else{const Point3 s0=r.safe[size_t(bi)];V3 n{x.x-s0.x,x.y-s0.y,0};const float l=len(n);if(l>1e-4f&&l<.5f)one(n*(1/l),x,-l,5);}};
    s.step(ClothStep);s.worldContacts=nullptr;s.bodies.resize(size_t(r.beads));}}}
 
+// What held it there lets go of it: a bead like the ones next to it from here on.
+static void letGo(ClothRun& r,int bead){auto& b=r.space.bodies[size_t(bead)];if(!b.kinematic||r.isGone(bead))return;const int next=bead>0?bead-1:bead+1;
+ const auto& like=r.space.bodies[size_t(next)];b.kinematic=false;b.setMass(like.invMass>0?1/like.invMass:.05f);b.updateInertia();for(int i=0;i<r.beads;++i)r.space.wake(i);}
+// A blast: it all goes outward, and a cable comes off its clips. (A curtain's rail is a rail. It takes more than that.)
+void Game::jarCloth(Point3 at,float reach,float strength){
+ for(auto& run:m_cloths){ClothRun& r=*run;bool hit=false;
+  for(int i=0;i<r.beads;++i){Body& b=r.space.bodies[size_t(i)];const V3 d=b.x-v3of(at);const float far=len(d);if(far>=reach)continue;const float k=strength*(1-far/reach);
+   if(b.kinematic&&r.spec.kind!=ClothKind::Curtain&&r.spec.attached>0&&k>(r.spec.attached==1?.15f:r.spec.attached==2?.4f:.8f))letGo(r,i);
+   if(!b.kinematic){b.v=b.v+d*(6*k/std::max(.2f,far));hit=true;}}
+  if(hit)for(int i=0;i<r.beads;++i)r.space.wake(i);}}
 void Game::shootCloth(Point3 origin,Point3 end){
  const V3 o=v3of(origin),e=v3of(end),way=e-o;const float l2=lenSq(way);if(l2<1e-8f)return;const V3 dir=way*(1/std::sqrt(l2));
  for(auto& run:m_cloths){ClothRun& r=*run;bool hit=false;
-  for(int i=0;i<r.beads;++i){Body& b=r.space.bodies[size_t(i)];if(b.kinematic)continue;const float t=std::clamp(dot(b.x-o,way)/l2,0.f,1.f);const float d=len(o+way*t-b.x);
+  for(int i=0;i<r.beads;++i){Body& b=r.space.bodies[size_t(i)];const float t=std::clamp(dot(b.x-o,way)/l2,0.f,1.f);const float d=len(o+way*t-b.x);
+   // On the clip: a good shot, and worth something.
+   if(b.kinematic&&r.spec.kind!=ClothKind::Curtain&&(r.spec.attached==1||r.spec.attached==2)&&d<std::max(.07f,r.bead+.04f)){letGo(r,i);hit=true;}
+   if(b.kinematic)continue;
    const float reach=std::max(r.bead+.04f,r.spacing*.6f);if(d>reach)continue;
    // The round knocks the beads it passes (most the nearest), and on along its way.
    const float k=1-d/reach;b.v=b.v+dir*(tune("cloth.shot",4.f)*k);hit=true;}

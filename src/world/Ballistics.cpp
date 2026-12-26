@@ -84,7 +84,14 @@ float World::shotFraction(Point3 from,Point3 to,Point3& normal,ShotTrace* trace)
  for(const auto&door:m_doors){if(door.burntOut)continue;const Vec2 centre=door.centre();float base=floorHeight(centre.x,centre.y)+door.z;
   // A round stops on the leaf's own faces (Door::SwingFace, SlabFace), where it is drawn: struck 15 cm out in
   // the air, a swinging leaf's holes hung off its enamel, and turned away from it as it swung.
-  if(door.swinging){const Vec2 axis=door.leafAxis(door.open),hinge=door.hinge();const float width=door.width();oriented(hinge+axis*(width*.5f),width,Door::SwingFace*2,base+.015f,base+Door::SwingHeight,-std::atan2(axis.y,axis.x));}
+  if(door.swinging){const Vec2 axis=door.leafAxis(door.open),hinge=door.hinge();const float width=door.width(),turn=-std::atan2(axis.y,axis.x);
+   auto piece=[&](float a0,float a1,float z0,float z1,float off,float deep){const Vec2 at=hinge+axis*((a0+a1)*.5f)+Vec2{-axis.y,axis.x}*off;oriented(at,a1-a0,deep,base+z0,base+z1,turn);};
+   if(door.glazed()&&door.glassOut){// the frame the pane was in
+    piece(0,width,.015f,Door::GlassFoot,0,Door::SwingFace*2);piece(0,width,Door::GlassHead,Door::SwingHeight,0,Door::SwingFace*2);
+    piece(0,Door::GlassStile,Door::GlassFoot,Door::GlassHead,0,Door::SwingFace*2);piece(width-Door::GlassStile,width,Door::GlassFoot,Door::GlassHead,0,Door::SwingFace*2);}
+   else piece(0,width,.015f,Door::SwingHeight,0,Door::SwingFace*2);
+   const float face=(dot(Vec2{-axis.y,axis.x},door.leafAxis(std::min(1.f,door.open+.1f))-axis)>=0?1.f:-1.f)*(Door::SwingFace+.02f);
+   for(int i=0;i<door.boards;++i)piece(0,width,Door::boardHeight(i)-Door::BoardHalf,Door::boardHeight(i)+Door::BoardHalf,face,.036f);}
   else{Vec2 lo,hi;door.box(door.left,door.right,door.y-Door::SlabFace,door.y+Door::SlabFace,lo,hi);const float bottom=base+door.open*Door::LiftHeight;box({lo.x,lo.y,bottom+.015f},{hi.x,hi.y,bottom+Door::SlabHeight});}
   if(shapedGround){Vec2 lo,hi;door.box(door.left,door.right,door.y-.1f,door.y+.1f,lo,hi);box({lo.x,lo.y,base+2.5f},{hi.x,hi.y,doorHeadTop(door)});}
  }

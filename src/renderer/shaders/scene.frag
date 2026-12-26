@@ -240,6 +240,12 @@ bool weatherMask(vec3 p,bool ground,out vec4 a,out vec2 b){
   return dot(a,vec4(1.0))+b.x+b.y>0.004;}
  return false;
 }
+// The big cracks, without the tile. One star every metre and a half all down a hall is wallpaper, so the pattern jumps
+// somewhere else every few steps and fades over between the two.
+vec4 crackMap(vec2 q,vec2 dx,vec2 dy,float place){
+ float at=floor(place),blend=smoothstep(0.35,0.65,place-at);
+ vec4 one=textureGrad(weatherMap[0],q+fract(at*vec2(0.379,0.617)),dx,dy);if(blend<=0.0)return one;
+ vec4 two=textureGrad(weatherMap[0],q+fract((at+1.0)*vec2(0.379,0.617)),dx,dy);return mix(one,two,blend);}
 // How much of a mark shows here: all of it gone at 0, nearly all there at 1, and the noise decides the rest.
 float weatherCover(float amount,float noise,float soft){return smoothstep(0.0,soft,amount*1.25-noise);}
 // What the plants have done to this floor (Wetness.cpp bakeRoots): x cracked and lifted, y down to soil.
@@ -949,15 +955,18 @@ void main(){
     vec2 split=mix((floor(whole*128.0)+0.5)/128.0,whole,smoothstep(0.2,0.7,footprint*128.0)),splitX=faceX*0.62,splitY=faceY*0.62;
     float least=0.62/128.0;splitX*=max(1.0,least/max(length(splitX),1e-6));splitY*=max(1.0,least/max(length(splitY),1e-6));
     float hair=textureGrad(weatherMap[1],split*0.53+vec2(0.37,0.11),splitX*0.85,splitY*0.85).a;
-    vec4 ca=textureGrad(weatherMap[0],split*0.62,splitX,splitY);
+    float place=9.0*detailNoise(face*0.55+vec2(5.7,1.9));
+    vec4 ca=crackMap(split*0.62,splitX,splitY,place);
     float c=clamp(painted.r*(0.80+0.5*broad.b),0.0,1.0),shy=smoothstep(0.0,0.12,c);
-    float line=smoothstep(mix(0.45,0.05,c),mix(0.72,0.24,c),1.0-ca.r)*shy,fine=smoothstep(0.20,0.55,1.0-hair)*smoothstep(0.18,0.60,c),web=smoothstep(0.42,0.80,1.0-ca.g)*smoothstep(0.35,0.85,c);
+    // A faint crack is a thin one that gives up sooner. Only its fattest knot is a bird on the wall.
+    float reach=weatherCover(c,0.6*detailNoise(face*3.1+vec2(2.2,6.4))+0.4*broad.a,0.35);
+    float line=smoothstep(mix(0.26,0.05,c),mix(0.55,0.24,c),1.0-ca.r)*shy*mix(reach,1.0,smoothstep(0.5,0.9,c))*mix(0.7,1.0,c),fine=smoothstep(0.20,0.55,1.0-hair)*smoothstep(0.18,0.60,c),web=smoothstep(0.42,0.80,1.0-ca.g)*smoothstep(0.35,0.85,c);
     float lost=1.03-0.40*smoothstep(0.35,1.0,c),pit=ca.a*0.72+ca.b*0.28,gone=smoothstep(lost,lost+0.03,pit),lip=smoothstep(lost-0.06,lost,pit)*(1.0-gone);
     color.rgb*=mix(1.0,0.86,smoothstep(0.1,0.9,c)*(1.0-ma.b));
     color.rgb=mix(color.rgb*(1.0+0.28*lip),color.rgb*mix(vec3(0.44,0.41,0.37),vec3(0.80,0.76,0.70),grain),gone);
     color.rgb*=mix(1.0,0.14,max(line,0.62*fine))*mix(1.0,0.62,web*(1.0-gone));
     // Which way the broken edge faces: the noise a texel along and a texel up.
-    vec2 e=vec2(0.012,0.0);vec4 au=textureGrad(weatherMap[0],(split+e.xy)*0.62,splitX,splitY),av=textureGrad(weatherMap[0],(split+e.yx)*0.62,splitX,splitY);
+    vec2 e=vec2(0.012,0.0);vec4 au=crackMap((split+e.xy)*0.62,splitX,splitY,place),av=crackMap((split+e.yx)*0.62,splitX,splitY,place);
     float here=ca.r*smoothstep(0.1,0.5,c)-1.4*gone;
     vec2 slope=vec2(au.r*smoothstep(0.1,0.5,c)-1.4*smoothstep(lost,lost+0.03,au.a*0.72+au.b*0.28)-here,av.r*smoothstep(0.1,0.5,c)-1.4*smoothstep(lost,lost+0.03,av.a*0.72+av.b*0.28)-here);
     dent-=(faceU*slope.x+faceV*slope.y)*0.9*(1.0-farther);

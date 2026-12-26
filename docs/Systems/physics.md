@@ -563,6 +563,18 @@ live); each material says what it does with it in `PropMaterialTraits` (`soaks s
   A match's guests are sent the fires and what they burnt (docs/Systems/multiplayer.md).
 - Tubes: `heat`, `heat-film`, `burn-doors` (doors, the player, puddles).
 
+### Attached: on the wall until somebody has it (src/game/Attached.cpp; tube `attached`)
+
+- `attached=loose|yes|firm` on a CLUTTER or FIXTURE: it stays exactly where it was put and costs nothing. A blow of 0.4, 1.4 or
+  5 m/s (a body, a thrown prop, a shot, a blast), a hand or the Physgloves take it off, and from then on it is an ordinary prop.
+  A lesser tap only rocks it. Saves keep either state, and in multiplayer the host decides.
+- Extinguishers do this by themselves.
+- A cable's or strap's ends take a round or a blast the same way (`attached=` on the CLOTH, `yes` if left out). The other end holds.
+- A prop placed sunk into the floor or a heap sleeps as placed and wakes when touched. No field needed.
+- The map audit wakes every prop it has doubts about for three seconds. Less than 3 cm of movement is `INFO RESTS`, not a
+  fault. `ATTACHED TO NOTHING` is an attached thing with no wall, shelf or ceiling behind it.
+- `tools/campaign/refresh.py` attaches the campaign's clocks, first aid boxes and paintings.
+
 ### Smoke, wind and the extinguisher (src/game/Smoke.cpp; tubes `smoke`, `smoke-film`)
 
 One field of smoke per map with something burning on it, five times a second: cells a metre across and 0.6 m high, 24 by

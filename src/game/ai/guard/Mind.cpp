@@ -208,6 +208,7 @@ void Game::guardIntent(int level,size_t actor,const ActorTrack& track,ActorPose&
    rate*=smokeThrough(observer,eye,target.position+shift,target.feet+target.eye);
    // A squad on Caution knows someone is about: near or far, it makes them out sooner.
    if(guardCaution(actor))rate*=1.6f;
+   {static constexpr float sharp[]{.75f,1.f,1.3f};if(const int hard=hardness();hard!=1)rate*=sharp[size_t(hard)];}
   }
   int gain=ms>0?std::max(1,int(std::lround(ms*rate))):0;
   recognition=confirmed||casualty?config.recognitionMs:std::min(config.recognitionMs,recognition+gain);confirmed=recognition>=config.recognitionMs||casualty;mode=confirmed?GuardState::Alert:GuardState::Suspicious;

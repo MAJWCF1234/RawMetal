@@ -75,13 +75,16 @@ Game::NpcDeath Game::npcDeath(size_t actor)const{
 bool Game::aiDoorLocked(const World&world,int level,const Door&door)const{
  perf::count(perf::DoorLockChecks);
  int living=hostilesRemaining(level);
- return door.transfer||door.entry||(door.requireEnemiesClear&&living)||(door.requireControl&&!world.controlReleased())||(door.requireState&&state(door.requireState)!=door.requireValue);
+ if(door.boards&&!door.broken)return true;
+ return door.transfer||door.entry||door.reachThrough()?door.transfer||door.entry:(door.requireEnemiesClear&&living)||(door.requireControl&&!world.controlReleased())||(door.requireState&&state(door.requireState)!=door.requireValue);
 }
-void Game::requestAiDoor(World& world,int level,Vec2 position,float feet,Vec2 goal){
+void Game::requestAiDoor(World& world,int level,Vec2 position,float feet,Vec2 goal,int who){
  perf::Scope doorProfile(perf::DoorRequests);
  for(size_t i=0;i<world.doors().size();++i){const auto&door=world.doors()[i];
   // In the door's frame: x along its span, y across its wall.
   const Vec2 at=door.local(position),to=door.local(goal);
+  // Open, and something is behind it: a shoulder, once a second or so.
+  if(door.jammed()&&door.knock<=0&&door.spans(position,.2f)&&std::fabs(at.y-door.y)<1.2f&&(at.y-door.y)*(to.y-door.y)<0){world.knockDoor(int(i),1.1f);shoulderDoor(level,int(i),who);continue;}
   if(aiDoorLocked(world,level,door)||door.opening||std::fabs(at.y-door.y)>1.8f||!door.spans(position,.2f)||(at.y-door.y)*(to.y-door.y)>=0)continue;
   const Vec2 centre=door.centre();float z=world.floorHeight(centre.x,centre.y)+door.z;if(std::fabs(feet-z)>.3f)continue;
   Vec2 face=door.world(at.x,door.y+std::copysign(.2f,at.y-door.y));
@@ -185,7 +188,8 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
  put("goal_x",int(std::round(goal.x*1000)));put("goal_y",int(std::round(goal.y*1000)));
  auto direction=Vec2{};
  if(wantsMove){
-  requestAiDoor(world,level,pose.position,pose.z,goal);
+  requestAiDoor(world,level,pose.position,pose.z,goal,int(actor));
+  const bool wantsIn=config.mode==ActorAiMode::Guard&&guardWantsIn(actor);if(wantsIn)guardKicksDoor(world,level,actor,pose,goal,dt);
   auto toward=goal-pose.position;float distance=length(toward);auto probe=pose.position+toward*(std::min(1.f,distance)/std::max(.001f,distance));
   // A direct goal probe is expensive. Reuse the current validated waypoint
   // while its route timer is live; recheck immediately when the goal changes,
@@ -200,7 +204,7 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
    // (An overlay on the live world: copying the whole world per search stalled
    // crowded rooms.)
    std::vector<char> operable(world.doors().size(),0);bool anyOperable=false;
-   for(size_t i=0;i<world.doors().size();++i)if(!aiDoorLocked(world,level,world.doors()[i])&&world.doors()[i].open<world.doors()[i].maxOpen){operable[i]=1;anyOperable=true;}
+   for(size_t i=0;i<world.doors().size();++i)if((!aiDoorLocked(world,level,world.doors()[i])||(wantsIn&&world.doors()[i].breakable()&&!world.doors()[i].broken))&&world.doors()[i].open<world.doors()[i].maxOpen){operable[i]=1;anyOperable=true;}
    // Prefer the retained hint graph for guards; fall back to the span flood
    // when the graph has no useful hop from the current feet.
    // The graph answers the goal itself when it has no route (a door shut in

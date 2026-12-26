@@ -463,7 +463,7 @@ AvatarPose VrRuntime::trackedAvatar(const Game& game)const{
   p.hands[size_t(side)]=a;}
  p.gunSide=std::uint8_t(m->side[1]);
  const bool armed=game.weaponEquipped()&&!game.unarmed();p.inHand=armed?std::uint8_t(int(game.equippedWeapon())+1):0;
- p.back=p.inHand==int(WeaponId::Shotgun)+1?0:std::uint8_t(int(WeaponId::Shotgun)+1);
+ p.back=std::uint8_t(game.backHolster(armed?game.equippedWeapon():WeaponId::Fists));
  // The hip: the sidearm not in hand (the handgun or the MAC-11; with both carried and neither out, the one drawn last).
  p.hip=std::uint8_t(game.hipHolster(armed?game.equippedWeapon():WeaponId::Fists));
  p.support=m->support&&game.vrSupportGrip();p.pump=game.vrPumpOffset();p.reload=game.reloadProgress();
@@ -621,11 +621,11 @@ void VrRuntime::playHands(Game& game,InputState& input,bool focused,bool menuOpe
  // magazine or shell in the hand and a hand on the slide are the gun's, not a grab either.
  {const AvatarPose body=avatar(game);const Point3 at=body.hands[size_t(gunSide)].wrist;const bool grip=input.vrGrip[1],was=M.previousGrip[1];
   const int slot=M.hands[1].tracked?avatarSlotAt(body,at):0;
-  const int heldSlot=!armed?0:game.equippedWeapon()==WeaponId::Shotgun?1:sidearm(game.equippedWeapon())?2:0;
+  const int heldSlot=!armed?0:game.equippedWeapon()==WeaponId::Shotgun||game.equippedWeapon()==WeaponId::Sniper?1:sidearm(game.equippedWeapon())?2:0;
   const int hipGun=game.hipHolster(armed?game.equippedWeapon():WeaponId::Fists);
   if(M.drawnFrom&&slot!=M.drawnFrom)M.leftHolster=true;
   if(grip&&!was&&!menuOpen&&!game.holdingClutter()&&slot){
-   const WeaponId want=slot==1?WeaponId::Shotgun:hipGun?WeaponId(hipGun-1):WeaponId::Fists;
+   const int backGun=game.backHolster(armed?game.equippedWeapon():WeaponId::Fists);const WeaponId want=slot==1?(backGun?WeaponId(backGun-1):WeaponId::Fists):hipGun?WeaponId(hipGun-1):WeaponId::Fists;
    if(heldSlot==slot){M.drawnFrom=slot;M.leftHolster=true;M.consumed[1]=true;}   // gripping it at its own holster: let go to put it away
    else if(want!=WeaponId::Fists&&game.ownsWeapon(want)){input.weaponSlot=int(want)+1;M.drawnFrom=slot;M.leftHolster=false;M.consumed[1]=true;game.vrHaptic(1,.03f,120,.35f,"draw");}}
   if(!grip&&was&&M.drawnFrom&&heldSlot==M.drawnFrom&&slot==M.drawnFrom&&M.leftHolster&&!menuOpen){input.weaponSlot=int(WeaponId::Fists)+1;M.drawnFrom=0;game.vrHaptic(1,.03f,100,.3f,"holster");}
