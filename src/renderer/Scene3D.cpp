@@ -1179,7 +1179,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(!w.rayClear({start.x,start.y},start.z,{point.x,point.y},point.z,true,false))return 0.f;
   }
   // Match the surface and haze shaders, including the zero slope at both ends.
-  const float t=std::clamp((14.f-distance)/5.f,0.f,1.f);
+  const float t=std::clamp((14.f-distance)/2.5f,0.f,1.f);
   return cone*facing*1.9f/(1.f+d2*.020f)*(t*t*(3.f-2.f*t));
  };
  // Sparks and arcs: a small source near the wall, so a steeper falloff and a gentler gain than a gun's,
