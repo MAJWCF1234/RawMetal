@@ -12,6 +12,7 @@
 #include <memory>
 #include <atomic>
 #include "Mesh.h"
+#include "Feet.h"
 #include "ClaireOutside.h"
 #include "Handholds.h"
 #include "LightProbes.h"
@@ -528,6 +529,8 @@ private:
     float m_tpBack=0,m_tpTime=-1;
     // Third person, standing still: her body trails the look and steps round
     // with a 90-degree turn clip once it falls more than ~60 degrees behind.
+    struct Sag {float down=0,at=-1;};std::unordered_map<std::uint64_t,Sag> m_sags;   // whose hips are down, how far, and when (drawActor)
+    PlayerFeet m_bodyFeet;   // the local player's (Feet.h)
     float m_tpBodyYaw=-1e9f,m_tpYawTime=-1,m_tpTurnStart=0,m_tpTurnLength=1;int m_tpTurnClip=-1,m_tpTurnSign=0;
     std::array<float,4> m_turnYaw{};bool m_turnYawReady=false;   // world yaw each turn clip (28-31) turns her, measured once   // third-person camera distance, eased out after a wall pulls it in
     // The world's light where she stands (six world directions and their

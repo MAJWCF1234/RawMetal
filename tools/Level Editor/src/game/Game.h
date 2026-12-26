@@ -48,6 +48,7 @@ namespace retro::net{class Match;}
 
 namespace retro::vectra {struct BodyGuest;}
 namespace retro::balance {struct Pose;}
+namespace retro::stride {struct Legs;}
 namespace retro {
 // Bumped once per chunk built while a save loads on a worker thread, so the
 // loading bar can move; null (no counting) everywhere else.
@@ -1084,6 +1085,10 @@ public:
     Vec2 roundFire(int level,Vec2 at,float feet,Vec2 way)const;
     // How a man who has been shoved, shot or knocked is keeping his feet (Balance.cpp): null when he simply is.
     const balance::Pose* npcBalance(size_t actor)const;
+    // Everybody's feet (Stride.cpp): null for anyone too far off, lying down, or not a man. `key`: stride::minded or railed.
+    const stride::Legs* npcLegs(std::uint64_t key)const;bool npcFeet(size_t actor,std::array<Vec2,2>& at)const;
+    // The floor under a foot (that map's own frame; far below `from` when there is none), and whether one can be put there.
+    float footFloor(int level,Vec2 at,float from)const;bool footClear(int level,Vec2 from,float z,Vec2 to,float floor)const;
     // Fill a prop with liquid (a vessel only); a round holing it at a world point.
     static bool fillLiquid(Clutter& c,liquid::Kind kind,float level);void holeLiquid(Clutter& c,Point3 at);
     static void registerAirSave();
@@ -2331,6 +2336,7 @@ private:
     void updateElectricity(float dt);
     void updateHeat(float dt);void blastHeat(Point3 origin);void seedHeat(Clutter& c);void heatSettled();Held m_heat;void updateSmoke(float dt);Held m_smoke;
     void updateBalance(float dt);void upset(size_t actor,Point3 at,Vec2 push,float hurt);Held m_balance;
+    void updateStrides(float dt);float npcFirstStep(size_t actor,Vec2 way)const;Held m_strides;
     // Hang a chunk's cables at rest where their clips now are (a fresh map, a load).
     void settleLeads(int level);
     void tearLead(int level,int index,bool quiet=false);

@@ -1,3 +1,4 @@
+#include "../game/Stride.h"
 #include "LookTuning.h"
 #include <cstring>
 #include <cstdio>
@@ -4759,6 +4760,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   if(track.platform){float x=pose.position.x,y=pose.position.y,halfWidth=track.footprint.x*.5f,d=track.footprint.y*.5f;box({x-halfWidth,y-d,pose.z-track.thickness},{x+halfWidth,y+d,pose.z},m_pressureMetal,1.f);quad({x-halfWidth,y-d,pose.z+.004f},{x+halfWidth,y-d,pose.z+.004f},{x+halfWidth,y-d+.12f,pose.z+.004f},{x-halfWidth,y-d+.12f,pose.z+.004f},m_hazard,1.f);return;}
   if(track.visual==ActorVisual::Cargo){prop(m_crateMesh,m_crateTexture,pose.position.x,pose.position.y,track.scale,pose.yaw,track.scale,pose.z);return;}
   bool human=humanActorVisual(track.visual),cleanup=cleanupActorVisual(track.visual),wasp=track.visual==ActorVisual::Wasp;
+  // His feet (game/Stride.h). A gun is carried by the man and not by the hull he walks about in: it rides where he does.
+  const stride::Legs* legs=human&&(actor>=0||emitSlot>>60==0xB)&&m_cleanupInspectionStage==0?game.npcLegs(emitSlot):nullptr;NpcWeaponPose carried;
+  if(legs&&weapon&&weapon->armed&&!weapon->maintenance&&weapon->engineering<=0){carried=*weapon;const Vec2 sway=legs->pose.stretch&&!game.npcBalance(size_t(std::max(0,actor)))?legs->lean:Vec2{};for(Point3* p:{&carried.grip,&carried.muzzle}){const float up=p->z-pose.z;p->x+=sway.x*up;p->y+=sway.y*up;p->z-=legs->pose.drop*(actor>=0&&game.npcBalance(size_t(actor))?0.f:1.f);}weapon=&carried;}
   // A man a creature's bite took the head from: nothing above the neck, a
   // stump that pumps for its first seconds and a pool spreading under it.
   const bool headless=human&&actor>=0&&game.npcHeadless(size_t(actor));
@@ -4800,28 +4804,36 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     float aimPhase=pose.phase;
     int upperClip=0;
     if(weapon&&weapon->action==GuardAction::Fire&&(!weapon->handgun||mesh.hasDirectCreatureMotion())&&!engineering){upperClip=2;aimPhase=std::clamp(weapon->actionProgress,0.f,1.f);}
-    if(pose.clip==5||(weapon&&weapon->crouched&&pose.clip<=1))mesh.poseCreatureTank(5,pose.phase,5,pose.phase,aimYaw,aimPitch);
+    if(legs&&pose.clip<=1&&!(pose.clip==1&&legs->walk>=1)&&!(weapon&&weapon->crouched)){const float walks=legs->walk*legs->walk*(3-2*legs->walk);mesh.poseCreatureTank(0,aimPhase,upperClip,aimPhase,aimYaw,aimPitch,1,legs->phase,walks);}
+    else if(pose.clip==5||(weapon&&weapon->crouched&&pose.clip<=1))mesh.poseCreatureTank(5,pose.phase,5,pose.phase,aimYaw,aimPitch);
     else if(pose.clip==1)mesh.poseCreatureTank(1,pose.phase,upperClip,aimPhase,aimYaw,aimPitch);
     else if(pose.clip==0)mesh.poseCreatureTank(0,pose.phase,upperClip,aimPhase,aimYaw,aimPitch);
     else{if(rising&&pose.phase>.86f){mesh.poseCreature(0,0);standingBy=mesh.triangles;}mesh.poseCreature(pose.clip,pose.phase);}
-   }else mesh.poseCreature(pose.clip,pose.phase);
+   }else if(legs&&pose.clip<=1)mesh.poseCreatureBlend(0,pose.phase,1,legs->phase,std::max(1e-4f,legs->walk*legs->walk*(3-2*legs->walk)));
+   else mesh.poseCreature(pose.clip,pose.phase);
    if(cleanup&&m_cleanupInspectionStage==3)mesh.triangles=mesh.bindTriangles();
   }
   float scale=track.scale/std::max(.01f,human?mesh.maximum.y-mesh.minimum.y:std::max({mesh.maximum.x-mesh.minimum.x,mesh.maximum.y-mesh.minimum.y,mesh.maximum.z-mesh.minimum.z}));
   float c=std::cos(pose.yaw),s=std::sin(pose.yaw);
   // A man a prop knocked back leans with the shove from his feet while he reels, and straightens as he
   // finds them (Game::npcStumbleLean): everything on him (gun, hands, kit) leans with him.
-  const Vec2 lean=human&&actor>=0&&!corpse?game.npcStumbleLean(size_t(actor)):Vec2{};const float leanDrop=.5f*(lean.x*lean.x+lean.y*lean.y);
+  Vec2 lean=human&&actor>=0&&!corpse?game.npcStumbleLean(size_t(actor)):Vec2{};if(legs&&!corpse&&lengthSq(lean)<1e-8f)lean=legs->lean;const float leanDrop=.5f*(lean.x*lean.x+lean.y*lean.y);
   auto transform=[&](Point3 p){const float up=p.y*scale;return Point3{pose.position.x+(p.x*c+p.z*s)*scale+lean.x*up,pose.position.y+(-p.x*s+p.z*c)*scale+lean.y*up,pose.z+up*(1-leanDrop)};};
   // Keeping his feet (game/Balance.h): feet where they stand, hands where they reach, folded at the waist. A man posed for
   // some job of his own (a kit, a panel) is left to it; one drawn from the plain rig keeps his gun arms as they were.
   const balance::Pose* unsteady=human&&actor>=0&&!corpse&&pose.clip!=4&&!treating&&!engineering&&!headless&&m_cleanupInspectionStage==0?game.npcBalance(size_t(actor)):nullptr;
+  // Walking or standing about, the same with nothing the matter: only his legs.
+  balance::Pose afoot;Sag* sag=nullptr;
+  if(legs&&!corpse&&pose.clip!=4&&!treating&&!engineering&&!headless&&m_cleanupInspectionStage==0){
+   if(m_sags.size()>256)m_sags.clear();sag=&m_sags[emitSlot];const float now=game.elapsed(),since=now-sag->at;afoot=legs->pose;if(since<0||since>.5f||sag->at<0)*sag={};else{afoot.sank=sag->down;afoot.give=1.8f*since;}sag->at=now;
+   // Just walking: his legs are the clip's and nobody bends anything.
+   if(afoot.footHold[0]+afoot.footHold[1]>.001f||std::fabs(afoot.drop)>.001f||lengthSq(afoot.hips)>1e-6f||sag->down>.001f)unsteady=&afoot;}
   if(unsteady&&weapon&&weapon->armed&&!(cleanup&&mesh.hasCreatureLayerPose()))unsteady=nullptr;
   static thread_local std::vector<MeshTriangle> limbered;limber::Bend bent;const limber::Skin* supple=nullptr;
   if(unsteady){const int body=cleanup?-1-cleanupRole:civilianBody;supple=&limber::skinOf(body,humanParts(mesh,body),mesh.bindTriangles());
    if(supple->ok&&supple->corner.size()==mesh.triangles.size()*3){
     bent=limber::bendAt(*supple,mesh.triangles,*unsteady,{pose.position.x,pose.position.y,pose.z},pose.yaw,scale,lean,weapon&&weapon->armed);
-    limber::apply(*supple,bent,mesh.triangles,limbered);}
+    limber::bendIn(*supple,bent,mesh.triangles);if(sag)sag->down=bent.sag*scale;}
    else unsteady=nullptr;}
   bool blended=false;
   if(m_heldPose&&human&&!corpse&&actor<0){const int body=cleanup?-1-cleanupRole:civilianBody;const auto& skin=limber::skinOf(body,humanParts(mesh,body),mesh.bindTriangles());
@@ -5009,7 +5021,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   mixFloat(emitIdentity,pose.z);mixFloat(emitIdentity,pose.yaw);mixBits(emitIdentity,std::uint32_t(pose.clip));mixBits(emitIdentity,std::uint32_t(m_cleanupInspectionStage));
   const float burnt=actor>=0?game.fleshBurnt(heat::Flesh::Person,level,actor):(emitSlot>>56)==0xB0?game.fleshBurnt(heat::Flesh::Figure,int((emitSlot>>32)&0xffffffu),int(emitSlot&0xffffffffu)):0.f;
   if(burnt>0)mixBits(emitIdentity,std::uint32_t(burnt*200.f)+1u);
-  mixFloat(emitIdentity,pose.phase);if(unsteady)mixFloat(emitIdentity,game.elapsed());if(m_heldPose){for(const float a:m_heldPose->head)mixFloat(emitIdentity,a);for(const auto& j:m_heldPose->joint)for(const float a:j)mixFloat(emitIdentity,a);}if(wasp)mixFloat(emitIdentity,game.elapsed());mixBits(emitIdentity,headless?1u:0u);
+  mixFloat(emitIdentity,pose.phase);if(unsteady)mixFloat(emitIdentity,game.elapsed());else if(legs)mixFloat(emitIdentity,legs->phase+legs->walk);if(m_heldPose){for(const float a:m_heldPose->head)mixFloat(emitIdentity,a);for(const auto& j:m_heldPose->joint)for(const float a:j)mixFloat(emitIdentity,a);}if(wasp)mixFloat(emitIdentity,game.elapsed());mixBits(emitIdentity,headless?1u:0u);
   // A body moves until it comes to rest; at rest it is the same body every frame.
   if(corpse){mixBits(emitIdentity,std::uint32_t(corpse->signature));mixBits(emitIdentity,std::uint32_t(corpse->signature>>32));mixFloat(emitIdentity,corpse->carcass.asleep()?-1.f:corpse->carcass.age());}
   if(weapon){mixBits(emitIdentity,weapon->armed);mixBits(emitIdentity,weapon->handgun);mixBits(emitIdentity,weapon->crouched);mixBits(emitIdentity,weapon->maintenance);
@@ -5042,7 +5054,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   Point3 ring{},chest{};int ringCount=0,chestCount=0;
   const bool streamBody=gpuActor>=0&&m_actorStreamWriting;
   // A body's faces are already where it lies, in the posed mesh's order less any it lost.
-  const auto&faces=corpse?corpse->carcass.triangles():unsteady||blended?limbered:mesh.triangles;
+  const auto&faces=corpse?corpse->carcass.triangles():blended?limbered:mesh.triangles;
   GpuRenderer::ActorStream stream;if(streamBody)stream=m_gpu->beginActorStream(faces.size());
   uint32_t emitted=0,runStart=0;int runMaterial=-1;
   auto flushRun=[&]{if(runMaterial>=0)m_gpu->actorStreamRun(stream.start+runStart,emitted-runStart,gpuMaterials[runMaterial]);runStart=emitted;};
@@ -5549,7 +5561,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // when his files load). A change of body starts its poser, turn measures and
   // blends afresh: they hold the other mesh's vertices.
   const PlayerBody& body=playerBody(game.settings().character);
-  if(body.character!=m_localCharacter){m_localCharacter=body.character;m_claireOutside=ClaireOutside{};m_turnYawReady=false;m_outsideKey=-1;m_bodyClip=-1;m_bodyBlendStart=-1;m_bodyFrom.clear();m_bodyTransitionClip=-1;}
+  if(body.character!=m_localCharacter){m_localCharacter=body.character;m_claireOutside=ClaireOutside{};m_bodyFeet.clear();m_turnYawReady=false;m_outsideKey=-1;m_bodyClip=-1;m_bodyBlendStart=-1;m_bodyFrom.clear();m_bodyTransitionClip=-1;}
   auto&mesh=*body.mesh;const auto&state=game.player();
   // Which clip: 0 idle, 1-4 run forward/back/left/right, 5 sprint, 6 crouched
   // idle, 7-10 crouched walk forward/back/left/right, 11 falling, 13 walk.
@@ -5574,6 +5586,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    if(m_bodyTransitionClip>=0){const float t=(now-m_bodyTransitionStart)/m_bodyTransitionLength;
     if(t>=1||t<0||speed>=.25f||!state.grounded||game.dead())m_bodyTransitionClip=-1;else{clip=m_bodyTransitionClip;phase=t*m_bodyTransitionRange;}}}
   // From outside, the legs keep this locomotion clip under any hold.
+  const float feetDt=m_bodyLastElapsed<0||game.elapsed()<m_bodyLastElapsed?0.f:std::min(.1f,game.elapsed()-m_bodyLastElapsed);
+  if(!((m_vrRendering||m_vrScripted)&&m_vrPoseReady))m_bodyFeet.pace(body.character,false,state.crouched,state.angle,1.7f,state.crouched?1.7f:game.bodySprinting()?2.9f:2.44f,feetDt,clip,phase);   // (Movement.cpp's strides)
   const int legsClip=clip;const float legsPhase=phase;
   // Aiming, firing and reloading where she stands (24-27: aim idle, crouched
   // aim idle, the rifle shot, the reload stretched over the shell reload).
@@ -5613,6 +5627,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // turned toward the head below, and her arms are the IK arms (drawTrackedHands).
   const bool vrBody=(m_vrRendering||m_vrScripted)&&m_vrPoseReady;
   if(vrBody){clip=m_vrSolve.legsClip;phase=m_vrSolve.legsPhase;bodyAngle=m_vrPose.bodyYaw;}
+  if(vrBody)m_bodyFeet.pace(body.character,true,state.crouched,bodyAngle,1.7f,state.crouched?1.7f:game.bodySprinting()?2.9f:2.44f,feetDt,clip,phase);   // (Movement.cpp's strides)
   // A change of clip blends over .2 s from the pose it left.
   const float now=game.elapsed();if(!game.dead())m_bodyDeathStart=-1;
   if(m_bodyLastElapsed<0||now<m_bodyLastElapsed||now-m_bodyLastElapsed>1.f){m_bodyClip=-1;m_bodyBlendStart=-1;m_outsideKey=-1;m_outsideAir=0;}
@@ -5730,6 +5745,14 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   Vec2 at=outside?state.pos:state.pos-forward*.14f;const float feet=state.z;
   if(!m_bodyOutside){Point3 head{};int count=0;for(size_t f=0;f<mesh.triangles.size()&&f<body.headFace.size();++f)if(body.headFace[f])for(const auto&v:mesh.triangles[f].v){head=head+v.p;++count;}
    if(count){head=(head*(1.f/count)-center)*scale;const Vec2 side{std::sin(angle),-std::cos(angle)};const Vec2 ahead=vrBody?Vec2{std::cos(angle),std::sin(angle)}:forward;at=(vrBody?Vec2{m_vrPose.head.x,m_vrPose.head.y}:state.pos)-ahead*(.10f+head.z)-side*head.x;}}
+  // Her feet, on the floor, where they were a moment ago (Feet.h). In a headset she also bends her knees when the player does.
+  float sunk=0;
+  if(m_heldPose==nullptr&&!game.dead()&&state.grounded&&!state.prone&&!game.climbing()&&!game.swimming()){
+   const Vec2 facing{std::cos(angle),std::sin(angle)};const Vec2 under=outside||m_bodyOutside?state.pos:(vrBody?Vec2{m_vrPose.head.x,m_vrPose.head.y}:state.pos)-facing*.12f;
+   m_bodyFeet.step(game,body.character,under,feet,angle,range.y*scale,outside?m_outsideReport.lower:clip,phase,feetDt);
+   const float duck=vrBody&&!state.crouched?std::clamp(Player::StandingEye-m_vrPose.eye-.75f*(1-std::cos(m_vrSolve.lean)),0.f,.45f):0.f;
+   sunk=m_bodyFeet.apply(mesh,body.character,at,feet,angle,scale,center,range.y*.5f,duck);
+  }else m_bodyFeet.clear();
   Point3 receiver{at.x,at.y,feet+.85f};
   const WorldLight* keyLight=nullptr;float keyDistance=36.f;
   if(!w.outdoors())for(const auto&source:w.lights()){auto emitter=source.emitter();float dx=emitter.x-at.x,dy=emitter.y-at.y,d2=dx*dx+dy*dy;
@@ -5787,7 +5810,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // the forearm. The shotgun is a real 870's length (0.95 m), the pistol the
   // carriers' own. A torch, when she has one, rides the gun's right side.
   if(outside){
-   auto world=[&](Point3 p){p=(p-center)*scale;return Point3{at.x+p.z*std::cos(angle)+p.x*std::sin(angle),at.y+p.z*std::sin(angle)-p.x*std::cos(angle),feet+p.y+range.y*scale*.5f+.01f};};
+   auto world=[&](Point3 p){p=(p-center)*scale;return Point3{at.x+p.z*std::cos(angle)+p.x*std::sin(angle),at.y+p.z*std::sin(angle)-p.x*std::cos(angle),feet-sunk+p.y+range.y*scale*.5f+.01f};};
    auto&report=m_outsideReport;report.scale=scale;report.floorGap=(m_claireOutside.lowestPublished()-mesh.minimum.y)*scale+.01f;
    report.feet[0]=world(m_claireOutside.centroid(ClaireOutside::FootLeft));report.feet[1]=world(m_claireOutside.centroid(ClaireOutside::FootRight));
    const auto r=m_claireOutside.hand(0),l=m_claireOutside.hand(1);
