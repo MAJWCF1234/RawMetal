@@ -18,6 +18,14 @@ struct Pose {
  Vec2 fold{};                              // bent at the waist, radians, the way it points (world)
  float drop=0;                             // hips down (m): feet apart, knees giving
  std::array<Point3,2> foot{};std::array<float,2> footHold{0,0};   // where each sole is, and how much of that to believe
+ // Walking (world/BipedWalker.h). base: how much of `foot` is a footbase, the flat shadow the lowest of the foot touches,
+ // and not the middle of the sole; turned: the foot, from the way he faces; twist: his hips, from his shoulders.
+ std::array<float,2> base{0,0},turned{0,0};float twist=0;bool stretch=false;
+ // stretch: out of reach of a foot, he goes up on its toes (if it is `down`), and if that will not do his hips come down for it:
+ // from `sank`, where they were last frame, by at most `give`.
+ std::array<bool,2> down{true,true};std::array<float,2> level{};   // level: how much of the clip's heel up or toe up to take out
+ float sank=0,give=1e9f;
+ Vec2 hips{};                              // his hips, out from under his chest (m, his map's)
  std::array<Point3,2> hand{};std::array<float,2> handHold{0,0};
  // How much of each hand is on the hole in him, and where that is: right of his middle, proud of his chest, down from his
  // shoulders. hand has it too, on a man standing up straight; whoever draws him knows how he is really bent.

@@ -55,7 +55,8 @@ public:
      void poseCreatureBlend(int fromClip,float fromPhase,int toClip,float toPhase,float blend);
  // Tank split: legs from lowerClip, torso/arms from upperClip (blend at waist),
  // then restricted mid/head aim yaw+pitch toward the look target.
- void poseCreatureTank(int lowerClip,float lowerPhase,int upperClip,float upperPhase,float aimYaw,float aimPitch);
+ // otherClip, otherPhase, other: the legs are that much in this one as well (setting off, stopping).
+ void poseCreatureTank(int lowerClip,float lowerPhase,int upperClip,float upperPhase,float aimYaw,float aimPitch,int otherClip=-1,float otherPhase=0,float other=0);
  bool hasCreatureLayerPose()const{return !m_creatureLayerFrames.empty();}
  // RMD1 is emitted by the direct character bake. Legacy banks have no
  // authored playback duration and continue to use their existing phase clock.

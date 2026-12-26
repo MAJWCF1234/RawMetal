@@ -383,18 +383,20 @@ void Mesh::poseCreatureBlend(int fromClip,float fromPhase,int toClip,float toPha
  for(size_t i=0;i<m_creaturePoseScratch.size();++i)m_creaturePoseScratch[i]=m_creaturePoseScratchB[i]+(m_creaturePoseScratch[i]-m_creaturePoseScratchB[i])*blend;
  sampleCreatureAnchors(toClip,toPhase);publishCreatureVertices();
 }
-void Mesh::poseCreatureTank(int lowerClip,float lowerPhase,int upperClip,float upperPhase,float aimYaw,float aimPitch){
+void Mesh::poseCreatureTank(int lowerClip,float lowerPhase,int upperClip,float upperPhase,float aimYaw,float aimPitch,int otherClip,float otherPhase,float other){
  perf::Scope frameProfile(perf::Skin);
  // Old animation resources have no joint frames. Preserve their ordinary
  // full-body motion instead of guessing a split pivot or hand ownership.
- if(!hasCreatureLayerPose()||m_creatureUpperMask.empty()){poseCreature(lowerClip,lowerPhase);return;}
+ if(!hasCreatureLayerPose()||m_creatureUpperMask.empty()){if(otherClip>=0&&other>0)poseCreatureBlend(lowerClip,lowerPhase,otherClip,otherPhase,other);else poseCreature(lowerClip,lowerPhase);return;}
  if(!std::isfinite(aimYaw)||!std::isfinite(aimPitch))throw std::runtime_error("Invalid creature layer aim");
  aimYaw=std::clamp(aimYaw,-.70f,.70f);aimPitch=std::clamp(aimPitch,-.45f,.55f);
  sampleCreatureClip(lowerClip,lowerPhase,m_creaturePoseScratch);
- const bool sameSample=lowerClip==upperClip&&lowerPhase==upperPhase;
+ const bool mixed=otherClip>=0&&other>0,sameSample=!mixed&&lowerClip==upperClip&&lowerPhase==upperPhase;
+ if(mixed){sampleCreatureClip(otherClip,otherPhase,m_creaturePoseScratchB);for(size_t i=0;i<m_creaturePoseScratch.size();++i)m_creaturePoseScratch[i]=m_creaturePoseScratch[i]+(m_creaturePoseScratchB[i]-m_creaturePoseScratch[i])*other;}
  if(!sameSample)sampleCreatureClip(upperClip,upperPhase,m_creaturePoseScratchB);
  const auto&upperVertices=sameSample?m_creaturePoseScratch:m_creaturePoseScratchB;
  auto lower=sampleCreatureLayerPose(lowerClip,lowerPhase),upper=sameSample?lower:sampleCreatureLayerPose(upperClip,upperPhase);
+ if(mixed){const auto too=sampleCreatureLayerPose(otherClip,otherPhase);lower.pelvis=lower.pelvis+(too.pelvis-lower.pelvis)*other;lower.spine=lower.spine+(too.spine-lower.spine)*other;}
  Point3 rebase=lower.pelvis-upper.pelvis,pivot=upper.spine+rebase;
  ActorBodyAimRotation bodyAim(aimYaw,aimPitch);LayerRotation headAim(aimYaw,aimPitch*.55f);
  Point3 neckLocal=(upper.arms[0][0]+upper.arms[1][0])*.5f-upper.spine+Point3{0,.02f,0};

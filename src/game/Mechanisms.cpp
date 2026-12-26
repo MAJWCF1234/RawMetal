@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Stride.h"
 #include <algorithm>
 #include <bit>
 #include <climits>
@@ -287,6 +288,7 @@ void Game::updateMechanisms(float dt){
   // hunts by them): a step a metre on the floor under him, the floor's four takes in turn.
   if(dt>0&&!track.platform&&humanActorVisual(track.visual)&&pose.clip==1&&!(track.deadState&&state(track.deadState))){
    const float moved=length(pose.position-old.position);if(moved>0&&moved<.5f){const StateId walked=actorTrackState(track.timerState,i,"step_mm");int steps=state(walked)+int(std::round(moved*1000));
+    if(steps>=1000&&npcLegs(stride::railed(level,i)))steps%=1000;
     if(steps>=1000){const StateId takeId=actorTrackState(track.timerState,i,"step_take");const int take=state(takeId);setState(takeId,(take+1)%4);
      SoundEvent step{Sound(int(stepSoundAt(world,pose.position))+take),pose.position+chunkOffset(level)-chunkOffset(m_level),.34f,.96f+.03f*float(take%2),true,17,pose.z+.04f};step.aiRadius=-1;m_sounds.push_back(step);steps%=1000;}
     setState(walked,steps);}}

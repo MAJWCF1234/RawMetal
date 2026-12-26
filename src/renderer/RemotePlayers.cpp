@@ -38,7 +38,7 @@ struct SoftwareRenderer::RemoteBodies {
  // The face textures of the Limitator (1) and Leon (2) (SoftwareRenderer::playerBody); set by the renderer before a body is first asked for.
  std::array<const std::vector<const Texture*>*,4> bodyTextures{nullptr,nullptr,nullptr,nullptr};
  std::array<Character,4> characters;
- struct Body{ClaireOutside outside;int key=-1;float blendStart=-1,last=-1,gait=0,yaw=0,turned=0,health=100,hitStart=-1e9f;bool seen=false;const Mesh* mesh=nullptr;int turnClip=-1;float turnStart=0,turnLength=1;std::array<float,4> turns{};};   // turns: how far each turn clip takes this body round
+ struct Body{ClaireOutside outside;PlayerFeet feet;int key=-1;float blendStart=-1,last=-1,gait=0,yaw=0,turned=0,health=100,hitStart=-1e9f;bool seen=false;const Mesh* mesh=nullptr;int turnClip=-1;float turnStart=0,turnLength=1;std::array<float,4> turns{};};   // turns: how far each turn clip takes this body round
  std::array<Body,24> bodies;   // sixteen players and the practice crew (Operations.cpp)
  std::vector<RemoteBodyReport> reports;
  Character& body(int character){
@@ -109,7 +109,7 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   if(!character.ready){all.reports.push_back(report);continue;}
   Mesh& mesh=*character.mesh;
   const bool fresh=b.mesh!=&mesh;
-  if(b.mesh!=&mesh){b.outside=ClaireOutside{};b.mesh=&mesh;b.key=-1;}
+  if(b.mesh!=&mesh){b.outside=ClaireOutside{};b.feet.clear();b.mesh=&mesh;b.key=-1;}
   if(!b.outside.prepare(mesh)||!b.outside.hasClip(ClaireOutside::Land)){all.reports.push_back(report);continue;}
   if(fresh)for(int i=0;i<4;++i){   // measured off the clip itself, every vertex having a vote: the same body, a second later
    std::vector<Point3> was;mesh.poseCreature(ClaireOutside::Turn+i,0);for(const auto& f:mesh.triangles)was.push_back(f.v[0].p);Point3 m0{},m1{};for(const auto& p:was)m0=m0+p;
@@ -144,9 +144,9 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   if(speed>=.2f&&r.alive&&r.grounded)phase=std::fmod(b.gait,1.f);
   int lower=clip;float lowerPhase=phase;
   ClaireOutside::Layer layer;float pitch=0,yaw=0,aimed=0;int held=0;
-  Point3 aim{0,0,1};
-  if(vr){const AvatarSolve solve=solveAvatar(r.pose,now);lower=solve.legsClip;lowerPhase=solve.legsPhase;pitch=-solve.lean;yaw=-solve.twist;}
-  else{
+  Point3 aim{0,0,1};const int whose=int(&character-all.characters.data());
+  if(vr){const AvatarSolve solve=solveAvatar(r.pose,now);lower=solve.legsClip;lowerPhase=solve.legsPhase;b.feet.pace(whose,true,r.crouched,bodyAngle,1.7f,r.crouched?1.7f:2.44f,dt,lower,lowerPhase);pitch=-solve.lean;yaw=-solve.twist;}
+  else{b.feet.pace(whose,false,r.crouched,bodyAngle,1.7f,stride,dt,lower,lowerPhase);
    held=!r.alive?0:r.weapon==1||r.weapon==4?1:r.weapon==2?2:r.weapon==3?3:0;   // 3: the MAC-11, held as the pistol
    const bool upright=r.alive&&r.grounded&&!r.prone;
    const float shot=r.shotAge,look=std::clamp(r.pitch,-1.2f,1.2f);
@@ -203,7 +203,12 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   const Point3 center=(mesh.minimum+mesh.maximum)*.5f,range=mesh.maximum-mesh.minimum;
   const float scale=(vr?(Player::StandingEye+.04f)/character.headFraction:1.7f)/std::max(.01f,range.y),angle=bodyAngle;
   const Vec2 at{r.position.x,r.position.y};const float feet=r.position.z;
-  auto world=[&](Point3 p){p=(p-center)*scale;return Point3{at.x+p.z*std::cos(angle)+p.x*std::sin(angle),at.y+p.z*std::sin(angle)-p.x*std::cos(angle),feet+p.y+range.y*scale*.5f+.01f};};
+  // Their feet stay where they put them, whatever the connection is doing to the rest of them (Feet.h).
+  float sunk=0;if(r.alive&&r.grounded&&!r.prone){b.feet.step(game,whose,at,feet,angle,range.y*scale,lower,lowerPhase,dt);
+   sunk=b.feet.apply(mesh,whose,at,feet,angle,scale,center,range.y*.5f,vr&&!r.crouched?std::clamp(Player::StandingEye-r.pose.eye+.75f*(std::cos(pitch)-1),0.f,.45f):0.f);}
+  else b.feet.clear();
+  bool ofBody=false;   // the gun comes down with whoever holds it; the body already has
+  auto world=[&](Point3 p){p=(p-center)*scale;return Point3{at.x+p.z*std::cos(angle)+p.x*std::sin(angle),at.y+p.z*std::sin(angle)-p.x*std::cos(angle),feet-(ofBody?0.f:sunk)+p.y+range.y*scale*.5f+.01f};};
   const Point3 receiver{at.x,at.y,feet+.85f};
   // A soft contact shadow under them, on the floor they stand on.
   {const float radius=r.prone?.6f:.38f;const Point3 c{at.x,at.y,feet+.02f};
@@ -212,7 +217,7 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
     triangle3D(v0,v1,v2,shadowTexture,1.f);}}
   hooks.light(receiver,std::max(.2f,range.x*scale),std::max(.2f,range.z*scale),std::max(.2f,range.y*scale),kPiF*.5f-angle);
   Point3 low{1e9f,1e9f,1e9f},high{-1e9f,-1e9f,-1e9f},head{};int headCount=0;
-  const auto& faces=mesh.triangles;
+  const auto& faces=mesh.triangles;ofBody=true;
   for(size_t f=0;f<faces.size();++f){if(vr&&f<character.arm.size()&&character.arm[f])continue;   // a VR player's arms are the IK arms below
    auto face=faces[f];for(auto& v:face.v)v.p=world(v.p);std::swap(face.v[1],face.v[2]);
    for(const auto& v:face.v){low={std::min(low.x,v.p.x),std::min(low.y,v.p.y),std::min(low.z,v.p.z)};high={std::max(high.x,v.p.x),std::max(high.y,v.p.y),std::max(high.z,v.p.z)};
@@ -221,6 +226,7 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
    const Point3 n=cross(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);const float len=std::sqrt(dot(n,n));
    hooks.face(n,(face.v[0].p+face.v[1].p+face.v[2].p)*(1.f/3.f)-receiver);
    hooks.tri(face.v[0],face.v[1],face.v[2],f<character.faceTexture.size()&&character.faceTexture[f]?*character.faceTexture[f]:m_claireTextures[f<character.texture.size()?character.texture[f]:0],.72f+.35f*std::fabs(n.z)/std::max(.001f,len));}
+  ofBody=false;
   // A VR player's arms: the first-person arm rig on the solve's shoulders, wrists on their tracked hands.
   if(vr){const AvatarSolve solve=solveAvatar(r.pose,now);const Point3 shift=r.position-r.pose.root;
    Mesh& remoteArms=(&character==&all.characters[3]&&m_kitArms)?*m_kitArms:m_armsMesh;
