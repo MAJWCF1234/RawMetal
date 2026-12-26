@@ -2453,7 +2453,7 @@ std::uint64_t GpuRenderer::staticCacheHits()const{return m->cacheHits;}
 std::array<std::uint64_t,12> GpuRenderer::drawStatistics()const{return m->drawStats;}
 std::array<double,3> GpuRenderer::finishTimes()const{return m->finishMs;}
 void GpuRenderer::clearDepth(){m->batches.push_back({0,0,0,true});m->renderingViewmodel=true;}
-int GpuRenderer::beginActor(const std::array<Point3,6>& normals,const std::array<float,6>& brightness,const std::array<SoftwareRenderer::NormalLighting,6>& lights,Vec2 origin,Vec2 eye,Point3 center,bool blended){
+int GpuRenderer::beginActor(const std::array<Point3,6>& normals,const std::array<float,6>& brightness,const std::array<SoftwareRenderer::NormalLighting,6>& lights,Vec2 origin,Vec2 eye,Point3 center,bool blended,bool filmPortrait){
  if(m->capturing||m->actorLights.size()>=MaxGpuActors)return -1;
  ActorLighting record{};record.originEye={origin.x,origin.y,eye.x,eye.y};
  for(size_t side=0;side<6;++side){auto n=normals[side];record.normalBrightness[side]={n.x,n.y,n.z,brightness[side]};
@@ -2465,6 +2465,8 @@ int GpuRenderer::beginActor(const std::array<Point3,6>& normals,const std::array
  record.surfaceNormal[0][3]=center.x;record.surfaceNormal[1][3]=center.y;record.surfaceNormal[2][3]=center.z;
  // A model's rounded faces take a share of every side they turn to (ExteriorLighting.h); a body's take the nearest one.
  record.surfaceNormal[3][3]=blended?1.f:0.f;
+ // Only Filmmaker can opt a character into camera-facing lighting.
+ record.surfaceNormal[4][3]=filmPortrait?1.f:0.f;
  int index=int(m->actorLights.size());m->actorLights.push_back(record);return index;
 }
 std::array<std::uint64_t,3> GpuRenderer::actorStatistics()const{return {m->actorLights.size(),m->actorTriangles,m->actorEmitHits};}

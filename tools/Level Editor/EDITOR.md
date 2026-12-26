@@ -489,6 +489,8 @@ and **Black bars** dress it. It never plays in VR, and in a match each player se
 
 ### Raw Metal Filmmaker
 
+**Portrait lighting** is an optional shot setting. Check it and choose **Apply to shot** to light the camera-facing side of people and creatures in the live preview and the rendered take. Clear it and apply again to return to the room's usual lighting. Existing shots and new shots start with it off. Play uses the room's lighting.
+
 **✇ Raw Metal Filmmaker...** (under the Film camera tool's buttons) opens a
 window for directing shots: Source Filmmaker's idea, kept small. A **shot** is a
 length of time on the map you are on; its **timeline** has a lane for the

@@ -9,7 +9,7 @@
 // PATH, encodes each shot and the whole list to MP4 beside the project.
 //
 // Builder lines the game skips, kept in the map like any record (Undo, save and load):
-//   # EDITOR_SHOT|map|name|seconds|fps
+//   # EDITOR_SHOT|map|name|seconds|fps[|portrait]
 //   # EDITOR_SHOT_KEY|map|shot|track|time|ease|a|b|c|d|e|f
 // track "cam": a b the camera's spot (metres), c its eye height (absolute), d turn and
 // e tilt (degrees; 0 east, 90 south, up is more), f the lens across in degrees (0: the
@@ -26,6 +26,7 @@ struct Shot {
   std::string name;
   float seconds = 3;
   int fps = 30;
+  bool portrait = false;
 };
 struct ShotKey {
   size_t line = 0;
@@ -52,6 +53,7 @@ static Shot shotOf(const std::vector<std::string> &f) {
   s.name = f.size() > 2 && !f[2].empty() ? decoded(f[2]) : "shot";
   s.seconds = std::clamp(f.size() > 3 ? number(f[3], 3) : 3.f, .1f, 600.f);
   s.fps = shotFps(f.size() > 4 ? number(f[4], 30) : 30.f);
+  s.portrait = f.size() > 5 && f[5] == "portrait";
   return s;
 }
 static ShotKey shotKeyOf(const std::vector<std::string> &f) {
@@ -218,6 +220,7 @@ std::string shotListText(int on, const Shot &shot, const fs::path &pack) const {
   out.setf(std::ios::fixed);
   out.precision(3);
   out << filmStageLine(on, pack);
+  if (shot.portrait) out << "portrait 1\n";
   int frames = std::clamp(int(std::lround(shot.seconds * float(shot.fps))), 1, 36000);
   out << "# Shot " << shot.name << " of map " << on << " (Raw Metal Filmmaker): " << shot.seconds << " s, " << shot.fps << " fps, "
       << frames << " frames\n";
@@ -350,7 +353,7 @@ static int renderShotJobs(const fs::path &engine, const std::vector<ShotJob> &jo
 // ---- The Filmmaker window ----------------------------------------------------------
 HWND fm = nullptr, fmTimeline = nullptr, fmShots = nullptr, fmTrackList = nullptr, fmClipList = nullptr, fmName = nullptr,
      fmSeconds = nullptr, fmRate = nullptr, fmOp = nullptr, fmEase = nullptr, fmPreview = nullptr, fmClock = nullptr,
-     fmStatus = nullptr, fmPlay = nullptr;
+     fmStatus = nullptr, fmPlay = nullptr, fmPortrait = nullptr;
 std::array<HWND, 6> fmValues{}, fmValueLabels{};
 std::string fmShot, fmTrack = "cam", fmKeyTrack;
 float fmTime = 0, fmKeyTime = -1, fmDragTime = -1;
@@ -363,7 +366,7 @@ std::string fmPreviewSent;
 std::vector<std::string> fmTrackIds;
 HANDLE fmWorker = nullptr;
 enum FmId {
-  FmShotList = 1, FmNewShot, FmDeleteShot, FmName, FmSeconds, FmRate, FmApplyShot,
+  FmShotList = 1, FmNewShot, FmDeleteShot, FmName, FmSeconds, FmRate, FmApplyShot, FmPortrait,
   FmPlay = 10, FmRewind, FmPreview, FmRenderShot, FmRenderAll,
   FmTrack = 20, FmValue0 = 21, FmClip = 27, FmOp, FmEase, FmSetKey = 30, FmKeyView, FmDeleteKey
 };
@@ -433,6 +436,7 @@ void openFilmmaker() {
   fmSeconds = child(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, FmSeconds);
   child(L"STATIC", L"Frames / s", 0, 104);
   fmRate = child(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, FmRate);
+  fmPortrait = child(L"BUTTON", L"Portrait lighting", BS_AUTOCHECKBOX | WS_TABSTOP, FmPortrait);
   child(L"BUTTON", L"Apply to shot", BS_PUSHBUTTON | WS_TABSTOP, FmApplyShot);
   fmPlay = child(L"BUTTON", L"▶ Play", BS_PUSHBUTTON | WS_TABSTOP, FmPlay);
   child(L"BUTTON", L"⏮ Start", BS_PUSHBUTTON | WS_TABSTOP, FmRewind);
@@ -482,8 +486,8 @@ void fmLayout() {
   auto at = [&](int id, int x, int y, int w, int h) { MoveWindow(GetDlgItem(fm, id), x, y, w, h, TRUE); };
   const int lx = 12, lw = 230, rx = lx + lw + 16, rw = std::max(400, int(c.right) - rx - 12);
   at(101, lx, 12, lw, 20);
-  at(FmShotList, lx, 34, lw, std::max(120, int(c.bottom) - 34 - 210));
-  int y = std::max(160, int(c.bottom) - 168);
+  at(FmShotList, lx, 34, lw, std::max(120, int(c.bottom) - 34 - 238));
+  int y = std::max(160, int(c.bottom) - 196);
   at(FmNewShot, lx, y, lw / 2 - 3, 30);
   at(FmDeleteShot, lx + lw / 2 + 3, y, lw / 2 - 3, 30);
   y += 38;
@@ -492,6 +496,8 @@ void fmLayout() {
     at(box, lx + 90, y, lw - 90, 26);
     y += 30;
   }
+  at(FmPortrait, lx, y, lw, 24);
+  y += 28;
   at(FmApplyShot, lx, y + 2, lw, 30);
   int x = rx;
   y = 12;
@@ -565,6 +571,8 @@ void fmRefresh() {
   auto s = fmCurrent();
   SetWindowTextW(fmName, s ? wide(s->name).c_str() : L"");
   SetWindowTextW(fmSeconds, s ? wide(trimmed(s->seconds)).c_str() : L"");
+  SendMessageW(fmPortrait, BM_SETCHECK, s && s->portrait ? BST_CHECKED : BST_UNCHECKED, 0);
+  EnableWindow(fmPortrait, s.has_value());
   SetWindowTextW(fmRate, s ? std::to_wstring(s->fps).c_str() : L"");
   if (s)
     fmTime = std::clamp(fmTime, 0.f, s->seconds);
@@ -673,7 +681,9 @@ std::string fmPreviewText() const {
   std::ostringstream out;
   out.setf(std::ios::fixed);
   out.precision(3);
-  out << "FILM 1 " << c[0] << ' ' << c[1] << ' ' << c[2] << ' ' << c[3] << ' ' << c[4] << ' ' << c[5] << '\n' << shotPoses(map, fmShot, fmTime);
+  out << "FILM 1 " << c[0] << ' ' << c[1] << ' ' << c[2] << ' ' << c[3] << ' ' << c[4] << ' ' << c[5] << '\n';
+  if (auto shot = fmCurrent(); shot && shot->portrait) out << "portrait 1\n";
+  out << shotPoses(map, fmShot, fmTime);
   return out.str();
 }
 void fmSendPreview(bool on) {
@@ -762,7 +772,10 @@ bool applyShot(const std::string &name, float seconds, int fps) {
     f[2] = encoded(name);
     doc.replace(k.line, f);
   }
-  doc.replace(s->line, {ShotKind, std::to_string(map), encoded(name), nativeNumber(std::clamp(seconds, .1f, 600.f)), std::to_string(shotFps(float(fps)))});
+  std::vector<std::string> record{ShotKind, std::to_string(map), encoded(name), nativeNumber(std::clamp(seconds, .1f, 600.f)), std::to_string(shotFps(float(fps)))};
+  if (SendMessageW(fmPortrait, BM_GETCHECK, 0, 0) == BST_CHECKED)
+    record.push_back("portrait");
+  doc.replace(s->line, record);
   fmShot = name;
   fmPublish();
   fmSay(L"Shot " + wide(name) + L": " + wide(trimmed(seconds)) + L" s at " + std::to_wstring(shotFps(float(fps))) + L" frames a second.");
@@ -1407,6 +1420,10 @@ template <class Reset> void verifyFilmmaker(std::vector<std::string> &passed, Re
   auto preview = fmPreviewText();
   require(preview.starts_with("FILM 1 ") && preview.find("\npose a0 6.000 13.000 0.000 90.000 1 ") != std::string::npos,
           "the 3D view preview is not the shot: " + preview);
+  require(preview.find("portrait") == std::string::npos && !fmCurrent()->portrait, "new shots should keep game lighting");
+  SendMessageW(fmPortrait, BM_CLICK, 0, 0);
+  SendMessageW(fm, WM_COMMAND, FmApplyShot, 0);
+  require(fmCurrent()->portrait && fmPreviewText().find("\nportrait 1\n") != std::string::npos, "portrait preview did not follow Apply");
   // Save, reopen: every shot and key comes back exactly.
   auto project = folder / L"Filmmaker test.rmc";
   saveTo(project);
@@ -1445,6 +1462,11 @@ template <class Reset> void verifyFilmmaker(std::vector<std::string> &passed, Re
   }
   require(!lines.empty() && lines[0].starts_with("custom 0 ") && lines[0].ends_with(utf8(project.wstring())),
           "the list does not stage the project's map");
+  require(fmCurrent()->portrait && std::count(lines.begin(), lines.end(), "portrait 1") == 1, "saved shot lost portrait lighting during export");
+  SendMessageW(fmPortrait, BM_CLICK, 0, 0);
+  SendMessageW(fm, WM_COMMAND, FmApplyShot, 0);
+  require(!fmCurrent()->portrait && fmPreviewText().find("portrait") == std::string::npos &&
+          shotListText(0, *fmCurrent(), project).find("portrait 1") == std::string::npos, "portrait lighting leaked into the next take");
   require(frames == 90 && poses == 90, "the list has " + std::to_string(frames) + " frames and " + std::to_string(poses) + " poses, not 90");
   require(first == "f shot_1_0000 2 4.000 10.000 0.180 90.000 -12.217 60.000", "frame 0 is not the first key: " + first);
   require(sixty.starts_with("f shot_1_0060 2 8.000 10.000 0.380 120.000 0.000 40.000"), "frame 60 is not the second key: " + sixty);

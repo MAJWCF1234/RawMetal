@@ -332,10 +332,12 @@ int runEditorPreview(const EditorPreviewOptions& options){
     if(mode!=lookMode){lookMode=std::clamp(mode,0,3);SoftwareRenderer::setLightProbes(lookMode!=3);SoftwareRenderer::setDetailLayer(lookMode==1?10:lookMode==2?11:1);}
     if(rebake!=lookRebake){lookRebake=rebake;SoftwareRenderer::rebakeLightProbes();}
     lookThird=third!=0;lookAnimate=animate!=0;}}
-  bool filmWanted=false;std::vector<FilmPuppet> filmAsked;
+  bool filmWanted=false,portraitWanted=false;std::vector<FilmPuppet> filmAsked;
   {std::istringstream ask(get(filmControl));std::string tag;int on=0;
    if(ask>>tag>>on&&tag=="FILM"&&on&&ask>>filmX>>filmY>>filmEye>>filmYaw>>filmPitch>>filmFov){filmWanted=true;
-    for(std::string line;std::getline(ask,line);){std::istringstream l(line);std::string op;FilmPuppet p;if(l>>op&&op=="pose"&&readFilmPuppet(l,p))holdFilmPuppet(filmAsked,p);}}}
+    for(std::string line;std::getline(ask,line);){std::istringstream l(line);std::string op;FilmPuppet p;if(!(l>>op))continue;
+     if(op=="portrait"){int on=0;l>>on;portraitWanted=on==1;}
+     else if(op=="pose"&&readFilmPuppet(l,p))holdFilmPuppet(filmAsked,p);}}}
   const auto controlRead=Clock::now();
   // An edit, another map or play ends Simulate first: the change lands on the authored scene.
   if(simulating&&(requested!=revision||map!=attemptedMap||play!=0||!simWanted))stopSim();
@@ -494,6 +496,7 @@ int runEditorPreview(const EditorPreviewOptions& options){
    if(profileFrame){perf::enabled=true;perf::costs={};}
    const auto staticBuilds=renderer->staticGeometryBuilds();
    renderer->setEditorView(playing||simulating?std::vector<EditorFloorView>{}:editorFloors,playing||simulating||filmOn?std::vector<EditorGuide>{}:editorGuides);
+   renderer->setFilmPortrait(filmOn&&portraitWanted);
    if(filmOn){auto cam=scene->player();cam.pos={filmX,filmY};cam.eye=Player::StandingEye;cam.z=filmEye-cam.eye;cam.crouched=cam.prone=false;
     cam.angle=filmYaw*kPi/180.f;cam.pitch=std::clamp(filmPitch*kPi/180.f*140.f,-210.f,210.f);scene->restoreEditorCamera(cam);applyFilmPuppets(*scene,filmHeld);Projection::setFieldOfView(filmFov);}
     // The map health view: the fifth number of look.txt (DEBUGLAYER MAP in the Builder).

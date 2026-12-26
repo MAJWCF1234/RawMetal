@@ -791,6 +791,25 @@ void Mesh::extract(ufbx_scene* scene,bool positionsOnly){
     }triangles.push_back(triangle);m_cachedTriangles.push_back({node->typed_id,{indices[t*3],indices[t*3+1],indices[t*3+2]},triangle});
    }
   }
+  // Electrical cabinet (electrical_equipment_1.fbx). Its open rear has three
+  // pairs of side edges. Reuse all eight border vertices and the unmarked
+  // steel strip on its own sheet. This also closes the depth and shadow mesh.
+  if(m_source.resource==258 && mesh->num_vertices==24 && mesh->faces.count==19){
+   const uint32_t rim[4][2]={{18,17},{0,22},{10,11},{1,2}};
+   const float texV[4]={.98f,.88f,.31f,.21f};
+   for(int band=0;band<3;++band)for(auto order:{std::array<int,3>{0,2,3},std::array<int,3>{0,3,1}}){
+    CachedTriangle panel{};panel.node=node->typed_id;
+    for(int c=0;c<3;++c){
+     const int row=band+order[c]/2,col=order[c]%2;
+     const uint32_t ix=mesh->vertex_first_index[rim[row][col]];
+     panel.corners[c]=ix;
+     auto p=ufbx_get_vertex_vec3(&mesh->skinned_position,ix);
+     if(mesh->skinned_is_local)p=ufbx_transform_position(&node->geometry_to_world,p);
+     panel.prototype.v[c]={{float(p.x),float(p.y),float(p.z)},col?.985f:.70f,texV[row]};
+    }
+    triangles.push_back(panel.prototype);m_cachedTriangles.push_back(panel);
+   }
+  }
  }
  m_topologyReady=true;
 }

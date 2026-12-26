@@ -4,6 +4,13 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.4 - The end of the beam (2026-12-26)
+
+- The torch used to draw a line across a big room, fourteen metres from your hand. The light runs out gradually now. The room is still dark.
+- Three signs had been fitted with the words on the inside. You can read them now, at Experimental Power, the Service Spine and Feed Isolation.
+- The electrical cabinets have backs. You can stop looking through them.
+- For map makers, Filmmaker has a Portrait lighting option for individual shots. Tick it and choose Apply to shot.
+
 ## v1.10.3 - Do not lean on the furniture (2026-12-26)
 
 - If anything hunting you brushed against a loose box, it forgot it was hitting you. It raised its arm and stood there, for as long as the box did. This had been going on since November.

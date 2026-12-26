@@ -147,7 +147,7 @@ vec3 lampShafts(float depth,float jitter){
    if(along>0.80&&d2<196.0){
     float cone=clamp((along-0.80)/0.16,0.0,1.0);cone=cone*cone*(3.0-2.0*cone);
     float c=dot(direction,-toPoint/d),phase=0.75/pow(1.09-0.6*c,1.5);
-    sum+=lampGrid.scatter.rgb*(cone*1.9/(1.0+d2*0.020)*phase*0.12*smoothstep(0.5,1.5,d));
+    sum+=lampGrid.scatter.rgb*(cone*1.9/(1.0+d2*0.020)*(1.0-smoothstep(9.0,14.0,d))*phase*0.12*smoothstep(0.5,1.5,d));
    }
   }
   if(lampGrid.size.w==0)continue;

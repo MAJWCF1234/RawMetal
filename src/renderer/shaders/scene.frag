@@ -1192,7 +1192,8 @@ void main(){
     float d=sqrt(d2);vec3 L=-toPoint/d;float along=dot(toPoint,forwardWorld)/d;
     if(along>0.80){
      float cone=clamp((along-0.80)/0.16,0.0,1.0);cone=cone*cone*(3.0-2.0*cone);
-     float beam=cone*1.9/(1.0+d2*0.020);
+     // Keep the near field intact. Reach zero at the 14 m light budget.
+     float beam=cone*1.9/(1.0+d2*0.020)*(1.0-smoothstep(9.0,14.0,d));
      // Torch: a cool white LED.
      vec3 torch=lampColour(5600.0,0.0);
      lampLight+=torch*beam*(0.30+0.70*max(dot(N,L),0.0));

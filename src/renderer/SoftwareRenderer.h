@@ -77,6 +77,7 @@ public:
     void render(const Game& game);
     void saveVrEye(const char* path);
     void renderVrEye(const Game& game,int eye);
+    void setFilmPortrait(bool enabled){m_filmPortrait=enabled;}
     void setEnvironmentInspection(bool enabled){m_environmentInspection=enabled;}
     // Paint and plants arrive while you watch, and the light catches up afterwards instead of being waited for. The Builder's
     // own picture turns this on; the map only ever keeps how it ends.
@@ -275,7 +276,7 @@ private:
     // render scales 1, 0.9, 0.8 and 0.7, ms a frame (the scene built, drawn and read back), into the report.
     static bool benchVrEye(std::ostream& report);
  private:
-    bool m_environmentInspection=false,m_livePainting=false;
+    bool m_environmentInspection=false,m_livePainting=false,m_filmPortrait=false;
     bool m_editorMapDiagnostics=false;
     std::uint64_t m_diagnosticsGame=0;
     unsigned m_diagnosticsRevision=0;

@@ -119,7 +119,13 @@ void main(){
  if(surface.w>=3.0){
   int index=int(surface.w)-3;
   precise vec3 n=cross(light0.xyz,light1.xyz);
-  if(dot(n,lighting.xyz)<0.0)n=-n;
+  vec3 facing=lighting.xyz;
+#ifdef RAWMETAL_ACTOR_INSTANCES
+  // Filmmaker portrait preset. Gameplay keeps the original outward normals.
+  if(actors.actor[index].surfaceNormal[4].w>0.5)
+   facing=vec3(actors.actor[index].originEye.zw,view.eyeYaw.z)-center;
+#endif
+  if(dot(n,facing)<0.0)n=-n;
   int side=0;float alignment=-1.e30;
   for(int i=0;i<6;++i){float match=dot(n,actors.actor[index].normalBrightness[i].xyz);if(match>alignment){alignment=match;side=i;}}
   vec4 source0=actors.actor[index].light0[side],source1=actors.actor[index].light1[side];
