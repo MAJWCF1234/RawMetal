@@ -103,7 +103,7 @@
     ensureLayerHeadroom(elevation);
   }
   std::vector<size_t> cloneNativeSet(const std::vector<size_t>& indices,float dx,float dy,float dz,const std::map<int,int>& layerMap={}) {
-    std::vector<std::vector<std::string>> copies;std::vector<int> copyFloors;std::vector<bool> copyAutomatic;std::map<int,int> fixtures,clutter,actors;std::map<std::string,std::string> events;
+    std::vector<std::vector<std::string>> copies;std::vector<int> copyFloors;std::vector<bool> copyAutomatic;std::map<int,int> fixtures,clutter,actors;std::map<std::string,std::string> events;std::set<std::string> healths;
     auto allFixtures=doc.records("FIXTURE",map),allClutter=doc.records("CLUTTER",map);
     int nextFixture=int(allFixtures.size()),nextClutter=int(allClutter.size()),nextActor=0;
     for(auto i:doc.records("ACTOR",map)){auto f=NativeDocument::fields(doc.lines[i]);if(f.size()>7)nextActor=std::max(nextActor,int(number(f[7],-1))+1);}
@@ -140,6 +140,8 @@
       if(f[0]=="BREAKABLE"&&f.size()==15){auto found=fixtures.find(int(number(f[13],-1)));if(found!=fixtures.end())f[13]=std::to_string(found->second);else f.resize(13);}
       if(f[0]=="ACTOR")rewrite(7,actors);else if(f[0].starts_with("ACTOR_"))rewrite(2,actors);
       if(f[0]=="ACTOR_KEY")rewrite(10,actors);
+      // Two men on one health: shoot the copy and the original dies of it across the room.
+      if(f[0]=="ACTOR_HEALTH"&&f.size()>5){const auto name=personName(int(number(f[2],0)),healths);healths.insert(name);f[4]=name+"_damage";f[5]=name+"_dead";}
       if(f[0]=="CREATURE")rewrite(10,actors); // a creature copied with its quarry hunts the copy
       if(f[0].starts_with("SCRIPT_")&&f.size()>2){auto found=events.find(f[2]);if(found!=events.end())f[2]=found->second;}
       int owner=recordFloor(i);auto mapped=layerMap.find(owner);

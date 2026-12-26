@@ -64,13 +64,13 @@
   // rather than copying every saved map on each nudge.
   template<class Operation> void editNativeSelection(Operation&& operation) {
     auto original=doc;auto previousFuture=std::move(future);size_t previousHistory=history.size();
-    std::string displaced=previousHistory>=50?history.front():std::string{};
+    std::string displaced=previousHistory>=UndoSteps?history.front():std::string{};
     int previousRecord=record,previousKind=kind;auto previousSelection=selectedRecords;
     bool previousDirty=dirty;auto previousChanges=changeCount;
     remember();
     try{operation();}
     catch(...){doc=std::move(original);if(!history.empty())history.pop_back();
-      if(previousHistory>=50)history.insert(history.begin(),std::move(displaced));
+      if(previousHistory>=UndoSteps)history.insert(history.begin(),std::move(displaced));
       future=std::move(previousFuture);record=previousRecord;kind=previousKind;selectedRecords=std::move(previousSelection);
       dirty=previousDirty;changeCount=previousChanges;throw;}
   }
