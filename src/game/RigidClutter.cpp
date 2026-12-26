@@ -700,7 +700,10 @@ void Game::updateBodyKnocks(float dt){
   const Vec2 delta=k.velocity*dt;const int steps=std::max(1,int(std::ceil(length(delta)/.04f)));
   if(k.enemy){if(!chunkResident(k.level)){k.time=0;continue;}auto&enemies=k.level==m_level?m_enemies:m_chunks[k.level].enemies;if(k.index>=enemies.size()||!enemies[k.index].alive){k.time=0;continue;}auto&enemy=enemies[k.index];
    const Vec2 before=enemy.pos;Vec2 reached=before;for(int i=1;i<=steps;++i){const auto next=before+delta*(float(i)/float(steps));if(!hullFits(next+chunkOffset(k.level)-chunkOffset(m_level),enemy.z,enemy.hull(),enemy.radius(),false,false))break;reached=next;}
-   if(length(reached-before)<length(delta)*.5f)k.velocity=Vec2{};enemy.pos=reached;enemy.windup=0;}
+   if(length(reached-before)<length(delta)*.5f)k.velocity=Vec2{};enemy.pos=reached;
+   // Only a proper shove spoils a blow. This used to be any touch at all: a unit with a bit of loose cage against its shin
+   // stood there raising its fist until the end of time, and D4 stood opposite doing the same.
+   if(k.stumble>0||speed>.6f)enemy.windup=0;}
   else{if(k.index>=m_friendlyActors.size()){k.time=0;continue;}auto&npc=m_friendlyActors[k.index];const float height=friendlyHullHeight(k.index,npc.track());
    const Vec2 before=npc.pose.position;Vec2 reached=before;for(int i=1;i<=steps;++i){const auto next=before+delta*(float(i)/float(steps));if(!friendlyBodyFits(npc.level,next,npc.pose.z,height))break;reached=next;}
    if(length(reached-before)<length(delta)*.5f)k.velocity=Vec2{};npc.pose.position=reached;k.at=reached;k.placed=true;}

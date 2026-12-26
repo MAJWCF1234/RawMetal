@@ -233,7 +233,7 @@ public:
   // In at the door the great blast door leads to.
   if(chapter==2)for(const auto& w:plan(68).ways)if(w.side=='N')me().pos=w.in,me().z=w.z+.02f;if(chapter==2&&me().pos.y>6)me().pos={12,2.2f};tick({});
   o<<"starts in "<<g->level()<<" at "<<n1(me().pos.x)<<','<<n1(me().pos.y)<<','<<n1(me().z)<<'\n';
-  float waited=0;int lately=0,ducts=0,rides=0;
+  std::map<std::string,float> later;float waited=0;int lately=0,ducts=0,rides=0;
   while(seconds<3*3600){
    ending=over();if(!ending.empty())break;
    // In the duct there is one errand, and it is right behind you.
@@ -244,6 +244,7 @@ public:
     for(int i=0;there&&i<150&&length(mid-me().pos)>.3f;++i){const Vec2 d=mid-me().pos;me().angle=std::atan2(d.y,d.x);InputState k{};k.forward=true;tick(k);}
     for(float t=0;there&&t<60&&!LabAccess::scriptState(*g,cage.descendedState);t+=.5f)idle(.5f);
     const bool down=LabAccess::scriptState(*g,cage.descendedState)!=0;o<<(down?"  did   ":"  FAIL  ")<<n1(seconds/60)<<" min  "<<room<<" ride the freight lift, now at "<<n1(me().pos.x,1)<<','<<n1(me().pos.y,1)<<','<<n1(me().z,1)<<(down?"":": "+why)<<'\n';if(down)++done;continue;}
+   for(auto& [tag,when]:later)if(when>0&&seconds>=when){gaveUp.erase(tag);when=0;}
    const Reach r=reach();auto list=errands(r,!shuffle);
    if(list.empty()){for(auto& [id,w]:worked)w.first=-100;if(waited>=130)break;wait(5);waited+=5;continue;}waited=0;
    size_t pick=0;
@@ -251,7 +252,7 @@ public:
    else{// Nearest first, counted in rooms and then in metres; what opens doors before what only happens.
     float best=1e9f;const Vec2 at=globalOf(g->level(),me().pos);for(size_t i=0;i<list.size();++i){const float d=length(globalOf(list[i].room,list[i].at)-at)+std::fabs(list[i].z-me().z)*(list[i].kind==Errand::Stand?0:2);if(d<best)best=d,pick=i;}}
    const Errand e=list[pick];std::string why;const bool ok=perform(e,why);const std::string tag=std::to_string(e.room)+" "+e.name;
-   o<<(ok?"  did   ":"  FAIL  ")<<n1(seconds/60)<<" min  "<<tag<<(ok?"":": "+why)<<'\n';o.flush();if(ok)++done;else gaveUp.insert(tag);
+   o<<(ok?"  did   ":"  FAIL  ")<<n1(seconds/60)<<" min  "<<tag<<(ok?"":": "+why)<<'\n';o.flush();if(ok)++done;else{gaveUp.insert(tag);if(e.kind==Errand::Use&&later.emplace(tag,seconds+240).second)o<<"        one more go at that later: it may be behind a door that is not open yet\n";}
    if(const auto& cage=g->world().cargoLift();ok&&cage.callState&&e.id==cage.callState)for(int i=0;i<60&&!LabAccess::scriptState(*g,cage.arrivedState);++i)idle(.5f);   // called it: wait for it
    if(g->dead()){o<<"  died\n";break;}
    if(saves&&++lately>=9){lately=0;const std::string save=LabAccess::encodeSave(*g);auto again=std::make_unique<Game>();if(!LabAccess::decodeSave(*again,save)){o<<"  FAIL  the save would not load\n";return false;}
