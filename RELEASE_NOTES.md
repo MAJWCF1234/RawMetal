@@ -4,6 +4,14 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.3 - Do not lean on the furniture (2026-12-26)
+
+- If anything hunting you brushed against a loose box, it forgot it was hitting you. It raised its arm and stood there, for as long as the box did. This had been going on since November.
+- It no longer matters to them about the box. Anybody who had been getting by on this should make other arrangements.
+- A proper shove still puts them off. Shove properly.
+- Playing together: everyone needs this version.
+- The great door is still shut. It was not touching a box.
+
 ## v1.10.2 - Mind your feet (2026-12-26)
 
 - People have been told about corners. They pick their feet up for one now, and put them down again somewhere sensible.
