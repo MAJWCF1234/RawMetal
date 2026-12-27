@@ -1616,6 +1616,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // Pack finishes (surface sets, materials 26-35) repeat at their own scale on every map.
   const Vec2 finish=finishRepeat(texture);
   auto face=[&](Point3 A,Point3 B,Point3 C,Point3 D,float intensity){auto length3=[](Point3 p){return std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);};
+   // Hazard paint is a clamped strip. Fit it once before subdivision.
+   if(&texture==&m_hazard){quad(A,B,C,D,texture,intensity);return;}
    if(texture.mapping&&finish.x>0){const auto o=w.definition().origin;const Point3 at{A.x+o.x,A.y+o.y,A.z},u=B-A,v=D-A;const float lu=std::max(1e-5f,length3(u)),lv=std::max(1e-5f,length3(v));
     // v runs DOWN a face here (emitQuad gives the top the small number), so the world offset is taken from D and
     // negated. Taken from A, every box of a different height got its own pattern: the very thing this switch is for.

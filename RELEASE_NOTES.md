@@ -4,6 +4,14 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.5 - Every breath counts (2026-12-27)
+
+- The crew can split up. Your lungs go with you. Water and bad air now follow each person across room boundaries, and joining a shift won't give you the last occupant's empty lungs.
+- Two hands, one box of shells. Only the person who got it gets the rounds. Late word from the host still delivers the right ammo or healing.
+- Orders stay in sequence, even on a long shift with more than 255 announcements.
+- The shotgun catches less glitter under cold lamps. Hazard stripes run all the way along a beam again.
+- Everyone in the crew needs v1.10.5 to play together. Update the host and guests before starting a shift.
+
 ## v1.10.4 - The end of the beam (2026-12-26)
 
 - The torch used to draw a line across a big room, fourteen metres from your hand. The light runs out gradually now. The room is still dark.

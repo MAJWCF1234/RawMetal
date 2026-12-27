@@ -558,7 +558,27 @@ startupMark("library textures"); for(int area=0;area<3;++area){m_areaWalls[size_
  }
  m_officeCarpet=loadTexture(270);deriveSurfaceNormal(m_officeCarpet,.6f);m_officeCarpet.glossStrength=.04f;
  {auto emission=loadTexture(194);auto&lamp=m_facilityTextures.at("lamp_1_on");if(emission.width!=lamp.width||emission.height!=lamp.height)throw std::runtime_error("Lamp emission dimensions mismatch");lamp.emission=std::move(emission.pixels);}
- m_weaponTexture.glossStrength=.42f;m_arms.glossStrength=.06f;deriveSurfaceNormal(m_weaponTexture,.65f);
+ // Remove fine grain before it becomes relief and gets baked into the
+ // mip chain. Reject high-contrast neighbours to preserve receiver edges.
+ {
+  auto& t=m_weaponTexture;
+  const auto source=t.pixels;
+  for(int y=1;y<t.height-1;++y)for(int x=1;x<t.width-1;++x){
+   const int i=y*t.width+x;
+   const auto center=source[i];
+   int r=0,g=0,b=0,total=0;
+   for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){
+    const auto p=source[i+dy*t.width+dx];
+    const auto delta=[&](int shift){return std::abs(int((p>>shift)&255)-int((center>>shift)&255));};
+    if((p>>24)!=(center>>24)||std::max({delta(0),delta(8),delta(16)})>32)continue;
+    const int weight=(dx?1:2)*(dy?1:2);
+    r+=weight*((p>>16)&255);g+=weight*((p>>8)&255);b+=weight*(p&255);total+=weight;
+   }
+   const auto mean=[&](int v){return unsigned((v+total/2)/total);};
+   t.pixels[i]=(center&0xff000000u)|(mean(r)<<16)|(mean(g)<<8)|mean(b);
+  }
+ }
+ m_arms.glossStrength=.06f;deriveSurfaceNormal(m_weaponTexture,.14f);
  m_barrelTexture=loadTexture(122);m_crateTexture=loadTexture(124);m_concrete=loadTexture(125);deriveSurfaceNormal(m_concrete,1.35f);m_bulkhead=loadTexture(126);m_bulkhead.glossStrength=.48f;
  for(int i=0;i<6;++i)m_clutterTextures[i]=loadTexture(152+i*2);
  m_medkitTexture=loadTexture(134);m_shellsTexture=loadTexture(136);m_nineTexture=loadTexture(105);
@@ -768,6 +788,8 @@ startupMark("engine textures"); m_concreteFloor=m_concrete;
    {&m_handgunTexture,M::BareSteel},{&m_brassTexture,M::BareSteel},{&m_weaponTexture,M::BareSteel},{&m_terrainDirt,M::Ground},{&m_terrainRock,M::Stone},{&m_coastRock,M::Stone},{&m_coastSand,M::Ground},
    {&m_cursedTexture,M::Rust},{&m_minerTexture,M::PaintedMetal},{&m_droneTexture,M::PaintedMetal},{&m_arms,M::Clothing}};
   for(auto [t,m]:named)apply(*t,m,"engine");
+  // The worn shotgun is less reflective than the default bare steel.
+  m_weaponTexture.glossStrength=.28f;
   for(auto& t:m_workerTextures)apply(t,M::Clothing,"worker");for(auto& t:m_claireTextures)apply(t,M::Clothing,"claire");for(auto& t:m_staffTextures)apply(t,M::Clothing,"staff");if(m_limitatorTexturesReady)for(auto& t:m_limitatorTextures)apply(t,M::Clothing,"limitator");if(m_leonTexturesReady)for(auto& t:m_leonTextures)apply(t,M::Clothing,"leon");if(m_kitTexturesReady)for(auto& t:m_kitTextures)apply(t,M::Clothing,"kit");
   for(auto* t:{&m_transformedTexture,&m_transformedGloves,&m_transformedBoots})apply(*t,M::Clothing,"transformed");
   for(auto& t:m_transformedSheets)apply(t,M::Clothing,"transformed");
