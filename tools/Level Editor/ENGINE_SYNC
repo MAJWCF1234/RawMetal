@@ -1,4 +1,4 @@
 # Game commit the builder's engine copy (src/) was last synced to.
 # Written by tools/editor/sync_engine.py; it is the merge base of the next sync.
-commit b6b960afc5487ea7b22fc490e7e5ee572d82c049
-# 2026-12-26 15:31, fix: preserve flashlight reach through the dark-zone recovery target and feather the final 2.5 m
+commit 3d0769108c6cf964124b98117bdc3221614358a9
+# 2026-12-27 09:09, fix(co-op): synchronize guest air, pickup awards and ordered objectives in protocol 17
