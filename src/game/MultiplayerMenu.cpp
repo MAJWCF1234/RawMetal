@@ -367,15 +367,34 @@ bool Game::testMultiplayerMenu(std::ostream& report){
   AuthoredLayerData layer;for(auto& r:layer.rows)r=std::string(24,'.');map->layers.push_back(layer);campaign->maps.push_back(map);}
  auto coopOnly=std::make_shared<CustomCampaign>(*campaign);coopOnly->name="Co-op Only";coopOnly->key=4343;coopOnly->multiplayer.deathmatch=false;
  // Offline: no session. The page opens; what needs one is greyed and skipped.
- {Game g(campaign);g.showTitleScreen();for(int i=0;i<TitleMultiplayer;++i)key(g,&InputState::menuDown);
+ {Game g(campaign);g.showTitleScreen();
+#ifdef RAWMETAL_UNIFIED
+  // Builder has its own five-row title. Exercise its real fourth row before testing the shared page.
+  for(int i=0;i<3;++i)key(g,&InputState::menuDown);
+  check(g.titleRows()==5&&g.titleSelection()==3,"Builder has five rows with SETTINGS fourth");
+  key(g,&InputState::menuAccept);
+  check(g.paused()&&g.m_menuFromTitle&&!g.editorRequested(),"Builder SETTINGS opens from the title");
+  g.showTitleScreen();g.openTitlePage(TitlePage::Multiplayer);
+  check(g.titlePage()==TitlePage::Multiplayer,"Builder's engine opens the shared multiplayer page directly");
+#else
+  for(int i=0;i<TitleMultiplayer;++i)key(g,&InputState::menuDown);
   check(g.titleSelection()==TitleMultiplayer,"MULTIPLAYER is the fourth row, between the campaign and SETTINGS");
   key(g,&InputState::menuAccept);check(g.titlePage()==TitlePage::Multiplayer,"accepting MULTIPLAYER opens its page");
+#endif
   const auto items=g.titleItems();int usable=0;for(const auto& t:items)usable+=t.enabled;
   check(items.size()==7&&!items[0].enabled&&!items[3].enabled&&items[4].enabled&&items[4].label=="NAME"&&items[5].enabled&&items[6].enabled,"offline: QUICK MATCH to JOIN BY CODE greyed, NAME, CHARACTER and BACK usable");
-  check(g.titleSelection()==4,"offline: the selection starts on the first usable row (CHARACTER)");
+  check(g.titleSelection()==4,"offline: the selection starts on the first usable row (NAME)");
   check(g.sessionWord()=="OFFLINE"&&!g.sessionReason().empty(),"offline: the page says so and why");
-  key(g,&InputState::escape);check(g.titlePage()==TitlePage::Main&&g.titleSelection()==TitleMultiplayer,"escape returns to the title on MULTIPLAYER");
-  g.m_titleSelection=TitleQuit;key(g,&InputState::menuAccept);check(g.quitRequested(),"QUIT is still the last row and quits");}
+  key(g,&InputState::escape);
+#ifdef RAWMETAL_UNIFIED
+  check(g.titlePage()==TitlePage::Main&&g.titleSelection()<g.titleRows(),"escape returns to a valid Builder title row");
+  g.showTitleScreen();key(g,&InputState::menuUp);
+  check(g.titleSelection()==4,"moving up from NEW CAMPAIGN selects QUIT");
+#else
+  check(g.titlePage()==TitlePage::Main&&g.titleSelection()==TitleMultiplayer,"escape returns to the title on MULTIPLAYER");
+  g.m_titleSelection=TitleQuit;
+#endif
+  key(g,&InputState::menuAccept);check(g.quitRequested(),"QUIT is still the last row and quits");}
  // Character: chosen on its page, kept through a settings file.
  {Game g(campaign);g.showTitleScreen();g.openTitlePage(TitlePage::Character);key(g,&InputState::menuDown);key(g,&InputState::menuAccept);
   check(g.settings().character==1,"CHARACTER: THE LIMITATOR chosen");

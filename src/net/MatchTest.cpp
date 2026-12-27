@@ -212,6 +212,25 @@ bool Match::selfTest(std::ostream& report){
   until(600,[&]{return guest->m_match&&guest->m_match->started();});frames(90);
   check(guest->m_match&&guest->m_match->started()&&guest->m_worldId==WorldId::Campaign&&guest->m_level==host->m_level&&guest->m_netScriptsOff,"a guest joins the campaign with nothing to download, on the host's map");
   check(!guest->dead()&&gap(here(*guest),here(*host))<12.f,"and stands near the host");
+  // Two campaign goals with the most recently announced one sorting first by id.
+  auto lo=stateId("rf_obj_race"),hi=stateId("c1_obj_lift");if(lo>hi)std::swap(lo,hi);
+  host->m_objectives.clear();
+  host->setObjective(hi,ObjectiveStatus::Active);frames(20);
+  host->setObjective(lo,ObjectiveStatus::Active);frames(20);
+  auto sameGoal=[&]{return !host->activeObjectiveText().empty()&&guest->activeObjectiveText()==host->activeObjectiveText();};
+  check(sameGoal(),"the guest sees the newest active objective");
+  frames(60*12);
+  check(sameGoal(),"automatic full refresh preserves the current campaign objective");
+  const auto previous=host->activeObjectiveText();
+  host->setObjective(hi,ObjectiveStatus::Active);frames(20);
+  check(previous!=host->activeObjectiveText()&&sameGoal(),"reactivating an active objective changes priority even with the same status");
+  for(unsigned i=1;i<=256;++i)host->setObjective(StateId(i),ObjectiveStatus::Complete);
+  frames(20);
+  check(guest->m_objectives.size()==258&&guest->objective(256)==ObjectiveStatus::Complete,"a change containing more than 255 objectives reaches the guest");
+  guest->m_objectives.clear();host->m_match->sendStateSync(true,nullptr);frames(5);
+  check(guest->m_objectives.size()==258&&sameGoal(),"a full refresh restores all 258 objectives and their priority");
+  host->m_objectives.clear();frames(20);
+  check(guest->m_objectives.empty(),"the last hidden objective clears the guest list");
  }
 
  // ===== Deathmatch =====
@@ -844,11 +863,18 @@ bool Match::selfTest(std::ostream& report){
   const std::string mapsFile="Net Maps.rmc";
   {std::ofstream(hostMaps/mapsFile,std::ios::binary)<<mapsText();std::ofstream(guestMaps/mapsFile,std::ios::binary)<<mapsText();}
   // West and South share an open seam (the Builder's open edges), as each machine loads them.
-  auto opened=[](std::shared_ptr<const CustomCampaign> c){auto copy=std::make_shared<CustomCampaign>(*c);
+  bool testAir=false;
+  auto opened=[&](std::shared_ptr<const CustomCampaign> c){auto copy=std::make_shared<CustomCampaign>(*c);
    auto west=std::make_shared<AuthoredMapData>(*copy->maps[0]);west->openSouth=true;copy->maps[0]=west;
    auto south=std::make_shared<AuthoredMapData>(*copy->maps[1]);south->openNorth=true;copy->maps[1]=south;
    // The Annex on West's own origin: maps that do not share one grid (the loader keeps a file's apart; nothing else does).
-   auto annex=std::make_shared<AuthoredMapData>(*copy->maps[2]);annex->definition.origin={0,0};copy->maps[2]=annex;return std::shared_ptr<const CustomCampaign>(copy);};
+   auto annex=std::make_shared<AuthoredMapData>(*copy->maps[2]);annex->definition.origin={0,0};copy->maps[2]=annex;
+   if(testAir){
+    AuthoredZone z;z.x1=4;z.y1=4;z.x2=8;z.y2=8;z.airless=true;z.airState=stateId("qa_air");
+    south->zones.push_back(z);annex->zones.push_back(z);
+    z.x1=15;z.x2=19;west->zones.push_back(z);
+   }
+   return std::shared_ptr<const CustomCampaign>(copy);};
   auto mapsGuest=[&]{auto g=makeGuest(guestMaps,false);g->m_customCampaigns.push_back(opened(loadCustomCampaignFile(guestMaps/mapsFile)));return g;};
   auto pos=[](const Clutter* c){return c?Point3{c->pos.x,c->pos.y,c->z}:Point3{-99,-99,-99};};
   auto propOn=[](Game& g,int level,std::uint32_t id)->Clutter*{if(!g.chunkResident(level))return nullptr;auto& list=level==g.m_level?g.m_clutter:g.m_chunks[size_t(level)].clutter;for(auto& c:list)if(c.netId==id)return &c;return nullptr;};
@@ -861,6 +887,60 @@ bool Match::selfTest(std::ostream& report){
    for(int k=0;k<count;++k){sessions.push_back(hub.connect(std::string("Guest")+char('A'+k)));guests.push_back(mapsGuest());guests.back()->setNetSession(sessions.back().get());playing.push_back(guests.back().get());
     frames(1);sessions.back()->joinCode(sessions[0]->lobby().joinCode);Game* g=guests.back().get();until(240,[&]{return g->m_match&&g->m_match->started();});}
    frames(30);};
+  // Air in the host room, across a seam and in a different room with the same origin.
+  testAir=true;
+  for(int map: {0,1,2}) {
+   LoopbackHub hub;std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,1);
+   Game& guest=*guests[0];const int gs=slotOfGame(guest);
+   auto offset=guest.chunkOffset(map);const float x=map==0?17.f:6.f;
+   host->m_match->placePlayer(gs,map,{x+offset.x,6.f+offset.y,0});frames(40);
+   frames(60*47);
+   check(guest.level()==map&&guest.m_air==0&&host->m_guestAir[gs].air==0&&guest.m_player.health<100,"airless area causes damage, test map "+std::to_string(map));
+   if(map==2){host->m_match->placePlayer(gs,map,{17.f,6.f,0});frames(60*48);check(guest.m_air==1&&host->m_guestAir[gs].air==1,"safe area on overlapping map restores air on both peers");}
+  }
+  {
+   LoopbackHub hub;std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,2);
+   const int gs=slotOfGame(*guests[0]);host->m_match->placePlayer(gs,0,{17.f,6.f,0});frames(60*46);
+   sessions[1]->leave();frames(12);playing={host.get(),guests[1].get()};
+   check(!host->m_guestAir.count(gs),"the host drops the departed player's breath timer while another guest stays");
+   sessions.push_back(hub.connect("NewPeer"));guests.push_back(mapsGuest());Game* n=guests.back().get();n->setNetSession(sessions.back().get());playing.push_back(n);frames(1);
+   sessions.back()->joinCode(sessions[0]->lobby().joinCode);until(240,[&]{return n->m_match&&n->m_match->started();});frames(10);
+   int ns=slotOfGame(*n);check(ns==gs&&ns>=0,"a new player reuses the vacated slot");
+   if(ns>=0){
+   host->m_match->placePlayer(ns,0,{17.f,6.f,0});frames(12*60);
+   check(n->m_player.health==100&&host->m_guestAir[ns].air>.7f,"a new occupant of a reused slot starts with fresh air");}
+  }
+  testAir=false;
+  // The two claims cross in flight before either guest learns the result.
+  for(int peers:{1,2}){
+   LoopbackHub hub;hub.latencyTicks=6;
+   std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,peers);
+   for(auto* g:playing){g->m_medkits=0;g->m_pickups.assign(1,Pickup{{12.f,13.f},Pickup::Kind::Medkit,true,-999,0});}
+   frames(40);
+   for(auto& g:guests){int slot=slotOfGame(*g);host->m_match->placePlayer(slot,0,{g==guests[0]?11.7f:12.3f,13.f,0});}
+   frames(180);
+   int count=0;for(auto& g:guests)count+=g->m_medkits;
+   const bool gone=std::all_of(playing.begin(),playing.end(),[](const auto* g){return !g->m_pickups[0].active;});
+   check(count==1&&gone,"one medkit awards one unit with "+std::to_string(peers)+" guest(s)");
+   if(peers==1){
+    Game& guest=*guests[0];const int slot=slotOfGame(guest);
+    const auto at=guest.m_player.pos;
+    auto offer=[&](Pickup::Kind kind){
+     for(auto* g:playing)g->m_pickups.assign(1,Pickup{at,kind,true,-999,0});
+     frames(60);
+    };
+    guest.m_medkits=5;offer(Pickup::Kind::Medkit);
+    check(guest.m_medkits==5&&host->m_pickups[0].active&&guest.m_pickups[0].active,"a full pack leaves a shared medkit in place");
+    guest.m_medkits=4;frames(60);
+    check(guest.m_medkits==5&&!host->m_pickups[0].active,"the same medkit can be taken after making room");
+    guest.m_player.health=55;frames(60);
+    offer(Pickup::Kind::Health);frames(120);
+    check(guest.m_player.health==90&&host->m_match->m_slots[slot].health==90&&!host->m_pickups[0].active,"a delayed first aid grant heals once on both peers");
+    const auto before=guest.m_player.pool(WeaponId::Handgun).total;
+    offer(Pickup::Kind::HandgunAmmo);
+    check(guest.m_player.pool(WeaponId::Handgun).total==before+playerWeaponDef(WeaponId::Handgun).cycle.pickupAmount&&!host->m_pickups[0].active,"a delayed ammunition grant pays exactly one box");
+   }
+  }
   {
    // --- A dragged body: whoever holds it sends its sections, and everyone else gets them ---
    LoopbackHub hub;std::unique_ptr<Game> host;std::vector<std::unique_ptr<Game>> guests;std::vector<std::unique_ptr<LoopbackSession>> sessions;start(hub,host,guests,sessions,2);

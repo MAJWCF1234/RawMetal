@@ -60,7 +60,7 @@ bool Match::clockState(std::uint32_t id)const{return std::binary_search(m_clocks
 
 void Match::clearCoop(){
  m_skinbotTargets.clear();
- Game& g=m_game;g.m_remoteBodies.clear();g.m_netHurts.clear();g.m_netUses.clear();
+ Game& g=m_game;g.m_remoteBodies.clear();g.m_guestAir.clear();g.m_netHurts.clear();g.m_netUses.clear();
  m_sentStates.clear();m_sentObjectives.clear();m_sentProps.clear();m_clockSent.clear();m_clocks.clear();m_actorTargets.clear();
  m_syncTimer=0;m_fullSyncTimer=FullSyncInterval;m_actorTimer=0;m_lastActorsMs=0;
 }
@@ -177,11 +177,12 @@ void Match::sendStateSync(bool full,const PeerId* to){
  for(const auto& s:g.m_states)if(shared(s.id))states.push_back({s.id,s.value});
  std::sort(states.begin(),states.end());
  for(const auto& o:g.m_objectives)objectives.push_back({o.id,o.value});
- std::sort(objectives.begin(),objectives.end());
+ // Most recently announced active goal wins. Even reactivating an active goal can change its order.
+ const bool sendGoals=full||objectives!=m_sentObjectives;
  for(const auto& [id,ref]:g.m_entityProperties){(void)ref;props.push_back({id,g.entityPropertyInt(id)});}
  std::sort(props.begin(),props.end());
- Values outStates,outObjectives,outProps;
- if(full){outStates=states;outObjectives=objectives;outProps=props;}
+ Values outStates,outProps;
+ if(full){outStates=states;outProps=props;}
  else{
   diff(states,m_sentStates,outStates,[&](std::uint32_t id,int was,int is){
    if(!clockState(id))return true;
@@ -189,21 +190,23 @@ void Match::sendStateSync(bool full,const PeerId* to){
    const bool due=(was==0)!=(is==0)||it==m_clockSent.end()||now-it->second>=ClockResend;
    if(due){if(it==m_clockSent.end())m_clockSent.push_back({id,now});else it->second=now;}
    return due;});
-  diff(objectives,m_sentObjectives,outObjectives,[](std::uint32_t,int,int){return true;});
   diff(props,m_sentProps,outProps,[](std::uint32_t,int,int){return true;});
-  if(outStates.empty()&&outObjectives.empty()&&outProps.empty())return;
+  if(outStates.empty()&&!sendGoals&&outProps.empty())return;
  }
- wire::Writer w;w.u8(StateSync).u8(full?1:0);
+ wire::Writer w;w.u8(StateSync).u8((full?1:0)|(sendGoals?2:0));
  w.u16(unsigned(std::min<size_t>(outStates.size(),65535)));for(size_t i=0;i<outStates.size()&&i<65535;++i)w.u32(outStates[i].first).u32(std::uint32_t(outStates[i].second));
- w.u8(unsigned(std::min<size_t>(outObjectives.size(),255)));for(size_t i=0;i<outObjectives.size()&&i<255;++i)w.u32(outObjectives[i].first).u8(unsigned(std::clamp(outObjectives[i].second,0,255)));
+ if(sendGoals){
+  w.u32(std::uint32_t(objectives.size()));
+  for(const auto& [id,status]:objectives)w.u32(id).u8(unsigned(status));
+ }
  w.u16(unsigned(std::min<size_t>(outProps.size(),65535)));for(size_t i=0;i<outProps.size()&&i<65535;++i)w.u32(outProps[i].first).u32(std::uint32_t(outProps[i].second));
  if(to){send(*to,Events,w,true);m_coopBytes+=w.b.size();return;}
  broadcast(Events,w,true);m_coopBytes+=w.b.size();
  // What the guests now have: everything sent; a clock held back keeps the value they last had.
- if(full){m_sentStates=states;m_sentObjectives=objectives;m_sentProps=props;return;}
+ if(sendGoals)m_sentObjectives=std::move(objectives);
+ if(full){m_sentStates=states;m_sentProps=props;return;}
  // Only the entries that fit on the wire were delivered.
  if(outStates.size()>65535)outStates.resize(65535);
- if(outObjectives.size()>255)outObjectives.resize(255);
  if(outProps.size()>65535)outProps.resize(65535);
  // A live zero (entity properties keep keys at 0) stays in sent; a missing key is gone.
  auto has=[](const Values& now,std::uint32_t id){
@@ -217,7 +220,7 @@ void Match::sendStateSync(bool full,const PeerId* to){
    else if(it!=sent.end()&&it->first==id)sent.erase(it);
   }
  };
- merge(m_sentStates,outStates,states);merge(m_sentObjectives,outObjectives,objectives);merge(m_sentProps,outProps,props);
+ merge(m_sentStates,outStates,states);merge(m_sentProps,outProps,props);
 }
 
 // The people who think (guards, civilians, escorts), as they stand on the host, fifty or so to a packet.
@@ -269,7 +272,7 @@ bool Match::handleCoopEvent(int slot,unsigned type,wire::Reader& r){
   return true;
  }
  if(type==StateSync){
-  const bool full=r.u8()!=0;
+  const unsigned flags=r.u8();const bool full=(flags&1)!=0;
   std::vector<StateId> named;
   const unsigned n=r.u16();
   for(unsigned i=0;i<n&&!r.bad;++i){const std::uint32_t id=r.u32();const int v=int(r.u32());if(r.bad||!shared(id))continue;named.push_back(id);
@@ -279,9 +282,17 @@ bool Match::handleCoopEvent(int slot,unsigned type,wire::Reader& r){
   if(full&&!r.bad){std::sort(named.begin(),named.end());std::vector<StateId> gone;
    for(const auto& s:g.m_states)if(shared(s.id)&&!std::binary_search(named.begin(),named.end(),s.id))gone.push_back(s.id);
    for(auto id:gone)g.setState(id,0);}
-  const unsigned objectives=r.u8();std::vector<StateId> listed;
-  for(unsigned i=0;i<objectives&&!r.bad;++i){const std::uint32_t id=r.u32();const int status=int(r.u8());if(r.bad)break;listed.push_back(id);g.setObjective(id,ObjectiveStatus(std::clamp(status,0,3)));}
-  if(full&&!r.bad){std::vector<StateId> gone;for(const auto& o:g.m_objectives)if(std::find(listed.begin(),listed.end(),o.id)==listed.end())gone.push_back(o.id);for(auto id:gone)g.setObjective(id,ObjectiveStatus::Hidden);}
+  if(flags&2){
+   const auto count=r.u32();
+   if(r.bad||r.left()<2||count>(r.left()-2)/5)return true;
+   decltype(g.m_objectives) goals;goals.reserve(count);
+   for(std::uint32_t i=0;i<count;++i){
+    const auto id=r.u32();const int status=int(r.u8());
+    if(!id||status<int(ObjectiveStatus::Active)||status>int(ObjectiveStatus::Failed))return true;
+    goals.push_back({id,status});
+   }
+   g.m_objectives=std::move(goals);
+  }
   const unsigned props=r.u16();
   for(unsigned i=0;i<props&&!r.bad;++i){const std::uint32_t id=r.u32();const int v=int(r.u32());if(!r.bad)g.setEntityPropertyInt(id,v);}
   return true;

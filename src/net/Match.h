@@ -25,7 +25,8 @@ namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
 constexpr int BenchMark=254;                   // a Death that is nobody's: a late joiner sitting out the shift
-constexpr std::uint16_t ProtocolVersion=16;     // 16: a door's pane and boards, a shoulder to it, a quiet shot. 15: a prop taken into a pack. 14: a creature from another map says which. 13: extinguishers, and fires that resonance is at. 12: a message brings its voice. 11: dents. 10: broken and burning doors, puddles. 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
+constexpr std::uint16_t ProtocolVersion=17;     // 17: ordered objectives and host-granted pickups.
+                                               // 16: a door's pane and boards, a shoulder to it, a quiet shot. 15: a prop taken into a pack. 14: a creature from another map says which. 13: extinguishers, and fires that resonance is at. 12: a message brings its voice. 11: dents. 10: broken and burning doors, puddles. 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)
 constexpr int MaxSlots=16;
@@ -119,7 +120,7 @@ private:
  void handleControl(const Packet& p);
  void handleMapData(const Packet& p);
  void sendUploads();
- void send(const PeerId& to,std::uint8_t channel,const wire::Writer& w,bool reliable);
+ bool send(const PeerId& to,std::uint8_t channel,const wire::Writer& w,bool reliable);
  void broadcast(std::uint8_t channel,const wire::Writer& w,bool reliable,int exceptSlot=-1);
  void sendRoster();
  int slotOf(const PeerId& peer)const;
@@ -196,6 +197,9 @@ private:
  void smoothSkinbots(float dt);
  void sendDoors();
  void trackPickups();
+ void requestPickup(int level,int index);
+ // Only one claim in flight, so two simultaneous offers cannot overflow the last pack slot.
+ int m_claimLevel=-1,m_claimIndex=-1;
  // Deathmatch: what the map gave no respawn= of its own is back after this many seconds (Game::restockPickups).
  static constexpr float PickupRespawn=30.f;
  void trackDoors(float dt);

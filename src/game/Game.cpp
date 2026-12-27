@@ -495,57 +495,74 @@ void Game::updatePickups() {
         const bool over=d<=.45f&&std::fabs(rise)<=.5f;
         const bool reach=!over&&rise>.5f&&rise<=1.25f&&d>=.15f&&d<=.8f&&dot(delta,forward)>d*.6f&&m_world.rayClear(m_player.pos,m_player.z+m_player.eye,p.pos,pickupHeight(p)+.05f);
         if(!over&&!reach)continue;
-        if (p.kind == Pickup::Kind::Health) {
-            if (m_player.health >= 100.0f) {
-                if(m_medkits>=5||crewRule())continue;   // on a crew, medkits are bought or found, and this one is for whoever is hurt
-                ++m_medkits;p.active=false;m_pickupNotice="STORED FIRST AID / I TO USE";m_pickupNoticeTime=2;sound(Sound::Pickup,.6f);continue;
-            }
-            float gained=std::min(35.f,100.f-m_player.health);m_player.health+=gained;if(crewRule()&&opsHost())crewMend(m_netSlot);   // (a guest's is the host's to stop: Match)
-            m_pickupNotice="RECOVERED "+std::to_string(int(gained))+" HEALTH";
-        } else if (p.kind == Pickup::Kind::Good) {
-            const auto* item=itemText(p.item);if(!item||goodsCarried(m_netSlot,p.item)+questItemCount(p.item)>=9)continue;
-            giveQuestItem(p.item);m_pickupNotice="TOOK "+item->name+(item->mends&&crewRule()?" / FOR WHOEVER IS BLEEDING":m_vrInputActive?" / IT IS IN YOUR PACK":" / I TO USE");
-        } else if (p.kind == Pickup::Kind::Medkit) {
-            if(m_medkits>=5)continue;
-            ++m_medkits;m_pickupNotice=crewRule()?"TOOK A MEDKIT / FOR A TEAMMATE":"TOOK A MEDKIT / I TO USE";
-        } else if (p.kind == Pickup::Kind::MachinePistol) {
-            // The MAC-11 itself, a full magazine in it; drawn when it is new, otherwise its rounds.
-            const auto&def=playerWeaponDef(WeaponId::MachinePistol);const bool fresh=!hasMachinePistol();
-            grantMachinePistol(def.cycle.tubeCapacity);
-            m_pickupNotice=std::string(fresh?"TOOK MAC-11 / .380 x ":"TOOK .380 x ")+std::to_string(def.cycle.tubeCapacity);
-            if(fresh&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::MachinePistol);
-        } else if (p.kind == Pickup::Kind::Handgun) {
-            // The pistol itself, a magazine in it; drawn when it is new, otherwise its rounds.
-            const auto&def=playerWeaponDef(WeaponId::Handgun);const bool fresh=!hasHandgun();
-            grantHandgun(def.cycle.tubeCapacity);
-            m_pickupNotice=std::string(fresh?"TOOK HANDGUN / 9MM x ":"TOOK 9MM x ")+std::to_string(def.cycle.tubeCapacity);
-            if(fresh&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::Handgun);
-        } else if (p.kind == Pickup::Kind::Sniper) {
-            // The rifle itself, a magazine in it (the five-round pickup size twice over once it is carried); drawn when it is new.
-            const auto&def=playerWeaponDef(WeaponId::Sniper);const bool fresh=!hasSniper();
-            grantSniper(fresh?def.cycle.tubeCapacity:def.cycle.pickupAmount);
-            m_pickupNotice=std::string(fresh?"TOOK SNIPER RIFLE / .308 x ":"TOOK .308 x ")+std::to_string(fresh?def.cycle.tubeCapacity:def.cycle.pickupAmount);
-            if(fresh&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::Sniper);
-        } else if (p.kind == Pickup::Kind::Shotgun) {
-            // The drop is the gun with a box of shells (a new gun comes loaded); drawn when it is new or the hands are bare.
-            const auto&def=playerWeaponDef(WeaponId::Shotgun);const bool fresh=!m_shotgunOwned;m_shotgunOwned=true;
-            AmmoPool& shells=m_player.pool(WeaponId::Shotgun);shells.total+=def.cycle.pickupAmount;if(fresh)shells.loaded=std::min(shells.total,def.cycle.tubeCapacity);
-            m_pickupNotice="TOOK SHOTGUN / "+std::to_string(def.cycle.pickupAmount)+" SHELLS";
-            if((fresh||unarmed())&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::Shotgun);
-        } else if (p.kind == Pickup::Kind::SniperAmmo) {
-            // A box of .308: it feeds the rifle (and waits for it, like the pistol's 9 mm).
-            const int rounds=playerWeaponDef(WeaponId::Sniper).cycle.pickupAmount;m_player.pool(WeaponId::Sniper).total+=rounds;
-            m_pickupNotice="COLLECTED "+std::to_string(rounds)+" ROUNDS .308";
-        } else {
-            // Each box feeds its own gun, whatever is in hand; 9 mm waits for the pistol, .380 for the MAC-11.
-            const bool nine=p.kind==Pickup::Kind::HandgunAmmo,mac=p.kind==Pickup::Kind::MacAmmo;const auto&def=playerWeaponDef(nine?WeaponId::Handgun:mac?WeaponId::MachinePistol:WeaponId::Shotgun);
-            int rounds=def.cycle.pickupAmount;m_player.pool(def.id).total+=rounds;
-            m_pickupNotice="COLLECTED "+std::to_string(rounds)+(nine?" ROUNDS 9MM":mac?" ROUNDS .380":" SHELLS");
+        if(!canCollectPickup(p))continue;
+        if(m_match&&!m_match->m_host){
+            m_match->requestPickup(m_level,int(&p-m_pickups.data()));
+            continue;
         }
-        p.active = false;
-        m_pickupNoticeTime=2.f;
-        sound(Sound::Pickup,.6f,p.kind==Pickup::Kind::Health?1.15f:p.kind==Pickup::Kind::HandgunAmmo?1.08f:p.kind==Pickup::Kind::MacAmmo?1.04f:p.kind==Pickup::Kind::MachinePistol?.9f:p.kind==Pickup::Kind::Handgun?.95f:p.kind==Pickup::Kind::Shotgun?.85f:p.kind==Pickup::Kind::Sniper?.8f:p.kind==Pickup::Kind::SniperAmmo?.92f:1.f);
+        collectPickup(p);
     }
+}
+
+bool Game::canCollectPickup(const Pickup& p)const{
+    if(p.kind==Pickup::Kind::Health&&m_player.health>=100)return m_medkits<5&&!crewRule();
+    if(p.kind==Pickup::Kind::Medkit)return m_medkits<5;
+    if(p.kind==Pickup::Kind::Good)return itemText(p.item)&&goodsCarried(m_netSlot,p.item)+questItemCount(p.item)<9;
+    return true;
+}
+
+// A guest reaches here only after the host awards this particular box.
+void Game::collectPickup(Pickup& p,float awardedHealth){
+    if (p.kind == Pickup::Kind::Health) {
+        if(awardedHealth==0.f||(awardedHealth<0.f&&m_player.health>=100.f)){
+            ++m_medkits;p.active=false;m_pickupNotice="STORED FIRST AID / I TO USE";m_pickupNoticeTime=2;sound(Sound::Pickup,.6f);return;
+        }
+        const float after=awardedHealth>0?awardedHealth:std::min(100.f,m_player.health+35.f);
+        const float gained=std::max(0.f,after-m_player.health);m_player.health=after;
+        if(crewRule()&&opsHost())crewMend(m_netSlot);
+        m_pickupNotice="RECOVERED "+std::to_string(int(gained))+" HEALTH";
+    } else if (p.kind == Pickup::Kind::Good) {
+        const auto* item=itemText(p.item);if(!item)return;
+        giveQuestItem(p.item);m_pickupNotice="TOOK "+item->name+(item->mends&&crewRule()?" / FOR WHOEVER IS BLEEDING":m_vrInputActive?" / IT IS IN YOUR PACK":" / I TO USE");
+    } else if (p.kind == Pickup::Kind::Medkit) {
+        ++m_medkits;m_pickupNotice=crewRule()?"TOOK A MEDKIT / FOR A TEAMMATE":"TOOK A MEDKIT / I TO USE";
+    } else if (p.kind == Pickup::Kind::MachinePistol) {
+        // The MAC-11 itself, a full magazine in it; drawn when it is new, otherwise its rounds.
+        const auto&def=playerWeaponDef(WeaponId::MachinePistol);const bool fresh=!hasMachinePistol();
+        grantMachinePistol(def.cycle.tubeCapacity);
+        m_pickupNotice=std::string(fresh?"TOOK MAC-11 / .380 x ":"TOOK .380 x ")+std::to_string(def.cycle.tubeCapacity);
+        if(fresh&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::MachinePistol);
+    } else if (p.kind == Pickup::Kind::Handgun) {
+        // The pistol itself, a magazine in it; drawn when it is new, otherwise its rounds.
+        const auto&def=playerWeaponDef(WeaponId::Handgun);const bool fresh=!hasHandgun();
+        grantHandgun(def.cycle.tubeCapacity);
+        m_pickupNotice=std::string(fresh?"TOOK HANDGUN / 9MM x ":"TOOK 9MM x ")+std::to_string(def.cycle.tubeCapacity);
+        if(fresh&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::Handgun);
+    } else if (p.kind == Pickup::Kind::Sniper) {
+        // The rifle itself, a magazine in it (the five-round pickup size twice over once it is carried); drawn when it is new.
+        const auto&def=playerWeaponDef(WeaponId::Sniper);const bool fresh=!hasSniper();
+        grantSniper(fresh?def.cycle.tubeCapacity:def.cycle.pickupAmount);
+        m_pickupNotice=std::string(fresh?"TOOK SNIPER RIFLE / .308 x ":"TOOK .308 x ")+std::to_string(fresh?def.cycle.tubeCapacity:def.cycle.pickupAmount);
+        if(fresh&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::Sniper);
+    } else if (p.kind == Pickup::Kind::Shotgun) {
+        // The drop is the gun with a box of shells (a new gun comes loaded); drawn when it is new or the hands are bare.
+        const auto&def=playerWeaponDef(WeaponId::Shotgun);const bool fresh=!m_shotgunOwned;m_shotgunOwned=true;
+        AmmoPool& shells=m_player.pool(WeaponId::Shotgun);shells.total+=def.cycle.pickupAmount;if(fresh)shells.loaded=std::min(shells.total,def.cycle.tubeCapacity);
+        m_pickupNotice="TOOK SHOTGUN / "+std::to_string(def.cycle.pickupAmount)+" SHELLS";
+        if((fresh||unarmed())&&heldNpc()<0&&!takedownActive()&&!holdingClutter())selectWeapon(WeaponId::Shotgun);
+    } else if (p.kind == Pickup::Kind::SniperAmmo) {
+        // A box of .308: it feeds the rifle (and waits for it, like the pistol's 9 mm).
+        const int rounds=playerWeaponDef(WeaponId::Sniper).cycle.pickupAmount;m_player.pool(WeaponId::Sniper).total+=rounds;
+        m_pickupNotice="COLLECTED "+std::to_string(rounds)+" ROUNDS .308";
+    } else {
+        // Each box feeds its own gun, whatever is in hand; 9 mm waits for the pistol, .380 for the MAC-11.
+        const bool nine=p.kind==Pickup::Kind::HandgunAmmo,mac=p.kind==Pickup::Kind::MacAmmo;const auto&def=playerWeaponDef(nine?WeaponId::Handgun:mac?WeaponId::MachinePistol:WeaponId::Shotgun);
+        int rounds=def.cycle.pickupAmount;m_player.pool(def.id).total+=rounds;
+        m_pickupNotice="COLLECTED "+std::to_string(rounds)+(nine?" ROUNDS 9MM":mac?" ROUNDS .380":" SHELLS");
+    }
+    p.active = false;
+    m_pickupNoticeTime=2.f;
+    sound(Sound::Pickup,.6f,p.kind==Pickup::Kind::Health?1.15f:p.kind==Pickup::Kind::HandgunAmmo?1.08f:p.kind==Pickup::Kind::MacAmmo?1.04f:p.kind==Pickup::Kind::MachinePistol?.9f:p.kind==Pickup::Kind::Handgun?.95f:p.kind==Pickup::Kind::Shotgun?.85f:p.kind==Pickup::Kind::Sniper?.8f:p.kind==Pickup::Kind::SniperAmmo?.92f:1.f);
 }
 // Every map's taken pickups, not only the one being stood on. `otherwise` is the wait of one the map gave no time (a
 // deathmatch's 30 s; 0 never). A guest only counts (`truth` false): the host says when it is back, and a guest who

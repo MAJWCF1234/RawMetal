@@ -2689,6 +2689,8 @@ private:
     void damageFriendly(size_t actor,float amount,Vec2 source,AiTargetRef attacker={});
     void migrateEnemiesAcrossChunks();
     void updatePickups();
+    bool canCollectPickup(const Pickup& p)const;
+    void collectPickup(Pickup& p,float awardedHealth=-1.f);
     void restockPickups(float dt,float otherwise,bool truth);
     // Records where a downed carrier's pistol fell and lets the player take it.
     void updateSidearms();

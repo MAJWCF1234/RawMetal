@@ -49,9 +49,10 @@ static bool sameMapName(const std::string& a,const std::string& b){
 Match::Match(Game& game):m_game(game),m_session(game.m_netSession){}
 Match::~Match(){clearWorld();if(m_skinbotHeld)m_game.m_grabbed=0;m_game.m_remoteBodies.clear();m_game.m_netSounds.clear();m_game.m_netHurts.clear();m_game.m_netUses.clear();m_game.m_scriptFx.clear();m_game.m_netPropIntents.clear();m_game.m_netPropEvents.clear();m_game.m_netForeign.clear();m_game.m_netKeep.clear();}
 
-void Match::send(const PeerId& to,std::uint8_t channel,const wire::Writer& w,bool reliable){
- if(!m_session||to.empty()||to==m_self||to.starts_with("bot:"))return;
- if(m_session->send(to,channel,w.b.data(),w.b.size(),reliable))m_bytesSent+=w.b.size();
+bool Match::send(const PeerId& to,std::uint8_t channel,const wire::Writer& w,bool reliable){
+ if(!m_session||to.empty()||to==m_self||to.starts_with("bot:"))return false;
+ if(!m_session->send(to,channel,w.b.data(),w.b.size(),reliable))return false;
+ m_bytesSent+=w.b.size();return true;
 }
 // The host to every guest in the game (ready: playing the map); a guest to the host.
 void Match::broadcast(std::uint8_t channel,const wire::Writer& w,bool reliable,int exceptSlot){
@@ -135,7 +136,7 @@ void Match::becomeHost(){
  const auto members=m_session->members();
  std::string oldName;
  for(int i=0;i<MaxSlots;++i){auto& s=m_slots[size_t(i)];if(!s.used||i==m_selfSlot)continue;
-  if(std::find(members.begin(),members.end(),s.peer)==members.end()){if(s.host)oldName=s.name;s=Slot{};continue;}
+  if(std::find(members.begin(),members.end(),s.peer)==members.end()){if(s.host)oldName=s.name;m_game.m_guestAir.erase(i);s=Slot{};continue;}
   s.host=false;s.ready=true;s.acceptedAt=-1;s.life=s.latest.life;if(!s.alive&&s.respawnIn<0)s.respawnIn=3;}
  if(m_mode==Mode::Deathmatch&&m_campaign){m_botsWanted=m_campaign->multiplayer.bots;m_botSkill=m_campaign->multiplayer.botSkill;}
  m_host=true;m_hostId=m_self;
@@ -162,7 +163,7 @@ void Match::startWorld(std::shared_ptr<const CustomCampaign> campaign,int level)
  m_campaign=campaign;m_mapName=campaign?campaign->name:std::string("Main campaign");
  if(m_mode==Mode::Deathmatch)clearCreatures();
  m_spawns.clear();buildSpawns();
- m_pickupSeen.clear();m_doorSeen.clear();m_doorTouched.clear();m_doorLevel=-1;m_creatureTargets.clear();m_creatureLevel=-1;clearCoop();clearProps();clearWorld();
+ m_claimLevel=-1;m_pickupSeen.clear();m_doorSeen.clear();m_doorTouched.clear();m_doorLevel=-1;m_creatureTargets.clear();m_creatureLevel=-1;clearCoop();clearProps();clearWorld();
  m_lastLevel=g.m_level;m_phase=Phase::Playing;m_played=true;
 }
 
@@ -192,7 +193,7 @@ void Match::handleControl(const Packet& p){
    if(version!=ProtocolVersion){wire::Writer w;w.u8(Refuse).str("The host plays version "+std::to_string(ProtocolVersion)+" of multiplayer; update the game");send(p.from,Control,w,true);return;}
    int slot=slotOf(p.from);
    if(slot<0){slot=freeSlot(hint);if(slot<0){wire::Writer w;w.u8(Refuse).str("The game is full");send(p.from,Control,w,true);return;}
-    m_slots[size_t(slot)]=Slot{};m_slots[size_t(slot)].used=true;m_slots[size_t(slot)].peer=p.from;}
+    m_game.m_guestAir.erase(slot);m_slots[size_t(slot)]=Slot{};m_slots[size_t(slot)].used=true;m_slots[size_t(slot)].peer=p.from;}
    auto& s=m_slots[size_t(slot)];s.name=name.empty()?"Player "+std::to_string(slot+1):name;s.character=std::clamp(character,0,3);
    if(!playing){s.ready=false;s.spawned=false;}
    wire::Writer w;w.u8(Welcome).u8(unsigned(slot)).u8(unsigned(m_mode)).u16(unsigned(m_fragLimit)).u16(unsigned(std::lround(m_timeLimit))).u8(m_friendlyFire?1:0).u8(unsigned(m_maxPlayers))
@@ -284,7 +285,7 @@ void Match::update(const InputState&,float dt){
  // The lobby passed on: deathmatch carries on under the new host, co-op ends with its host.
  if(const PeerId h=m_session->hostId();!h.empty()&&h!=m_hostId){
   if(m_mode==Mode::Coop){end("The host left the game. Co-op ends with them.");return;}
-  m_hostId=h;
+  m_hostId=h;m_claimLevel=-1;
   if(m_session->isHost()){if(m_phase==Phase::Playing)becomeHost();else{end("The host left before the game began");return;}}
   else{m_haveOffset=false;m_haveSnapshot=false;for(auto& s:m_slots)s.history.clear();guestHello();}
  }

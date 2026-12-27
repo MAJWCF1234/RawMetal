@@ -34,7 +34,9 @@ enum Message:std::uint8_t{
  Death=23,       // host -> all: u8 victim, u8 killer (255 the world), u8 weapon, u8 respawn (ds)
  Respawn=24,     // host -> all: u8 slot, u8 life, u8 level, f32 x y z, u16 yaw
  Correct=25,     // host -> guest: u8 life, u8 level, f32 x y z (a move the host would not take)
- PickupTaken=26, // either way: u8 level, u16 index
+ PickupTaken=26, // host -> others: u8 level, u16 index
+ PickupClaim=63, // guest -> host: u8 round, life, level, u16 index, u8 may store first aid
+ PickupResult=64,// host -> claimant: same through index, f32 result (-1 refused, 0 taken, >0 health after healing)
  DoorUse=27,     // guest -> host: u8 level, u16 index, u8 opening
  Travel=28,      // host -> all (co-op): u8 level, f32 x y z, u16 angle, u8 map it left, u8 follow (the host went somewhere new;
                  //   with follow on, the host also places the guests who were on the map it left beside it)
@@ -45,7 +47,8 @@ enum Message:std::uint8_t{
  ScriptFx=34,    // host -> all (co-op): u8 action type, u32 id, i32 value, u16 sound, f32 amount, str text (a script's
                  //   sound, shake, caption, release, ending; or an item for the guest it is sent to)
  PickupBack=36,   // host -> all: u8 level, u16 index (a taken pickup is lying there again)
- StateSync=35,   // host -> all (co-op): u8 full, u16 count {u32 id, i32 value}, u8 count {u32 objective, u8 status},
+ StateSync=35,   // host -> all (co-op): u8 flags (1 full, 2 goals), u16 count {u32 id, i32 value},
+                 //   if goals: u32 count {u32 objective, u8 status} in announcement order, replacing the whole list,
                  //   u16 count {u32 property, i32 value}; full replaces, otherwise only what changed
  ChatSay=50,     // guest -> host: str text (MatchChat.cpp: the host cleans it, rate-limits it and relays it)
  ChatRelay=51,    // host -> all: u8 slot, str name, str text (a chat line everyone shows, the sender too)

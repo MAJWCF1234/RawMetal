@@ -118,7 +118,7 @@ void Match::hostFrame(float dt){
  // Members who left: their slot frees.
  const auto members=m_session->members();
  for(int i=0;i<MaxSlots;++i){auto& s=m_slots[size_t(i)];if(!s.used||i==m_selfSlot||s.bot)continue;
-  if(std::find(members.begin(),members.end(),s.peer)==members.end()){m_notice=s.name+" left";m_noticeTime=3;s=Slot{};m_rosterDirty=true;}}
+  if(std::find(members.begin(),members.end(),s.peer)==members.end()){m_notice=s.name+" left";m_noticeTime=3;m_game.m_guestAir.erase(i);s=Slot{};m_rosterDirty=true;}}
  // The host's own state, as the guests' come in: into the history the shots are rewound through.
  auto& me=m_slots[size_t(m_selfSlot)];
  if(me.alive&&g.dead()){if(g.crewFall(m_selfSlot))me.health=g.m_player.health=Game::CrewHurtHealth;else registerDeath(m_selfSlot,-1,0);}
@@ -687,14 +687,22 @@ void Match::sendDoors(){
   for(int i:to)send(m_slots[size_t(i)].peer,State,w,false);
  }
 }
-// Pickups that went this frame, sent on (the host to everyone, a guest to the host), and, from the host, those that are back.
+// Wait for one reliable reply before spending another inventory slot.
+void Match::requestPickup(int level,int index){
+ if(m_host||m_phase!=Phase::Playing||m_claimLevel>=0||level<0||level>255||index<0||index>65535)return;
+ const bool store=m_game.m_player.health>=100&&m_game.m_medkits<5&&!m_game.crewRule();
+ wire::Writer w;w.u8(PickupClaim).u8(unsigned(m_round)).u8(m_lifeLocal).u8(unsigned(level)).u16(unsigned(index)).u8(store?1:0);
+ if(send(m_hostId,Events,w,true)){m_claimLevel=level;m_claimIndex=index;}
+}
+
+// The host announces local collections and restocks. Guest claims are resolved in handleEvent.
 // Every map's, loaded or not: the lists are never dropped, and a guest who walks there later must not find a box his friend had.
 void Match::trackPickups(){
  Game& g=m_game;m_pickupSeen.resize(size_t(g.chunkCount()));
  for(int level=0;level<g.chunkCount();++level){
   const auto& list=g.chunkPickups(level);auto& seen=m_pickupSeen[size_t(level)];
   if(seen.size()!=list.size()){seen.resize(list.size());for(size_t i=0;i<list.size();++i)seen[i]=list[i].active;continue;}
-  for(size_t i=0;i<list.size();++i){if(seen[i]&&!list[i].active){wire::Writer w;w.u8(PickupTaken).u8(unsigned(level)).u16(unsigned(i));broadcast(Events,w,true);}
+  for(size_t i=0;i<list.size();++i){if(m_host&&seen[i]&&!list[i].active){wire::Writer w;w.u8(PickupTaken).u8(unsigned(level)).u16(unsigned(i));broadcast(Events,w,true);}
    else if(m_host&&!seen[i]&&list[i].active){wire::Writer w;w.u8(PickupBack).u8(unsigned(level)).u16(unsigned(i));broadcast(Events,w,true);}
    seen[i]=list[i].active;}
  }
@@ -801,7 +809,7 @@ void Match::handleState(const Packet& p){
   m_timeLeft=left<0?-1.f:float(left)/10.f;
   // The round's end and start come as events; a snapshot only fills in one that is late (never one from a round gone by).
   if(round==m_round){if(over&&!m_over){m_over=true;if(m_restartIn<0)m_restartIn=RestartAfter;}}
-  else if(!over&&round==((m_round+1)&255)){m_round=round;m_over=false;m_winner.clear();m_restartIn=-1;}
+  else if(!over&&round==((m_round+1)&255)){m_claimLevel=-1;m_round=round;m_over=false;m_winner.clear();m_restartIn=-1;}
   for(int k=0;k<count;++k){const int slot=int(r.u8());NetPlayerState s;if(!readPlayerState(r,s,true)||slot>=MaxSlots||s.level>=g.chunkCount())break;
    const Vec2 o=origin(s.level);s.world.x+=o.x;s.world.y+=o.y;if(slot==m_selfSlot&&!(g.dead()&&!s.alive&&g.crewRule()))continue;   // (dead on a crew, our own body is one more thing to look at)
    auto& sl=m_slots[size_t(slot)];
@@ -868,12 +876,31 @@ void Match::handleEvent(const Packet& p){
   if(type==Shot){
    const int weapon=int(r.u8());const int level=int(r.u8());Point3 o;o.x=r.f32();o.y=r.f32();o.z=r.f32();const Point3 d=readVec(r,32767);const std::uint32_t seed=r.u32();const std::uint32_t view=r.u32();
    if(r.bad||level>=g.chunkCount())return;resolveShot(slot,weapon,level,o,d,float(view)/1000.f,seed);
-  }else if(type==PickupTaken){
-   const int level=int(r.u8());const int index=int(r.u16());
-   if(!r.bad&&level<g.chunkCount()){   // their health is kept here, so what they healed has to be too, or the next scratch takes it all back
-   const auto& list=level==g.m_level?g.m_pickups:g.m_chunks[size_t(level)].pickups;
-   if(size_t(index)<list.size()&&list[size_t(index)].active&&list[size_t(index)].kind==PickupKind::Health){auto& s=m_slots[size_t(slot)];if(s.alive&&s.health<100){give(slot,std::min(100.f,s.health+35));if(g.crewRule())g.crewMend(slot);}}}
-  if(!r.bad&&takePickup(level,index)){wire::Writer w;w.u8(PickupTaken).u8(unsigned(level)).u16(unsigned(index));broadcast(Events,w,true,slot);}
+  }else if(type==PickupClaim){
+   const unsigned round=r.u8(),life=r.u8();const int level=int(r.u8()),index=int(r.u16());const bool store=r.u8()!=0;
+   if(r.bad)return;
+   auto& s=m_slots[size_t(slot)];float result=-1.f;
+   if(round==std::uint8_t(m_round)&&life==s.life&&s.ready&&s.spawned&&s.alive&&s.haveState&&
+      level==s.latest.level&&g.chunkResident(level)){
+    const auto& list=g.chunkPickups(level);
+    if(size_t(index)<list.size()){
+     const auto& box=list[size_t(index)];
+     const Vec2 pos=Vec2{s.latest.world.x,s.latest.world.y}-origin(level);
+     const float z=box.z>-999?box.z:g.chunkWorld(level).floorHeight(box.pos.x,box.pos.y);
+     // The last movement sample can trail the hand by a few ticks.
+     if(box.active&&length(pos-box.pos)<=1.6f&&std::fabs(s.latest.world.z-z)<=1.75f){
+      if(box.kind!=PickupKind::Health)result=0;
+      else if(s.health<100){give(slot,std::min(100.f,s.health+35));result=s.health;if(g.crewRule())g.crewMend(slot);}
+      else if(store&&!g.crewRule())result=0;
+      if(result>=0){
+       takePickup(level,index);
+       wire::Writer w;w.u8(PickupTaken).u8(unsigned(level)).u16(unsigned(index));broadcast(Events,w,true,slot);
+      }
+     }
+    }
+   }
+   wire::Writer reply;reply.u8(PickupResult).u8(round).u8(life).u8(unsigned(level)).u16(unsigned(index)).f32(result);
+   send(p.from,Events,reply,true);
   }else if(type==DoorUse&&m_mode==Mode::Coop){
    const int level=int(r.u8());const int index=int(r.u16());const bool opening=r.u8()!=0;
    if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;World& w=level==g.m_level?g.m_world:g.m_chunks[size_t(level)].world;
@@ -925,6 +952,17 @@ void Match::handleEvent(const Packet& p){
  case Correct:{
   const std::uint8_t life=std::uint8_t(r.u8());const int level=int(r.u8());Point3 at;at.x=r.f32();at.y=r.f32();at.z=r.f32();if(r.bad||level>=g.chunkCount())return;
   const Vec2 o=origin(level);m_lifeLocal=life;teleportLocal(level,{at.x+o.x,at.y+o.y,at.z});break;}
+ case PickupResult:{
+  const unsigned round=r.u8(),life=r.u8();const int level=int(r.u8()),index=int(r.u16());const float result=r.f32();
+  if(r.bad||round!=std::uint8_t(m_round)||level!=m_claimLevel||index!=m_claimIndex)break;
+  m_claimLevel=-1;
+  if(!(result>=0&&result<=100)||level>=g.chunkCount())break;
+  auto& list=level==g.m_level?g.m_pickups:g.m_chunks[size_t(level)].pickups;
+  if(size_t(index)>=list.size())break;
+  auto& box=list[size_t(index)];
+  if(box.active&&life==m_lifeLocal&&!g.dead())g.collectPickup(box,result);
+  takePickup(level,index);
+  break;}
  case PickupTaken:{const int level=int(r.u8());const int index=int(r.u16());if(!r.bad)takePickup(level,index);break;}
  case PickupBack:{const int level=int(r.u8());const int index=int(r.u16());   // a taken pickup is lying there again
   if(!r.bad&&level>=0&&level<g.chunkCount()){auto& list=level==g.m_level?g.m_pickups:g.m_chunks[size_t(level)].pickups;
@@ -939,7 +977,7 @@ void Match::handleEvent(const Packet& p){
   (void)at;(void)angle;(void)left;(void)follow;
   break;}
  case RoundOver:{m_over=true;m_winner=r.str();m_restartIn=RestartAfter;break;}
- case RoundStart:{m_round=int(r.u8());m_over=false;m_winner.clear();m_feed.clear();m_restartIn=-1;
+ case RoundStart:{m_claimLevel=-1;m_round=int(r.u8());m_over=false;m_winner.clear();m_feed.clear();m_restartIn=-1;
   if(m_mode==Mode::Coop){const auto campaign=m_campaign;startWorld(campaign,m_mapLevel);}   // the run was lost: the host has started over, so do we
   break;}
  default:if(!handlePropEvent(-1,type,r)&&!handleWorldEvent(-1,type,r))handleCoopEvent(-1,type,r);break;   // props (MatchProps.cpp); script effects, the state store (MatchCoop.cpp)
