@@ -273,6 +273,21 @@ bool Game::testCampaignMaps(){
   {Game g;fresh(g,74);int gate=-1;for(size_t i=0;i<g.world().doors().size();++i)if(g.world().doors()[i].leaf==1)gate=int(i);
    check(gate>=0&&g.world().doors()[size_t(gate)].label=="GATE"&&g.world().doors()[size_t(gate)].requireState==stateId("medf_cage_open")&&g.doorLocked(g.world().doors()[size_t(gate)]),"Pharmacy: the drugs cage gate is a grille on the time lock");}
  }
+ // Restart through the actual pause confirmation. A partial circuit must
+ // neither grant the missing part nor lose switches already thrown.
+ {auto game=std::make_unique<Game>();auto& g=*game;g.setAsyncLoads(false);
+  g.startMainCampaign(187,2);
+  auto press=[&](bool InputState::*button){InputState input{};input.*button=true;g.update(input,.016f);g.update({},.016f);};
+  auto again=[&]{press(&InputState::escape);g.m_menuSelection=PauseRestart;press(&InputState::menuAccept);press(&InputState::menuAccept);};
+  g.setState(stateId("eng_keycard"));g.operateTerminal(0,0);again();
+  check(g.level()==187&&!g.paused()&&g.state("eng_keycard")&&g.state("eng_substation_1")&&
+        !g.state("eng_breaker_part")&&!g.state("eng_substation_2")&&!g.state("eng_substation_on")&&
+        !g.operateTerminal(2,0),"Engineering restart keeps partial progress without bypassing breaker 3");
+  g.setState(stateId("eng_breaker_part"));g.operateTerminal(1,0);g.operateTerminal(2,0);g.update({},.016f);again();
+  check(g.state("eng_breaker_part")&&g.state("eng_substation_3")&&g.state("eng_substation_on")&&
+        g.world().doors().size()>=2&&!g.doorLocked(g.world().doors()[0])&&!g.doorLocked(g.world().doors()[1]),
+        "Power Substation restart retains the keycard, repair and powered shutter");
+ }
  // Chapter 2's first beats, played on their clocks.
  {Game g;g.m_level=68;g.restart();g.m_player.pos={12.f,2.2f};g.m_player.z=g.world().floorHeight(12.f,2.2f);g.m_god=true;
   for(int i=0;i<60*20;++i)g.update({},1.f/60);

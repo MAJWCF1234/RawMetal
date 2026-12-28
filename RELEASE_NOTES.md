@@ -4,6 +4,11 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.8 - Keep the lights on (2026-12-28)
+
+- Returning to the Control Room with the foreman's keycard or to Meat Hall with the breaker part now updates your checkpoint.
+- Restarting in Engineering keeps the keycard, replacement part and any breakers you've thrown. A powered substation stays powered.
+
 ## v1.10.7 - Back in the fight (2026-12-27)
 
 - Restarting a room in Chapter 2 now gives you the starting flashlight, pistol and 45 rounds.

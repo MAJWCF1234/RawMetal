@@ -200,7 +200,12 @@ void Game::crossChunkBoundary(){
  for(auto&event:m_sounds)if(event.spatial||std::isfinite(event.z))event.position+=shift;
  m_activeLog=-1;m_logTime=0;m_pickupNoticeTime=0;
  reportMapHealthLoad();
- if((m_worldId==WorldId::Campaign&&next>previous)||m_worldId==WorldId::Custom)saveCheckpoint();
+ // The two Engineering fetch routes lead back to lower-numbered rooms.
+ // Save on the far side of the seam, once ownership and player position agree.
+ const bool returningWithPart=(previous==199&&state(stateId("eng_breaker_part")))||
+                              (previous==183&&state(stateId("eng_keycard")));
+ if(m_worldId==WorldId::Custom||(m_worldId==WorldId::Campaign&&
+    (next>previous||(returningWithPart&&!dead()))))saveCheckpoint();
 }
 void Game::loadLevel(int level,bool carry,bool reportHealth) {
     float health=m_player.health;auto pools=m_player.pools;

@@ -402,8 +402,19 @@ void Game::updatePauseMenu(const InputState& input){
   if(row==PauseRestart){
    const bool chapterTwo=!m_customCampaign&&m_worldId==WorldId::Campaign&&
     ((m_level>=FirstSealedChunk&&m_level<FirstChapter3Chunk)||(m_level>=EngineeringServiceChunk&&m_level<=EngineeringLastChunk));
+   // Restart rebuilds the room, but the key and replacement part came from
+   // other rooms. Retain only earned circuit progress, including partial work.
+   std::vector<StateValue> circuit;
+   if(chapterTwo&&m_level>=EngineeringServiceChunk){
+    for(auto id:{stateId("eng_keycard"),stateId("eng_breaker_part"),
+                 stateId("eng_substation_1"),stateId("eng_substation_2"),
+                 stateId("eng_substation_3"),stateId("eng_substation_on")}){
+     if(int value=state(id))circuit.push_back({id,value});
+    }
+   }
    restart();
    if(chapterTwo)beginAt(2);
+   for(const auto& item:circuit)setState(item.id,item.value);
    m_paused=false;m_menuPage=MenuPage::Pause;m_menuSelection=0;m_suppressFire=true;}
   // Returning to the title hands it the input that chose it: a key or click still held must not land on a title row.
   else {showTitleScreen();m_titlePrevious=input;}
