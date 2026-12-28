@@ -1,5 +1,6 @@
 #include "../game/GetUp.h"
 #include "Match.h"
+#include "EosSession.h"
 #include "MatchProtocol.h"
 #include "Wire.h"
 #include "../game/Game.h"
@@ -193,21 +194,37 @@ void Match::sendStateSync(bool full,const PeerId* to){
   diff(props,m_sentProps,outProps,[](std::uint32_t,int,int){return true;});
   if(outStates.empty()&&!sendGoals&&outProps.empty())return;
  }
- wire::Writer w;w.u8(StateSync).u8((full?1:0)|(sendGoals?2:0));
- w.u16(unsigned(std::min<size_t>(outStates.size(),65535)));for(size_t i=0;i<outStates.size()&&i<65535;++i)w.u32(outStates[i].first).u32(std::uint32_t(outStates[i].second));
- if(sendGoals){
-  w.u32(std::uint32_t(objectives.size()));
-  for(const auto& [id,status]:objectives)w.u32(id).u8(unsigned(status));
- }
- w.u16(unsigned(std::min<size_t>(outProps.size(),65535)));for(size_t i=0;i<outProps.size()&&i<65535;++i)w.u32(outProps[i].first).u32(std::uint32_t(outProps[i].second));
- if(to){send(*to,Events,w,true);m_coopBytes+=w.b.size();return;}
- broadcast(Events,w,true);m_coopBytes+=w.b.size();
+ // Events is reliable and ordered. Only the first packet may clear stale
+ // states or replace the objective list (at most 1024 saved goals). Follow
+ // with ordinary deltas so existing guests can read large snapshots too.
+ size_t si=0,pi=0;
+ bool first=true;
+ do{
+  const bool goals=first&&sendGoals;
+  const size_t overhead=6+(goals?4+5*objectives.size():0);
+  if(overhead>EosReliableMax)return;
+  const size_t capacity=(EosReliableMax-overhead)/8;
+  const size_t ns=std::min(capacity,outStates.size()-si);
+  const size_t np=std::min(capacity-ns,outProps.size()-pi);
+  wire::Writer w;w.u8(StateSync).u8((first&&full?1:0)|(goals?2:0));
+  auto writePairs=[&](const Values& values,size_t& at,size_t count){
+   w.u16(unsigned(count));
+   for(size_t i=0;i<count;++i){const auto& [id,v]=values[at++];w.u32(id).u32(std::uint32_t(v));}
+  };
+  writePairs(outStates,si,ns);
+  if(goals){
+   w.u32(std::uint32_t(objectives.size()));
+   for(const auto& [id,status]:objectives)w.u32(id).u8(unsigned(status));
+  }
+  writePairs(outProps,pi,np);
+  if(to)send(*to,Events,w,true);else broadcast(Events,w,true);
+  m_coopBytes+=w.b.size();
+  first=false;
+ }while(si<outStates.size()||pi<outProps.size());
+ if(to)return;
  // What the guests now have: everything sent; a clock held back keeps the value they last had.
  if(sendGoals)m_sentObjectives=std::move(objectives);
  if(full){m_sentStates=states;m_sentProps=props;return;}
- // Only the entries that fit on the wire were delivered.
- if(outStates.size()>65535)outStates.resize(65535);
- if(outProps.size()>65535)outProps.resize(65535);
  // A live zero (entity properties keep keys at 0) stays in sent; a missing key is gone.
  auto has=[](const Values& now,std::uint32_t id){
   auto it=std::lower_bound(now.begin(),now.end(),id,[](const auto& e,std::uint32_t k){return e.first<k;});

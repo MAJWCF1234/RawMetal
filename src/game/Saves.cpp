@@ -336,7 +336,19 @@ std::vector<SaveSection> Game::builtInSaveSections(){
  // Script and story state: every state flag (NPCs, grenades and drones keep theirs here too),
  // objectives and the one-shot events that have fired.
  add("script",true,[](Game& g,auto& a,int){
-  archiveList(a,g.m_states,[&](StateValue&v){a(v.id,v.value);if(v.id==0)throw std::runtime_error("invalid state id");},8192);
+  // An old full save can gain one derived flag on load. Keep the original wire
+  // limit and omit only that redundant value. decodeSave restores it every time.
+  auto stateList=[&](auto& values){
+   archiveList(a,values,[&](StateValue&v){a(v.id,v.value);if(v.id==0)throw std::runtime_error("invalid state id");},8192);
+  };
+  if constexpr(!std::decay_t<decltype(a)>::reading&&Chapter2Released){
+   if(g.m_states.size()==8193&&g.m_worldId==WorldId::Campaign&&
+      g.state(stateId("ere_great_door"))==1&&g.state(stateId("chapter2_open"))==1){
+    auto stored=g.m_states;
+    std::erase_if(stored,[](const StateValue& v){return v.id==stateId("chapter2_open");});
+    stateList(stored);
+   }else stateList(g.m_states);
+  }else stateList(g.m_states);
   // As the legacy reader does: states may arrive in any order (a store written before it was kept
   // sorted). Normalize once so indexed lookups work; only a repeated id is refused.
   if constexpr(std::decay_t<decltype(a)>::reading){

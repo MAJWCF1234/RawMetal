@@ -12,6 +12,7 @@
 //  - Voice: the COMMUNICATION settings go to the session whenever they change, the push-to-talk key every frame,
 //    and TEST MY MIC listens with its own MicMonitor while the page is open.
 #include "Game.h"
+#include "../world/CampaignExport.h"
 #include "../audio/MicMonitor.h"
 #include "../net/Match.h"
 #include <algorithm>
@@ -398,7 +399,12 @@ void Game::updatePauseMenu(const InputState& input){
  if(row==PauseRestart||row==PauseQuit){
   if(m_menuArmed!=row){m_menuArmed=row;return;}
   m_menuArmed=-1;
-  if(row==PauseRestart){restart();m_paused=false;m_menuPage=MenuPage::Pause;m_menuSelection=0;m_suppressFire=true;}
+  if(row==PauseRestart){
+   const bool chapterTwo=!m_customCampaign&&m_worldId==WorldId::Campaign&&
+    ((m_level>=FirstSealedChunk&&m_level<FirstChapter3Chunk)||(m_level>=EngineeringServiceChunk&&m_level<=EngineeringLastChunk));
+   restart();
+   if(chapterTwo)beginAt(2);
+   m_paused=false;m_menuPage=MenuPage::Pause;m_menuSelection=0;m_suppressFire=true;}
   // Returning to the title hands it the input that chose it: a key or click still held must not land on a title row.
   else {showTitleScreen();m_titlePrevious=input;}
  }

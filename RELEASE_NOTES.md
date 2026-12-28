@@ -4,6 +4,12 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.7 - Back in the fight (2026-12-27)
+
+- Restarting a room in Chapter 2 now gives you the starting flashlight, pistol and 45 rounds.
+- Fixed a rare case where an older save at the state limit could load successfully but refuse to save again.
+- Large co-op updates now travel in smaller messages so joining players can receive the full world state.
+
 ## v1.10.6 - Where you left off (2026-12-27)
 
 - Fixed a checkpoint that could remember you had used a control but forget what it did. Existing saves pick up the correction when you load them.
