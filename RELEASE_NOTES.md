@@ -4,6 +4,10 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.6 - Where you left off (2026-12-27)
+
+- Fixed a checkpoint that could remember you had used a control but forget what it did. Existing saves pick up the correction when you load them.
+
 ## v1.10.5 - Every breath counts (2026-12-27)
 
 - The crew can split up. Your lungs go with you. Water and bad air now follow each person across room boundaries, and joining a shift won't give you the last occupant's empty lungs.

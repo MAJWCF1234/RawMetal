@@ -2,6 +2,7 @@
 #include "Game.h"
 #include "ai/StateLookupHints.h"
 #include "../world/CustomCampaign.h"
+#include "../world/CampaignExport.h"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -59,6 +60,13 @@ const char* Game::questItemName(StateId id){
 void Game::seedScripts(){
  m_scriptEvents.clear();
  for(int chunk=0;chunk<chunkCount();++chunk)for(auto event:m_chunks[chunk].world.scriptEvents()){
+  // The Great Door checkpoint must include the release-dependent seal.
+  if constexpr(Chapter2Released){
+   if(m_worldId==WorldId::Campaign&&event.id==stateId("ere_great_door_opens")){
+    ScriptAction open{};open.type=ScriptAction::Type::SetState;open.id=stateId("chapter2_open");open.value=1;
+    event.actions.push_back(open);
+   }
+  }
   event.level=chunk;m_scriptEvents.push_back(std::move(event));
  }
  seedEntityProperties();

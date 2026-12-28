@@ -581,6 +581,12 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
    next.refitLegacySave(version);
   }
   next.m_loadedSaveVersion=version;
+  // Before Chapter 2 shipped the Great Door event could already be latched.
+  // Restore its new effect without replaying the event or writing a checkpoint.
+  if constexpr(Chapter2Released){
+   if(next.m_worldId==WorldId::Campaign&&next.state(stateId("ere_great_door"))==1)
+    next.setState(stateId("chapter2_open"),1);
+  }
   // Every load, as before the sections: a broken crate's old quartet of junk props becomes splinters.
   for(auto&chunk:next.m_chunks)migrateCrateDebris(chunk.clutter);
   for(int level=0;level<next.chunkCount();++level)next.restoreCrates(next.m_chunks[level].world,level);

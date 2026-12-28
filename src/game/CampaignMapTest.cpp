@@ -215,6 +215,37 @@ bool Game::testCampaignMaps(){
  {Game g;g.m_level=67;g.restart();g.ensureChunk(68);int i=int(g.world().doors().size())-1;g.useDoor(i);g.updateStreaming(.1f);check(!g.state(stateId("chapter2_open"))&&g.m_chunks[68].world.doors()[0].open==0&&!g.m_chunks[68].world.doors()[0].opening,"opening chunk 67's leaf alone never mirrors through the locked Chapter 2 seal");}
  {Game g;g.m_level=67;g.restart();g.m_god=true;g.ensureChunk(68);g.setState(stateId("ere_great_door"),1);for(int i=0;i<30;++i)g.update({},1.f/60);
   const bool open=g.state(stateId("chapter2_open"))==1;
+  auto restored=std::make_unique<Game>();
+  const auto seal=stateId("chapter2_open");
+  auto early=std::make_unique<Game>();early->m_level=67;early->restart();
+  check(restored->decodeSave(early->encodeSave())&&!restored->state(seal),"An earlier checkpoint keeps Research Intake locked");
+  // Recreate a pre-release save after the one-shot event but before its new effect.
+  g.setState(seal,0);
+  const bool loaded=restored->decodeSave(g.encodeSave());
+  check(loaded&&restored->state(seal)==int(Chapter2Released),"Restore a completed Great Door checkpoint without replaying the event");
+  g.setState(seal,open);
+  auto cross=[](Game& a){
+   a.m_player.pos={12,22};a.m_player.z=a.groundHeight(a.m_player.pos,-11.785f);
+   a.m_player.grounded=true;a.m_player.verticalVelocity=0;a.m_god=true;
+   InputState w{};w.forward=true;
+   for(int step:{1,-1}){
+    const int dest=step==1?68:67;
+    bool reached=false;
+    for(int i=0;i<850&&!reached;++i){
+     a.m_player.angle=step*kPi*.5f;
+     const int di=a.nearbyInteractionDoor();
+     w.use=di>=0&&!a.world().doors()[di].opening&&a.world().doors()[di].open<.1f&&i%10==0;
+     a.update(w,1.f/120);
+     reached=a.level()==dest&&(step==1?a.player().pos.y>1.4f:a.player().pos.y<22.6f);
+    }
+    if(!reached)return false;
+   }
+   return true;
+  };
+  if constexpr(Chapter2Released){
+   check(open&&cross(g),"Walk through the Great Door and back after the event");
+   check(loaded&&cross(*restored),"Walk through the Great Door and back after loading an old checkpoint");
+  }
   check(open==Chapter2Released,Chapter2Released?"Chapter 2 is released: the great door's opening sets chapter2_open":"Chapter 2 is not released: the great door's opening leaves chapter2_open unset");
   check(campaignChunkSealed(68)==!Chapter2Released&&campaignChunkSealed(109)==!Chapter2Released&&campaignChunkSealed(110)==!(Chapter2Released&&Chapter3Released)&&!campaignChunkSealed(67)&&!campaignChunkSealed(PrologueChunk),"the tools hide exactly the chapters that are not released");}
  // Chapter 2's late gates as the district owners left them (2026-11-11): the chapter's end sealed on
