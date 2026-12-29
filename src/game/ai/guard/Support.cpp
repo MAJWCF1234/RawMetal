@@ -1,3 +1,4 @@
+#include "Treatment.h"
 #include "../../Game.h"
 namespace retro {
 int guardTreatmentDuration(const ActorTrack&track){float duration=track.visual==ActorVisual::CleanupMedic?cleanupAnimationDuration(track.visual,6):0;return duration>0?std::max(1,int(std::round(duration*1000))):2400;}
@@ -10,12 +11,15 @@ void Game::guardSupportIntent(int level,size_t actor,const ActorTrack&track,Acto
  auto origin=chunkOffset(level);int target=-1;float priority=-1;
  if(get("support_used")<guardRoleProfile(track.ai.role).treatments&&!get("support_cooldown"))for(size_t i=0;i<m_friendlyActors.size();++i){
   const auto&patient=m_friendlyActors[i];const auto&t=patient.track();if(i==actor||npcIncapacitated(i)||!t.health||!chunkResident(patient.level)||!autonomousActor(t)||patient.pose.clip==4||state(t.deadState)||t.ai.squad!=track.ai.squad||npcFaction(t)!=npcFaction(track))continue;
-  int damage=state(t.damageState);auto position=patient.pose.position+chunkOffset(patient.level)-origin;float distance=length(position-pose.position);if(damage<t.health*.50f||distance>12||std::fabs(patient.pose.z-pose.z)>.3f)continue;
+  int damage=state(t.damageState);auto position=patient.pose.position+chunkOffset(patient.level)-origin;float distance=length(position-pose.position);if(!guardNeedsTreatment(t.health,damage)||distance>12||std::fabs(patient.pose.z-pose.z)>.3f)continue;
   if(state(friendlyKey(i,"guard_danger_ms"))||state(friendlyKey(i,"schedule"))==int(GuardSchedule::Recovery))continue;
   if(t.ai.mode==ActorAiMode::Guard&&(state(friendlyKey(i,"guard_under_fire"))||state(friendlyKey(i,"hit_source"))||guardGrenadeExposed(i)||(get("schedule")!=int(GuardSchedule::None)&&damage>state(friendlyKey(i,"guard_damage")))))continue;
   bool reserved=false;for(size_t other=0;other<m_friendlyActors.size();++other)if(other!=actor&&!npcIncapacitated(other)&&m_friendlyActors[other].track().ai.role==GuardSquadRole::Medic&&m_friendlyActors[other].pose.clip!=4&&state(friendlyKey(other,"support_target"))==int(i)+1)reserved=true;
   if(reserved||!friendlyRayClear({pose.position.x+origin.x,pose.position.y+origin.y,pose.z+track.scale*.85f},{position.x+origin.x,position.y+origin.y,patient.pose.z+t.scale*.85f}))continue;
-  float score=float(damage)/t.health-distance*.005f;if(int(i)+1==get("support_target"))score+=.2f;if(score>priority){target=int(i);priority=score;}
+  // Keep a safe rendezvous once accepted, even if another guard takes
+  // more damage. Reassign immediately if the patient becomes ineligible.
+  if(int(i)+1==get("support_target")){target=int(i);break;}
+  float score=float(damage)/t.health-distance*.005f;if(score>priority){target=int(i);priority=score;}
  }
  if(target<0){put("support_target",0);put("support_ms",0);return;}
  if(target+1!=get("support_target")){put("support_target",target+1);put("support_ms",0);}

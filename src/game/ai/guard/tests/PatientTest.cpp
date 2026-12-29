@@ -34,6 +34,11 @@ bool Game::testGuardPatient(){
   // separately and must not mask the moving patient's rendezvous decision.
   g.setState(g.friendlyKey(patient,"guard_damage"),45);
  };
+ {auto g=scene(false,[](auto&){});auto pair=ids(g);
+  g.setState(stateId("patient_damage"),36);g.setState(g.friendlyKey(pair[0],"guard_damage"),36);
+  for(int n=0;n<900&&!g.state(g.friendlyKey(pair[1],"support_used"));++n)tick(g,1);
+  check(g.state("patient_damage")==6&&g.state(g.friendlyKey(pair[1],"support_used"))==1,
+   "A 40 percent wound receives one physical thirty-point treatment before half health");}
  auto start=[&](Game&g,int rate){size_t patient=ids(g)[0];int frame=0;while(frame++<rate*5&&g.npcActors()[patient].pose.clip!=1)tick(g,1,rate);
   bool moving=g.npcActors()[patient].pose.clip==1&&g.state(g.friendlyKey(patient,"guard_confirmed"));wound(g);return moving;
  };

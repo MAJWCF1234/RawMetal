@@ -2,10 +2,35 @@
 #include "../../Game.h"
 #include "../Perception.h"
 #include "ScheduleTables.h"
+#include "Resolve.h"
 #include "../DecisionClock.h"
 #include <fstream>
 #include "../../../world/CustomCampaign.h"
 namespace retro {
+// Only a nearby guard who can see the same threat and has a weapon ready
+// can back a move. No extra timers or shared knowledge of an unseen player.
+static GuardResolve squadResolve(const GuardCtx& ctx,auto& squad,int damage){
+ const auto& game=ctx.game;const auto& track=ctx.track;const size_t actor=ctx.actor;
+ GuardResolve result;
+ result.wounded=track.health>0&&damage>=track.health*.4f;
+ const auto& self=squad[actor];
+ const auto role=track.ai.role;
+ for(size_t i=0;i<squad.size();++i){
+  auto& peer=squad[i];if(i==actor||peer.level!=self.level||lengthSq(peer.pose.position-self.pose.position)>144.f)continue;
+  const auto& t=peer.track();
+  if(t.ai.mode!=ActorAiMode::Guard||!t.ai.armed||t.ai.squad!=track.ai.squad||game.npcFaction(t)!=game.npcFaction(track)||game.npcIncapacitated(i)||game.npcHeld(i))continue;
+  GuardCtx other{ctx.game,i,peer.level,t,peer.pose};
+  auto read=[&](const char* key){return other.get(key);};
+  if(peer.pose.clip==4||(t.deadState&&game.state(t.deadState))||!read("guard_seen")||!read("guard_confirmed"))continue;
+  if(read("guard_under_fire")||read("weapon_reload")||read("weapon_reloading")||(read("weapon_saved")&&!read("weapon_rounds")))continue;
+  auto same=[&](const char* key){return read(key)==ctx.get(key);};
+  if(!same("guard_target_kind")||!same("guard_target_level")||!same("guard_target_index"))continue;
+  result.supported=true;
+  if(role==GuardSquadRole::Heavy||role==GuardSquadRole::Sharpshooter||
+     (role==GuardSquadRole::Default&&(t.ai.role==GuardSquadRole::Assault||(t.ai.role==role&&i<actor))))result.covering=true;
+ }
+ return result;
+}
 namespace {
 // A noise heard by a man at peace is a beat before it is anything: he stops,
 // and only then turns to it with his '?' up (a knock, a footfall, a bottle).
@@ -25,6 +50,8 @@ void Game::validateGuardState(size_t actor)const{
  if(get("guard_step")<0||get("guard_step")>=1000||get("guard_bearing")< -31416||get("guard_bearing")>31416)throw std::runtime_error("Invalid saved guard motion");
  if(get("guard_cover")<0||get("guard_cover")>1||get("guard_cover_wait")<0||get("guard_cover_wait")>1000||get("guard_cover_x")<0||get("guard_cover_x")>24000||get("guard_cover_y")<0||get("guard_cover_y")>24000||get("guard_cover_z")< -100000||get("guard_cover_z")>100000)throw std::runtime_error("Invalid saved guard repositioning");
  if(get("guard_cover")&&(get("guard_cover_x")<350||get("guard_cover_x")>23650||get("guard_cover_y")<350||get("guard_cover_y")>23650))throw std::runtime_error("Invalid saved guard cover goal");
+ if(get("cut_ms")<0||get("cut_ms")>3000||get("cut_wait")<0||get("cut_wait")>400||
+    (get("cut_ms")&&(get("cut_x")<350||get("cut_x")>23650||get("cut_y")<350||get("cut_y")>23650||get("cut_room")<1||get("cut_room")>chunkCount())))throw std::runtime_error("Invalid guard cutoff");
  if(get("guard_radio")<0||get("guard_radio")>2000||get("guard_call")<0||get("guard_call")>CallBody||get("guard_sting")<0||get("guard_sting")>1||get("guard_bang_ms")<0||get("guard_bang_ms")>1000)throw std::runtime_error("Invalid saved guard radio call");
  if(get("guard_confirmed")<0||get("guard_confirmed")>1||get("guard_seen")<0||get("guard_seen")>1||get("guard_under_fire")<0||get("guard_under_fire")>1500)throw std::runtime_error("Invalid saved guard threat memory");
  if(get("guard_heard")<0||get("guard_heard")>15||get("guard_hurt_amount")<0||get("guard_hurt_amount")>m_friendlyActors[actor].track().health||get("guard_enemy_dead")<0||get("guard_enemy_dead")>1)throw std::runtime_error("Invalid saved guard sensory conditions");
@@ -241,7 +268,8 @@ void Game::guardIntent(int level,size_t actor,const ActorTrack& track,ActorPose&
  }
  int damage=track.damageState?state(track.damageState):0;int freshDamage=std::clamp(damage-get("guard_damage"),0,std::max(0,track.health));put("guard_hurt_amount",freshDamage);put("guard_under_fire",std::max(0,get("guard_under_fire")-ms));
  if(damage>get("guard_damage")){
-  put("guard_under_fire",1500);auto attacker=guardAttacker(actor);
+  const int regroup=config.squad&&config.armed?squadResolve(ctx,m_friendlyActors,damage).regroupMs():1500;
+  put("guard_under_fire",regroup);auto attacker=guardAttacker(actor);
   // Fire from a squadmate or an ally of its own faction (a stray grenade, a
   // crossfire) is investigated, not answered; anyone else who hurts it is.
   if(attacker.valid()&&attacker.kind==ShotKind::Npc&&size_t(attacker.index)<m_friendlyActors.size()){const auto&other=m_friendlyActors[size_t(attacker.index)].track();auto faction=npcFaction(track);
@@ -259,6 +287,126 @@ void Game::guardIntent(int level,size_t actor,const ActorTrack& track,ActorPose&
  }
  const int oldMode=get("guard_mode"),oldRecognition=get("guard_recognition");
  int oldSeen=get("guard_seen");put("guard_damage",damage);put("hit_source",0);put("guard_recognition",recognition);put("guard_confirmed",confirmed);put("guard_seen",visible);
+ // Local contact is a movement order, separate from the interruptible alarm.
+ // The receiver gets a destination, never the spotter's firing solution.
+ auto clearCut=[](GuardCtx& owner){
+  for(auto key:{"cut_ms","cut_room","cut_from","cut_player","cut_x","cut_y"})owner.put(key,0);
+ };
+ const int order=get("cut_ms");
+ const bool assigned=order>0&&get("cut_room")==level+1;
+ if(order>0){
+  const bool cancel=!assigned||freshHit||get("guard_danger_ms")||get("weapon_reload")||
+    (visible&&(target.kind!=ShotKind::Player||target.index+1!=get("cut_player")||
+     lengthSq(target.position-pose.position)<9.f||
+     lengthSq(target.position-Vec2{get("cut_x")*.001f,get("cut_y")*.001f})<6.25f));
+  if(cancel||order<=ms)clearCut(ctx);else put("cut_ms",order-ms);
+  if(get("cut_ms")&&!visible&&(mode==GuardState::Patrol||mode==GuardState::Search)){
+   mode=GuardState::Investigate;
+   remember(Vec2{get("cut_x")*.001f,get("cut_y")*.001f}+globalOrigin,pose.z);
+  }
+ }
+ if(get("cut_wait"))put("cut_wait",std::max(0,get("cut_wait")-ms));
+ // A local shout on taking a hit points idle squadmates at the last
+ // witnessed shot. It grants neither sight nor radio confirmation.
+ if(freshDamage&&visible&&confirmed&&target.kind==ShotKind::Player&&config.squad&&config.armed){
+  for(size_t i=0;i<m_friendlyActors.size();++i){
+   auto& peer=m_friendlyActors[i];if(i==actor||peer.level!=level)continue;
+   const auto& t=peer.track();
+   if(t.ai.mode!=ActorAiMode::Guard||!t.ai.armed||t.ai.squad!=config.squad||npcFaction(t)!=npcFaction(track)||
+      !autonomousActor(t)||npcHeld(i)||npcIncapacitated(i)||peer.pose.clip==4||(t.deadState&&state(t.deadState))||
+      (t.ai.enableState&&!state(t.ai.enableState))||lengthSq(peer.pose.position-pose.position)>144.f)continue;
+   auto other=makeGuardCtx(i,level,t,peer.pose);
+   if(other.get("guard_mode")!=int(GuardState::Patrol)||other.get("guard_danger_ms")||other.get("support_target")||
+      other.get("guard_locker")||!hearingRayClear(observer,eye,peer.pose.position+shift,peer.pose.z+t.scale*.85f))continue;
+   other.put("guard_x",get("guard_x"));other.put("guard_y",get("guard_y"));other.put("guard_z",get("guard_z"));
+   other.put("guard_memory",1);other.put("guard_mode",int(GuardState::Investigate));other.put("guard_ear_ms",0);
+   other.put("guard_travel",0);other.put("guard_search",0);other.put("plan_ready",0);other.put("sense_ready",0);
+  }
+ }
+ auto signalCutoff=[&](){
+  if(!visible||!confirmed||mode!=GuardState::Alert||!config.squad||!config.armed||
+     target.kind!=ShotKind::Player||get("cut_ms")||get("cut_wait"))return;
+  const auto* player=playerById(target.index);if(!player||player->level!=level)return;
+  const auto velocity=playerVelocity(*player);
+  const bool moving=lengthSq(velocity)>.25f;
+  const auto forward=normalized(moving?velocity:target.position-pose.position);
+  if(lengthSq(forward)<.5f)return;
+  // Prefer an exit in the observed direction. Stop short of the leaf.
+  Vec2 post=target.position+forward*3.5f;float bestDoor=1e9f;
+  const auto& world=chunkWorld(level);
+  for(const auto& door:world.doors()){
+   const Vec2 delta=door.centre()-target.position;const float along=dot(delta,forward);
+   if(along<1.4f||along>9.f||door.maxOpen<.5f||doorLocked(door))continue;
+   const float side=length(delta-forward*along);
+   if(side>2.5f||along+side*2>=bestDoor)continue;
+   const Vec2 inner=door.centre()-normalized(delta)*.9f;
+   if(std::fabs(world.floorHeight(inner.x,inner.y)-target.feet)>1.f)continue;
+   bestDoor=along+side*2;post=inner;
+  }
+  // A stationary shooter has no predicted route. Cover the contact from
+  // the side, but don't send a runner for an idle player in an open room.
+  const bool support=!moving&&bestDoor==1e9f;
+  if(support&&!get("guard_under_fire")&&!(audible&ai::SoundWeapon))return;
+  put("cut_wait",400);
+  // Each candidate covers the same lane. A blocked leaf or a long run
+  // can be covered from the side instead of crossing the player's path.
+  const Vec2 side{-forward.y,forward.x};
+  const Vec2 staging=post-forward*1.5f;
+  const Vec2 left=target.position+side*4.f,right=target.position-side*4.f;
+  const Vec2 options[]={support?left:post,support?right:staging+side*3.f,
+    support?left-forward*2.f:staging-side*3.f,support?right-forward*2.f:left,
+    support?right+forward*2.f:right};
+  Vec2 chosen{};
+  size_t runner=m_friendlyActors.size();float best=1e9f;bool probedGraph=false;
+  for(size_t i=0;i<m_friendlyActors.size();++i){
+   auto& peer=m_friendlyActors[i];if(i==actor||peer.level!=level)continue;
+   const auto& t=peer.track();
+   if(t.ai.mode!=ActorAiMode::Guard||!t.ai.armed||t.ai.role==GuardSquadRole::Medic||!autonomousActor(t)||t.ai.squad!=config.squad||
+      npcFaction(t)!=npcFaction(track)||npcHeld(i)||npcIncapacitated(i)||peer.pose.clip==4||(t.deadState&&state(t.deadState)))continue;
+   auto other=makeGuardCtx(i,level,t,peer.pose);
+   if(other.get("cut_ms")&&other.get("cut_room")==level+1){
+    if(other.get("cut_from")!=int(actor)+1)return; // another caller already owns the move
+    // A strafe is not a new route. Give the runner 1.2 seconds to commit.
+    if(other.get("cut_ms")>1800)return;
+    if(other.get("cut_player")==target.index+1)
+     for(auto at:options)if(lengthSq(at-Vec2{other.get("cut_x")*.001f,other.get("cut_y")*.001f})<1.f)return;
+    clearCut(other); // the player visibly changed course
+   }
+   if((t.ai.enableState&&!state(t.ai.enableState))||other.get("guard_under_fire")||other.get("guard_danger_ms")||other.get("weapon_reload")||other.get("weapon_reloading")||
+      other.get("support_target")||other.get("schedule")==int(GuardSchedule::Patient)||other.get("evac_level")||other.get("guard_locker")||
+      (t.health>0&&state(t.damageState)>=t.health*.65f)||lengthSq(peer.pose.position-pose.position)>144.f)continue;
+   if(other.get("guard_seen")&&(other.get("guard_target_kind")!=int(ShotKind::Player)||other.get("guard_target_index")!=target.index+1))continue;
+   if(other.get("weapon_saved")&&!other.get("weapon_rounds"))continue;
+   if(std::fabs(peer.pose.z-target.feet)>1.f)continue;
+   for(auto at:options){
+    if(at.x<.35f||at.y<.35f||at.x>23.65f||at.y>23.65f)continue;
+    const Vec2 travel=at-peer.pose.position;
+    const float distance=length(travel);
+    // Budget for turning and braking inside the three-second order.
+    if(distance<.4f||distance>t.ai.speed*2.65f||lengthSq(at-target.position)<9.f)continue;
+    const auto closest=peer.pose.position+travel*std::clamp(dot(target.position-peer.pose.position,travel)/lengthSq(travel),0.f,1.f);
+    if(lengthSq(closest-target.position)<2.75f*2.75f)continue;
+    const float score=distance/t.ai.speed+(guardRoleProfile(t.ai.role).flanks?0.f:.6f)+(support?0.f:length(at-post)*.8f);
+    if(score>=best||guardPositionReserved(i,at,target.feet))continue;
+    float feet=peer.pose.z;
+    if(!friendlyWalkSegment(level,peer.pose.position,peer.pose.z,at,t.scale,&feet)||std::fabs(feet-target.feet)>1.f){
+     if(probedGraph||m_npcNavBudget<=0)continue;
+     probedGraph=true;--m_npcNavBudget;
+     auto hop=guardGraphWaypoint(level,peer.pose.position,peer.pose.z,at,target.feet,t.scale);
+     // Graph returns the original goal when no path exists.
+     if(lengthSq(hop-at)<.0001f||lengthSq(hop-peer.pose.position)<.01f||
+        length(hop-peer.pose.position)+length(at-hop)>t.ai.speed*2.65f)continue;
+    }
+    runner=i;best=score;chosen=at;
+   }
+  }
+  if(runner==m_friendlyActors.size())return;
+  auto& peer=m_friendlyActors[runner];auto other=makeGuardCtx(runner,level,peer.track(),peer.pose);
+  other.put("cut_from",int(actor)+1);other.put("cut_room",level+1);other.put("cut_player",target.index+1);
+  other.put("cut_x",int(std::round(chosen.x*1000)));other.put("cut_y",int(std::round(chosen.y*1000)));
+  other.put("cut_ms",3000);other.put("plan_ready",0);
+ };
+ signalCutoff();
  // Senses update independently of task ownership. Only the shared executor
  // below may select movement or advance role work for this actor/frame.
  put("guard_mode",int(mode));if(mode!=GuardState::Patrol&&get("guard_ear_ms"))put("guard_ear_ms",0);
@@ -319,14 +467,28 @@ void Game::guardBaseIntent(int level,size_t actor,const ActorTrack&track,ActorPo
    // remembered location; fresh visibility still belongs to guardThreat.
    face(remembered);guardReposition(level,actor,track,pose,{remembered.x,remembered.y,rememberedZ+selected.height*.6f},ms,goal,goalZ,wantsMove);
   }
+  else if(get("cut_ms")>0&&get("cut_room")==level+1&&config.armed&&!get("guard_locker")){
+   goal={get("cut_x")*.001f,get("cut_y")*.001f};goalZ=pose.z;
+   wantsMove=lengthSq(goal-pose.position)>.35f*.35f;
+   if(visible)face(remembered);
+  }
   else if(mode==GuardState::Alert&&config.armed){const auto profile=guardRoleProfile(config.role);float stop=config.role==GuardSquadRole::Rusher?1.1f:config.attackRange*profile.advanceFraction;
    // Corridors pull the hold-up closer; open floors keep the authored standoff.
    Vec2 towardMem=distance>.001f?normalized(remembered-pose.position):Vec2{std::sin(pose.yaw),std::cos(pose.yaw)};
    Vec2 side{-towardMem.y,towardMem.x};float room=get("plan_room")*.0001f;
    if(!m_aiDecisionScheduling||get("plan_due")||!get("room_ready")){room=std::max(guardLateralClearance(level,actor,pose,side),guardLateralClearance(level,actor,pose,side*(-1.f)));put("plan_room",int(std::round(room*10000)));put("room_ready",1);}
    if(room<.85f)stop=std::min(stop,1.35f);else if(room>2.2f)stop=std::max(stop,config.attackRange*std::min(1.f,profile.advanceFraction+.12f));
+   if(config.squad&&visible&&selected.valid()){
+    const auto resolve=squadResolve(ctx,m_friendlyActors,damage);
+    stop=resolve.holdDistance(config.role,config.attackRange,stop);
+    if(config.role==GuardSquadRole::Medic&&get("support_used")<guardRoleProfile(config.role).treatments)
+     stop=std::max(stop,config.attackRange*.95f);
+   }
    wantsMove=std::hypot(distance,pose.z-goalZ)>stop;face(remembered);
-   if(visible&&profile.minimumDistance>0&&distance<profile.minimumDistance){auto away=normalized(pose.position-remembered);goal=pose.position+away*(profile.minimumDistance-distance+.35f);goalZ=pose.z;wantsMove=true;put("guard_cover",0);put("guard_cover_wait",0);}
+   float minimum=profile.minimumDistance;
+   if(config.squad&&config.role!=GuardSquadRole::Rusher&&selected.kind==ShotKind::Player)
+    minimum=std::max(minimum,std::min(config.role==GuardSquadRole::Medic?5.f:3.5f,config.attackRange*.6f));
+   if(visible&&minimum>0&&distance<minimum){auto away=normalized(pose.position-remembered);goal=pose.position+away*(minimum-distance+.35f);goalZ=pose.z;wantsMove=true;put("guard_cover",0);put("guard_cover_wait",0);}
    else if(visible&&!wantsMove){Point3 aim{target.position.x,target.position.y,target.feet+target.height*.6f};guardReposition(level,actor,track,pose,aim,ms,goal,goalZ,wantsMove);}
    else{put("guard_cover",0);put("guard_cover_wait",0);}
   }
@@ -350,7 +512,7 @@ void Game::guardBaseIntent(int level,size_t actor,const ActorTrack&track,ActorPo
   if(!wantsMove&&!defensiveIntent&&!(mode==GuardState::Alert&&config.armed))face(remembered);
   if(wantsMove&&!defensiveIntent&&friendlyChunkAt(remembered+globalOrigin,level)!=level)guardRoute(level,actor,remembered+globalOrigin,rememberedZ,ms,goal,goalZ);
   else{put("guard_route_next",0);put("guard_route_wait",0);}
-  Point3 suppressPoint;bool suppressing=!defensiveIntent&&guardSuppressionPoint(actor,suppressPoint);
+  Point3 suppressPoint;bool suppressing=!get("cut_ms")&&!defensiveIntent&&guardSuppressionPoint(actor,suppressPoint);
   if(suppressing){face({suppressPoint.x,suppressPoint.y});wantsMove=false;put("guard_route_next",0);put("guard_route_wait",0);}
   // Reloading and fresh incoming damage justify a short protected pause.
   // Permanent injury does not provide fresh knowledge of a hidden foe: let

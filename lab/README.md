@@ -27,6 +27,40 @@ python tools/dev/lab.py run --feature=brute,chimera-shot,chimera+chimera-shot   
 python tools/dev/lab.py run --feature=engine.doors                # an existing --each-test, in the lab build
 ```
 
+### Campaign playtesters
+
+Run a comparison from the repository root after building the lab.
+
+```powershell
+python tools/dev/lab.py run --feature=chapter-play-noob,chapter-play-pro,chapter-play-god --jobs=3
+python tools/dev/lab.py run --feature=chapter-play-1
+python tools/dev/lab.py run --feature=guard-training
+python tools/dev/lab.py run --feature=guard-contact
+python tools/dev/lab.py run --feature=intake-setup
+python tools/dev/lab.py run --feature=intake-noob,intake-pro,intake-god --jobs=3
+```
+
+Replace `chapter-play-` with `first-play-` for Chapter 1 from the Service Gallery. Chapter 2 starts at Research Intake. The three named bots use the same seed and reload every nine ordinary objective attempts. Their decisions change which objectives are reachable, so routes can diverge. They use the engine's 50 ms step without waiting for real time. A death or missing ending fails the run.
+
+| Profile | Behavior |
+|---|---|
+| Noob | Walks, reacts after 650 ms, aims less accurately and waits until health is low to use first aid. |
+| Pro | Sprints, reacts after 250 ms, checks firing lines, strafes with an accuracy penalty, favors loaded weapons and seeks nearby supplies. |
+| God | Normal health and ammunition. Reacts after 100 ms, tracks a visible target through strafes, returns fire on supply runs, seeks healing at 70 health and crouches after contact. Favors the shotgun inside 4 m and keeps it out to 5 m. |
+| Flow | Existing numbered and nearest routes. Normal health with automatic combat assistance. |
+
+All three named bots use weapon inputs, spend real ammunition and can die. They use a 120-degree horizontal view beyond one metre and turn to investigate hits. They still know the floor plan and read script state. These profiles are useful for comparing builds. They do not measure how easily a first-time player can figure out a puzzle. The save check decodes into a fresh game within the process.
+
+The `intake-*` tests vary route, aim and strafe timing across ten seeds by default. Set `RM_INTAKE_TRIALS` (1–100) and `RM_INTAKE_START` (first seed, default 1) to repeat a batch. Each bot tackles an Intake objective, then searches the room along the booths and corridors. The trial ends on death, four guard defeats, leaving the room, or 120 simulated seconds. An individual death is a measurement. The test passes if it collects the batch without combat assists. Read the `summary` and `trial` lines for outcomes. Median time uses clears only. The balance targets are roughly 60% deaths for Noob, 20% for Pro, and death-free clears around 50 seconds for God. These targets do not change enemy logic or force outcomes.
+
+`responding` marks the medic choosing a patient, and `treated` marks a spent treatment. The trial counts player health pickups, first-aid kits used and completed enemy treatments separately.
+
+Read the individual `*-play-*.txt` logs under the report's `jobs` directory. Look for deaths, blocked paths, abandoned interactions, room counts, assists, shots, reloads and elapsed time. A completed ending can coexist with a missed optional event. Run `guard-training` separately to check guard behavior independently of bot survival.
+
+For Noob, Pro and God, each `cutoff` line records the time, room, spotter, runner, destination and starting point. A `reached cutoff` line records the first time a runner gets within 0.35 m while the order is active. A redirect counts as a new order. Arrival alone does not establish that the player was stopped. A `full damage` line records the first time a guard in the current room is observed at its damage limit, regardless of who dealt the damage. Guards left behind may go unobserved.
+
+Run `guard-contact` and read `alarm-test.txt` for controlled checks of movement, squad isolation, locked exits, loss of sight, order expiry and save/load.
+
 Useful flags: `--fixtures=GLOB`, `--frames=N`, `--step=S`, `--out=DIR`
 (default `.build/lab-out`), `--software`, `--jobs=K` (a child process per tube),
 `--no-repeat`, `--reporter=none|NAME`, `--live`.

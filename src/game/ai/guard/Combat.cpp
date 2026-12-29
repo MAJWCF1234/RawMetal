@@ -272,7 +272,9 @@ void Game::updateGuardCombat(float dt){
   // Hauled out of a locker, the player gets the muzzle in their face and a
   // moment to answer it (run, hit him, or be shot) before he fires or swings:
   // the gun comes up at twice the pace and stays up through the hold.
-  const int hold=get("guard_hold_ms"),pace=hold>0?ms*6:ms*3;
+  const bool engaged=config.squad&&target.kind==ShotKind::Player&&get("guard_confirmed")&&
+     (get("guard_under_fire")||get("guard_radio")>=RadioCallMs||get("cut_ms")||(get("guard_heard")&ai::SoundWeapon));
+  const int hold=get("guard_hold_ms"),pace=hold>0?ms*6:engaged?ms*5:ms*3;
   int raised=hold>0||((fireAllowed||bashAllowed)&&(visible||suppress)&&(!reload||close)&&(npc.pose.clip!=1||repositioning))?1000:0;int current=get("weapon_raise");put("weapon_raise",current+std::clamp(raised-current,-pace,pace));
   if(hold>0){put("guard_hold_ms",std::max(0,hold-ms));put("weapon_aim",0);put("weapon_bash",0);if(action==GuardAction::Bash&&elapsed<300){cancelAction();action=GuardAction::None;}continue;}
   // At contact range a finite, interruptible weapon bash takes precedence.
@@ -295,8 +297,11 @@ void Game::updateGuardCombat(float dt){
   // Seeing the head is insufficient: the barrel and its full shot line must
   // clear cover and intervening bodies. Cancel an interrupted aim completely.
   bool ready=(visible||suppress)&&!reload&&!recovery&&(npc.pose.clip!=1||repositioning)&&weapon.raise>=.999f&&(suppress?hit.kind==ShotKind::Solid&&hit.distance>.15f:guardShotMatches(i,hit));
-  int aim=ready?std::min(config.aimMs,get("weapon_aim")+ms):0;put("weapon_aim",aim);
-  if(aim<config.aimMs)continue;
+  // Trained squads return fire faster in a firefight. Keep the full first
+  // sighting delay and require a continuous clear muzzle line on every tick.
+  const int aimTime=engaged?std::min(config.aimMs,std::max(300,config.aimMs*3/5)):config.aimMs;
+  int aim=ready?std::min(aimTime,get("weapon_aim")+ms):0;put("weapon_aim",aim);
+  if(aim<aimTime)continue;
   unsigned fireEvents=0;auto events=consumeGuardAction(GuardAction::Fire,0,fireEvents);phase(GuardAction::Fire,0,fireEvents);
   if(!(events&GuardActionStart))continue;
   put("weapon_aim",0);put("weapon_recovery",config.recoveryMs);put("weapon_flash",80);put("weapon_recoil",220);put("weapon_rounds",get("weapon_rounds")-1);

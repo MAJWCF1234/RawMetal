@@ -4,6 +4,13 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.9 - Watch each other's backs (2026-12-29)
+
+- When a guard spots you, a squadmate can move to cut off your escape before the radio call finishes. Break sight and change direction to shake them.
+- Guards keep more distance in a firefight. Wounded guards hesitate, and a teammate covering them gives them the confidence to move again.
+- Medics hang back and start helping sooner. A wounded guard can fall back for treatment while the rest of the squad covers them.
+- In Chapter 2's Research Intake, a hit on the team can bring the reserve out early. Look for a first aid kit near the entrance.
+
 ## v1.10.8 - Keep the lights on (2026-12-28)
 
 - Returning to the Control Room with the foreman's keycard or to Meat Hall with the breaker part now updates your checkpoint.

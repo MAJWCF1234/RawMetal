@@ -125,6 +125,41 @@ bool Game::testAlarm(){
   report<<"  yard: ALERT on frame "<<alert<<", the player first hit "<<hit<<" frames "<<(wait?"after it":"after the sprint")<<"\n";
   check(alert>=0&&men>0&&worst<=180&&hit>=0&&hit<=240,std::string("In the yard (map 58), ")+(wait?"standing in his sight":"after sprinting back out of reach at ALERT")+", every man with a clear line fires within 3 s of it (at worst "+ms(worst)+" ms) and the player is hit within 4 s ("+ms(hit)+" ms)");
  }
+ // A local cutoff must work before the radio alarm, with no invented sight.
+ {
+  auto g=scene({{{6.5f,6.5f},kPi*.5f,"pair"},{{11.5f,10.5f},0,"pair"},{{12.5f,9.5f},0,"other"},{{15.5f,10.5f},0,"pair"}},true);
+  g.m_player.pos=near;g.m_player.angle=0;g.m_god=true;
+  for(int n=0;n<100&&!get(g,0,"guard_confirmed");++n)tick(g,1);
+  check(!get(g,1,"cut_ms")&&!get(g,3,"cut_ms"),"Stationary target in an open room gives no fictitious exit");
+  InputState run{};run.forward=true;
+  for(int n=0;n<36&&!get(g,1,"cut_ms");++n)g.update(run,1.f/60);
+  const auto point=Vec2{get(g,1,"cut_x")*.001f,get(g,1,"cut_y")*.001f};
+  const auto start=g.npcActors()[1].pose.position;
+  report<<"cutoff at "<<point.x<<","<<point.y<<" player "<<g.player().pos.x<<" radio "<<get(g,0,"guard_radio")<<" ms\n";
+  check(get(g,1,"cut_ms")>0&&point.x>g.player().pos.x+1&&get(g,0,"guard_radio")<RadioCallMs&&!g.state("alarm_flag"),"Spotter sends the nearer teammate ahead of the moving player before the alarm");
+  check(!get(g,2,"cut_ms")&&!get(g,3,"cut_ms")&&!get(g,0,"cut_ms")&&!get(g,1,"guard_seen"),"One runner, no other squad, spotter stays and runner does not gain sight");
+  auto restored=std::make_unique<Game>(g.m_customCampaign);
+  check(restored->decodeSave(g.encodeSave())&&get(*restored,1,"cut_x")==get(g,1,"cut_x")&&get(*restored,1,"cut_ms")==get(g,1,"cut_ms"),"Saving during a cutoff preserves its destination and remaining time");
+  for(int n=0;n<25;++n)g.update(run,1.f/60);
+  check(std::abs(get(g,1,"cut_x")*.001f-point.x)<.01f&&get(g,1,"cut_ms")<2800,"Moving contact cannot continuously reset the runner's destination");
+  g.m_player.pos=hide;tick(g,28);
+  check(get(g,1,"cut_ms")>0&&std::fabs(get(g,1,"cut_x")*.001f-point.x)<.01f&&length(g.npcActors()[1].pose.position-point)<length(start-point)-.1f,"Runner physically closes on the signalled point without following a hidden turn");
+  tick(g,190);check(!get(g,1,"cut_ms"),"Cutoff expires after contact is lost");
+ }
+ // The watcher faces along the passage. An isolated door cannot be assigned.
+ for(bool locked:{false,true}){
+  auto base=scene({{{6.5f,6.5f},kPi*.5f,"exit"},{{13.1f,8.f},0,"exit"}},true);
+  auto campaign=std::make_shared<CustomCampaign>(*base.m_customCampaign);
+  auto map=std::make_shared<AuthoredMapData>(*campaign->maps[0]);
+  Door exit{6,7,14};exit.alongY=true;
+  if(locked)exit.requireState=stateId("exit_locked");
+  map->doors.push_back(exit);campaign->maps[0]=map;
+  Game g(campaign);g.m_player.pos=near;g.m_god=true;
+  for(int n=0;n<90&&!get(g,0,"guard_confirmed");++n)tick(g,1);
+  const bool ordered=get(g,1,"cut_ms")>0;
+  check(get(g,0,"guard_confirmed")&&(locked?!ordered:ordered&&std::abs(get(g,1,"cut_x")-13100)<10),
+   locked?"Locked exit is ignored":"Stationary player with an open escape route gets a guard on the near side of the exit");
+ }
  report<<checks-failed<<'/'<<checks<<" checks passed\n";return failed==0;
 }
 }

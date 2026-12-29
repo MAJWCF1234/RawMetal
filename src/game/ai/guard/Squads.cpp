@@ -1,3 +1,4 @@
+#include "Treatment.h"
 #include "../../Game.h"
 #include "../engineer/Drones.h"
 #include "Schedule.h"
@@ -34,7 +35,7 @@ int Game::guardCoveringPeer(size_t actor)const{
   bool reload=c.ai.armed&&guardTaskAllows(i,GuardTask::Reload)&&(get("weapon_reload")||get("weapon_reloading")||(running&&get("schedule_step")==2&&get("weapon_saved")&&!get("weapon_rounds")));
   bool retreat=moving&&schedule==GuardSchedule::Cover&&get("guard_cover_mode")==2&&get("guard_cover");
   bool treating=false;int patient=get("support_target")-1;
-  if(c.ai.role==GuardSquadRole::Medic&&schedule==GuardSchedule::Medic&&running&&(moving||guardTaskAllows(i,GuardTask::Treat))&&patient>=0&&size_t(patient)<m_friendlyActors.size()&&size_t(patient)!=i&&get("task_subject")==patient+1&&!get("support_cooldown")&&get("support_used")<guardRoleProfile(c.ai.role).treatments&&livingPeer(size_t(patient))){const auto&p=m_friendlyActors[size_t(patient)];treating=p.track().health>0&&state(p.track().damageState)>=p.track().health*.5f;}
+  if(c.ai.role==GuardSquadRole::Medic&&schedule==GuardSchedule::Medic&&running&&(moving||guardTaskAllows(i,GuardTask::Treat))&&patient>=0&&size_t(patient)<m_friendlyActors.size()&&size_t(patient)!=i&&get("task_subject")==patient+1&&!get("support_cooldown")&&get("support_used")<guardRoleProfile(c.ai.role).treatments&&livingPeer(size_t(patient))){const auto&p=m_friendlyActors[size_t(patient)];treating=guardNeedsTreatment(p.track().health,state(p.track().damageState));}
   bool deploying=c.ai.role==GuardSquadRole::Engineer&&guardTaskAllows(i,GuardTask::Deploy)&&get("drone_windup")>0&&get("drone_used")<EngineerDroneCapacity;
   bool repairing=c.ai.role==GuardSquadRole::Engineer&&guardTaskAllows(i,GuardTask::Repair)&&get("drone_busy")&&get("drone_repair_charge")>0&&get("drone_repair_target")>0&&get("drone_repair_target")==get("task_subject");
   bool padBusy=c.visual==ActorVisual::CleanupEngineer&&c.ai.role==GuardSquadRole::Engineer&&get("engineer_pad_stage")>0;

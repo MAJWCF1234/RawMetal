@@ -1,5 +1,5 @@
-// Chapter 2, played. One game, from the Research Intake's door to the last line of the ending, by somebody who only has a
-// player's keys: every lock is a lock, every switch gets a hand on it, D4's parts are picked up and carried. Whoever plays it
+// Chapter 2, played. One game, from the Research Intake's door to the last line of the ending, using a
+// player's keys for movement and interaction, with a selectable combat profile: every lock is a lock, every switch gets a hand on it, D4's parts are picked up and carried. Whoever plays it
 // goes to whatever can be reached next, nearest first, or in an order drawn from a seed, and some runs save and load on the way.
 // The room walk says each room can be crossed. It never noticed that you could be shut out of the ending. This does.
 #include "lab/ChapterRoutes.h"
@@ -64,12 +64,13 @@ std::string named(StateId id){auto it=names.find(id);return it==names.end()?std:
 void learnNames(){if(!names.empty())return;
  for(const auto& f:std::filesystem::directory_iterator(std::filesystem::path(__FILE__).parent_path()/"../../assets/campaigns/maps")){std::ifstream in(f.path());std::string line,word;while(std::getline(in,line)){line+='|';for(char c:line){if(std::isalnum(static_cast<unsigned char>(c))||c=='_'||c=='.'){word+=c;continue;}if(word.size()>3&&!std::isdigit(static_cast<unsigned char>(word[0])))names.try_emplace(stateId(word),word);word.clear();}}}}
 struct Watch {double& to;std::chrono::steady_clock::time_point from=std::chrono::steady_clock::now();~Watch(){to+=std::chrono::duration<double>(std::chrono::steady_clock::now()-from).count();}};
-constexpr float Tick=1/30.f;
+constexpr float Tick=.05f; // Maximum step accepted by Game::update.
 std::vector<int> roomsOf(int chapter){std::vector<int> all;if(chapter==1){for(int i=4;i<=67;++i)all.push_back(i);}else{for(int i=68;i<=109;++i)all.push_back(i);for(int i=180;i<=204;++i)all.push_back(i);}return all;}
+enum class Skill { Noob, Pro, God, Flow };
 class Player2 {   // the one at the keys
 public:
  std::unique_ptr<Game> g=std::make_unique<Game>();std::ofstream& o;std::mt19937 dice;bool shuffle=false,saves=false;
- std::vector<int> rooms;float seconds=0,metres=0;unsigned ticks=0;int fights=0,hops=0,done=0,loads=0,deaths=0,jumps=0,drops=0;std::set<std::string> gaveUp,outOfReach;std::set<StateId> stoodIn;std::map<int,std::vector<Door>> doorsSeen;struct Known {std::vector<Terminal> ts;std::vector<std::string> titles;std::vector<float> floors;std::vector<TimedSequence> clocks;};std::map<int,Known> known;   // a room out of earshot is unloaded: go by memory
+ std::vector<int> rooms;float seconds=0,metres=0;unsigned ticks=0;int fights=0,assists=0,done=0,loads=0,deaths=0,jumps=0,drops=0;std::set<std::string> gaveUp,outOfReach;std::set<StateId> stoodIn;std::map<int,std::vector<Door>> doorsSeen;struct Known {std::vector<Terminal> ts;std::vector<std::string> titles;std::vector<float> floors;std::vector<TimedSequence> clocks;};std::map<int,Known> known;   // a room out of earshot is unloaded: go by memory
  std::map<StateId,std::pair<int,int>> worked;std::set<std::pair<StateId,int>> said;std::set<int> been;
  std::string ending;double onScouts=0,onTicks=0,onReach=0;
  int chapter=2;Player2(std::ofstream& out,unsigned seed,bool save,int which):o(out),dice(seed),shuffle(seed!=0),saves(save),chapter(which){rooms=roomsOf(which);}
@@ -77,14 +78,191 @@ public:
  bool clearing(){for(const auto& d:g->world().doors())if(d.requireEnemiesClear)return true;return false;}
  int st(const char* s)const{return LabAccess::scriptState(*g,stateId(s));}
  Player& me(){return LabAccess::player(*g);}
+ Skill skill=Skill::Flow;
+ bool expert()const{return skill==Skill::Pro||skill==Skill::God;}
+ struct EndEncounter{};
+ bool intake=false;
+ int heals=0,guardHeals=0;
+ float strafePhase=0;
+ float lowHealth=100;
+ unsigned shots=0,punches=0;
+ std::map<size_t,int> orders;
+ std::set<size_t> reached,fullDamage;
+ std::map<size_t,int> treatments,patients;
+ void logOrders(){
+  const auto& people=LabAccess::friendlies(*g);
+  for(size_t i=0;i<people.size();++i){
+   if(people[i].level!=g->level()||people[i].track().ai.mode!=ActorAiMode::Guard)continue;
+   const auto& t=people[i].track();
+   const bool down=t.health>0&&t.damageState&&g->state(t.damageState)>=t.health;
+   if(down&&fullDamage.insert(i).second)
+    o<<"  full damage "<<n1(seconds,2)<<" s room "<<g->level()<<" guard "<<i<<'\n';
+   auto field=[&](const char* key){return LabAccess::actorField(*g,i,key);};
+   if(t.ai.role==GuardSquadRole::Medic){
+    const int used=field("support_used"),patient=field("support_target");
+    if(used>treatments[i])++guardHeals;
+    if(used>treatments[i])o<<"  treated "<<n1(seconds,2)<<" s room "<<g->level()<<" medic "<<i<<" patient "<<patients[i]-1<<'\n';
+    if(patient&&patient!=patients[i])o<<"  responding "<<n1(seconds,2)<<" s room "<<g->level()<<" medic "<<i<<" patient "<<patient-1<<'\n';
+    treatments[i]=used;patients[i]=patient;
+   }
+   const int remaining=field("cut_ms");
+   if(remaining>orders[i])reached.erase(i);
+   if(remaining>orders[i])o<<"  cutoff "<<n1(seconds,2)<<" s room "<<g->level()<<" guard "<<field("cut_from")-1<<" sends "<<i
+     <<" to "<<n1(field("cut_x")*.001f,2)<<","<<n1(field("cut_y")*.001f,2)<<" from "<<n1(people[i].pose.position.x,2)<<","<<n1(people[i].pose.position.y,2)<<'\n';
+   if(remaining>0&&!down&&field("cut_room")==g->level()+1&&
+      lengthSq(people[i].pose.position-Vec2{field("cut_x")*.001f,field("cut_y")*.001f})<=.35f*.35f&&reached.insert(i).second)
+    o<<"  reached cutoff "<<n1(seconds,2)<<" s room "<<g->level()<<" guard "<<i<<'\n';
+   orders[i]=remaining;
+  }
+ }
+ std::mt19937 aimDice{12345}; // misses should never redraw the route
+ struct Target {Vec2 d{};float height=0,range=1e6f;ShotKind kind=ShotKind::None;int index=-1;};
+ Target acquire(ShotKind lockKind=ShotKind::None,int lockId=-1){
+  Target best;
+  auto consider=[&](Vec2 at,float z,ShotKind kind,int index){
+   const Vec2 d=at-me().pos;const float r=length(d);
+   const bool lock=kind==lockKind&&index==lockId;
+   if(best.kind==lockKind&&best.index==lockId&&lockId>=0&&!lock)return;
+   if((!lock&&r>=best.range)||r>(skill==Skill::Noob?10.f:18.f))return;
+   // The bot must turn its camera to find a flanker. A hit prompts a
+   // physical scan, never a reference to the attacker's coordinates.
+   if(r>1.f&&dot(d,Vec2{std::cos(me().angle),std::sin(me().angle)})<r*.5f)return;
+   if(!g->soundRayClear(at,z,me().pos,me().z+me().eye))return;
+   const float height=z-me().z-me().eye;
+   if(expert()){
+    const float inv=1.f/std::max(.01f,std::hypot(r,height));
+    auto hit=LabAccess::trace(*g,{me().pos.x,me().pos.y,me().z+me().eye},{d.x*inv,d.y*inv,height*inv},r+2);
+    if(hit.kind!=kind||hit.index!=index)return;
+   }
+   best={d,height,r,kind,index};
+  };
+  const auto& enemies=LabAccess::enemies(*g);
+  for(size_t i=0;i<enemies.size();++i){
+   const auto& e=enemies[i];if(!e.alive||e.companion()||e.sleeping()||e.chase>=0)continue;
+   if(expert())consider(e.pos,e.bodyBottom()+.89f*(e.bodyTop()-e.bodyBottom()),ShotKind::Enemy,int(i));
+   consider(e.pos,(e.bodyBottom()+e.bodyTop())*.5f,ShotKind::Enemy,int(i));
+  }
+  const auto& people=LabAccess::friendlies(*g);
+  for(size_t i=0;i<people.size();++i)if(!LabAccess::npcDown(*g,i)&&LabAccess::npcHostile(*g,i)){
+   const auto& npc=people[i];
+   if(intake&&npc.level!=68)continue;
+   const Vec2 at=npc.pose.position+g->chunkOffset(LabAccess::npcMapNumber(*g,i))-g->chunkOffset(g->level());
+   if(expert())consider(at,npc.pose.z+npc.track().scale*.89f,ShotKind::Npc,int(i));
+   consider(at,npc.pose.z+npc.track().scale*.65f,ShotKind::Npc,int(i));
+  }
+  return best;
+ }
+ float nextFight=0,lastHit=-10,lastScan=-10,lastShot=-10;
+ bool seekingHealth=false;
+ int pickupsUsed=0;
+ void fight(){
+  if(skill==Skill::Flow||seconds<nextFight||g->holdingClutter()||g->dialogueView()||g->captured())return;
+  const bool novice=skill==Skill::Noob;
+  const bool elite=skill==Skill::God;
+  nextFight=seconds+(novice?.5f:.15f);
+  auto target=acquire();
+  if(target.range>20&&lastHit>lastScan&&seconds-lastHit<2.f){
+   lastScan=seconds;
+   const float turn=Tick*(elite?6.f:novice?2.8f:4.5f);
+   for(float yaw=0;yaw<5.3f&&target.range>20&&!g->dead();yaw+=turn){
+    me().angle+=turn;tick({});target=acquire();
+   }
+  }
+  if(target.range>20)return;
+  idle(novice?.65f:elite?.1f:.25f);
+  const float until=seconds+5;
+  float trigger=seconds;
+  int aimedAt=target.index;
+  ShotKind aimedKind=target.kind;
+  std::uniform_real_distribution<float> error(-1,1);
+  while(seconds<until&&!g->dead()&&!g->dialogueView()&&!g->captured()){
+   target=elite?acquire(aimedKind,aimedAt):acquire();if(target.range>20)break;
+   InputState input{};
+   WeaponId pick=WeaponId::Fists;
+   const auto current=g->activeFirearm();
+   // At close range, hold the shotgun through short strafes instead of
+   // restarting a weapon switch each time a target crosses three metres.
+   const float closeRange=elite?(current==WeaponId::Shotgun?5.f:4.f):3.f;
+   const auto first=!novice&&target.range<closeRange?WeaponId::Shotgun:WeaponId::Handgun;
+   const WeaponId choices[]={first,current,WeaponId::Handgun,WeaponId::Shotgun,WeaponId::MachinePistol};
+   if(!novice)for(auto id:choices)if(g->ownsWeapon(id)&&me().pool(id).loaded>0){pick=id;break;}
+   if(pick==WeaponId::Fists)for(auto id:choices)
+    if(g->ownsWeapon(id)&&me().pool(id).total>0){pick=id;break;}
+   if(pick==WeaponId::Fists&&target.range>1.6f)break;
+   // Crosshair travel and target recognition cost time even with a clear trace.
+   if(target.kind!=aimedKind||target.index!=aimedAt){
+    trigger=std::max(trigger,seconds+(elite?.12f:novice?.45f:.25f));
+    aimedKind=target.kind;aimedAt=target.index;
+   }
+   const float side=std::fmod(until-seconds+strafePhase,1.6f);
+   const bool strafing=!novice&&target.range>2.f&&(side<.38f||(side>.8f&&side<1.18f));
+   const float miss=novice?.055f:elite?.004f:strafing?.043f:.029f;
+   const float turn=std::remainder(std::atan2(target.d.y,target.d.x)-me().angle,6.2831853f);
+   const float limit=Tick*(elite?6.f:novice?2.8f:4.5f);
+   me().angle+=std::clamp(turn,-limit,limit)+miss*error(aimDice);
+   if(std::fabs(turn)>limit)trigger=std::max(trigger,seconds+Tick);
+   me().pitch=140.f*(std::atan2(target.height,target.range)+miss*error(aimDice));
+   const bool pressured=elite&&(me().health<70||seconds-lastHit<2.f);
+   if(!novice&&target.range<(target.kind==ShotKind::Enemy||pressured?3.5f:1.6f)&&pick!=WeaponId::Fists){
+    const Vec2 back=me().pos-normalized(target.d)*.65f;
+    if(std::fabs(g->world().floorHeight(back.x,back.y)-me().z)<.4f)input.back=true;
+   }
+   if(strafing){
+    input.left=side<.38f;input.right=side>.8f&&side<1.18f;
+   }
+   if(!g->weaponSwitchPhase()&&!g->reloadDuration()){
+    if(g->equippedWeapon()!=pick)input.weaponSlot=int(pick)+1;
+    else if(pick!=WeaponId::Fists&&!me().pool(pick).loaded)input.reload=true;
+    else if(seconds>=trigger){input.fire=true;trigger=seconds+(novice?.55f:elite?.2f:.3f);}
+   }
+   if(elite&&!seekingHealth&&me().health<=70&&!g->medkits()&&target.range>3.f&&resupply(true))break;
+   const unsigned fired=shots;
+   tick(input);
+   if(shots!=fired){
+    lastShot=seconds;
+    o<<"  shot "<<shots<<" at "<<n1(seconds,2)<<" s, weapon "<<int(pick)<<" target "<<int(target.kind)<<"/"<<target.index<<" at "<<n1(target.range)<<" m";
+    if(target.kind==ShotKind::Npc&&size_t(target.index)<LabAccess::friendlies(*g).size()){
+     const auto& t=LabAccess::friendlies(*g)[size_t(target.index)].track();
+     o<<" damage "<<g->state(t.damageState)<<"/"<<t.health;
+    }
+    o<<'\n';
+   }
+  }
+  nextFight=seconds+.5f;
+ }
+ void assist(){
+  // A clear ray is required even for guards behind an unopened door.
+  auto visible=[&](Vec2 at,float z){return lengthSq(at-me().pos)<=18.f*18.f&&g->soundRayClear(at,z,me().pos,me().z+me().eye);};
+  for(auto& e:LabAccess::enemies(*g))if(e.alive&&!e.companion()&&(!e.sleeping()||clearing())&&e.chase<0&&visible(e.pos,e.z+.55f)){
+   LabAccess::damageEnemy(*g,e,1e6f);++assists;}
+  if((ticks&3)==0){const auto& people=LabAccess::friendlies(*g);for(size_t i=0;i<people.size();++i)
+   if(!LabAccess::npcDown(*g,i)&&LabAccess::npcHostile(*g,i)
+      &&visible(people[i].pose.position+g->chunkOffset(LabAccess::npcMapNumber(*g,i))-g->chunkOffset(g->level()),
+                people[i].pose.z+people[i].track().scale*.85f)){
+    ++fights;LabAccess::killNpc(*g,i,me().pos);}}
+ }
  void tick(const InputState& keys){
-  // Nobody is here to test the fighting: what is awake and hostile dies the moment it turns up.
-  for(auto& e:LabAccess::enemies(*g))if(e.alive&&!e.companion()&&(!e.sleeping()||clearing())&&e.chase<0)LabAccess::damageEnemy(*g,e,1e6f);
-  if((ticks++&7)==0){const auto& people=LabAccess::friendlies(*g);for(size_t i=0;i<people.size();++i)if(LabAccess::npcMapNumber(*g,i)==g->level()&&!LabAccess::npcDown(*g,i)&&LabAccess::npcHostile(*g,i)){++fights;LabAccess::killNpc(*g,i,me().pos);}}
-  LabAccess::setGod(*g,true);me().health=100;InputState k=keys;if(g->captured())k.use=int(seconds*8)%2==0;{Watch w_{onTicks};g->update(k,Tick);}seconds+=Tick;been.insert(g->level());}
- void idle(float t){for(float s=0;s<t;s+=Tick)tick({});}
- // Waiting for something: longer steps, same clock.
- void wait(float t){for(float s=0;s<t;s+=.05f){LabAccess::setGod(*g,true);me().health=100;Watch w_{onTicks};g->update({},.05f);seconds+=.05f;}}
+  if(g->dead())return;
+  if(me().health<=(skill==Skill::Noob?35:65)&&g->medkits()>0&&!g->dialogueView()&&!g->captured()){
+   for(const auto& item:g->inventoryItems())if(item.key==2){const int kits=g->medkits();g->useItem(item);heals+=kits-g->medkits();o<<"  first aid in "<<g->level()<<", health "<<me().health<<'\n';break;}
+  }
+  if(skill==Skill::Flow)assist();
+  ++ticks;
+  InputState k=keys;if(g->captured())k.use=int(seconds*8)%2==0;
+  const auto weapon=g->activeFirearm();const int rounds=g->firearmPool().total;
+  const auto punch=g->punchAge();
+  const float beforeHP=me().health;
+  {Watch w_{onTicks};g->update(k,Tick);}seconds+=Tick;been.insert(g->level());
+  if(me().health<beforeHP)lastHit=seconds;
+  if(me().health>beforeHP){++pickupsUsed;o<<"  recovered "<<n1(seconds,2)<<" s health "<<me().health<<'\n';}
+  if(skill!=Skill::Flow)logOrders();
+  if(k.fire&&me().pool(weapon).total<rounds)++shots;
+  if(k.fire&&g->punchAge()<punch)++punches;
+  if(me().health<lowHealth){const float prev=lowHealth;lowHealth=me().health;if(int(prev/5)!=int(lowHealth/5))o<<"  health "<<lowHealth<<" in "<<g->level()<<" at "<<seconds<<" s\n";}
+  if(g->dead()){++deaths;o<<"  FAIL died in room "<<g->level()<<" at "<<seconds<<" s\n";}
+  if(intake&&(g->dead()||fullDamage.size()>=4||g->level()!=68||ticks>=2400))throw EndEncounter{};
+ }
+ void idle(float t){for(int i=0;i<int(std::ceil(t/Tick-.0001f))&&!g->dead();++i)tick({});}
  Vec2 globalOf(int room,Vec2 at)const{return at+g->chunkOffset(room);}
  // ---- the floor plan ----
  static inline std::map<int,RoomPlan> plans;std::map<int,std::set<Key>> bad;   // squares that turned out not to be a good idea
@@ -102,11 +280,26 @@ public:
  // Everywhere the legs can get to from here, a room at a time, with what is locked shut.
  Flood ground(int room,int start){const RoomPlan& r=plan(room);const auto shut=locks(room);std::vector<char> no(r.nodes.size(),0);
   for(size_t d=0;d<shut.size();++d)if(shut[d]){const Door& door=r.doors[d];for(size_t i=0;i<r.nodes.size();++i){const Step& s=r.nodes[i].here;const float across=door.alongY?s.at.x-door.y:s.at.y-door.y,along=door.alongY?s.at.y:s.at.x;if(std::fabs(across)<.36f&&along>door.left-.2f&&along<door.right+.2f&&std::fabs(s.z-door.z-r.floor)<2.2f)no[i]=1;}}
+  // A powered hazard can become passable after operating its controls.
+  std::vector<float> risk;
+  if(skill!=Skill::Noob)for(const auto& h:LabAccess::chunkWorld(*g,room).hazards()){
+   if(h.damagePerSecond<20||h.period>0||!g->hazardActive(h)||!h.enabledFlag)continue;
+   if(risk.empty())risk.resize(r.nodes.size());
+   for(size_t i=0;i<r.nodes.size();++i){const Step& s=r.nodes[i].here;
+    if(s.z<h.top&&s.z+1.5f>h.bottom&&s.at.x>h.x1-.2f&&s.at.x<h.x2+.2f&&s.at.y>h.y1-.2f&&s.at.y<h.y2+.2f)risk[i]=std::max(risk[i],h.damagePerSecond);}
+  }
+  // Prefer a detour, but a moving press may be the only path to its isolator.
+  for(const auto& c:LabAccess::chunkWorld(*g,room).compactors()){
+   if(c.stopState&&LabAccess::scriptState(*g,c.stopState))continue;
+   if(risk.empty())risk.resize(r.nodes.size());
+   for(size_t i=0;i<r.nodes.size();++i){const Step& s=r.nodes[i].here;
+    if(s.z>=c.bed-.4f&&s.z<c.raised&&s.at.x>c.x1-.35f&&s.at.x<c.x2+.35f&&s.at.y>c.y1-.35f&&s.at.y<c.y2+.35f)risk[i]+=80;}
+  }
   if(const auto it=bad.find(room);it!=bad.end())for(const Key& k:it->second)if(const auto n=r.index.find(k);n!=r.index.end())no[size_t(n->second)]=1;
   Flood f;std::vector<float> cost(r.nodes.size(),1e9f);using Next=std::tuple<float,int,int,Step>;const auto later=[](const Next& a,const Next& b){return std::get<0>(a)>std::get<0>(b);};std::priority_queue<Next,std::vector<Next>,decltype(later)> next(later);
   cost[size_t(start)]=0;next.push({0.f,start,start,r.nodes[size_t(start)].here});std::vector<char> seen(r.nodes.size(),0);
   while(!next.empty()){const auto [spent,at,parent,step]=next.top();next.pop();if(seen[size_t(at)])continue;seen[size_t(at)]=1;f.seen.try_emplace(r.nodes[size_t(at)].key,r.nodes[size_t(parent)].key,step);
-   for(const auto& e:r.nodes[size_t(at)].edges){if(no[size_t(e.to)]||seen[size_t(e.to)])continue;const float all=spent+e.cost;if(all>=cost[size_t(e.to)])continue;cost[size_t(e.to)]=all;Step s=r.nodes[size_t(e.to)].here;s.low=e.low;next.push({all,e.to,at,s});}}
+   for(const auto& e:r.nodes[size_t(at)].edges){if(no[size_t(e.to)]||seen[size_t(e.to)])continue;const float all=spent+e.cost+(risk.empty()?0.f:risk[size_t(e.to)]);if(all>=cost[size_t(e.to)])continue;cost[size_t(e.to)]=all;Step s=r.nodes[size_t(e.to)].here;s.low=e.low;next.push({all,e.to,at,s});}}
   return f;}
  int nodeAt(int room,Vec2 at,float z){const RoomPlan& r=plan(room);int best=-1;float near_=1.3f;for(size_t i=0;i<r.nodes.size();++i){const Step& s=r.nodes[i].here;const float d=length(s.at-at)+std::fabs(s.z-z)*.7f;if(d<near_&&std::fabs(s.z-z)<1.1f)near_=d,best=int(i);}return best;}
  struct Reach {std::map<int,std::map<Key,std::pair<Key,Step>>> at;std::map<std::pair<int,Key>,std::tuple<int,Key,Way>> from;};
@@ -124,16 +317,45 @@ public:
   std::reverse(all.begin(),all.end());return all;}
  // ---- legs ----
  bool walk(std::vector<Spot> steps,std::string* where=nullptr){
-  size_t at=0;float stuck=0,press=0;int pushes=0;Vec2 before=globalOf(g->level(),me().pos);const float most=seconds+float(steps.size())*.45f+20;
-  while(at<steps.size()){
+  size_t clearUntil=0;
+  size_t at=0;float stuck=0,press=0;int pushes=0;Vec2 before=globalOf(g->level(),me().pos);float most=seconds+float(steps.size())*.45f+20;
+  while(at<steps.size()){if(g->dead())return false;
+   const float beforeFight=seconds;fight();if(g->dead())return false;
+   most+=seconds-beforeFight;
+   if(seconds>beforeFight&&length(globalOf(g->level(),me().pos)-before)>2.f){
+    if(where)*where="replan after moving in combat";
+    return false;
+   }
    const Vec2 here=globalOf(g->level(),me().pos),d=globalOf(steps[at].room,steps[at].step.at)-here;if(length(d)<(at+1<steps.size()?.26f:.22f)){++at;continue;}
    if(at+1<steps.size()){const Vec2 now=globalOf(steps[at].room,steps[at].step.at),then=globalOf(steps[at+1].room,steps[at+1].step.at);if(length(d)<.55f&&length(here-then)<length(now-then)){++at;continue;}}
+   if(seekingHealth&&seconds-lastHit<1.f&&stuck>.35f)return false;
    if(seconds>most||stuck>2.6f){const int block=LabAccess::moveBlock(*g,me().pos+normalized(d)*.05f);const int by=g->world().nearbyDoor(me().pos,normalized(d),me().z);if((by<0||length(g->world().doors()[size_t(by)].centre()-me().pos)>1.3f)&&at+2<steps.size()&&steps[at].room==g->level())bad[g->level()].insert(keyOf(steps[at].step));if(where){std::ostringstream s;s<<(seconds>most?"too slow, ":"stuck, ")<<std::array<const char*,4>{"nothing in the way","a step","the world","a prop"}[size_t(block)]<<", now "<<g->level()<<" at "<<n1(me().pos.x,2)<<','<<n1(me().pos.y,2)<<','<<n1(me().z,2)<<", next "<<steps[at].room<<" "<<n1(steps[at].step.at.x,2)<<','<<n1(steps[at].step.at.y,2)<<','<<n1(steps[at].step.z,2); if(g->captured())s<<" (grabbed)";s<<(g->holdingClutter()?" hands full":"")<<(g->dialogueView()?" talking":"")<<(g->logTime()>0?" reading "+std::to_string(LabAccess::openLog(*g)):"")<<(me().grounded?"":" in the air")<<" pushes "<<pushes<<" door "<<g->world().nearbyDoor(me().pos,normalized(d),me().z);{const Vec2 n=me().pos+normalized(d)*.05f;s<<" world "<<g->world().fits(n.x,n.y,me().z+.02f,me().hullHeight())<<(me().crouched?" crouched":"");for(float off=-.3f;off<.31f;off+=.06f){const Vec2 q=me().pos+normalized(d)*.08f+Vec2{-normalized(d).y,normalized(d).x}*off;s<<(LabAccess::hullFits(*g,q,me().z+.01f,me().hullHeight())?"o":LabAccess::hullFits(*g,q,me().z+.01f,me().hullHeight(),false,false)?"p":"x");}const auto& ds=g->world().doors();for(size_t i=0;i<ds.size();++i)if(length(ds[i].centre()-me().pos)<2.6f)s<<", door "<<i<<" at "<<n1(ds[i].centre().x)<<','<<n1(ds[i].centre().y)<<" open "<<n1(ds[i].open,2)<<(ds[i].opening?" opening":" shutting")<<" rest "<<n1(ds[i].rest,2);
      const auto& people=LabAccess::friendlies(*g);for(size_t i=0;i<people.size();++i){const int home=LabAccess::npcMapNumber(*g,i);const Vec2 p=people[i].pose.position+g->chunkOffset(home)-g->chunkOffset(g->level());if(length(p-me().pos)<1.3f&&std::fabs(people[i].pose.z-me().z)<1.5f)s<<", somebody (map "<<home<<" person "<<i<<", clip "<<people[i].pose.clip<<", ai "<<int(people[i].track().ai.mode)<<", talk "<<named(people[i].track().talk)<<") at "<<n1(p.x,2)<<','<<n1(p.y,2);}
      for(const auto& c:LabAccess::propsIn(*g,g->level()))if(length(c.pos-me().pos)<1.1f&&std::fabs(c.z-me().z)<1.5f)s<<", prop "<<c.model<<" at "<<n1(c.pos.x,2)<<','<<n1(c.pos.y,2)<<','<<n1(c.z,2);for(const auto& b:LabAccess::bodiesIn(*g,g->level()))if(length(b.pos-me().pos)<1.6f)s<<", creature "<<(b.alive?"alive ":"dead ")<<b.chase<<" at "<<n1(b.pos.x,2)<<','<<n1(b.pos.y,2)<<','<<n1(b.z,2);}*where=s.str();}
     {const size_t back=at>=2?at-2:0;for(int i=0;i<50;++i){const Vec2 b=globalOf(steps[back].room,steps[back].step.at)-globalOf(g->level(),me().pos);if(length(b)<.2f)break;me().angle=std::atan2(b.y,b.x);InputState k{};k.forward=true;k.crouch=steps[back].step.low;tick(k);}}return false;}
+   // Watch a full upstroke before entering a live press. Keep walking once inside.
+   if(steps[at].room==g->level()&&at>=clearUntil){
+    for(const auto c:g->world().compactors()){
+     if(c.period<=0||LabAccess::scriptState(*g,c.stopState)||me().z>=c.raised)continue;
+     auto inside=[&](Vec2 p){return p.x>c.x1+.1f&&p.x<c.x2-.1f&&p.y>c.y1&&p.y<c.y2;};
+     if(inside(me().pos))continue;
+     // Leave braking room before the conveyor. One wait per crossing.
+     size_t enter=at;
+     while(enter<steps.size()&&enter<at+4&&steps[enter].room==g->level()&&!inside(steps[enter].step.at))++enter;
+     if(enter>=steps.size()||enter>=at+4||steps[enter].room!=g->level())continue;
+     clearUntil=enter;
+     while(clearUntil<steps.size()&&steps[clearUntil].room==g->level()&&inside(steps[clearUntil].step.at))++clearUntil;
+     const float start=seconds;
+     while(!g->dead()&&seconds-start<c.period&&g->compactorHeight(c)>=c.raised-.01f)tick({});
+     while(!g->dead()&&seconds-start<c.period*1.1f&&g->compactorHeight(c)<c.raised-.01f)tick({});
+     most+=seconds-start;o<<"  waited "<<n1(seconds-start)<<" s outside press in "<<g->level()<<" at "<<me().pos.x<<","<<me().pos.y<<'\n';break;
+    }
+   }
    InputState keys{};me().angle=std::atan2(d.y,d.x);me().pitch=0;if(g->dialogueView()){keys.escape=true;tick(keys);tick({});continue;}
-   keys.forward=true;keys.crouch=steps[at].step.low||(at+1<steps.size()&&steps[at+1].step.low)||(at&&steps[at-1].step.low);
+   // Keep the weapon ready while clearing a room. Sprint for supplies
+   // or after contact has gone quiet.
+   const bool careful=skill==Skill::God&&!seekingHealth&&(seconds-lastHit<5.f||seconds-lastShot<5.f);
+   keys.forward=true;keys.sprint=!careful&&skill!=Skill::Noob&&stuck<.15f&&at+3<steps.size()&&!g->holdingClutter();keys.crouch=(careful&&stuck<.2f)||steps[at].step.low||(at+1<steps.size()&&steps[at+1].step.low)||(at&&steps[at-1].step.low);
    // A shutter somebody jammed at knee height. The plan calls it a door.
    for(const auto& leaf:g->world().doors())if(leaf.maxOpen<.75f&&leaf.open>.1f&&length(leaf.nearestOnLine(me().pos,.2f)-me().pos)<.8f)keys.crouch=true;
    metres+=length(here-before);if(length(here-before)<.006f)stuck+=Tick;else stuck=std::max(0.f,stuck-Tick*2);before=here;press-=Tick;
@@ -147,17 +369,13 @@ public:
    static const bool feet=[]{char v[8]{};size_t n=0;getenv_s(&n,v,sizeof v,"RM_LAB_NOHOP");return n>0;}();
    if(!feet&&stuck>.35f&&me().grounded&&!keys.crouch&&[&]{const int b=LabAccess::moveBlock(*g,me().pos+normalized(d)*.05f);return b==1||(b==2&&stuck>.7f&&door<0);}()){keys.jump=std::fmod(stuck,.3f)<.15f;if(keys.jump&&++jumps<40)o<<"  NOTE  hopped up at "<<g->level()<<" "<<n1(me().pos.x,1)<<','<<n1(me().pos.y,1)<<'\n';}
    if(stuck>.8f&&door<0){keys.right=std::fmod(seconds,3.2f)<1.6f;keys.left=!keys.right;}
-   tick(keys);if(g->dead()){++deaths;return false;}}
+   tick(keys);if(g->dead())return false;}
   return true;}
  bool go(int room,const std::function<bool(const Step&)>& fits,Vec2 toward,std::string& why){
   for(int attempt=0;attempt<6;++attempt){if(attempt==5)bad.clear();const Reach r=reach();const auto it=r.at.find(room);if(it==r.at.end()&&!bad.empty()){bad.clear();continue;}if(it==r.at.end()){why="no way there, from "+std::to_string(g->level())+" "+n1(me().pos.x,2)+","+n1(me().pos.y,2)+","+n1(me().z,2)+" with "+std::to_string(r.at.count(g->level())?r.at.at(g->level()).size():0)+" squares";return false;}
    const Key* best=nullptr;float near_=1e9f;for(const auto& [k,v]:it->second)if(fits(v.second)){const float d=length(v.second.at-toward);if(d<near_)near_=d,best=&k;}
    if(!best&&!bad.empty()){bad.clear();continue;}if(!best){why="nowhere to stand, from "+std::to_string(g->level())+" "+n1(me().pos.x,2)+","+n1(me().pos.y,2)+","+n1(me().z,2)+" with "+std::to_string(it->second.size())+" squares";return false;}const Key to=*best;auto steps=path(r,room,to);if(steps.size()>1)steps.erase(steps.begin());if(walk(steps,&why))return true;o<<"        try "<<attempt+1<<" of "<<steps.size()<<" steps ("<<it->second.size()<<" squares): "<<why<<'\n';if(g->dead())return false;}
-  // Four tries with the keys. Put them there, and own up to it.
-  const Reach r=reach();const auto it=r.at.find(room);if(it==r.at.end())return false;const Step* best=nullptr;float near_=1e9f;for(const auto& [k,v]:it->second)if(fits(v.second)){const float d=length(v.second.at-toward);if(d<near_)near_=d,best=&v.second;}
-  if(!best)return false;++hops;o<<"  HOP   could not walk it: "<<why<<"\n";
-  if(room!=g->level()){auto steps=path(r,room,keyOf(*best));for(const auto& s:steps)if(s.room!=g->level()){me().pos=globalOf(s.room,s.step.at)-g->chunkOffset(g->level());me().z=s.step.z+.02f;tick({});}}
-  me().pos=globalOf(room,best->at)-g->chunkOffset(g->level());me().z=best->z+.02f;tick({});return g->level()==room;}
+  o<<"  BLOCKED  no walking route to "<<room<<": "<<why<<"\n";return false;}
  bool grab(const std::string& part){for(int i=0;i<24&&!g->holdingClutter();++i){const Clutter* c=nullptr;for(const auto& x:LabAccess::propsIn(*g,g->level()))if(!x.broken&&x.traits&&x.traits->part==part)c=&x;if(!c)return false;
    const Vec2 d=c->pos-me().pos;me().angle=std::atan2(d.y,d.x)+(i%3-1)*.15f;me().pitch=std::atan2(c->z+c->height()*.5f-me().z-me().eye,std::max(.2f,length(d)))*140;InputState use{};use.use=true;tick(use);tick({});idle(.15f);}
   return g->holdingClutter();}
@@ -229,12 +447,70 @@ public:
   // Some scenes wait until you look at them. Have a look round, then: level, and a bit down.
   if(!e.index)for(int look=0;look<48&&!LabAccess::scriptState(*g,e.id);++look){me().angle=float(look%16)*.3927f;me().pitch=look<16?0.f:look<32?-25.f:-75.f;idle(.1f);}
   idle(.4f);if(e.index==2)return been.count(e.room)>0;if(e.index)stoodIn.insert(e.id);if(e.index&&stoodIn.size()&&[&]{for(const auto& ev:LabAccess::events(*g))if(ev.id==e.id)return !ev.once;return false;}())return true;if(e.index?LabAccess::eventFired(*g,e.id)||!LabAccess::eventWants(*g,[&]{for(const auto& ev:LabAccess::events(*g))if(ev.id==e.id)return ev;return ScriptEvent{};}()):LabAccess::scriptState(*g,e.id)!=0)return true;why="stood in it and nothing happened";return false;}
- bool play(){learnNames();link();LabAccess::loadLevel(*g,chapter==1?4:68);LabAccess::playerCamera(*g);LabAccess::bareHands(*g);if(chapter==2)g->setState(stateId("chapter2_open"),1);else g->setState(stateId("office_prologue_done"),1);   // (the office upstairs has its own tests)
+ // Walk over supplies between objectives. The usual pickup checks still apply.
+ std::set<std::pair<int,size_t>> triedPickup;
+ bool resupply(bool healing=false){
+  if(!expert()||g->holdingClutter()||g->dialogueView()||g->captured())return false;
+  const int room=g->level();size_t best=g->pickups().size();float distance=healing?10.f:7.f;
+  for(size_t i=0;i<g->pickups().size();++i){
+   const auto& item=g->pickups()[i];if(!item.active||triedPickup.count({room,i}))continue;
+   using K=Pickup::Kind;
+   if(healing&&item.kind!=K::Health&&item.kind!=K::Medkit)continue;
+   bool need=(item.kind==K::Health||item.kind==K::Medkit)?me().health<85||(!g->medkits()&&me().health<100):
+      item.kind==K::Ammo?me().pool(WeaponId::Shotgun).total<8:
+      item.kind==K::HandgunAmmo&&me().pool(WeaponId::Handgun).total<20;
+   float d=length(item.pos-me().pos);
+   const float height=item.z< -900?g->world().floorHeight(item.pos.x,item.pos.y):item.z;
+   if(need&&d<distance&&(healing||g->world().rayClear(me().pos,me().z+me().eye,item.pos,height+.15f))){
+    distance=d;best=i;
+   }
+  }
+  if(best==g->pickups().size())return false;
+  const Pickup item=g->pickups()[best];triedPickup.insert({room,best});
+  const float z=item.z< -900?g->world().floorHeight(item.pos.x,item.pos.y):item.z;
+  std::string why;
+  seekingHealth=healing;
+  if(go(room,[&](const Step& s){return length(s.at-item.pos)<.44f&&std::fabs(s.z-z)<1.3f;},item.pos,why)&&g->level()==room){
+   Vec2 d=item.pos-me().pos;me().angle=std::atan2(d.y,d.x);tick({});
+   if(best<g->pickups().size()&&!g->pickups()[best].active)o<<"  picked up supplies in "<<room<<'\n';
+  }
+  seekingHealth=false;
+  bad.clear(); // A detour must not blacklist the only exit for the next objective.
+  return true;
+ }
+ // A room-clear trigger can leave the last guard out of sight behind cover.
+ // Approach a reachable point near them instead of marking the encounter over.
+ std::map<std::pair<int,size_t>,int> searches;
+ bool sweep(){
+  const int room=g->level();
+  bool needed=clearing();
+  for(const auto& ev:LabAccess::events(*g))if(ev.level==room&&ev.requireEnemiesClear&&!LabAccess::eventFired(*g,ev.id))needed=true;
+  if(!needed||g->holdingClutter()||g->dialogueView())return false;
+  const auto& people=LabAccess::friendlies(*g);
+  for(size_t i=0;i<people.size();++i){
+   if(LabAccess::npcMapNumber(*g,i)!=room||LabAccess::npcDown(*g,i)||!LabAccess::npcHostile(*g,i))continue;
+   auto& tries=searches[{room,i}];if(tries>=3)continue;
+   const Vec2 at=people[i].pose.position;const float z=people[i].pose.z;
+   ++tries;std::string why;
+   const bool walked=go(room,[&](const Step& s){const float d=length(s.at-at);return d>.8f&&d<3.5f&&std::fabs(s.z-z)<1.6f;},at,why);
+   o<<"  sweep "<<room<<" guard "<<i<<" attempt "<<tries<<(walked?" reached":" blocked ")<<why<<'\n';
+   if(walked){idle(.25f);fight();}
+   return true;
+  }
+  return false;
+ }
+ bool play(){learnNames();link();LabAccess::loadLevel(*g,chapter==1?4:68);LabAccess::playerCamera(*g);LabAccess::bareHands(*g);if(chapter==2){
+   g->setState(stateId("chapter2_open"),1);
+   if(!g->hasFlashlight())g->giveQuestItem(Game::Flashlight);
+   if(!g->hasHandgun())g->grantHandgun(45);
+  }else g->setState(stateId("office_prologue_done"),1);   // (the office upstairs has its own tests)
+
   // In at the door the great blast door leads to.
   if(chapter==2)for(const auto& w:plan(68).ways)if(w.side=='N')me().pos=w.in,me().z=w.z+.02f;if(chapter==2&&me().pos.y>6)me().pos={12,2.2f};tick({});
-  o<<"starts in "<<g->level()<<" at "<<n1(me().pos.x)<<','<<n1(me().pos.y)<<','<<n1(me().z)<<'\n';
+  o<<"20 Hz, "<<(skill==Skill::God?"God, normal health":skill==Skill::Noob?"Noob, normal health":skill==Skill::Flow?"Flow, normal health with combat assists":"Pro, normal health")<<", walking only\nstarts in "<<g->level()<<" at "<<n1(me().pos.x)<<','<<n1(me().pos.y)<<','<<n1(me().z)<<'\n';
+  int patrolStep=0;bool reversePatrol=false;
   std::map<std::string,float> later;float waited=0;int lately=0,ducts=0,rides=0;
-  while(seconds<3*3600){
+  while(seconds<3*3600&&!g->dead()){
    ending=over();if(!ending.empty())break;
    // In the duct there is one errand, and it is right behind you.
    if(g->level()==204&&!been.count(202)&&me().z>-18&&!ducts++){std::string why;const bool out=go(202,[](const Step&){return true;},{1.5f,11.4f},why);o<<(out?"  did   ":"  FAIL  ")<<n1(seconds/60)<<" min  204 get out of the duct"<<(out?"":": "+why)<<'\n';if(out)++done;else gaveUp.insert("204 the duct");continue;}
@@ -244,9 +520,30 @@ public:
     for(int i=0;there&&i<150&&length(mid-me().pos)>.3f;++i){const Vec2 d=mid-me().pos;me().angle=std::atan2(d.y,d.x);InputState k{};k.forward=true;tick(k);}
     for(float t=0;there&&t<60&&!LabAccess::scriptState(*g,cage.descendedState);t+=.5f)idle(.5f);
     const bool down=LabAccess::scriptState(*g,cage.descendedState)!=0;o<<(down?"  did   ":"  FAIL  ")<<n1(seconds/60)<<" min  "<<room<<" ride the freight lift, now at "<<n1(me().pos.x,1)<<','<<n1(me().pos.y,1)<<','<<n1(me().z,1)<<(down?"":": "+why)<<'\n';if(down)++done;continue;}
+   if(intake&&(done||seconds>15||!gaveUp.empty())){
+    // Search the public corridors and side booths. Never address an unseen
+    // actor or use its live coordinates to plan a path in the benchmark.
+    static constexpr Vec2 posts[]={{8,8.2f},{5.6f,9.2f},{8.2f,16.6f},{12,15},{18.3f,19.2f},
+      {20,16.3f},{19.4f,12.4f},{18.9f,9},{17.2f,4},{12,5}};
+    if(expert()&&resupply())continue;
+    if(!patrolStep&&dice()%2)reversePatrol=true;
+    const int next=patrolStep++%10;
+    const Vec2 at=posts[reversePatrol?9-next:next];
+    std::string why;
+    if(!go(68,[&](const Step& s){return length(s.at-at)<.65f;},at,why))bad.clear();
+    // Check the blind side at each search post.
+    const int arcs=skill==Skill::God?8:4;
+    for(int arc=0;arc<arcs&&!g->dead();++arc){
+     fight();
+     for(int frame=0;frame<7&&!g->dead();++frame){me().angle+=6.2831853f/(arcs*7);tick({});}
+    }
+    continue;
+   }
+   if(sweep()||resupply())continue;
    for(auto& [tag,when]:later)if(when>0&&seconds>=when){gaveUp.erase(tag);when=0;}
    const Reach r=reach();auto list=errands(r,!shuffle);
-   if(list.empty()){for(auto& [id,w]:worked)w.first=-100;if(waited>=130)break;wait(5);waited+=5;continue;}waited=0;
+   if(intake)list.erase(std::remove_if(list.begin(),list.end(),[](const Errand& e){return e.room!=68;}),list.end());
+   if(list.empty()){if(!bad.empty()){bad.clear();continue;}for(auto& [id,w]:worked)w.first=-100;if(waited>=130)break;idle(5);waited+=5;continue;}waited=0;
    size_t pick=0;
    if(shuffle){std::vector<size_t> here;for(size_t i=0;i<list.size();++i)if(list[i].room==g->level())here.push_back(i);pick=!here.empty()&&dice()%10<6?here[dice()%here.size()]:dice()%list.size();}
    else{// Nearest first, counted in rooms and then in metres; what opens doors before what only happens.
@@ -263,10 +560,48 @@ public:
   o<<"doors still locked:";for(int room:rooms){const auto l=locks(room);const auto& ds=plan(room).doors;for(size_t i=0;i<ds.size();++i)if(l[i])o<<' '<<room<<":"<<(ds[i].requireState?named(ds[i].requireState):std::string("a door"));}o<<'\n';
   o<<"still to do from "<<g->level()<<" "<<n1(me().pos.x,2)<<","<<n1(me().pos.y,2)<<","<<n1(me().z,2)<<":";for(const auto& e:errands(r,true))o<<"\n   "<<e.room<<" "<<e.name;o<<"\nwanted, with nowhere to stand for it:";for(const auto& s:outOfReach)o<<"\n   "<<s;o<<"";{const auto& people=LabAccess::friendlies(*g);o<<"\n"<<people.size()<<" people:";for(size_t i=0;i<people.size();++i)if(people[i].track().talk)o<<" "<<LabAccess::npcMapNumber(*g,i)<<":"<<named(people[i].track().talk)<<(LabAccess::npcDown(*g,i)?" down":"")<<" at "<<n1(people[i].pose.position.x,2)<<','<<n1(people[i].pose.position.y,2)<<','<<n1(people[i].pose.z,2);}{char v[512]{};size_t n=0;getenv_s(&n,v,sizeof v,"RM_LAB_STATES");std::istringstream in(v);std::string s;while(in>>s)o<<"\nstate "<<s<<" "<<st(s.c_str());}for(int room:rooms)for(const auto& b:LabAccess::bodiesIn(*g,room))if(b.companion())o<<"\ncompanion in "<<room<<" at "<<n1(b.pos.x,1)<<","<<n1(b.pos.y,1)<<","<<n1(b.z,1)<<(b.alive?" up":" dead")<<(b.sleeping()?" asleep":"")<<" order "<<int(b.order)<<" arrive "<<n1(b.arrive,1)<<", crank "<<st("eng_d4_crank")<<" order state "<<st("d4_order")<<" power "<<st("eng_power_restored");o<<"\ngave up on:";for(const auto& s:gaveUp)o<<"\n   "<<s;o<<"\nthe gate scene "<<(st("dr_fin_done")?"seen":"NOT SEEN")<<", power "<<(st("eng_power_restored")?"back":"off")<<", the vent "<<(st("eng_vent_over")?"done":"NOT DONE")<<", the passage "<<(st("eng_chapter_end")?"seen":"NOT SEEN")<<'\n';}
 };
-bool playOnce(unsigned seed,bool saves,const char* name,int chapter=2){
- std::ofstream o(std::string(name)+".txt");Player2 p(o,seed,saves,chapter);const bool ok=p.play();
- o<<(ok?"PASS ":"FAIL ")<<(ok?p.ending:"Chapter "+std::to_string(chapter)+" did not end")<<": "<<p.done<<" things done, "<<p.been.size()<<" of "<<p.rooms.size()<<" rooms, "<<n1(p.metres,0)<<" m, "<<n1(p.seconds/60)<<" min of play, "<<p.loads<<" loads, "<<p.fights<<" guards fought, "<<p.hops<<" legs not walked, "<<p.jumps<<" hops up, "<<p.drops<<" things dropped, "<<p.gaveUp.size()<<" given up\n";return ok&&p.hops==0;
+bool playOnce(unsigned seed,bool saves,const char* name,int chapter=2,Skill skill=Skill::Flow){
+ std::ofstream o(std::string(name)+".txt");Player2 p(o,seed,saves,chapter);p.skill=skill;
+ double elapsed=0;bool ok=false;{Watch timer{elapsed};ok=p.play();}
+ o<<"elapsed "<<n1(elapsed,2)<<" s, "<<n1(p.ticks*double(Tick)/std::max(.001,elapsed),2)<<"x real time, "<<p.ticks<<" updates, "<<p.shots<<" shots, "<<p.punches<<" punches, minimum health "<<p.lowHealth<<'\n';
+ o<<(ok?"PASS ":"FAIL ")<<(ok?p.ending:"Chapter "+std::to_string(chapter)+" did not end")<<": "<<p.done<<" things done, "<<p.been.size()<<" of "<<p.rooms.size()<<" rooms, "<<n1(p.metres,0)<<" m, "<<n1(p.seconds/60)<<" min of play, "<<p.loads<<" loads, "<<p.fights<<" guard assists, "<<p.assists<<" creature assists, "<<p.deaths<<" deaths, "<<p.jumps<<" hops up, "<<p.drops<<" things dropped, "<<p.gaveUp.size()<<" given up\n";return ok;
 }
+// Repeat the live encounter with independent route and aiming seeds. A
+// retreat into another room is neither a kill nor a death.
+bool intakeSeries(const char* name,Skill skill){
+ std::ofstream o(std::string(name)+".txt");
+ char value[32]{};size_t len=0;getenv_s(&len,value,sizeof value,"RM_INTAKE_TRIALS");
+ const int count=len?std::clamp(std::atoi(value),1,100):10;
+ getenv_s(&len,value,sizeof value,"RM_INTAKE_START");
+ const int first=len?std::clamp(std::atoi(value),1,100000):1;
+ int dead=0,clears=0,exits=0,timed=0;
+ std::vector<float> times;
+ for(int n=first;n<first+count;++n){
+  Player2 p(o,n,false,2);p.skill=skill;p.intake=true;
+  p.aimDice.seed(12345u+unsigned(n-1));p.strafePhase=float((n-1)*7%32)*Tick;
+  try{p.play();}catch(const Player2::EndEncounter&){}
+  if(p.assists||p.fights||!p.ticks)return false;
+  const char* outcome;
+  if(p.g->dead()){++dead;outcome="dead";}
+  else if(p.fullDamage.size()>=4){++clears;times.push_back(p.seconds);outcome="clear";}
+  else if(p.g->level()!=68){++exits;outcome="exit";}
+  else{++timed;outcome="unresolved";}
+  o<<"trial "<<n<<" "<<outcome<<" "<<n1(p.seconds,2)<<" down "<<p.fullDamage.size()<<" health "<<p.me().health<<" pickups "<<p.pickupsUsed<<" kits "<<p.heals<<" medic "<<p.guardHeals<<" shots "<<p.shots<<'\n'<<std::flush;
+ }
+ std::sort(times.begin(),times.end());
+ o<<"summary trials "<<count<<" deaths "<<dead<<" clears "<<clears<<" exits "<<exits<<" unresolved "<<timed;
+ if(!times.empty())o<<" median-clear "<<n1((times[(times.size()-1)/2]+times[times.size()/2])*.5f,2);
+ o<<'\n';return true;
+}
+#define INTAKE(id,label) const bool intake##id=add({.name="intake-" label,.summary="Research Intake combat trials, " label,.standalone=[]{return intakeSeries("intake-" label,Skill::id);}})
+INTAKE(Noob,"noob");INTAKE(Pro,"pro");INTAKE(God,"god");
+#undef INTAKE
+// Same seed, objectives and reload cadence for the three comparisons.
+#define PROFILE(id,label) \
+ const bool second##id=add({.name="chapter-play-" label,.summary="Chapter 2, " label " profile, route 1 with reloads",.standalone=[]{return playOnce(1,true,"chapter-play-" label,2,Skill::id);}}); \
+ const bool first##id=add({.name="first-play-" label,.summary="Chapter 1, " label " profile, route 1 with reloads",.standalone=[]{return playOnce(1,true,"first-play-" label,1,Skill::id);}})
+PROFILE(Noob,"noob");PROFILE(Pro,"pro");PROFILE(God,"god");
+#undef PROFILE
 #define PLAY(id,seed,save,text) const bool id=add({.name="chapter-play-" text,.summary="Chapter 2 played from its first door to its last line, order " #seed,.standalone=[]{return playOnce(seed,save,"chapter-play-" text);}})
 PLAY(p0,0,false,"near");PLAY(p1,1,true,"1");PLAY(p2,2,true,"2");PLAY(p3,3,false,"3");PLAY(p4,4,true,"4");PLAY(p5,5,false,"5");
 #undef PLAY
