@@ -38,7 +38,7 @@ struct SoftwareRenderer::RemoteBodies {
  // The face textures of the Limitator (1) and Leon (2) (SoftwareRenderer::playerBody); set by the renderer before a body is first asked for.
  std::array<const std::vector<const Texture*>*,4> bodyTextures{nullptr,nullptr,nullptr,nullptr};
  std::array<Character,4> characters;
- struct Body{ClaireOutside outside;PlayerFeet feet;int key=-1;float blendStart=-1,last=-1,gait=0,yaw=0,turned=0,health=100,hitStart=-1e9f;bool seen=false;const Mesh* mesh=nullptr;int turnClip=-1;float turnStart=0,turnLength=1;std::array<float,4> turns{};};   // turns: how far each turn clip takes this body round
+ struct Body{ClaireOutside outside;PlayerFeet feet;int key=-1;float blendStart=-1,last=-1,gait=0,yaw=0,turned=0,health=100,hitStart=-1e9f,z=0,moveStart=0,raise=0;int move=0;bool seen=false;const Mesh* mesh=nullptr;int turnClip=-1;float turnStart=0,turnLength=1;std::array<float,4> turns{};};   // turns: how far each turn clip takes this body round
  std::array<Body,24> bodies;   // sixteen players and the practice crew (Operations.cpp)
  std::vector<RemoteBodyReport> reports;
  Character& body(int character){
@@ -132,25 +132,29 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
     else if(std::fabs(d)>1.1f){const int base=r.crouched?2:0;b.turnClip=Clip::Turn+((b.turns[size_t(base)]>0)==(d>0)?base:base+1);b.turnStart=now;b.turnLength=r.crouched?1.27f:1.f;}}}
   const float bodyAngle=b.yaw;
   // The legs: idle, walk, run, sprint, crouched, prone, falling, the Death clip.
-  int clip=Clip::Idle;float phase=std::fmod(now/2.13f,1.f);
+  int clip=Clip::Idle;float phase=std::fmod(now/2.13f,1.f);if(r.move!=b.move){b.move=r.move;b.moveStart=now;}
   float stride=2.2f;
   if(!r.alive){clip=Clip::Death;phase=std::min(1.f,r.deathAge/3.4f);}
+  // Up a ladder by the metre, not by the second: somebody who stops half way stops moving their arms.
+  else if(r.move==1){b.gait+=std::fabs(r.position.z-b.z)<.5f?(r.position.z-b.z)/1.1f:0.f;b.gait-=std::floor(b.gait);clip=Clip::Climb;phase=b.gait;}
+  else if(r.move==2){if(speed<.25f){clip=Clip::Tread;phase=std::fmod(now/2.4f,1.f);}else{clip=Clip::Swim;stride=1.8f;}}
+  else if(r.move==3){clip=Clip::Vault;phase=std::clamp((now-b.moveStart)/.8f,0.f,1.f);}
   else if(!r.grounded){clip=Clip::Falling;phase=std::fmod(now,1.f);}
   else if(r.prone){if(speed>=.2f){clip=direction==1?Clip::CrawlBack:Clip::Crawl;stride=.9f;}else clip=Clip::ProneIdle;}
   else if(r.crouched){if(speed>=.25f){clip=Clip::CrouchWalk+direction;stride=1.1f;}else clip=Clip::CrouchIdle;}
   else if(speed>=.25f){if(direction==0&&speed>4.2f){clip=Clip::Sprint;stride=3.2f;}else if(speed<2.f){clip=direction==0?Clip::Walk:15+direction;stride=1.4f;}else clip=Clip::RunForward+direction;}
   if(b.turnClip>=0&&!vr){clip=b.turnClip;phase=std::clamp((now-b.turnStart)/b.turnLength,0.f,1.f);}
-  b.gait+=dt*speed/stride;
-  if(speed>=.2f&&r.alive&&r.grounded)phase=std::fmod(b.gait,1.f);
+  b.z=r.position.z;if(r.move!=1)b.gait+=dt*speed/stride;
+  if(speed>=.2f&&r.alive&&(clip==Clip::Swim||(r.grounded&&!r.move)))phase=std::fmod(b.gait,1.f);
   int lower=clip;float lowerPhase=phase;
   ClaireOutside::Layer layer;float pitch=0,yaw=0,aimed=0;int held=0;
   Point3 aim{0,0,1};const int whose=int(&character-all.characters.data());
   if(vr){const AvatarSolve solve=solveAvatar(r.pose,now);lower=solve.legsClip;lowerPhase=solve.legsPhase;b.feet.pace(whose,true,r.crouched,bodyAngle,1.7f,r.crouched?1.7f:2.44f,dt,lower,lowerPhase);pitch=-solve.lean;yaw=-solve.twist;}
   else{b.feet.pace(whose,false,r.crouched,bodyAngle,1.7f,stride,dt,lower,lowerPhase);
-   held=!r.alive?0:r.weapon==1||r.weapon==4?1:r.weapon==2?2:r.weapon==3?3:0;   // 3: the MAC-11, held as the pistol
-   const bool upright=r.alive&&r.grounded&&!r.prone;
+   held=!r.alive||r.move?0:r.weapon==1||r.weapon==4?1:r.weapon==2?2:r.weapon==3?3:0;   // 3: the MAC-11, held as the pistol
+   const bool upright=r.alive&&r.grounded&&!r.prone&&!r.move;
    const float shot=r.shotAge,look=std::clamp(r.pitch,-1.2f,1.2f);
-   const bool recent=shot<3.f;    // a player who fired lately holds the gun up on their aim
+   const bool recent=shot<3.f||r.aiming;    // a player who fired lately holds the gun up on their aim
    if(r.alive&&r.health<b.health-1.f)b.hitStart=now;b.health=r.health;
    if(r.alive&&!r.prone&&now-b.hitStart<.45f)layer={Clip::HitReaction,(now-b.hitStart)/.45f,1};
    else if(held==1&&upright){
@@ -166,7 +170,7 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
    const Point3 aimWorld{std::cos(r.angle)*std::cos(look),std::sin(r.angle)*std::cos(look),std::sin(look)};
    aim={aimWorld.x*std::sin(bodyAngle)-aimWorld.y*std::cos(bodyAngle),aimWorld.z,aimWorld.x*std::cos(bodyAngle)+aimWorld.y*std::sin(bodyAngle)};
    if(held&&upright){pitch=aimed>0?look:look*(r.reloadAge<1.8f?.2f:.35f);if(aimed>0)yaw=std::atan2(aim.x,aim.z);}
-   else if(r.alive&&!r.prone&&r.grounded)pitch=look*.25f;
+   else if(r.alive&&!r.prone&&r.grounded&&!r.move)pitch=look*.25f;
    pitch=std::clamp(pitch,-1.f,1.f);yaw=std::clamp(yaw,-.9f,.9f);}
   b.outside.compose(mesh,lower,lowerPhase,layer,pitch,yaw);
   // Aimed, the fitted gun is brought onto their line (twice converges).
@@ -204,11 +208,13 @@ void SoftwareRenderer::drawRemotePlayers(const Game& game,const RemoteDrawHooks&
   const float scale=(vr?(Player::StandingEye+.04f)/character.headFraction:1.7f)/std::max(.01f,range.y),angle=bodyAngle;
   const Vec2 at{r.position.x,r.position.y};const float feet=r.position.z;
   // Their feet stay where they put them, whatever the connection is doing to the rest of them (Feet.h).
-  float sunk=0;if(r.alive&&r.grounded&&!r.prone){b.feet.step(game,whose,at,feet,angle,range.y*scale,lower,lowerPhase,dt);
+  float sunk=0;if(r.alive&&r.grounded&&!r.prone&&!r.move){b.feet.step(game,whose,at,feet,angle,range.y*scale,lower,lowerPhase,dt);
    sunk=b.feet.apply(mesh,whose,at,feet,angle,scale,center,range.y*.5f,vr&&!r.crouched?std::clamp(Player::StandingEye-r.pose.eye+.75f*(std::cos(pitch)-1),0.f,.45f):0.f);}
   else b.feet.clear();
   bool ofBody=false;   // the gun comes down with whoever holds it; the body already has
-  auto world=[&](Point3 p){p=(p-center)*scale;return Point3{at.x+p.z*std::cos(angle)+p.x*std::sin(angle),at.y+p.z*std::sin(angle)-p.x*std::cos(angle),feet-(ofBody?0.f:sunk)+p.y+range.y*scale*.5f+.01f};};
+  {const bool off=ClaireOutside::offFloor(lower);const float want=off?ClaireOutside::hipsAt(lower)-(b.outside.centroid(ClaireOutside::Pelvis).y-mesh.minimum.y)*scale:0.f;
+   b.raise=dt==0||(off&&b.blendStart<0)?want:b.raise+(want-b.raise)*std::min(1.f,dt*14.f);}
+  auto world=[&](Point3 p){p=(p-center)*scale;p.y+=b.raise;return Point3{at.x+p.z*std::cos(angle)+p.x*std::sin(angle),at.y+p.z*std::sin(angle)-p.x*std::cos(angle),feet-(ofBody?0.f:sunk)+p.y+range.y*scale*.5f+.01f};};
   const Point3 receiver{at.x,at.y,feet+.85f};
   // A soft contact shadow under them, on the floor they stand on.
   {const float radius=r.prone?.6f:.38f;const Point3 c{at.x,at.y,feet+.02f};

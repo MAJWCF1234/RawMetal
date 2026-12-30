@@ -25,6 +25,7 @@ struct ClothRun {
  vectra::Space space;std::deque<vectra::Shape> shapes;std::vector<std::unique_ptr<vectra::Joint>> joints;
  int beads=0;                            // the first `beads` bodies are its beads; the rest are this step's obstacles
  std::vector<Point3> safe;std::vector<float> floor;std::vector<Point3> probe;   // per bead: last place clear of walls, the floor under it and where it was asked
+ std::vector<int> loose;                 // beads that came off whatever held them there (Cloth.cpp letGo)
  std::vector<char> gone;                 // per bead: burnt away (Heat.cpp), holding nothing and held by nothing
  std::vector<char> open;                 // per bead: no wall within a bead and 5 cm of where it was asked
  Point3 lo{},hi{};bool boxed=false;      // its beads' box (last step)

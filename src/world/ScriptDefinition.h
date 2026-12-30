@@ -45,12 +45,12 @@ struct QuestItemStack {StateId id=0;int count=0;};
 // Staff (Scientist..LabTech) are civilians like the Worker: each model plays
 // the Worker's six baked clips with its own hand anchors.
 enum class ActorVisual { Worker, Wasp, Huntsman, Cargo, Cleanup, CleanupEngineer, CleanupSharpshooter, CleanupHeavy, CleanupMedic, CleanupRusher,
- Scientist, SeniorScientist, FemaleScientist, FemaleDoctor, LabTech, Investigator };
-constexpr ActorVisual LastActorVisual=ActorVisual::Investigator;
+ Scientist, SeniorScientist, FemaleScientist, FemaleDoctor, LabTech, Investigator, CleanupIncinerator, CleanupRiot };
+constexpr ActorVisual LastActorVisual=ActorVisual::CleanupRiot;
 // The Cleanup bodies baked from direct Mixamo motion: 0-5 the squad roles in
-// enum order, 6 the company Investigator (long coat, standing clips only);
+// enum order, 6 the company Investigator (long coat, standing clips only), 7 the Incinerator (hired late), 8 the riot guard;
 // -1 for anything else.
-constexpr int cleanupActorBody(ActorVisual visual){return visual==ActorVisual::Investigator?6:int(visual)>=int(ActorVisual::Cleanup)&&int(visual)<=int(ActorVisual::CleanupRusher)?int(visual)-int(ActorVisual::Cleanup):-1;}
+constexpr int cleanupActorBody(ActorVisual visual){return visual==ActorVisual::Investigator?6:visual==ActorVisual::CleanupIncinerator?7:visual==ActorVisual::CleanupRiot?8:int(visual)>=int(ActorVisual::Cleanup)&&int(visual)<=int(ActorVisual::CleanupRusher)?int(visual)-int(ActorVisual::Cleanup):-1;}
 constexpr bool cleanupActorVisual(ActorVisual visual){return cleanupActorBody(visual)>=0;}
 // 0 for the Worker, 1-5 for the staff models, -1 for anything else.
 constexpr int civilianActorBody(ActorVisual visual){return visual==ActorVisual::Worker?0:int(visual)>=int(ActorVisual::Scientist)&&int(visual)<=int(ActorVisual::LabTech)?int(visual)-int(ActorVisual::Scientist)+1:-1;}
@@ -67,7 +67,8 @@ enum class AiFaction { Unspecified, Player, Facility, Creature, Raider, Neutral,
 // A squad's stance toward the player, read from its stance state (ActorAiConfig::stance).
 // Declared keeps the authored faction; the others override it while they hold.
 enum class SquadStance { Declared, Hostile, Truce, Ally };
-enum class GuardSquadRole { Default, Assault, Engineer, Sharpshooter, Heavy, Medic, Rusher };
+enum class GuardSquadRole { Default, Assault, Engineer, Sharpshooter, Heavy, Medic, Rusher, Incinerator };
+constexpr GuardSquadRole LastGuardRole=GuardSquadRole::Incinerator;
 inline AiFaction actorFaction(const struct ActorTrack& track);
 inline bool factionsHostile(AiFaction a,AiFaction b){
  if(a==b||a==AiFaction::Neutral||b==AiFaction::Neutral)return false;
@@ -95,11 +96,14 @@ struct ActorAiConfig {
 
  bool suppress=false;int grenades=0;
  GuardSquadRole role=GuardSquadRole::Default;
- int weapon=1;
+ int weapon=1;   // 1 the shotgun, 2 a handgun, 3 a flamethrower (game/Flame.cpp)
  // A handgun carrier whose pistol falls to the floor when he goes down (dead
  // or knocked out), for the player to take. Off unless authored.
  bool dropsSidearm=false;
 };
+// A flamethrower goes with the job, unless somebody wrote him a pistol. It reaches as far as it reaches, whatever the map says.
+constexpr bool guardFlamer(const ActorAiConfig& ai){return ai.weapon==3||(ai.role==GuardSquadRole::Incinerator&&ai.weapon!=2);}
+constexpr float FlamerReach=5.2f;
 struct ActorTrack {
  StateId timerState=0;ActorVisual visual=ActorVisual::Worker;
  float scale=1.7f;bool loop=false,tool=false;std::vector<ActorKey> keys;
@@ -129,6 +133,15 @@ inline AiFaction actorFaction(const ActorTrack& track){
  if(track.ai.mode==ActorAiMode::Guard)return AiFaction::Raider;
  if(track.visual==ActorVisual::Wasp||track.visual==ActorVisual::Huntsman)return AiFaction::Creature;
  return humanActorVisual(track.visual)?AiFaction::Facility:AiFaction::Neutral;
+}
+// Plates and a vest. All the squad bodies wear them, and the Incinerator has a fire suit on top; the Investigator has a nice coat, which stops rain.
+constexpr bool armoredActorVisual(ActorVisual visual){const int body=cleanupActorBody(visual);return body>=0&&body!=6;}
+// Somebody in armour who is out to get you takes twice the killing. `worn` is ACTOR armor=: 1 yes, 0 no, -1 whatever he is dressed in,
+// and then only on the other side: nobody asked for bulletproof friends.
+constexpr int ArmorHealth=2;
+inline bool actorArmored(const ActorTrack& track,int worn=-1){
+ if(worn>=0)return worn>0;
+ const AiFaction side=actorFaction(track);return armoredActorVisual(track.visual)&&(side==AiFaction::Raider||side==AiFaction::Wary);
 }
 struct SequenceCue {
  StateId timerState=0;int timeMs=0;Sound sound=Sound::Metal1;

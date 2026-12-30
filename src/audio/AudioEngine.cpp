@@ -109,6 +109,8 @@ int maskForVisual(ActorVisual visual){
   case ActorVisual::CleanupHeavy:return 3;    // full helmet and visor
   case ActorVisual::CleanupMedic:return 2;
   case ActorVisual::CleanupRusher:return 1;   // hockey face plate
+  case ActorVisual::CleanupRiot:return 3;
+  case ActorVisual::CleanupIncinerator:return 3; // sealed fire hood, on its own air
   case ActorVisual::LabTech:return 2;         // light hazmat suit, full-face respirator
   case ActorVisual::Investigator:return 2;    // gas mask under the hat brim
   case ActorVisual::Scientist:case ActorVisual::SeniorScientist:

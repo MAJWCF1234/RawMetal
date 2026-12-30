@@ -103,6 +103,7 @@ add_executable(RawMetal WIN32
     net/MatchBots.cpp
     net/MatchProps.cpp
     net/MatchWorld.cpp
+    net/MatchKeep.cpp
     net/MatchTest.cpp
     game/MultiplayerMenu.cpp
     renderer/RemotePlayers.cpp
@@ -114,6 +115,8 @@ add_executable(RawMetal WIN32
     game/Liquids.cpp
     game/Heat.cpp
     game/Smoke.cpp
+    game/Flame.cpp
+    game/Shield.cpp
     game/Balance.cpp
     game/Stride.cpp
     game/GetUp.cpp
@@ -287,6 +290,7 @@ add_executable(RawMetal WIN32
     renderer/Scene3D.cpp
     renderer/VrGunDraw.cpp
     renderer/SoftMesh.cpp
+    renderer/Growths.cpp
     renderer/ClaireOutside.cpp
     renderer/Handholds.cpp
     renderer/ThirdPersonTest.cpp
@@ -307,6 +311,7 @@ add_executable(RawMetal WIN32
     renderer/LightProbes.cpp
     ThirdParty/ufbx/ufbx.c
     platform/Win32Window.cpp
+    platform/TitleFilm.cpp
     platform/EditorPreview.cpp)
 # One published game executable for every build configuration.
 get_filename_component(RAWMETAL_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
@@ -347,7 +352,7 @@ add_custom_command(OUTPUT "${RAWMETAL_SHADERS}/actor.vert.inc"
   DEPENDS "renderer/shaders/scene.vert" VERBATIM)
 target_sources(RawMetal PRIVATE "${RAWMETAL_SHADERS}/actor.vert.inc")
 target_include_directories(RawMetal PRIVATE "${RAWMETAL_SHADERS}")
-target_link_libraries(RawMetal PRIVATE user32 gdi32 winmm cabinet bcrypt advapi32 comctl32 Vulkan::Vulkan webpdecoder)
+target_link_libraries(RawMetal PRIVATE user32 gdi32 winmm cabinet bcrypt advapi32 comctl32 ole32 mfuuid Vulkan::Vulkan webpdecoder)
 target_link_libraries(RawMetal PRIVATE RawMetalNeuralTextures)
 
 if(MSVC)

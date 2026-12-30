@@ -23,7 +23,7 @@ Nothing below Session knows about the game. Nothing in the game knows about EOS.
 - **Join code:** six characters such as `K7QM-2X`, with no 0, O, 1, I or L. Private games are reached only this way.
 - **Quick match:** joins the fullest open game of a mode, or hosts one.
 - **NAT:** EOS P2P punches through and falls back to Epic's relays, so nobody needs port forwarding.
-- **Host leaves:** the lobby passes to another member. Deathmatch carries on under the new host; co-op ends for the guests.
+- **Host leaves:** the lobby passes to another member. The game carries on under the new host, in deathmatch and in co-op ("Going on" below).
 
 ## Channels
 
@@ -87,7 +87,7 @@ Nothing below Session knows about the game. Nothing in the game knows about EOS.
 ## The Match (src/net/Match.cpp, MatchPlay.cpp)
 
 - **Game's frame:** `Game::update` ticks the Session, makes a Match when the Session is in a lobby, runs the game's own frame, then the Match. The Match reads the session's state, members and host (it never takes its events, which stay for the menus). It is dropped, and the title comes back, when the session leaves, the lobby closes or the match ends; quitting to the title from the pause menu leaves the lobby.
-- **In a match:** no saving or loading; the pause menu does not stop the world.
+- **In a match:** no loading, and only a co-op host saves ("Going on" below); the pause menu does not stop the world.
 - **Joining:**
   - A guest sends hello (name, `Settings::character`, protocol version). The host answers welcome: slot, rules, the map's file name and content hash (`contentHash`, FNV-1a 64; `mapFileHash` for a file).
   - A guest without that exact file asks for it. The host streams it on MapData in chunks of 1100 bytes, and the guest saves it as `custom maps/Downloaded/<name>.rmc`, loads it and starts.
@@ -131,7 +131,7 @@ Single player and co-op run the same code. Scripts, creatures and people read `G
 - **Bandwidth per guest** (payload, `--net-test` measures it): a person is 13 bytes plus about 3 bytes for each live field (an armed guard in a fight about 30), so ten at 10 Hz is 1.5-3 KB/s; the state store at rest is under 0.1 KB/s and a burst of script changes is 8 bytes a state; a script effect is 16 bytes and its text. Creatures (unchanged) are 20 bytes each at 15 Hz. Up, a guest adds 4 bytes per terminal used.
 - **Hands, sounds, fires, blasts:** see "What a guest sees, hears and does" below.
 - **Not sent:** the scripted breach of map 14's receiving bay runs on each machine as before.
-- **The host leaves:** in deathmatch the new host carries on from its own state, and the others hello it again. In co-op the guests' match ends with the line "The host left the game".
+- **The host leaves:** the new host carries on from its own state, and the others hello it again. In co-op that state is topped up first: see "Going on".
 
 ## What a guest sees, hears and does (src/net/MatchWorld.cpp; protocol 16)
 
@@ -155,6 +155,15 @@ A guest runs no minds, no heat and no scripts, so everything those would have sh
 - **Bandwidth:** `--net-test` measured under 3 KB/s to each of two guests, for everything, with three crates burning.
 - **Cloth on other maps:** a co-op host hangs the cloth of every occupied map (`Game::clothsOn`, turned in with the map by `ChunkFrame`) and steps another map's only while fire is at it (`Game::clothStirs`), so it burns there as it does in front of him.
 - **Shouldering people aside:** a prop of 8 kg or more that a guest carries into someone moves them on the host too (`Match::handlePropState` runs `Game::pushBodiesFromCarried` on a copy, so the prop stays where the guest's hand says).
+
+## Going on (co-op; src/net/MatchKeep.cpp, Game::saveCoop)
+- **When the host leaves**, `Match::inherit` makes the heir's world whole. Once a second the host tells the guests what they would need (Keep, 67; only what changed, everything to somebody who joins): the script events that have been, who is dead on every map, and what is in the host's pockets, so a key does not leave with him. Props keep their names. Computer teammates do not come along.
+- **The save.** The host's campaign is one file, `coop-the campaign.rms` or `coop-<file>.rms`, in the save folder. It is an ordinary save, written at every checkpoint and by any slot of the pause menu. Guests' own pockets are not in it: they come back as latecomers. A crew (Operations) is kept by its shift as before.
+- **The host's menu:** START AT (the game's own campaign: GO ON, CHAPTER 1, CHAPTER 1 NO INTRO, CHAPTER 2), SAVED GAME (a custom campaign: go on, or start a new one) and COMPUTER TEAMMATES (0 to 3, none unless asked for).
+- **Latecomers** are handed the guns the host carries, two loads each, and a torch if there is one. Not on a crew, who buy their own. Props that turned up since the map was built are sent too.
+- **Computer teammates** (`Match::driveMate`) share their legs with the deathmatch players. They stay a step behind whoever is nearest, crouch and light a torch when that person does, and are put beside them when left behind. They have a pistol and no end of rounds, start nothing, and shoot at creatures already after somebody and guards already in an alert. They hold fire when a player is in the way.
+- **Handing things over:** in the inventory, GIVE (the button, or R) passes one of a thing, a medkit or a box of rounds to the nearest player within 3 m. Guns stay on their owners. The host decides (`NetHand::Give`, then Given, 68). If the other one has walked off, it comes back.
+- **Ropes, cloth, water:** a rope or chain that broke and the beads of a curtain torn off its rail are in MapState, so latecomers see them; shots and blasts through cloth and shots into water are sent as they happen (Stir, 66). Every player's weight tips a seesaw.
 
 ## Several maps at once (co-op; src/game/ForeignChunks.cpp, MatchPlay.cpp `trackLevels`)
 The host runs every map a player stands on, not only its own.

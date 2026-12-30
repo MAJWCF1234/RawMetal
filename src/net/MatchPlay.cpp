@@ -28,7 +28,7 @@ void writePlayerState(wire::Writer& w,const NetPlayerState& s,Vec2 o,bool withHe
  w.u8(unsigned(std::clamp(s.level,0,255))).q16(s.world.x-o.x,256).q16(s.world.y-o.y,256).q16(s.world.z,256).angle(s.angle).q16(s.pitch,10000)
   .q8(s.velocity.x,16).q8(s.velocity.y,16)
   .u8((s.crouched?1u:0u)|(s.prone?2u:0u)|(s.grounded?4u:0u)|(s.vr?8u:0u)|(s.alive?16u:0u)|(unsigned(std::clamp(s.weapon,0,4))<<5))
-  .u8(s.shots).u8(s.reloadAge>=25?255u:unsigned(std::lround(std::max(0.f,s.reloadAge)*10))).u8(s.life).u8((s.torch?1u:0u)|(s.hidden?2u:0u)|(s.pushing?4u:0u)|(s.suppressed?8u:0u));
+  .u8(s.shots).u8(s.reloadAge>=25?255u:unsigned(std::lround(std::max(0.f,s.reloadAge)*10))).u8(s.life).u8((s.torch?1u:0u)|(s.hidden?2u:0u)|(s.pushing?4u:0u)|(s.suppressed?8u:0u)|(unsigned(s.move&3)<<4)|(s.aiming?64u:0u));
  if(withHealth)w.u8(unsigned(std::clamp(int(std::ceil(s.health)),0,255)));
  if(!s.vr)return;
  const auto& p=s.pose;
@@ -44,7 +44,7 @@ bool readPlayerState(wire::Reader& r,NetPlayerState& s,bool withHealth){
  s.velocity.x=r.q8(16);s.velocity.y=r.q8(16);
  const unsigned flags=r.u8();s.crouched=flags&1;s.prone=flags&2;s.grounded=flags&4;s.vr=flags&8;s.alive=flags&16;s.weapon=int(flags>>5&7);
  s.shots=std::uint8_t(r.u8());const unsigned reload=r.u8();s.reloadAge=reload==255?99.f:float(reload)/10.f;s.life=std::uint8_t(r.u8());
- {const unsigned extra=r.u8();s.torch=extra&1;s.hidden=(extra&2)!=0;s.pushing=(extra&4)!=0;s.suppressed=(extra&8)!=0;}
+ {const unsigned extra=r.u8();s.torch=extra&1;s.hidden=(extra&2)!=0;s.pushing=(extra&4)!=0;s.suppressed=(extra&8)!=0;s.move=int(extra>>4&3);s.aiming=(extra&64)!=0;}
  if(withHealth)s.health=float(r.u8());
  s.pose={};
  if(s.vr){auto& p=s.pose;
@@ -90,6 +90,7 @@ NetPlayerState Match::localState()const{
  s.life=m_host&&m_selfSlot>=0?m_slots[size_t(m_selfSlot)].life:m_lifeLocal;
  s.vr=g.m_vrInputActive&&g.m_netAvatar.active;s.torch=g.flashlightOn();s.hidden=g.hiddenLocker()>=0;s.suppressed=g.suppressed();
  s.pushing=g.m_propPushAttempt&&length(g.m_velocity)<.3f;
+ s.move=g.vaulting()?3:g.climbing()?1:g.swimming()?2:0;s.aiming=s.weapon>0&&(g.m_aimBlend>.5f||g.m_scopeBlend>.5f);
  if(s.vr){s.pose=g.m_netAvatar;const Point3 feet{p.pos.x,p.pos.y,p.z};s.pose.head=s.pose.head-feet;s.pose.root=s.pose.root-feet;for(auto& h:s.pose.hands)h.wrist=h.wrist-feet;}
  return s;
 }
@@ -134,7 +135,7 @@ void Match::hostFrame(float dt){
  }
  for(int i=0;i<MaxSlots;++i){auto& s=m_slots[size_t(i)];
   if(s.used&&s.ready&&!s.alive&&s.respawnIn>=0&&!m_over&&(s.respawnIn-=dt)<=0)respawn(i);}
- keepBots();for(int i=0;i<MaxSlots;++i)if(m_slots[size_t(i)].used&&m_slots[size_t(i)].bot)driveBot(i,dt);
+ keepBots();for(int i=0;i<MaxSlots;++i)if(m_slots[size_t(i)].used&&m_slots[size_t(i)].bot){if(m_mode==Mode::Coop)driveMate(i,dt);else driveBot(i,dt);}
  crewOrders();
  trackLevels();   // the maps the guests stand on: kept and run (co-op)
  hostProps(dt);   // the props, the host's the truth (MatchProps.cpp)
@@ -159,6 +160,7 @@ void Match::hostFrame(float dt){
    if(m_followHost&&left>=0)for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i==m_selfSlot||!s.used||!s.ready||!s.spawned||!s.haveState||!s.alive||s.latest.level!=left)continue;
     const Spawn sp=besideHost(i);placePlayer(i,sp.level,sp.world);}}
  }
+ hostKeep(dt);   // in case this machine is not here tomorrow (MatchKeep.cpp)
  hostWorld(dt);   // fires, sounds, blasts, crates, and the guests' hands on people (MatchWorld.cpp)
  if((m_stateTimer-=dt)<=0){m_stateTimer=std::max(0.f,m_stateTimer+SnapshotInterval);sendSnapshot();}
  int count=0;for(const auto& s:m_slots)count+=s.used&&!s.bot;m_session->setLobbyPlayers(count);   // a bot never keeps anybody out
@@ -267,7 +269,7 @@ void Match::resolveRay(int shooter,int weapon,int level,Point3 at,Point3 directi
  const Point3 end=hit.kind==ShotKind::None?o+direction*range:hit.point;
  const bool quiet=weapon==int(WeaponId::Handgun)&&g.suppressorLeft(shooter)>0;const float quietFar=g.suppressorLeft(shooter)>10?5.f:8.f;if(quiet)g.spendSuppressor(shooter);
  {wire::Writer w;w.u8(ShotFx).u8(unsigned(shooter)).u8(unsigned(weapon)|(quiet?0x80u:0u)).u8(unsigned(g.m_level)).f32(o.x).f32(o.y).f32(o.z).f32(end.x).f32(end.y).f32(end.z)
-   .u8(flesh?1:hit.kind==ShotKind::None?2:0);writeUnit(w,hit.normal);broadcast(Events,w,true);}
+   .u8(hit.kind==ShotKind::Npc&&g.shieldStops(size_t(hit.index),hit.point,direction)?3:flesh?1:hit.kind==ShotKind::None?2:0);writeUnit(w,hit.normal);broadcast(Events,w,true);}
  if(shooter!=m_selfSlot&&!melee&&pellet<=0){SoundEvent bang{quiet?Sound::PistolQuiet:gun.cycle.fireSound,{o.x,o.y},.9f,1,true,quiet?9.f:17.f,o.z};if(quiet)bang.aiRadius=quietFar;bang.told=true;g.m_sounds.push_back(bang);}   // (told: ShotFx)
  if(player){
   if(!melee){g.m_shotRays.push_back({o,direction,hit.distance,g.m_elapsed,0,0,g.m_level});if(g.m_shotRays.size()>24)g.m_shotRays.erase(g.m_shotRays.begin());}
@@ -432,6 +434,9 @@ std::string Match::consoleTeleport(const std::string& who,const std::string& to)
 Match::Spawn Match::besideHost(int slot){
  int anchor=m_selfSlot;
  if(slot==m_selfSlot){anchor=-1;for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i!=slot&&s.used&&s.alive&&s.spawned&&s.haveState){anchor=i;break;}}}
+ return besideSlot(anchor,slot);
+}
+Match::Spawn Match::besideSlot(int anchor,int slot){
  const NetPlayerState at=anchor>=0?m_slots[size_t(anchor)].latest:m_slots[size_t(slot)].latest;
  for(int k=0;k<8;++k){const float a=float(k+slot)*kPi*.25f;const Point3 c{at.world.x+std::cos(a)*1.2f,at.world.y+std::sin(a)*1.2f,at.world.z};
   const int level=levelAt({c.x,c.y},at.level);const World* w=worldOf(level);if(!w)continue;const Vec2 o=origin(level);
@@ -920,11 +925,12 @@ void Match::handleEvent(const Packet& p){
   Point3 d=e-o;const float range=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);if(range<.001f)return;d=d*(1/range);
   if(shooter!=m_selfSlot){
    if(weapon!=0){g.m_shotRays.push_back({o,d,range,g.m_elapsed,0,0,g.m_level});if(g.m_shotRays.size()>24)g.m_shotRays.erase(g.m_shotRays.begin());
-    g.m_sounds.push_back({quiet?Sound::PistolQuiet:playerWeaponDef(WeaponId(std::clamp(weapon,1,3))).cycle.fireSound,{o.x,o.y},.9f,1,true,quiet?9.f:17.f,o.z});}
+    g.m_sounds.push_back({quiet?Sound::PistolQuiet:playerWeaponDef(WeaponId(std::clamp(weapon,1,4))).cycle.fireSound,{o.x,o.y},.9f,1,true,quiet?9.f:17.f,o.z});}
    else g.sound(Sound::PunchSwing,.35f);}
   if(kind==2)return;
   const Vec2 aw=origin(g.m_level);const int at=levelAt({e.x+aw.x,e.y+aw.y},level);const World* w=worldOf(at);if(!w)return;
   const Vec2 back=origin(g.m_level)-origin(at);const Point3 local{e.x+back.x,e.y+back.y,e.z};
+  if(kind==3){g.sparkBurst(at,local,d*(-1.f),.8f,7);return;}
   if(kind==1){g.hitBurst(at,local,d,ImpactMaterial::Flesh,-1,weapon==0?.45f:.9f,false);return;}
   const Point3 struck=local+n*.004f;const auto material=w->impactMaterial(struck,n);
   g.m_bulletImpacts.push_back({{struck.x,struck.y},struck.z,{n.x,n.y},g.m_elapsed,at,false,0,n.z,int(material)});if(g.m_bulletImpacts.size()>96)g.m_bulletImpacts.erase(g.m_bulletImpacts.begin());
@@ -936,6 +942,7 @@ void Match::handleEvent(const Packet& p){
   if(victim==m_selfSlot&&(!g.dead()||(after>0&&m_slots[size_t(victim)].alive))){const bool worse=after<=g.m_player.health||after<=Game::CrewHurtHealth;g.m_player.health=after;if(worse){g.m_damageFlash=1;g.sound(Sound::Hurt,.7f,.92f);}}
   if(attacker==m_selfSlot&&victim!=m_selfSlot)g.m_hitFlash=1;
   break;}
+ case Pushed:{const float x=r.q16(512),y=r.q16(512);if(!r.bad)for(const auto& p:g.players())if(p.local)g.pushPlayer(p,{x,y});break;}
  case Death:{
   const int victim=int(r.u8());int killer=int(r.u8());const int weapon=int(r.u8());const float respawnIn=float(r.u8())/10.f;if(r.bad||victim>=MaxSlots)return;
   if(killer==255)killer=-1;if(weapon!=BenchMark)pushFeed(killer,victim,weapon);
@@ -1014,7 +1021,7 @@ void Match::publish(float dt){
    if(t-s.history.back().t<=MaxExtrapolation)remoteFootstep(s,st,dt,m_host&&m_mode==Mode::Coop);
    else s.feet={};
    RemotePlayer rp;rp.slot=std::uint8_t(i);rp.name=s.name;rp.position={st.world.x-here.x,st.world.y-here.y,st.world.z};
-   rp.angle=st.angle;rp.pitch=st.pitch;rp.velocity=st.velocity;rp.crouched=st.crouched;rp.prone=st.prone;rp.grounded=st.grounded;rp.pushing=st.pushing;rp.weapon=st.weapon;rp.suppressed=st.suppressed;
+   rp.angle=st.angle;rp.pitch=st.pitch;rp.velocity=st.velocity;rp.crouched=st.crouched;rp.prone=st.prone;rp.grounded=st.grounded;rp.pushing=st.pushing;rp.weapon=st.weapon;rp.suppressed=st.suppressed;rp.move=st.move;rp.aiming=st.aiming;
    rp.shotAge=std::max(0.f,t-s.lastShotAt);rp.reloadAge=st.reloadAge;rp.health=st.health;rp.alive=st.alive;
    rp.deathAge=!st.alive&&s.deathAt>=0?std::max(0.f,t-s.deathAt):0.f;
    rp.vr=st.vr;if(st.vr){rp.pose=st.pose;const Point3 feet=rp.position;rp.pose.head=rp.pose.head+feet;rp.pose.root=rp.pose.root+feet;for(auto& h:rp.pose.hands)h.wrist=h.wrist+feet;}

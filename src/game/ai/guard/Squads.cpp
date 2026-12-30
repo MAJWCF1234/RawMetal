@@ -69,7 +69,7 @@ bool Game::guardSuppressionPoint(size_t actor,Point3& point)const{
 }
 void Game::updateGuardSquadSlots(float dt){
  struct Group{StateId key;std::vector<size_t> actors;};std::vector<Group> groups;
- for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];const auto&t=npc.track();if(t.ai.mode!=ActorAiMode::Guard||!t.ai.squad)continue;
+ for(size_t i=0;i<m_friendlyActors.size();++i){const auto&npc=m_friendlyActors[i];const auto&t=npc.track();if(t.ai.mode!=ActorAiMode::Guard||!t.ai.squad||guardRiot(t))continue;
   if(npcIncapacitated(i)){setState(friendlyKey(i,"guard_slot"),0);setState(friendlyKey(i,"guard_slot_ms"),0);continue;}
   int lease=std::max(0,state(friendlyKey(i,"guard_slot_ms"))-npcMilliseconds(i,dt,"squad_fraction"));auto target=guardTarget(i);
   Point3 cover;bool suppression=guardSuppressionPoint(i,cover);

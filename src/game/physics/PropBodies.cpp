@@ -129,6 +129,8 @@ Material propMaterialOf(const Clutter& c){Material m=propMaterial(c.material());
  // On casters or wheels: it rolls away under a shove rather than dragging its feet (and so is not bowled over;
  // casters turning across the way still drag, so not ice).
  using namespace model;if(c.model==office_chair||c.model==lab_boardroom_chair||c.model==med_wheelchair||c.model==med_crash_cart){m.staticFriction=.3f;m.dynamicFriction=.25f;m.rolling=.004f;}
+ // Round until it broke. A bottle neck with a jagged end does not trundle about the room for the rest of the evening.
+ if(gibs::pieceOf(c.model))m.rolling=std::max(m.rolling,.006f);
  return m;}
 float propSoftHertz(const Clutter& c){return soft::isSoft(c.model)?tune("props.pad_hertz",4.f):0.f;}
 

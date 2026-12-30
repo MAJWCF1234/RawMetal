@@ -15,6 +15,7 @@ bool Game::guardGrenadeExposed(size_t actor)const{
 // A fire he can see that he has not already been to look at. Where to stand and look at it: near, not in it.
 // What the map itself set alight does not count, or he would spend his life admiring the brazier.
 bool Game::guardNoticesFire(size_t actor,const ActorPose&pose,Vec2&stand,float&floor){
+ if(guardFlamer(m_friendlyActors.at(actor).track().ai))return false;   // he has seen one before
  auto get=[&](const char*f){return state(friendlyKey(actor,f));};auto put=[&](const char*f,int v){setState(friendlyKey(actor,f),v);};
  const bool knows=get("guard_fire")!=0;if(fires().empty()){if(knows)put("guard_fire",0);return false;}
  const auto&npc=m_friendlyActors.at(actor);const auto&track=npc.track();const Vec2 origin=chunkOffset(npc.level),shift=origin-chunkOffset(m_level),was{get("guard_fire_x")*.001f,get("guard_fire_y")*.001f},facing{std::sin(pose.yaw),std::cos(pose.yaw)};

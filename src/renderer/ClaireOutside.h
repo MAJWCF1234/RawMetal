@@ -16,7 +16,12 @@ class ClaireOutside {
 public:
  // claire-animation.bin, in order (docs/Systems/player-body.md).
  enum Clip:int{Idle=0,RunForward=1,Sprint=5,CrouchIdle=6,CrouchWalk=7,Falling=11,Death=12,Walk=13,ProneIdle=14,Crawl=15,CrawlBack=19,
-  AimIdle=24,CrouchAim=25,RifleShot=26,RifleReload=27,Turn=28,PistolIdle=32,PistolAim=33,PistolAimUp=34,PistolAimDown=35,PistolShoot=36,PistolReload=37,HitReaction=38,Land=39,ClipCount=40};
+  AimIdle=24,CrouchAim=25,RifleShot=26,RifleReload=27,Turn=28,PistolIdle=32,PistolAim=33,PistolAimUp=34,PistolAimDown=35,PistolShoot=36,PistolReload=37,HitReaction=38,Land=39,
+  Climb=40,Swim=41,Tread=42,Vault=43,ClipCount=44};
+ // Off the floor there is nothing to stand on, so the hips are what stays put: how high over the player's own mark, in
+ // metres. A swimmer's mark is just under the surface, and everything of a treader is well below it.
+ static bool offFloor(int clip){return clip==Climb||clip==Swim||clip==Tread;}
+ static float hipsAt(int clip){return clip==Climb?.95f:clip==Swim?.12f:-.42f;}
  // An upper-body hold: clip at phase, mixed toward mixClip by mix (the
  // pistol's aim up and down), laid over the legs by weight.
  struct Layer{int clip=-1;float phase=0,weight=0;int mixClip=-1;float mixPhase=0,mix=0;};

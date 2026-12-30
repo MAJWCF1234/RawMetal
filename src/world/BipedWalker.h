@@ -29,8 +29,8 @@ struct Gait {int body=0,clip=0;float travelX=0,travelZ=0;std::array<GaitFoot,2> 
 struct Stand {int body=0,clip=0;std::array<float,2> x{},z{};};
 const Gait* gaitOf(int body,int clip);
 const Stand* standOf(int body,int clip);
-// Bodies in the table: 0-5 the staff, 6-12 the cleanup bodies, 13-16 the players' (Claire, Limitator, Leon, Kit).
-constexpr int CleanupFirst=6,PlayerFirst=13,Bodies=17;
+// Bodies in the table: 0-5 the staff, 6-14 the cleanup bodies, 15-18 the players' (Claire, Limitator, Leon, Kit).
+constexpr int CleanupFirst=6,PlayerFirst=15,Bodies=19;
 
 using Ground=std::function<float(Vec2 at,float from)>;    // the floor under a place, at or below `from`
 using Clear=std::function<bool(Vec2 at,float z)>;         // room for a foot there

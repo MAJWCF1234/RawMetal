@@ -7,7 +7,7 @@
 namespace retro {
 namespace {
 constexpr float Pace=1.15f;                                  // the takes are of a man with nobody shooting at him
-constexpr std::array<int,7> Before{6,9,6,6,7,6,10};          // clips each body had before these two were put on the end (BakeCleanupDirect.py --append-getup)
+constexpr std::array<int,9> Before{6,9,6,6,7,6,10,6,6};          // clips each body had before these two were put on the end (BakeCleanupDirect.py --append-getup)
 float eased(float a,float b,float t){t=std::clamp((t-a)/(b-a),0.f,1.f);return t*t*(3-2*t);}
 }
 namespace getup {

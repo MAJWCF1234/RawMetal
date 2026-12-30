@@ -15,9 +15,9 @@ bool Game::testGuardPatient(){
   TimedSequence clock;clock.timerState=stateId("patient_clock");clock.finishState=stateId("patient_done");clock.durationMs=60000;clock.finishAtMs=60000;clock.soundIntervalMs=0;clock.loop=true;map->timedSequences.push_back(clock);
   ActorTrack prototype;prototype.timerState=clock.timerState;prototype.scale=1.6f;prototype.health=90;
   prototype.ai.mode=ActorAiMode::Guard;prototype.ai.armed=true;prototype.ai.faction=AiFaction::Raider;prototype.ai.squad=stateId("patient_team");prototype.ai.attackDamage=1;
-  auto patient=prototype;patient.visual=ActorVisual::CleanupRusher;patient.damageState=stateId("patient_damage");patient.deadState=stateId("patient_dead");patient.ai.role=GuardSquadRole::Rusher;patient.ai.speed=2.1f;
+  auto patient=prototype;patient.health=90/ArmorHealth;patient.visual=ActorVisual::CleanupRusher;patient.damageState=stateId("patient_damage");patient.deadState=stateId("patient_dead");patient.ai.role=GuardSquadRole::Rusher;patient.ai.speed=2.1f;
   patient.keys={{0,{9.5f,6.5f},0,kPi*.5f},{60000,{9.5f,6.5f},0,kPi*.5f}};patient.ai.patrol={{{9.5f,6.5f},0,1000}};
-  auto medic=prototype;medic.visual=ActorVisual::CleanupMedic;medic.damageState=stateId("patient_medic_damage");medic.deadState=stateId("patient_medic_dead");medic.ai.role=GuardSquadRole::Medic;medic.ai.speed=1;medic.ai.enableState=stateId("patient_medic_enabled");
+  auto medic=prototype;medic.health=90/ArmorHealth;medic.visual=ActorVisual::CleanupMedic;medic.damageState=stateId("patient_medic_damage");medic.deadState=stateId("patient_medic_dead");medic.ai.role=GuardSquadRole::Medic;medic.ai.speed=1;medic.ai.enableState=stateId("patient_medic_enabled");
   medic.keys={{0,{6.5f,6.5f},0,kPi*.5f},{60000,{6.5f,6.5f},0,kPi*.5f}};medic.ai.patrol={{{6.5f,6.5f},0,1000}};
   map->actorTracks=reverse?std::vector<ActorTrack>{patient,medic}:std::vector<ActorTrack>{medic,patient};
   if(opponent){auto target=prototype;target.ai={};target.ai.faction=AiFaction::Facility;target.visual=ActorVisual::Worker;target.health=5000;target.damageState=stateId("patient_opponent_damage");target.deadState=stateId("patient_opponent_dead");

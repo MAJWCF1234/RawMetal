@@ -53,6 +53,9 @@ struct LabAccess {
  static bool hurtPlayer(Game& g,float amount){return g.receiveDamage(amount,g.m_player.pos,false,false);}
  static void dentProp(Game& g,size_t i,Point3 at,Point3 way,float joules){g.dentProp(g.m_level,i,at,way,joules);}
  static void dentDoor(Game& g,Point3 at,Point3 way,float joules){g.dentDoor(g.m_level,at,way,joules);}
+ // A round that has already found him, whoever fired it.
+ static void shootNpc(Game& g,size_t actor,Point3 at,Point3 way,float amount){ShotHit h{};h.kind=ShotKind::Npc;h.level=g.m_friendlyActors[actor].level;h.index=int(actor);h.point=at;h.distance=h.damageDistance=1;g.resolveShot(h,at-way,way,weaponDef(WeaponId::Shotgun).hitscan,false,amount,{ShotKind::Player,g.m_level,0});}
+ static void strikeTank(Game& g,size_t actor,Point3 at,Point3 way,float amount){g.strikeFuelTank(actor,at,way,amount,{ShotKind::Player,g.m_level,0});}
  static void blast(Game& g,Point3 at){g.blastProps(at,false);}
  static ShotHit shootAt(Game& g,Point3 from,Point3 to){const HitscanDef gun{};const Point3 v=to-from;const float l=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);const Point3 d=v*(1/l);const auto hit=g.traceShot(from,d,40,-1,false,&gun);g.resolveShot(hit,from,d,gun,true);return hit;}
  static bool lensFits(const Game& g,Point3 p){return g.lensFits(p);}
@@ -175,6 +178,10 @@ struct LabAccess {
  static void playerNoise(Game& g){g.m_playerNoise={g.m_player.pos,g.m_player.z,g.m_elapsed};}
  // What the skin stealer on this map has in mind: 6 is backing off (SkinbotState::Mode::Retreat), -1 nobody there.
  static int skinbotMode(const Game& g){const auto it=g.m_skinbots.find(g.m_level);return it==g.m_skinbots.end()?-1:int(it->second.mode);}
+ // A skin stealer stood where the picture needs it (the map's own if it has one), and kept there: its beat never comes round.
+ static void skinbotPut(Game& g,Vec2 at,float z,float yaw){auto& b=g.m_skinbots[g.m_level];b.summoned=true;for(const auto& f:g.m_world.fixtures())if(f.model==skinbot::Model&&f.visible)b.summoned=false;
+  b.home=at;b.walker.place(at.x,at.y,yaw,[&](float x,float y,float from){return g.m_world.supportBelow(x,y,from);},z+.3f);}
+ static skinbot::Walker* skinbotHold(Game& g,bool still){const auto it=g.m_skinbots.find(g.m_level);if(it==g.m_skinbots.end())return nullptr;auto& b=it->second;if(still){b.huntSwitch=b.wakeSwitch=0;b.wait=1e6f;b.mode=Game::SkinbotState::Mode::Patrol;b.stalled=0;b.pointed=false;}return &b.walker;}
  static int skinbotBodies(const Game& g){return int(g.m_skinbots.size());}
  // Hold a loose part beside the given spot and let it go: true when it went on to a body (CreaturePart).
  static bool offerPart(Game& g,const std::string& name,Vec2 at,float z){
@@ -324,6 +331,7 @@ struct LabAccess {
  // ---- Multiplayer (src/net): what the Match fills, filled by hand (tubes/MultiplayerUi.cpp) ----
  static std::vector<net::RemotePlayer>& remotePlayers(Game& g){return g.m_remotePlayers;}
  static net::MatchView& matchView(Game& g){return g.m_matchView;}
+ static void pickInPack(Game& g,StateId quest){const auto list=g.inventoryItems();for(size_t i=0;i<list.size();++i)if(list[i].quest==quest)g.m_inv.selected=int(i);}
  static void holdScoreboard(Game& g,bool on){g.m_scoreboardHeld=on;}
  static std::vector<std::shared_ptr<const CustomCampaign>>& customCampaigns(Game& g){return g.m_customCampaigns;}
  static void pause(Game& g,bool on){g.m_paused=on;g.m_menuPage=Game::MenuPage::Pause;g.m_menuFromTitle=false;g.m_menuSelection=g.m_matchView.active?PauseMatchLeave:PauseResume;g.m_menuArmed=-1;}

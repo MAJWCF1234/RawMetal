@@ -157,7 +157,7 @@ const bool fall=add({
   if(!fx.value("creature").empty())return;
   if(m.actorTracks.empty()){auto man=regression::guard({12,12},{12,12},AiFaction::Raider);m.actorTracks.push_back(man);}
   const int body=int(fx.number("body",6));auto& t=m.actorTracks[0];
-  t.visual=body<6?(body==0?ActorVisual::Worker:ActorVisual(int(ActorVisual::Scientist)+body-1)):body>=12?ActorVisual::Investigator:ActorVisual(int(ActorVisual::Cleanup)+body-6);
+  t.visual=body<6?(body==0?ActorVisual::Worker:ActorVisual(int(ActorVisual::Scientist)+body-1)):body==14?ActorVisual::CleanupRiot:body==13?ActorVisual::CleanupIncinerator:body>=12?ActorVisual::Investigator:ActorVisual(int(ActorVisual::Cleanup)+body-6);
   t.scale=1.75f;t.ai.armed=false;for(auto& k:t.keys)k.z=fx.number("man-z",0);},
  .setup=[](Scene& s){LabAccess::setGod(s.g(),true);watches().erase(&s);strips().erase(&s);
   for(const char* k:{"prop","prop1","prop2","prop3"}){const auto v=s.fixture->value(k);if(v.empty())continue;int model=0;float x=0,y=0,yaw=0;if(std::sscanf(v.c_str(),"%d %f %f %f",&model,&x,&y,&yaw)<3)continue;

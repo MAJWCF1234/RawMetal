@@ -47,7 +47,7 @@ static bool sameMapName(const std::string& a,const std::string& b){
 }
 
 Match::Match(Game& game):m_game(game),m_session(game.m_netSession){}
-Match::~Match(){clearWorld();if(m_skinbotHeld)m_game.m_grabbed=0;m_game.m_remoteBodies.clear();m_game.m_netSounds.clear();m_game.m_netHurts.clear();m_game.m_netUses.clear();m_game.m_scriptFx.clear();m_game.m_netPropIntents.clear();m_game.m_netPropEvents.clear();m_game.m_netForeign.clear();m_game.m_netKeep.clear();}
+Match::~Match(){clearWorld();if(m_skinbotHeld)m_game.m_grabbed=0;m_game.m_remoteBodies.clear();m_game.m_netSounds.clear();m_game.m_netHurts.clear();m_game.m_netPushes.clear();m_game.m_netUses.clear();m_game.m_scriptFx.clear();m_game.m_netPropIntents.clear();m_game.m_netPropEvents.clear();m_game.m_netForeign.clear();m_game.m_netKeep.clear();}
 
 bool Match::send(const PeerId& to,std::uint8_t channel,const wire::Writer& w,bool reliable){
  if(!m_session||to.empty()||to==m_self||to.starts_with("bot:"))return false;
@@ -61,8 +61,11 @@ void Match::broadcast(std::uint8_t channel,const wire::Writer& w,bool reliable,i
 }
 int Match::slotOf(const PeerId& peer)const{for(int i=0;i<MaxSlots;++i)if(m_slots[size_t(i)].used&&m_slots[size_t(i)].peer==peer)return i;return -1;}
 int Match::freeSlot(int hint)const{
- if(hint>=0&&hint<MaxSlots&&!m_slots[size_t(hint)].used)return hint;
- for(int i=0;i<MaxSlots;++i)if(!m_slots[size_t(i)].used)return i;return -1;
+ // To the minds of a co-op host player 0 is whoever sits at it. When the first host has left nobody else may be 0, or a
+ // creature told to hunt the new arrival goes for the wrong neck.
+ const int least=m_mode==Mode::Coop&&m_selfSlot>0?1:0;
+ if(hint>=least&&hint<MaxSlots&&!m_slots[size_t(hint)].used)return hint;
+ for(int i=least;i<MaxSlots;++i)if(!m_slots[size_t(i)].used)return i;return -1;
 }
 std::filesystem::path Match::mapsFolder()const{
  return m_game.m_customMapDirectory.empty()?std::filesystem::current_path()/L"custom maps":std::filesystem::path(m_game.m_customMapDirectory);
@@ -100,9 +103,11 @@ void Match::hostBegin(){
  const auto& lobby=m_session->lobby();
  if(lobby.map==MainCampaignMap){
   if(m_mode!=Mode::Coop){end("The campaign is played in co-op");return;}
-  m_fragLimit=0;m_timeLimit=0;m_friendlyFire=false;m_mapFile=MainCampaignMap;m_mapHash=MainCampaignHash;m_mapBytes.clear();m_mapLevel=PrologueChunk;
+  m_fragLimit=0;m_timeLimit=0;m_friendlyFire=false;m_mapFile=MainCampaignMap;m_mapHash=MainCampaignHash;m_mapBytes.clear();
+  // Where it starts: where they left off, or one of the chapters.
+  const auto& draft=m_game.m_hostDraft;const bool on=draft.from==0&&!m_game.coopLabel(nullptr).empty();m_mapLevel=on||draft.from<=1?PrologueChunk:draft.from==2?0:68;m_botsWanted=std::max(0,draft.bots);m_botSkill=draft.botSkill;
   m_selfSlot=0;auto& me=m_slots[0];me=Slot{};me.used=me.ready=me.spawned=me.host=true;me.peer=m_self;me.name=m_session->displayName();me.character=m_game.m_settings.character;
-  startWorld(nullptr,m_mapLevel);me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;m_rosterDirty=true;return;
+  startWorld(nullptr,m_mapLevel,on);if(m_game.m_level==m_mapLevel&&!on)m_game.beginAt(draft.from-1);me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;m_rosterDirty=true;return;
  }
  auto campaign=findCampaign(lobby.map,{});
  if(!campaign&&lobby.map.empty()&&m_mode==Mode::Deathmatch)campaign=findCampaign(DeathmatchMapFile,{});
@@ -110,7 +115,7 @@ void Match::hostBegin(){
  if(!campaign||campaign->maps.empty()){end(lobby.map.empty()?"No custom map to play":"The map "+lobby.map+" is not installed");return;}
  const auto& rules=campaign->multiplayer;
  m_fragLimit=std::max(0,rules.fragLimit);m_timeLimit=std::max(0.f,rules.timeLimitMinutes)*60.f;m_friendlyFire=rules.friendlyFire;
- m_botsWanted=m_game.m_hostDraft.bots>=0?m_game.m_hostDraft.bots:rules.bots;m_botSkill=m_game.m_hostDraft.bots>=0?m_game.m_hostDraft.botSkill:rules.botSkill;
+ m_botsWanted=m_game.m_hostDraft.bots>=0?m_game.m_hostDraft.bots:m_mode==Mode::Coop?0:rules.bots;m_botSkill=m_game.m_hostDraft.bots>=0?m_game.m_hostDraft.botSkill:rules.botSkill;
  m_mapFile=campaign->sourceFile;
  const auto path=localMapFile(campaign->sourceFile);
  if(!path.empty()&&readBytes(path,m_mapBytes))m_mapHash=contentHash(m_mapBytes.data(),m_mapBytes.size());
@@ -118,7 +123,7 @@ void Match::hostBegin(){
  const int last=int(campaign->maps.size())-1;
  m_mapLevel=std::clamp(m_mode==Mode::Deathmatch&&rules.deathmatchMap>=0?rules.deathmatchMap:campaign->startMap,0,last);
  m_selfSlot=0;auto& me=m_slots[0];me=Slot{};me.used=me.ready=me.spawned=me.host=true;me.peer=m_self;me.name=m_session->displayName();me.character=m_game.m_settings.character;
- startWorld(campaign,m_mapLevel);
+ startWorld(campaign,m_mapLevel,m_mode==Mode::Coop&&m_game.m_hostDraft.resume&&!m_game.coopLabel(campaign.get()).empty());
  if(m_mode==Mode::Deathmatch)respawn(0);
  else{if(m_game.m_hostDraft.resume)m_game.resumeRun();me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;}
  m_rosterDirty=true;
@@ -131,18 +136,20 @@ void Match::guestHello(){
  send(m_hostId,Control,w,true);m_helloTimer=2.f;
 }
 
-// Deathmatch goes on under the new host, from what it knows: the roster, everyone's last state and its own.
+// The game goes on under the new host, from what it knows: the roster, everyone's last state and its own.
 void Match::becomeHost(){
  const auto members=m_session->members();
  std::string oldName;
  for(int i=0;i<MaxSlots;++i){auto& s=m_slots[size_t(i)];if(!s.used||i==m_selfSlot)continue;
   if(std::find(members.begin(),members.end(),s.peer)==members.end()){if(s.host)oldName=s.name;m_game.m_guestAir.erase(i);s=Slot{};continue;}
   s.host=false;s.ready=true;s.acceptedAt=-1;s.life=s.latest.life;if(!s.alive&&s.respawnIn<0)s.respawnIn=3;}
+ if(m_mode==Mode::Coop)m_botsWanted=0;
  if(m_mode==Mode::Deathmatch&&m_campaign){m_botsWanted=m_campaign->multiplayer.bots;m_botSkill=m_campaign->multiplayer.botSkill;}
  m_host=true;m_hostId=m_self;
  if(m_selfSlot>=0){auto& me=m_slots[size_t(m_selfSlot)];me.used=me.ready=me.spawned=me.host=true;me.peer=m_self;me.health=m_game.m_player.health;me.alive=!m_game.dead();me.latest=localState();me.haveState=true;me.acceptedAt=m_clock;me.life=m_lifeLocal;
   if(!me.alive&&me.respawnIn<0)me.respawnIn=std::max(0.f,m_selfRespawnIn);}
- m_game.m_netScriptsOff=false;m_game.m_netCreaturesRemote=false;m_game.m_shotgunOwned=true;m_game.m_netPropsRemote=false;m_game.m_netPropsHost=true;clearProps();
+ m_game.m_netScriptsOff=false;m_game.m_netCreaturesRemote=false;if(m_mode==Mode::Deathmatch)m_game.m_shotgunOwned=true;m_game.m_netPropsRemote=false;m_game.m_netPropsHost=true;clearProps();
+ if(m_mode==Mode::Coop)inherit();
  if(m_timeLimit>0&&m_timeLeft>=0)m_roundClock=m_timeLimit-m_timeLeft;
  const auto path=localMapFile(m_mapFile);if(path.empty()||!readBytes(path,m_mapBytes))m_mapBytes.clear();
  m_restartIn=m_over?10.f:-1.f;
@@ -152,13 +159,14 @@ void Match::becomeHost(){
 }
 
 // The world a match plays in: the campaign's map, its scripts and creatures as the role and mode want them.
-void Match::startWorld(std::shared_ptr<const CustomCampaign> campaign,int level){
+void Match::startWorld(std::shared_ptr<const CustomCampaign> campaign,int level,bool resume){
  Game& g=m_game;
  // No custom campaign: the game's own.
  g.m_customCampaign=campaign;g.m_customCampaignKey=campaign?campaign->key:0;g.m_worldId=campaign?WorldId::Custom:WorldId::Campaign;
  g.m_level=std::clamp(level,0,g.chunkCount()-1);
  g.m_titleScreen=g.m_menuFromTitle=g.m_customMapsOpen=g.m_paused=g.m_inventoryOpen=g.m_consoleOpen=false;
- g.restart();g.m_suppressFire=true;
+ if(!(resume&&g.resumeCoop()))g.restart();
+ g.m_suppressFire=true;
  g.m_netScriptsOff=!m_host;g.m_netCreaturesRemote=!m_host&&m_mode==Mode::Coop;g.m_netPropsRemote=!m_host;g.m_netPropsHost=m_host;
  m_campaign=campaign;m_mapName=campaign?campaign->name:std::string("Main campaign");
  if(m_mode==Mode::Deathmatch)clearCreatures();
@@ -212,7 +220,8 @@ void Match::handleControl(const Packet& p){
     wire::Writer w;w.u8(PickupsInit);std::vector<std::pair<int,int>> taken;
     for(int level=0;level<m_game.chunkCount();++level){const auto& list=m_game.chunkPickups(level);for(size_t i=0;i<list.size();++i)if(!list[i].active)taken.push_back({level,int(i)});}
     w.u16(unsigned(taken.size()));for(auto [level,i]:taken)w.u8(unsigned(level)).u16(unsigned(i));send(p.from,Events,w,true);
-    if(m_mode==Mode::Coop)sendStateSync(true,&p.from);   // the whole state store, as it stands (MatchCoop.cpp)
+    if(m_mode==Mode::Coop){sendStateSync(true,&p.from);sendKept(&p.from);if(!already)sendKit(p.from);}   // the whole state store, as it stands (MatchCoop.cpp)
+    sendSpawned(p.from);
    }
    if(already&&s.haveState)s.spawned=true;else{const bool wait=m_mode==Mode::Coop&&m_game.crewMustWait();respawn(slot);if(wait)m_game.crewWait(slot);}
    if(m_over){wire::Writer w;w.u8(RoundOver).str(m_winner);send(p.from,Events,w,true);}
@@ -282,12 +291,11 @@ void Match::update(const InputState&,float dt){
  m_session=m_game.m_netSession;if(!m_session)return;
  dt=std::clamp(dt,0.f,.25f);m_clock+=dt;
  if(!m_begun){if(m_session->self().empty()||m_session->hostId().empty())return;begin();if(m_finished)return;}
- // The lobby passed on: deathmatch carries on under the new host, co-op ends with its host.
+ // The lobby passed on: whoever has it now carries on, from what they know.
  if(const PeerId h=m_session->hostId();!h.empty()&&h!=m_hostId){
-  if(m_mode==Mode::Coop){end("The host left the game. Co-op ends with them.");return;}
   m_hostId=h;m_claimLevel=-1;
   if(m_session->isHost()){if(m_phase==Phase::Playing)becomeHost();else{end("The host left before the game began");return;}}
-  else{m_haveOffset=false;m_haveSnapshot=false;for(auto& s:m_slots)s.history.clear();guestHello();}
+  else{m_haveOffset=false;m_haveSnapshot=false;m_lastCreaturesMs=m_lastActorsMs=0;m_creatureTargets.clear();m_actorTargets.clear();m_skinbotTargets.clear();clearProps();clearWorld();for(auto& s:m_slots)s.history.clear();guestHello();}   // (every clock in there was the old one's)
  }
  Packet p;
  while(m_session->receive(p)){

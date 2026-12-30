@@ -2,6 +2,7 @@
 #include "Game.h"
 #include "SkinbotImpact.h"
 #include "Buoyancy.h"
+#include "Growth.h"
 #include <fstream>
 #include <limits>
 #include "../world/ModelIds.h"
@@ -86,8 +87,23 @@ void Game::breakClutter(int level,size_t index,Point3 direction){
  spillLiquid(level,c,{before.velocity.x,before.velocity.y,before.vz},1);   // a bottle broken spills all it held
  m_breakEvents.push_back({c.pos,c.z,direction,m_elapsed,level,c.material(),c.footprint(),c.height()});m_breakEvents.back().model=c.model;if(m_breakEvents.size()>24)m_breakEvents.erase(m_breakEvents.begin());
  const auto&t=propMaterialTraits(c.material());auto shift=chunkOffset(level)-chunkOffset(m_level);SoundEvent sound{t.breakSound,c.pos+shift,1,t.breakPitch,true,17,c.z};sound.owner=owner;sound.aiRadius=c.material()==PropMaterial::Ceramic?7:8;m_sounds.push_back(sound);if(c.breakState)setState(c.breakState,1);
+ // What grows here is mostly bag. A live one goes everywhere: six ways out of the middle, on the floor under it and on whatever
+ // wall is near enough to be sorry. A burnt one has nothing left in it but the ash.
+ if(growth::is(c)&&growth::husk(c)){const Point3 mid{c.pos.x,c.pos.y,c.z+c.height()*.5f};
+  if(growth::dead(before))hitBurst(level,mid,{0,0,1},ImpactMaterial::Dirt,-1,1.6f,false);
+  else{const int sort=int(growth::bleeds(c));const float big=std::clamp(std::sqrt(c.footprint()*c.height()),.45f,1.3f);
+   auto odd=[&](int n){std::uint32_t h=std::uint32_t(int(c.pos.x*97)*7919+int(c.pos.y*89)*104729+n*2654435761u);h^=h>>15;h*=0x2c1b3c6du;h^=h>>12;return float(h&0xffffu)/65535.f;};
+   auto keep=[&]{if(m_bulletImpacts.size()>96)m_bulletImpacts.erase(m_bulletImpacts.begin());};
+   auto drop=[&](Vec2 at,float half){if(at.x<.1f||at.y<.1f||at.x>23.9f||at.y>23.9f)return;m_bulletImpacts.push_back({at,c.z+.02f,{},m_elapsed,level,true,sort,1,int(ImpactMaterial::Flesh),half});keep();};
+   drop(c.pos,.62f*big);
+   for(int k=0;k<6;++k){const float a=(float(k)+.7f*odd(k))*kPi/3,up=.12f+.55f*odd(k+10);
+    // (Power over 2.5 is a bag of the stuff going, not a round through one: GoreFx throws it as blobs and leaves out the mist.)
+    const Vec2 off=Vec2{std::cos(a),std::sin(a)}*(.45f*c.footprint());hitBurst(level,mid+Point3{off.x,off.y,(odd(k+40)-.5f)*.7f*c.height()},{std::cos(a)+.5f*direction.x,std::sin(a)+.5f*direction.y,up},ImpactMaterial::Flesh,sort,3,false);
+    if(auto& last=m_bulletImpacts.back();last.blood&&last.time==m_elapsed&&std::fabs(last.normal.x)+std::fabs(last.normal.y)>.01f)last.size*=1.1f*big;   // it got the wall
+    const float r=(.45f+1.1f*odd(k+20))*big;drop(c.pos+Vec2{std::cos(a),std::sin(a)}*r,(.13f+.17f*odd(k+30))*big);}
+   m_sounds.push_back({Sound::WaterSplash,c.pos+shift,.9f,.55f,true,17,c.z});m_sounds.back().aiRadius=-1;}}
  // (Glass left one too: the wasp's, bright yellow, from when a bottle had nothing in it to spill.)
- if(c.material()==PropMaterial::Organic)m_bulletImpacts.push_back({c.pos,c.z+.005f,{},m_elapsed,level,true,int(CreatureKind::Mutant),1});if(m_bulletImpacts.size()>96)m_bulletImpacts.erase(m_bulletImpacts.begin());
+ if(c.material()==PropMaterial::Organic&&!growth::is(c))m_bulletImpacts.push_back({c.pos,c.z+.005f,{},m_elapsed,level,true,int(CreatureKind::Mutant),1});if(m_bulletImpacts.size()>96)m_bulletImpacts.erase(m_bulletImpacts.begin());
  // A solid prop (wood, plastic, metal, electronics, cardboard) comes apart in pieces of itself, cut
  // from its own mesh with its own sheet; glass and pottery shatter to chips, food and paper to nothing.
  // Queued, not added here: callers hold references into the list (landShards adds them).
@@ -1169,6 +1185,8 @@ void Game::blastProps(Point3 origin,bool tiles){
  auto direction=[&](Point3 p,float&falloff){auto d=p-origin;float r=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);falloff=1-r/4;return r>.001f?d*(1/r):Point3{0,0,1};};
  for(int level=0;level<chunkCount();++level)if(chunkResident(level)){auto shift=chunkOffset(level)-chunkOffset(m_level);auto&w=friendlyWorld(level);auto&list=level==m_level?m_clutter:m_chunks[level].clutter;
   for(int i=0;i<int(list.size());++i){const auto&c=list[i];if(c.model<0||c.broken)continue;Point3 local{c.pos.x,c.pos.y,c.z+c.height()*.5f},p=local+Point3{shift.x,shift.y,0};float strength;auto dir=direction(p,strength);if(strength<=0||tacticalGrenadeTrace(origin,p-dir*std::min(.12f,c.footprint()*.5f)).kind==ShotKind::Solid)continue;
+   // What grows does not go anywhere. Near enough and it bursts; further off it has been cooked (blastHeat).
+   if(growth::is(c)&&!growth::dead(c)){if(!m_netPropsRemote&&(1-strength)*4<growth::Direct+.5f*c.footprint())breakClutter(level,size_t(i),dir);continue;}
    // The push is what sends it off; the pressure wave is what caves it in, and that is far more than the push.
    if(!m_netPropsRemote)dentProp(level,size_t(i),local-dir*(c.footprint()*.5f),dir,6000*strength*strength,std::clamp(c.height()*.36f,.14f,.42f));
    knockClutter(level,i,local,dir*(40*strength));damageClutter(level,i,60*strength,local,dir);}

@@ -532,8 +532,8 @@ void Game::updateEnemies(float dt){
   // Stalkers (the reactor's thing, the Snatcher) hunt by sight: stare, flank, rush, hide.
   const bool stalker=traits.rushSpeed>0;
   // Hurt past its threshold a recurring hunter only runs (Hunter.cpp).
-  if(e.hunter&&huntsPlayer&&m_player.health>=100.f&&flashlightOn()&&
-     lengthSq(m_player.pos-e.pos)<49.f&&std::fabs(m_player.z-e.z)<2.f&&
+  auto lit=[&]{for(const auto& p:players())if(p.body->health>=100.f&&playerTorch(p)&&lengthSq(p.body->pos-e.pos)<49.f&&std::fabs(p.body->z-e.z)<2.f)return true;return false;};
+  if(e.hunter&&huntsPlayer&&lit()&&
      state(hunterLightRetreatState(e.hunter))&&e.stalkMode!=Enemy::StalkMode::Retreat){
    e.stalkMode=Enemy::StalkMode::Retreat;e.stalkTimer=2.2f;e.hideSet=false;
   }

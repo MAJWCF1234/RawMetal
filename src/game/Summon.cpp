@@ -49,6 +49,8 @@ constexpr SummonKind SummonKinds[]={
  {"heavy",false,{},ActorVisual::CleanupHeavy,GuardSquadRole::Heavy,ActorAiMode::Guard,false,"HEAVY"},
  {"medic",false,{},ActorVisual::CleanupMedic,GuardSquadRole::Medic,ActorAiMode::Guard,false,"MEDIC"},
  {"rusher",false,{},ActorVisual::CleanupRusher,GuardSquadRole::Rusher,ActorAiMode::Guard,false,"RUSHER"},
+ {"incinerator",false,{},ActorVisual::CleanupIncinerator,GuardSquadRole::Incinerator,ActorAiMode::Guard,false,"INCINERATOR"},
+ {"riot",false,{},ActorVisual::CleanupRiot,GuardSquadRole::Rusher,ActorAiMode::Guard,false,"RIOT GUARD"},{"riot_guard",false,{},ActorVisual::CleanupRiot,GuardSquadRole::Rusher,ActorAiMode::Guard,false,"RIOT GUARD"},
  {"civilian",false,{},ActorVisual::Worker,{},ActorAiMode::Civilian,false,"CIVILIAN"},{"worker",false,{},ActorVisual::Worker,{},ActorAiMode::Civilian,false,"CIVILIAN"},
  {"scientist",false,{},ActorVisual::Scientist,{},ActorAiMode::Civilian,false,"SCIENTIST"},
  {"doctor",false,{},ActorVisual::FemaleDoctor,{},ActorAiMode::Civilian,false,"DOCTOR"},
@@ -128,7 +130,7 @@ int Game::summon(const std::string& word,int count,const std::string& options,st
   else if(key=="ai"||key=="order"){int o=0;if(parseOrder(value,o))order=SummonOrder(o);else{error="AI IS IDLE, PATROL, WANDER, GUARD, HUNT OR FOLLOW.";return 0;}}
   else if(key=="hp"||key=="health"){hp=std::strtof(value.c_str(),nullptr);if(!(hp>0&&hp<=100000)){error="HP IS A NUMBER ABOVE 0.";return 0;}}
   else if(key=="scale"){scale=std::strtof(value.c_str(),nullptr);if(!(scale>=.25f&&scale<=4)){error="SCALE IS 0.25 TO 4.";return 0;}}
-  else if(key=="weapon"){if(!parseWeaponWord(value,weapon)){error="WEAPON IS RIFLE, HANDGUN OR NONE.";return 0;}}
+  else if(key=="weapon"){if(!parseWeaponWord(value,weapon)){error="WEAPON IS RIFLE, HANDGUN, FLAMETHROWER OR NONE.";return 0;}}
   else if(key=="name"){name=value;}
   else{error="UNKNOWN OPTION "+upper(key)+".";return 0;}}
  if(kind->creature&&m_peaceful){error="DEVELOPER MODE SPAWNS NO CREATURES. TYPE DEV TO LEAVE IT.";return 0;}
@@ -166,12 +168,13 @@ int Game::summon(const std::string& word,int count,const std::string& options,st
    m_summonKeys.emplace(t.damageState,0);m_summonKeys.emplace(t.deadState,0);
    const bool guard=kind->mode==ActorAiMode::Guard;
    t.scale=(guard?1.6f:1.7f)*scale;t.health=int(std::lround(hp>0?hp:guard?90.f:60.f));
+   if(hp>0){auto bare=std::make_shared<EntityTraits>();bare->armor=0;t.traits=bare;}   // you typed a number, you get that number
    // Actor yaw is measured from +y (sin yaw, cos yaw).
    const float yaw=std::atan2(m_player.pos.x-at.x,m_player.pos.y-at.y);
    t.keys={{0,at,z,yaw},{60000,at,z,yaw,0,1}};
    auto&ai=t.ai;ai.mode=kind->mode;ai.faction=faction;
    if(guard){ai.role=kind->role;ai.armed=weapon!=0;ai.weapon=weapon>0?weapon:kind->role==GuardSquadRole::Medic||kind->role==GuardSquadRole::Engineer?2:1;
-    ai.sightRange=14;ai.sightDot=.6f;ai.searchMs=7000;ai.speed=1.5f;
+    if(guardFlamer(ai))ai.attackRange=FlamerReach;ai.sightRange=14;ai.sightDot=.6f;ai.searchMs=7000;ai.speed=1.5f;
     // One squad per side: summoned men of a side cover, flank and call out together.
     ai.squad=stateId(std::string("summon_squad/")+factionName(faction));
     if(order==SummonOrder::Patrol)ai.patrol={{at,z,2500,yaw},{record.patrolTo,record.patrolToZ,2500,std::nanf("")}};
@@ -271,8 +274,11 @@ void Game::updateSummons(float dt){
   else if(order==SummonOrder::Guard){e.home=e.anchor;e.homeZ=e.anchorZ;}
   else if(order==SummonOrder::Hunt&&e.state!=Enemy::State::Chase&&e.orderClock<=0&&e.stalkMode!=Enemy::StalkMode::Retreat){e.orderClock=.5f;Vec2 at;float z;
    if(quarry(e.faction,e.pos,at,z)){e.lastKnown=at;e.lastKnownZ=z;e.awareness=std::max(e.awareness,6.f);e.state=Enemy::State::Investigate;e.repathTimer=0;}}
-  else if(order==SummonOrder::Follow&&unaware&&lengthSq(m_player.pos-e.home)>2.5f*2.5f){const Vec2 behind=m_player.pos-Vec2{std::cos(m_player.angle),std::sin(m_player.angle)}*1.6f;
-   e.home={std::clamp(behind.x,1.f,float(World::Width)-1),std::clamp(behind.y,1.f,float(World::Height)-1)};e.homeZ=m_player.z;}
+  else if(order==SummonOrder::Follow&&unaware){
+   // Whoever told it to. If that one is dead or has gone somewhere else, whoever is left.
+   const PlayerView* told=playerById(e.lead);const Player& lead=*(told&&told->alive()?*told:nearestPlayer(e.pos,e.z)).body;
+   if(lengthSq(lead.pos-e.home)>2.5f*2.5f){const Vec2 behind=lead.pos-Vec2{std::cos(lead.angle),std::sin(lead.angle)}*1.6f;
+    e.home={std::clamp(behind.x,1.f,float(World::Width)-1),std::clamp(behind.y,1.f,float(World::Height)-1)};e.homeZ=lead.z;}}
  }
  // A companion a metre and a half wide follows you into a room with one door and stands in it. The chapter robot was in the
  // cold store for sixteen minutes. Lean on him: he goes aside, or he backs out ahead of you. Sent to do something, he does that.

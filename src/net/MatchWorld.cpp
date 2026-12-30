@@ -36,7 +36,7 @@ float far2(Vec2 a,Vec2 b){return std::hypot(a.x-b.x,a.y-b.y);}
 }
 
 void Match::clearWorld(){
- Game& g=m_game;g.m_netReaches.clear();g.m_netHands.clear();g.m_netHeard.clear();g.m_netBlasts.clear();g.m_netShoves.clear();g.m_netUpsets.clear();g.m_netArcs.clear();
+ Game& g=m_game;g.m_netReaches.clear();g.m_netHands.clear();g.m_netHeard.clear();g.m_netBlasts.clear();g.m_netShoves.clear();g.m_netUpsets.clear();g.m_netArcs.clear();g.m_netStirs.clear();
  g.m_netGrenades.clear();g.m_netDrones.clear();g.m_netSlot=0;m_world={};
 }
 std::vector<int> Match::watchers(int level)const{std::vector<int> to;for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))to.push_back(i);return to;}
@@ -48,14 +48,18 @@ void Match::hostWorld(float dt){
  bool anyone=false;for(int i=0;i<MaxSlots;++i)anyone|=i!=m_selfSlot&&m_slots[size_t(i)].used&&m_slots[size_t(i)].ready;
  // What the fires and the current did to the guests (the minds' blows went out in coopHostFrame).
  if(m_mode==Mode::Deathmatch){for(const auto& h:g.m_netHurts)damage(h.id,-1,h.amount,0);g.m_netHurts.clear();}
+ for(const auto& h:g.m_netHands)if(h.kind==NetHand::Kind::Give)workHand(m_selfSlot,h);   // its own hand out
+ g.m_netHands.clear();
  hostHands();
- if(!anyone){g.m_netHeard.clear();g.m_netBlasts.clear();g.m_netUpsets.clear();g.m_netArcs.clear();return;}
+ if(!anyone){g.m_netHeard.clear();g.m_netBlasts.clear();g.m_netUpsets.clear();g.m_netArcs.clear();g.m_netStirs.clear();return;}
  auto tell=[&](int level,const wire::Writer& w,bool sure){for(int i:watchers(level))send(m_slots[size_t(i)].peer,sure?Events:State,w,sure);};
  // Before MapState, so the barrel goes off before it goes missing.
  for(const auto& b:g.m_netBlasts){wire::Writer w;w.u8(Blast).u8(unsigned(b.level)).u8(b.barrel?1:0).u8(unsigned(b.x&255)).u8(unsigned(b.y&255));at16(w,b.at);tell(b.level,w,true);}
  g.m_netBlasts.clear();
  for(const auto& a:g.m_netArcs){wire::Writer w;w.u8(Arc).u8(unsigned(a.level)).u8((a.burst?1u:0u)|(a.resonance?2u:0u)).u8(small(a.seconds,50)).unit8(a.strength);at16(w,a.from);at16(w,a.to);tell(a.level,w,false);}
  g.m_netArcs.clear();
+ {int n=0;for(const auto& s:g.m_netStirs){if(++n>40)break;wire::Writer w;w.u8(Stir).u8(unsigned(s.level)).u8(unsigned(s.kind));at16(w,s.a);w.q16(s.b.x,256).q16(s.b.y,256).q16(s.b.z,256).u8(small(s.reach,16)).u8(small(s.strength,64));tell(s.level,w,false);}
+  g.m_netStirs.clear();}
  {int n=0;for(const auto& u:g.m_netUpsets){if(++n>24&&!u.fall)continue;if(u.actor>=g.m_friendlyActors.size())continue;
    wire::Writer w;w.u8(Upset).u16(unsigned(u.actor)).u8(u.fall?1:0);at16(w,u.at);w.q16(u.push.x,1024).q16(u.push.y,1024).unit8(u.hurt);tell(g.m_friendlyActors[u.actor].level,w,u.fall);}
   g.m_netUpsets.clear();}
@@ -96,10 +100,11 @@ void Match::hostWorld(float dt){
  // What is broken, and where the crates are.
  if((W.mapTimer-=dt)<=0){W.mapTimer=MapInterval;
   for(int l=0;l<maps;++l){auto& s=W.levels[size_t(l)];if(!g.chunkResident(l))continue;const auto to=watchers(l);if(to.empty())continue;const World& world=g.chunkWorld(l);
-   const auto& broken=world.brokenBreakables();const auto& tiles=world.destroyedTiles();const auto& crates=world.pushCrates();if(broken.empty()&&tiles.empty()&&crates.empty())continue;
+   const auto& broken=world.brokenBreakables();const auto& tiles=world.destroyedTiles();const auto& crates=world.pushCrates();const auto snapped=g.brokenJoints(l);const auto loose=g.looseCloth(l);if(broken.empty()&&tiles.empty()&&crates.empty()&&snapped.empty()&&loose.empty())continue;
    wire::Writer w;w.u8(MapState).u8(unsigned(l)).u16(unsigned(broken.size()));for(auto b:broken)w.u16(b);
    w.u16(unsigned(tiles.size()));for(const auto& t:tiles)w.u8(unsigned(t.first)).u8(unsigned(t.second));
    w.u8(unsigned(std::min<size_t>(crates.size(),255)));for(size_t k=0;k<crates.size()&&k<255;++k)w.q16(crates[k].position.x,1024).q16(crates[k].position.y,1024);
+   w.u16(unsigned(snapped.size()));for(int j:snapped)w.u16(unsigned(j));w.u16(unsigned(std::min<size_t>(loose.size(),4000)));for(size_t k=0;k<loose.size()&&k<4000;++k)w.u8(unsigned(loose[k].first)).u16(unsigned(loose[k].second));
    std::uint64_t h=hashOf(w.b);for(int i:to)h=(h^std::uint64_t(i+1))*0x100000001B3ull;
    if(h==s.mapHash&&m_clock-s.mapAt<MapAgain)continue;s.mapHash=h;s.mapAt=m_clock;for(int i:to)send(m_slots[size_t(i)].peer,Events,w,true);}}
  // What is in the air, and what walks about on three legs.
@@ -163,6 +168,7 @@ void Match::workHand(int slot,const NetHand& h){
  if(h.kind==K::Shoulder){   // leaning on a door with something behind it
   if(h.level==s.latest.level&&g.chunkResident(h.level)&&h.actor>=0&&size_t(h.actor)<g.chunkWorld(h.level).doors().size()&&far2(g.chunkWorld(h.level).doors()[size_t(h.actor)].centre()+origin(h.level),at)<=6)g.shoulderDoor(h.level,h.actor,-1);
   return;}
+ if(h.kind==K::Give){handOver(slot,h.actor,h.level,h.node,h.reply);return;}
  if(h.kind==K::Use){g.consume(slot,h.node,h.reply!=0);return;}
  if(h.kind==K::Owe){g.numbs(slot,float(std::clamp(h.reply,0,255)));return;}
  if(h.kind==K::Drag){
@@ -171,13 +177,14 @@ void Match::workHand(int slot,const NetHand& h){
   if(him.used&&!him.alive&&him.latest.level==s.latest.level&&far2({him.latest.world.x,him.latest.world.y},at)<=9)g.crewGrab(slot,h.actor);
   return;}
  if(h.kind==K::Reply){
-  const DialogueNode* node=nullptr;
+  const DialogueNode* node=nullptr;Enemy* spoken=nullptr;
   if(h.creature){if(h.level<0||h.level>=g.chunkCount()||!g.chunkResident(h.level))return;const auto& list=g.chunkEnemies(h.level);if(h.actor<0||size_t(h.actor)>=list.size())return;const auto& e=list[size_t(h.actor)];
-   if(!e.alive||far2(e.pos+origin(h.level),at)>6)return;const int home=e.originLevel>=0&&g.chunkResident(e.originLevel)?e.originLevel:h.level;if(const auto* map=g.chunkWorld(home).mapData())for(const auto& n:map->dialogue)if(n.id==h.node)node=&n;}
+   if(!e.alive||far2(e.pos+origin(h.level),at)>6)return;spoken=&(h.level==g.m_level?g.m_enemies:g.m_chunks[size_t(h.level)].enemies)[size_t(h.actor)];const int home=e.originLevel>=0&&g.chunkResident(e.originLevel)?e.originLevel:h.level;if(const auto* map=g.chunkWorld(home).mapData())for(const auto& n:map->dialogue)if(n.id==h.node)node=&n;}
   else{if(h.actor<0||size_t(h.actor)>=g.m_friendlyActors.size())return;const auto& npc=g.m_friendlyActors[size_t(h.actor)];if(far2(npc.pose.position+origin(npc.level),at)>6)return;for(const auto& n:npc.definition->dialogue)if(n.id==h.node)node=&n;}
   if(!node||h.reply<0||size_t(h.reply)>=node->replies.size())return;const auto& reply=node->replies[size_t(h.reply)];
   if((reply.require&&g.state(reply.require)<reply.requireValue)||(reply.hide&&g.state(reply.hide)))return;   // (somebody said it first)
   for(auto [id,value]:reply.sets)g.setState(id,value);
+  if(spoken)spoken->lead=std::uint8_t(slot);   // it follows whoever it was talking to
   if(!h.creature&&reply.stance>=0)g.setSquadStance(size_t(h.actor),SquadStance(reply.stance));
   return;}
  if(h.actor<0||size_t(h.actor)>=g.m_friendlyActors.size())return;const size_t actor=size_t(h.actor);auto& npc=g.m_friendlyActors[actor];const auto& track=npc.track();
@@ -257,7 +264,7 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
  Game& g=m_game;auto& W=m_world;
  if(m_host){
   if(type==Hand){NetHand h;const unsigned kind=r.u8();h.creature=r.u8()!=0;h.level=int(r.u8());h.actor=int(r.u16());h.node=r.u32();h.reply=int(r.u16());
-   if(!r.bad&&slot>=0&&kind<=unsigned(NetHand::Kind::Shoulder)){h.kind=NetHand::Kind(kind);workHand(slot,h);}return true;}
+   if(!r.bad&&slot>=0&&kind<=unsigned(NetHand::Kind::Give)){h.kind=NetHand::Kind(kind);workHand(slot,h);}return true;}
   if(type==CrateShove){const int level=int(r.u8());const size_t crate=r.u8();const Vec2 way{float(r.i8()),float(r.i8())};
    if(r.bad||slot<0||level>=g.chunkCount()||!g.chunkResident(level)||std::fabs(way.x)+std::fabs(way.y)!=1)return true;
    const auto& s=m_slots[size_t(slot)];const auto& crates=g.chunkWorld(level).pushCrates();if(!s.alive||crate>=crates.size()||far2(crates[crate].position+origin(level),{s.latest.world.x,s.latest.world.y})>crates[crate].size*.5f+1.6f)return true;
@@ -265,6 +272,8 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
    return true;}
   return false;}
  switch(type){
+ case Keep:hearKept(r);return true;
+ case Given:{const int what=int(r.u8());const std::uint32_t id=r.u32();const int n=int(r.u16());const std::string who=r.str();if(!r.bad)g.receiveGift(what,id,n,who);return true;}
  case Fires:{
   const std::uint32_t ms=r.u32();const int level=int(r.u8());const int n=int(r.u8());if(r.bad||level>=g.chunkCount())return true;
   auto& last=W.firesMs[level];if(last&&std::int32_t(ms-last)<0)return true;last=ms;std::vector<heat::Fire> list;
@@ -300,6 +309,14 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
  case Arc:{
   const int level=int(r.u8());const unsigned how=r.u8();const bool burst=(how&1)!=0;const float seconds=float(r.u8())/50,strength=r.unit8();const Point3 a=at16(r),b=at16(r);if(r.bad||level>=g.chunkCount()||!g.inPlayerFrame(level))return true;
   g.strikeArc(level,a,b,seconds,strength,(how&2)!=0);if(burst)g.sparkBurst(level,a,b-a+Point3{0,0,.3f},.9f,10);return true;}
+ case Stir:{
+  const int level=int(r.u8());const unsigned kind=r.u8();const Point3 a=at16(r);Point3 b;b.x=r.q16(256);b.y=r.q16(256);b.z=r.q16(256);const float reach=float(r.u8())/16,strength=float(r.u8())/64;
+  if(r.bad||kind>2||level>=g.chunkCount()||!g.inPlayerFrame(level))return true;
+  if(kind==2){const int what=int(reach);if(what<=int(WaterSplashKind::Body)){auto& list=g.m_waterSplashes;const bool mine=std::any_of(list.begin(),list.end(),[&](const WaterSplash& s){const Point3 d=s.point-a;return s.level==level&&g.m_elapsed-s.time<.6f&&d.x*d.x+d.y*d.y<.6f;});
+    // (Its sound comes with the others. One we made ourselves we have seen.)
+    if(!mine){list.push_back({a,b,g.m_elapsed,level,strength,WaterSplashKind(what),true});if(list.size()>64)list.erase(list.begin());}}}
+  else if(level==g.m_level){if(kind==0)g.shootCloth(a,b);else g.jarCloth(a,reach,strength);}
+  return true;}
  case Upset:{
   const size_t actor=r.u16();const bool fall=r.u8()!=0;const Point3 at=at16(r);Vec2 push;push.x=r.q16(1024);push.y=r.q16(1024);const float hurt=r.unit8();if(r.bad||actor>=g.m_friendlyActors.size())return true;
   if(fall){if(g.m_friendlyActors[actor].pose.clip!=4||!g.npcIncapacitated(actor))balance::floor(g,actor,push);}else g.upset(actor,at,push,hurt);return true;}
@@ -308,7 +325,11 @@ bool Match::handleWorldEvent(int slot,unsigned type,wire::Reader& r){
   for(int n=int(r.u16());n>0&&!r.bad;--n){const int i=int(r.u16());if(!r.bad&&size_t(i)<w.breakables().size()&&w.breakableIntact(i)){const auto b=w.breakables()[size_t(i)];w.removeBreakable(i);g.rouseBodies(level,{b.x1,b.y1,b.bottom},{b.x2,b.y2,b.top});}}
   for(int n=int(r.u16());n>0&&!r.bad;--n){const int x=int(r.u8()),y=int(r.u8());if(!r.bad&&w.destroyTile(x,y)){const float z=w.floorHeight(x+.5f,y+.5f);g.rouseBodies(level,{float(x),float(y),z},{x+1.f,y+1.f,z+1.2f});}}
   std::vector<Vec2> at;for(int n=int(r.u8());n>0&&!r.bad;--n){Vec2 p;p.x=r.q16(1024);p.y=r.q16(1024);if(!r.bad)at.push_back(p);}
-  if(!r.bad)W.crates[level]=std::move(at);return true;}
+  if(!r.bad)W.crates[level]=std::move(at);
+  // Ropes: the host's props are already falling, and the bang is on its way with the other sounds.
+  for(int n=int(r.u16());n>0&&!r.bad;--n){const int j=int(r.u16());if(!r.bad)g.snapPropJoint(level,j,{},true);}
+  for(int n=int(r.u16());n>0&&!r.bad;--n){const int c=int(r.u8()),b=int(r.u16());if(!r.bad&&level==g.m_level)g.loosenCloth(c,b);}
+  return true;}
  case Grenades:{
   const int n=int(r.u8());auto& list=g.m_netGrenades;std::vector<Point3> to;std::vector<Game::NetGrenade> next;
   for(int k=0;k<n;++k){Game::NetGrenade q;q.pose.level=int(r.u8());q.pose.fuse=float(r.u8())/50;q.danger=r.u8()!=0;q.pose.position=at16(r);if(r.bad||q.pose.level>=g.chunkCount())return true;to.push_back(q.pose.position);

@@ -29,7 +29,7 @@ bool shared(std::uint32_t id){if(id&0x80000000u)return false;for(auto p:Personal
 constexpr const char* ActorFields[]={"crouched","restraint","walking","weapon_raise","weapon_target","weapon_x","weapon_y","weapon_z",
  "weapon_flash","weapon_recoil","weapon_reload","weapon_reloading","weapon_action","weapon_action_ms","weapon_bash","weapon_bash_pose",
  "grenade_windup","guard_mode","guard_recognition","guard_confirmed","guard_seen","guard_hold_ms","guard_haul","guard_target_kind",
- "headless","restraint_by","guard_stowed","guard_stowed_level","guard_stow_ms","hold","follow","support_ms","engineer_pad_ms","engineer_pad_stage","drone_busy","drone_windup","drone_repair_target","guard_danger_ms"};
+ "headless","restraint_by","guard_stowed","guard_stowed_level","guard_stow_ms","hold","follow","support_ms","engineer_pad_ms","engineer_pad_stage","drone_busy","drone_windup","drone_repair_target","guard_danger_ms","flame_ms","flame_lit","tank_fuse","shield_up","shove_ms","shield_open"};
 constexpr int ActorFieldCount=int(sizeof(ActorFields)/sizeof(ActorFields[0])),RestraintField=1;
 void varint(wire::Writer& w,int v){std::uint32_t z=(std::uint32_t(v)<<1)^std::uint32_t(v>>31);while(z>=0x80){w.u8((z&0x7Fu)|0x80u);z>>=7;}w.u8(z);}
 int readVarint(wire::Reader& r){std::uint32_t z=0;for(int shift=0;shift<35;shift+=7){const unsigned b=r.u8();z|=std::uint32_t(b&0x7Fu)<<shift;if(!(b&0x80u))break;}return int(z>>1)^-int(z&1u);}
@@ -61,7 +61,7 @@ bool Match::clockState(std::uint32_t id)const{return std::binary_search(m_clocks
 
 void Match::clearCoop(){
  m_skinbotTargets.clear();
- Game& g=m_game;g.m_remoteBodies.clear();g.m_guestAir.clear();g.m_netHurts.clear();g.m_netUses.clear();
+ Game& g=m_game;g.m_remoteBodies.clear();g.m_guestAir.clear();g.m_netHurts.clear();g.m_netPushes.clear();g.m_netUses.clear();
  m_sentStates.clear();m_sentObjectives.clear();m_sentProps.clear();m_clockSent.clear();m_clocks.clear();m_actorTargets.clear();
  m_syncTimer=0;m_fullSyncTimer=FullSyncInterval;m_actorTimer=0;m_lastActorsMs=0;
 }
@@ -92,6 +92,8 @@ void Match::coopHostFrame(float dt){
  // Blows the minds landed on guests this frame: the host takes them off and tells everyone (Hit, Death).
  for(const auto& h:g.m_netHurts)damage(h.id,-1,h.amount,0);
  g.m_netHurts.clear();
+ for(const auto& p:g.m_netPushes)if(p.id>=0&&p.id<MaxSlots&&m_slots[size_t(p.id)].used&&!m_slots[size_t(p.id)].bot){wire::Writer w;w.u8(Pushed).q16(p.velocity.x,512).q16(p.velocity.y,512);send(m_slots[size_t(p.id)].peer,Events,w,true);}
+ g.m_netPushes.clear();
  sendScriptFx();
  if((m_syncTimer-=dt)<=0){m_syncTimer=SyncInterval;const bool full=(m_fullSyncTimer-=SyncInterval)<=0;if(full)m_fullSyncTimer=FullSyncInterval;sendStateSync(full,nullptr);}
  if((m_actorTimer-=dt)<=0){m_actorTimer=ActorInterval;sendActors();}
@@ -270,6 +272,8 @@ void Match::coopGuestFrame(float dt){
 void Match::smoothActors(float dt){
  Game& g=m_game;const float k=std::min(1.f,dt*12.f);
  for(size_t i=0;i<m_actorTargets.size()&&i<g.m_friendlyActors.size();++i){const auto& t=m_actorTargets[i];if(!t.set)continue;auto& p=g.m_friendlyActors[i].pose;
+  // Ten words a second is not enough for an arm coming round. It goes on by itself until the next one.
+  for(const char* f:{"shove_ms","flame_ms"}){const auto key=g.friendlyKey(i,f);if(const int v=g.state(key);v>0)g.setState(key,v+std::max(1,int(std::lround(dt*1000))));}
   p.position=p.position+(t.pos-p.position)*k;p.z+=(t.z-p.z)*k;p.yaw+=std::remainder(t.yaw-p.yaw,kTwoPi)*k;}
 }
 

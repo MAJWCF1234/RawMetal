@@ -24,7 +24,8 @@ float Match::botDice(Bot& b){b.seed=b.seed*1664525u+1013904223u;return float((b.
 // As many as were asked for, and never in the way of a person: one steps out for everybody who joins a full house.
 void Match::keepBots(){
  int people=0,bots=0,last=-1;for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(!s.used)continue;if(s.bot)++bots,last=i;else ++people;}
- const int want=m_mode==Mode::Deathmatch?std::clamp(std::min(m_botsWanted,m_maxPlayers-people),0,MaxSlots-1):0;
+ const int most=m_mode==Mode::Deathmatch?MaxSlots-1:m_game.crewRule()?0:MatesMost;   // (a crew is paid by the head)
+ const int want=std::clamp(std::min(m_botsWanted,m_maxPlayers-people),0,most);
  if(bots>want&&last>=0){m_slots[size_t(last)]=Slot{};m_bots.erase(last);m_rosterDirty=true;return;}
  if(bots>=want)return;
  int i=-1;for(int k=MaxSlots-1;k>=0&&i<0;--k)if(!m_slots[size_t(k)].used)i=k;if(i<0)return;   // from the far end, out of the way of a guest's old number
@@ -99,6 +100,35 @@ bool Match::botAngle(int slot,Bot& b,Point3 on,int level,Point3& spot){
 static float botGunWorth(int gun,float gap){
  switch(gun){case 1:return gap<5?1.f:gap<9?.62f:gap<13?.25f:.04f;case 2:return gap<6?.5f:gap<22?.62f:.4f;case 3:return gap<9?.92f:gap<15?.5f:.16f;case 4:return gap<5?.42f:gap<11?.68f:1.f;}
  return 0;
+}
+// One frame on its legs: what it can step on, round, or open. The same for the ones who want you dead and the ones who do not.
+Vec2 Match::botStride(Bot& b,NetPlayerState& st,const World& w,Vec2 step,float speed,float dt){
+ Game& g=m_game;const Vec2 o=origin(st.level),here{st.world.x-o.x,st.world.y-o.y};b.step=dt;
+ {const Vec2 change=(length(step)>.1f?step*speed:Vec2{})-b.pace;const float most=26*dt,size=length(change);b.pace=size>most?b.pace+change*(most/size):b.pace+change;}   // people have weight
+ const float tall=b.crouch?Player::CrouchedHeight:Hull;const bool air=b.fall>0||!st.grounded;
+ const auto clear=[&](Vec2 p,float feet){return w.fits(p.x,p.y,feet+.02f,tall,true);};
+ Vec2 moved{};const float going=length(b.pace);
+ if(going>.15f){const float travel=going*dt;const Vec2 ahead=b.pace*(1/going);const bool edge=here.x+ahead.x*.3f<0||here.y+ahead.y*.3f<0||here.x+ahead.x*.3f>24||here.y+ahead.y*.3f>24;
+  for(const float turn:{0.f,.6f,-.6f,1.2f,-1.2f}){const float c=std::cos(turn),q=std::sin(turn);const Vec2 way{ahead.x*c-ahead.y*q,ahead.x*q+ahead.y*c},to=here+way*travel;
+   const float under=w.supportBelow(std::clamp(to.x,.01f,23.99f),std::clamp(to.y,.01f,23.99f),st.world.z+.23f);
+   if(edge){const float at=g.friendlySupportAt(st.level,to,st.world.z+.24f);if(!g.friendlyBodyFits(st.level,to,std::max(at,st.world.z)+.02f,tall))continue;}   // where two maps meet, both of them get a say
+   else if(under-st.world.z>.24f||st.world.z-under>2.4f||!clear(to,std::max(under,st.world.z)))continue;
+   moved=way*travel;break;}
+  if(moved.x==0&&moved.y==0){b.side=b.side==2?2:-b.side;b.strafe=std::max(b.strafe,.25f);
+   for(size_t i=0;i<w.doors().size();++i){const auto& d=w.doors()[i];if(d.open<.9f&&!d.opening&&!d.broken&&length(d.centre()-here)<1.4f&&!g.doorLocked(d))g.friendlyWorld(st.level).setDoor(int(i),d.open,true);}
+   const Vec2 over=here+ahead*.55f;if(!air&&b.stuck>.25f&&over.x>0&&over.y>0&&over.x<24&&over.y<24&&w.fits(over.x,over.y,st.world.z+.92f,Hull,true)&&w.fits(here.x,here.y,st.world.z+.92f,Hull,true))b.fall=5.4f;}}   // over it, then
+ st.world.x+=moved.x;st.world.y+=moved.y;st.velocity=dt>0?moved*(1/dt):Vec2{};
+ return moved;
+}
+void Match::botFeet(int slot,Bot& b,NetPlayerState& st,const World*& w){
+ const float dt=b.step,tall=b.crouch?Player::CrouchedHeight:Hull;
+ // ----- Feet on something. The map it is on is whichever one is under them -----
+ if(const int on=levelAt({st.world.x,st.world.y},st.level);on>=0&&on!=st.level&&worldOf(on)){st.level=on;w=worldOf(on);b.route=0;}
+ {const Vec2 q=origin(st.level);const float floor=w->supportBelow(st.world.x-q.x,st.world.y-q.y,st.world.z+.24f);
+  if(b.fall>0&&w->fits(st.world.x-q.x,st.world.y-q.y,st.world.z+b.fall*dt+.02f,tall,true)){st.world.z+=b.fall*dt;b.fall-=14*dt;st.grounded=false;}
+  else if(st.world.z<=floor+.02f){st.world.z=floor;b.fall=0;st.grounded=true;}
+  else{b.fall=std::min(0.f,b.fall)-14*dt;st.world.z=std::max(floor,st.world.z+b.fall*dt);st.grounded=st.world.z<=floor+.02f;}
+  if(st.world.z<-60)registerDeath(slot,-1,0);}
 }
 void Match::driveBot(int slot,float dt){
  using Plan=Bot::Plan;using K=Pickup::Kind;
@@ -230,31 +260,12 @@ void Match::driveBot(int slot,float dt){
  // Breath, where the map says people have one.
  {const auto* map=w->mapData();const float own=map?map->definition.stamina:-1,base=own>=0?own:m_campaign?m_campaign->multiplayer.stamina:0;if(base>0){if(run&&b.sprint&&length(b.pace)>3.8f)b.breath-=dt/base;else b.breath=std::min(1.f,b.breath+dt/6);if(b.breath<=0)b.sprint=false;else if(b.breath>.5f)b.sprint=true;}else b.sprint=true;}
  const float speed=b.crouch?1.65f:run&&b.sprint?5.4f:3.6f;
- {const Vec2 change=(length(step)>.1f?step*speed:Vec2{})-b.pace;const float most=26*dt,size=length(change);b.pace=size>most?b.pace+change*(most/size):b.pace+change;}   // people have weight
- const float tall=b.crouch?Player::CrouchedHeight:Hull;const bool air=b.fall>0||!st.grounded;
- const auto clear=[&](Vec2 p,float feet){return w->fits(p.x,p.y,feet+.02f,tall,true);};
- Vec2 moved{};const float going=length(b.pace);
- if(going>.15f){const float travel=going*dt;const Vec2 ahead=b.pace*(1/going);const bool edge=here.x+ahead.x*.3f<0||here.y+ahead.y*.3f<0||here.x+ahead.x*.3f>24||here.y+ahead.y*.3f>24;
-  for(const float turn:{0.f,.6f,-.6f,1.2f,-1.2f}){const float c=std::cos(turn),q=std::sin(turn);const Vec2 way{ahead.x*c-ahead.y*q,ahead.x*q+ahead.y*c},to=here+way*travel;
-   const float under=w->supportBelow(std::clamp(to.x,.01f,23.99f),std::clamp(to.y,.01f,23.99f),st.world.z+.23f);
-   if(edge){const float at=g.friendlySupportAt(st.level,to,st.world.z+.24f);if(!g.friendlyBodyFits(st.level,to,std::max(at,st.world.z)+.02f,tall))continue;}   // where two maps meet, both of them get a say
-   else if(under-st.world.z>.24f||st.world.z-under>2.4f||!clear(to,std::max(under,st.world.z)))continue;
-   moved=way*travel;break;}
-  if(moved.x==0&&moved.y==0){b.side=b.side==2?2:-b.side;b.strafe=std::max(b.strafe,.25f);
-   for(size_t i=0;i<w->doors().size();++i){const auto& d=w->doors()[i];if(d.open<.9f&&!d.opening&&!d.broken&&length(d.centre()-here)<1.4f&&!g.doorLocked(d))g.friendlyWorld(st.level).setDoor(int(i),d.open,true);}
-   const Vec2 over=here+ahead*.55f;if(!air&&b.stuck>.25f&&over.x>0&&over.y>0&&over.x<24&&over.y<24&&w->fits(over.x,over.y,st.world.z+.92f,Hull,true)&&w->fits(here.x,here.y,st.world.z+.92f,Hull,true))b.fall=5.4f;}}   // over it, then
- st.world.x+=moved.x;st.world.y+=moved.y;st.velocity=dt>0?moved*(1/dt):Vec2{};
+ const Vec2 moved=botStride(b,st,*w,step,speed,dt);const float going=length(b.pace);
  const bool wants=length(step)>.1f;
  b.stuck=wants&&length(moved)<speed*dt*.3f?b.stuck+dt:std::max(0.f,b.stuck-dt*2);
  b.track-=dt;if(b.track<=0){if(b.goal&&(wants||b.plan==Plan::Shop||b.plan==Plan::Roam||b.plan==Plan::Hunt)&&length(Vec2{st.world.x-b.was.x,st.world.y-b.was.y})<.8f)b.stuck+=2;b.was={st.world.x,st.world.y};b.track=2;}
  if(b.stuck>1.4f)giveUp();
- // ----- Feet on something. The map it is on is whichever one is under them -----
- if(const int on=levelAt({st.world.x,st.world.y},st.level);on>=0&&on!=st.level&&worldOf(on)){st.level=on;w=worldOf(on);b.route=0;}
- {const Vec2 q=origin(st.level);const float floor=w->supportBelow(st.world.x-q.x,st.world.y-q.y,st.world.z+.24f);
-  if(b.fall>0&&w->fits(st.world.x-q.x,st.world.y-q.y,st.world.z+b.fall*dt+.02f,tall,true)){st.world.z+=b.fall*dt;b.fall-=14*dt;st.grounded=false;}
-  else if(st.world.z<=floor+.02f){st.world.z=floor;b.fall=0;st.grounded=true;}
-  else{b.fall=std::min(0.f,b.fall)-14*dt;st.world.z=std::max(floor,st.world.z+b.fall*dt);st.grounded=st.world.z<=floor+.02f;}
-  if(st.world.z<-60)registerDeath(slot,-1,0);}
+ botFeet(slot,b,st,w);
  // ----- Eyes. At them; at where they went; or down the way it is going, with a look into whatever it passes -----
  const float travelYaw=going>.4f?std::atan2(b.pace.y,b.pace.x):st.angle;float yaw=travelYaw,pitch=0;bool aiming=false;float aimError=0,wide=1;
  const auto toward=[&](Point3 p,float up){yaw=std::atan2(p.y-st.world.y,p.x-st.world.x);pitch=std::atan2(p.z+up-(st.world.z+(b.crouch?1.02f:Eye)),std::max(.3f,flat(p)));};

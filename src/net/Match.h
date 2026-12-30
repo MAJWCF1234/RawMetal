@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <iosfwd>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -25,7 +26,7 @@ namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
 constexpr int BenchMark=254;                   // a Death that is nobody's: a late joiner sitting out the shift
-constexpr std::uint16_t ProtocolVersion=17;     // 17: ordered objectives and host-granted pickups.
+constexpr std::uint16_t ProtocolVersion=18;     // 18: flamethrowers, riot guards, growths are props, ropes and cloth and splashes told, and what a body is climbing. 17: ordered objectives and host-granted pickups.
                                                // 16: a door's pane and boards, a shoulder to it, a quiet shot. 15: a prop taken into a pack. 14: a creature from another map says which. 13: extinguishers, and fires that resonance is at. 12: a message brings its voice. 11: dents. 10: broken and burning doors, puddles. 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)
@@ -44,6 +45,8 @@ struct NetPlayerState{
  bool crouched=false,prone=false,grounded=true,vr=false,alive=true;
  bool torch=false,hidden=false;          // their flashlight is on; they are shut in a locker (what creatures and guards see)
  bool suppressed=false;                  // a suppressor on the handgun in their hand
+ int move=0;                             // 0 on their feet, 1 on a ladder, 2 swimming, 3 over a ledge
+ bool aiming=false;                      // down the sights, or the scope
  bool pushing=false;                     // leaning on something: walking keys held, standing still (a prop goes their way)
  int weapon=1;std::uint8_t shots=0;     // shots: a counter that turns over with every shot fired
  float reloadAge=99,health=100;
@@ -67,6 +70,7 @@ public:
  // guest's shot; a guest sends it to the host. True: the match resolves it.
  bool localShot(Point3 origin,Point3 direction,int weapon);
  bool started()const{return m_phase==Phase::Playing;}
+ bool coopHost()const{return m_host&&m_mode==Mode::Coop&&m_phase==Phase::Playing;}
  bool played()const{return m_played;}          // it got as far as the map (the title comes back when it ends)
  bool finished()const{return m_finished;}
  const std::string& endStatus()const{return m_endStatus;}
@@ -112,7 +116,7 @@ private:
  void guestHello();
  void becomeHost();
  void end(const std::string& status);
- void startWorld(std::shared_ptr<const CustomCampaign> campaign,int level);
+ void startWorld(std::shared_ptr<const CustomCampaign> campaign,int level,bool resume=false);
  std::shared_ptr<const CustomCampaign> findCampaign(const std::string& file,const std::string& hash);
  std::filesystem::path mapsFolder()const;
  std::filesystem::path localMapFile(const std::string& file)const;
@@ -133,7 +137,7 @@ private:
   // it cannot see any more: Hunt goes after them, Hold keeps its gun on the corner, Flank comes round, Hide wants a minute.
   // Told: somebody put a DECISION down here, and it picked one of the things there.
   enum class Plan:unsigned char{Roam,Shop,Fight,Hunt,Hold,Flank,Hide,Told};
-  unsigned seed=1;Plan plan=Plan::Roam;
+  unsigned seed=1;Plan plan=Plan::Roam;float step=0;
   int gun=0,loaded=0,spare=0,target=-1,lastLevel=0,goalLevel=0,goalItem=-1,goalSpot=-1,hitBy=-1,crowd=0,burst=0;
   bool goal=false,fetching=false,crouch=false,sprint=false;Point3 goalAt{},lastSeen{};Vec2 was{},lastVelocity{},pace{},way{};
   struct Gate{Vec2 at{};float z=0,shut=0;};int noWay=0;
@@ -150,6 +154,15 @@ private:
  };
  void keepBots();
  void driveBot(int slot,float dt);
+ Vec2 botStride(Bot& bot,NetPlayerState& st,const World& w,Vec2 step,float speed,float dt);
+ void botFeet(int slot,Bot& bot,NetPlayerState& st,const World*& w);
+ // MatchKeep.cpp: what a co-op game needs to outlive its host, what a latecomer is given, and computer teammates.
+ using Kept=std::array<std::uint32_t,3>;std::vector<Kept> m_keptSent;std::set<Kept> m_told;float m_keepTimer=0;
+ std::vector<Kept> worthKeeping()const;
+ void sendSpawned(const PeerId& to);void sendKept(const PeerId* to);void sendKit(const PeerId& to);void hearKept(wire::Reader& r);void inherit();void hostKeep(float dt);
+ void handOver(int from,int to,int what,std::uint32_t id,int count);
+ void driveMate(int slot,float dt);
+ static constexpr int MatesMost=3;
  bool botCover(int slot,Bot& bot,Point3 threat,Point3& spot);          // near enough to run to, and they cannot see it
  bool botAngle(int slot,Bot& bot,Point3 on,int level,Point3& spot);    // sees `on`, from another side
  void botHands(Bot& bot,int gun);
@@ -181,7 +194,7 @@ public:
  std::string consoleTeleport(const std::string& who,const std::string& to);
 private:
  Spawn chooseSpawn(int slot);
- Spawn besideHost(int slot);
+ Spawn besideHost(int slot);Spawn besideSlot(int anchor,int slot);
  void buildSpawns();
  bool settleSpawn(Spawn& spawn)const;
  void roundOver();

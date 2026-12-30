@@ -78,6 +78,8 @@ Material classifyMaterial(std::string_view raw){
  if(any({"vent_duct"}))return Material::DullSheet;
  if(any({"brass","copper","bronze","candle"}))return Material::Brass;
  if(any({"toilet","sink","ceramic","porcelain"}))return Material::Ceramic;
+ // Growths before the words get at them: a fungal tower is not a building. Rough, because they move and a flat facet that finds a lamp goes white.
+ if(name.starts_with("grow_"))return Material::Fabric;
  if(any({"tire","rubber","hose"}))return Material::Rubber;
  if(any({"leather","office_chair","boardroom_chair"}))return Material::Leather;
  if(any({"fabric","cloth","curtain","couch","seat","mattress","bedroll","sleeping","carpet","sandbag","bags_","_bag","trash_heap_bag","blood_pack"}))return Material::Fabric;

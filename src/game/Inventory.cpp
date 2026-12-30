@@ -63,6 +63,31 @@ Game::InvRect Game::inventoryRect(const InvItem& it){
  if(it.cell<0)return {};
  return {Inv::GridX+1+it.cell%Inv::Cols*Inv::Cell,Inv::GridY+1+it.cell/Inv::Cols*Inv::Cell,it.w*Inv::Cell-4,it.h*Inv::Cell-4};
 }
+// ----- Handing things over -----
+// Within arm's reach of each other, near enough. What goes across is what is in the grid; the guns stay on their owners.
+int Game::mateNear()const{
+ if(!m_match||m_matchView.mode!=net::Mode::Coop)return -1;int best=-1;float near=3.f;
+ for(const auto& r:m_remotePlayers){if(!r.alive||std::fabs(r.position.z-m_player.z)>1.6f)continue;if(const float d=length(Vec2{r.position.x,r.position.y}-m_player.pos);d<near){near=d;best=r.slot;}}
+ return best;
+}
+bool Game::canGive(const InvItem& it)const{return !it.weapon&&it.count>0&&(it.key==GoodKey||it.key==QuestKey||it.key==MedkitKey||it.key>=FirstAmmoKey)&&!(it.key==QuestKey&&it.quest==Flashlight)&&mateNear()>=0;}
+void Game::giveItem(const InvItem& it){
+ if(!canGive(it))return;net::NetHand h;h.kind=net::NetHand::Kind::Give;h.actor=mateNear();h.reply=1;
+ if(it.key==MedkitKey){h.level=2;--m_medkits;}
+ else if(it.key==QuestKey||it.key==GoodKey){h.node=it.quest;if(!takeQuestItem(it.quest,1)){if(it.key==QuestKey)return;h.level=1;}}
+ else{const WeaponId id=WeaponId(it.key-FirstAmmoKey);auto& pool=m_player.pool(id);h.level=3;h.node=std::uint32_t(id);h.reply=std::min(pool.total,std::max(1,playerWeaponDef(id).cycle.pickupAmount));
+  pool.total-=h.reply;pool.loaded=std::min(pool.loaded,pool.total);}
+ m_netHands.push_back(h);sound(Sound::Pickup,.45f,.85f);
+}
+void Game::receiveGift(int what,StateId id,int n,const std::string& from){
+ n=std::clamp(n,1,99);std::string name;
+ if(what==2){m_medkits+=n;name="FIRST AID KIT";}
+ else if(what==3){if(id<1||id>4)return;auto& pool=m_player.pool(WeaponId(id));pool.total+=n;name=std::string(playerWeaponDef(WeaponId(id)).cycle.caliber)+" x "+std::to_string(n);}
+ else{if(!id)return;if(what==0)giveQuestItem(id,n);if(const auto* t=itemText(id))name=t->name;else name=questItemName(id);}
+ for(auto& c:name)c=char(std::toupper(static_cast<unsigned char>(c)));
+ std::string who=from;for(auto& c:who)c=char(std::toupper(static_cast<unsigned char>(c)));
+ m_pickupNotice=who.empty()?name+" / NOBODY TOOK IT":who+" GAVE YOU "+name;m_pickupNoticeTime=3;sound(Sound::Pickup,.6f);
+}
 void Game::useItem(const InvItem& it){
  if(it.weapon){const WeaponId id=WeaponId(it.key-FirstWeaponKey);equipWeapon(it.held?WeaponId::Fists:id);return;}
  if(it.key==GoodKey){if(it.verb.empty()){m_pickupNotice="FOR WHOEVER IS BLEEDING";m_pickupNoticeTime=2;}else useGood(it.quest);return;}
@@ -96,7 +121,7 @@ Game::InvDrag Game::inventoryDrag()const{
 void Game::updateInventory(const InputState& input){
  const auto items=inventoryItems();
  const bool down=input.fire,click=down&&!m_inventoryClick,release=!down&&m_inventoryClick;
- const bool use=(input.use||input.menuAccept)&&!m_inventoryUse;
+ const bool use=(input.use||input.menuAccept)&&!m_inventoryUse,give=input.reload&&!m_inv.previous.reload;
  m_inventoryClick=down;m_inventoryUse=input.use||input.menuAccept;m_inv.clickAge+=1;
  if(items.empty())return;
  m_inv.selected=std::clamp(m_inv.selected,0,int(items.size())-1);
@@ -110,6 +135,7 @@ void Game::updateInventory(const InputState& input){
    if(along<=1)continue;if(along+across*2<score){score=along+across*2;best=i;}}
   if(best>=0){m_inv.selected=best;sound(Sound::Exit,.12f,1.6f);}}
  if(use)useItem(items[size_t(m_inv.selected)]);
+ if(give){giveItem(items[size_t(m_inv.selected)]);return;}
  // Where the pointer last was: letting go may arrive without one (a pad, a hand off the panel).
  if(input.pointerX>=0){m_inv.lastX=Inv::study(input.pointerX);m_inv.lastY=Inv::study(input.pointerY);}
  const int px=input.pointerX>=0?Inv::study(input.pointerX):m_inv.lastX,py=input.pointerX>=0?Inv::study(input.pointerY):m_inv.lastY;
@@ -117,6 +143,7 @@ void Game::updateInventory(const InputState& input){
  if(click){
   if(inside({Inv::CloseX,Inv::CloseY,Inv::CloseW,Inv::CloseH})){m_inventoryOpen=false;m_suppressFire=true;m_inv.drag=-1;return;}
   if(inside({Inv::UseX,Inv::UseY,Inv::UseW,Inv::ButtonH})){useItem(items[size_t(m_inv.selected)]);return;}
+  if(const auto& it=items[size_t(m_inv.selected)];canGive(it)&&inside({Inv::StowX,Inv::UseY,Inv::StowW,Inv::ButtonH})){giveItem(it);return;}
   // STOW: a gun off its mount and into the pack (and out of the hand, if it was in it).
   if(const auto& it=items[size_t(m_inv.selected)];it.weapon&&it.slot>=0&&inside({Inv::StowX,Inv::UseY,Inv::StowW,Inv::ButtonH})){
    if(it.held)equipWeapon(WeaponId::Fists);setState(stateId(slotState(it.key)),Stowed);return;}

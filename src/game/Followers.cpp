@@ -71,7 +71,7 @@ void Game::dropPart(const Enemy& e,size_t part,int nth){
  if(!piece)return;
  auto& c=*piece;c.broken=false;c.sleeping=false;c.restTime=0;c.projectile=false;c.yaw=float(nth);c.pitch=c.roll=c.spin=c.pitchSpeed=c.rollSpeed=0;c.bodyImpactCooldown=1.5f;   // his own arm used to land on you for 40
  // Something is pulling him the other way: it comes off towards you.
- const Vec2 to=m_player.pos-e.pos;const bool torn=e.staged>0&&lengthSq(to)>.01f;
+ const Vec2 to=nearestPlayer(e.pos,e.z).body->pos-e.pos;const bool torn=e.staged>0&&lengthSq(to)>.01f;
  const float a=torn?std::atan2(to.y,to.x)+(nth%2?.45f:-.35f):float(nth)*2.1f+.4f,speed=torn?2.7f:1.4f;const Vec2 way{std::cos(a),std::sin(a)};
  c.pos=e.pos+way*(.55f+.12f*float(nth));c.z=e.z+.6f;c.velocity=way*speed;c.vz=torn?2.1f:1.6f;if(torn)c.rollSpeed=5,c.pitchSpeed=3;}
 void Game::updateFittedParts(){
@@ -90,7 +90,8 @@ void Game::updateFittedParts(){
 void Game::updateKeptParts(){
  // It goes into whatever body takes one, once the rest of that body is there and you are standing at it.
  for(auto& e:m_enemies){
-  if(!e.alive||!e.traits||e.traits->keeps.empty()||length(m_player.pos-e.pos)>=2.1f||std::fabs(e.z-m_player.z)>=2.6f)continue;
+  if(!e.alive||!e.traits||e.traits->keeps.empty())continue;
+  {const Player& near=*nearestPlayer(e.pos,e.z).body;if(length(near.pos-e.pos)>=2.1f||std::fabs(e.z-near.z)>=2.6f)continue;}   // whichever of you brought it
   const StateId kept=stateId("kept_"+e.traits->keeps);if(!state(kept))continue;
   bool rest=true;const CreaturePart* mine=nullptr;
   for(const auto& part:e.traits->parts){if(part.name==e.traits->keeps)mine=&part;else rest&=state(part.state)!=0;}

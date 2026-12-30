@@ -258,7 +258,7 @@ class Museum:
                         int(m['outdoor']), m['ceiling'], m['ambient'], sky, *opened, 0, -1, 0, 0, yaw, 0, 0, '', '', '', '', '', 170]) + waterworks.map_fields(m['name']))
             out.append('LAYER|%d|0|Ground floor|0|0' % m['index'])
             for y in range(24):
-                out.append('ROW|%d|0|%d|%s' % (m['index'], y, ''.join('#' if (x, y) in m['walls'] else '.' for x in range(24))))
+                out.append('ROW|%d|0|%d|%s' % (m['index'], y, ''.join('#' if (x, y) in m['walls'] else 'B' if (x, y) in m.get('drums', ()) else '.' for x in range(24))))
             # materials first: a record may only wear what its map declares
             for name in sorted(m['used'], key=lambda n: HOUSE[n][0]):
                 entry = HOUSE[name]

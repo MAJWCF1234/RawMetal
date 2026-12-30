@@ -46,7 +46,17 @@ bool Game::testGuardRoles(){
  const std::string ai="ACTOR_AI|0|0|3||1.4|2|6\nACTOR_PATROL|0|0|6.5|6.5|0|900\n",weapon="ACTOR_WEAPON|0|0|1|650|1000|9|18\n",team="ACTOR_FACTION|0|0|4|role_test_team\n";
  auto load=[&](const std::string&tail){std::ofstream file("guard-role-authoring-fixture.txt");file<<records<<tail<<"--- CUSTOM_CAMPAIGN_DATA_END ---\n";file.close();return loadCustomCampaignFile("guard-role-authoring-fixture.txt");};auto rejects=[&](const std::string&tail){try{load(tail);return false;}catch(const std::exception&){return true;}};
  try{auto authored=load("ACTOR_ROLE|0|0|5\n"+weapon+team+ai);check(authored->maps[0]->actorTracks[0].ai.role==GuardSquadRole::Medic,"Explicit role survives record ordering before AI, faction and weapon configuration");}catch(const std::exception&){check(false,"Explicit role survives record ordering before AI, faction and weapon configuration");}
- check(rejects(ai+team+weapon+"ACTOR_ROLE|0|0|7\n"),"Role authoring rejects unsupported role values");check(rejects(ai+team+"ACTOR_ROLE|0|0|5\n"),"Active role authoring rejects an unarmed guard");check(rejects(ai+weapon+"ACTOR_ROLE|0|0|5\n"),"Active role authoring requires a named squad");check(rejects("ACTOR_AI|0|0|2||1.4|2|6\nACTOR_ROLE|0|0|5\n"),"Active role authoring rejects civilian or escort modes");
+ check(rejects(ai+team+weapon+"ACTOR_ROLE|0|0|8\n"),"Role authoring rejects unsupported role values");check(rejects(ai+team+"ACTOR_ROLE|0|0|5\n"),"Active role authoring rejects an unarmed guard");check(rejects(ai+weapon+"ACTOR_ROLE|0|0|5\n"),"Active role authoring requires a named squad");check(rejects("ACTOR_AI|0|0|2||1.4|2|6\nACTOR_ROLE|0|0|5\n"),"Active role authoring rejects civilian or escort modes");
+ // Armour: an enemy in a vest is worth two of him. The file keeps his own number, the staff and your own side get nothing.
+ {const std::string plain=records;auto lives=[&](const char* body,const char* extra,const std::string& tail,int& written){
+   records=plain;const std::string was="ACTOR|0|clock|0|1.6|0|0|0\n";if(*extra)records.insert(records.find("CAMPAIGN|"),"FORMAT|2\n");records.replace(records.find(was),was.size(),std::string("ACTOR|0|clock|")+body+"|1.6|0|0|0"+extra+"\n");
+   int health=-1;try{auto authored=load(tail);written=authored->maps[0]->actorTracks[0].health;Game g(authored);health=g.npcActors()[0].track().health;Game again(authored);if(again.npcActors()[0].track().health!=health)health=-2;}catch(const std::exception& e){report<<e.what()<<'\n';}records=plain;return health;};
+  int written=0;const std::string enemy=weapon+team+ai,friendly=weapon+"ACTOR_FACTION|0|0|2|role_test_team\n"+ai;
+  for(const char* body:{"4","5","6","7","8","9"})check(lives(body,"",enemy,written)==200&&written==100,std::string("An armored enemy has twice his health and his record is left alone, body ")+body);
+  check(lives("0","",enemy,written)==100,"An enemy in overalls has only his own health");
+  check(lives("4","",friendly,written)==100,"An armored man on the facility's side has only his own health");
+  check(lives("4","|armor=no",enemy,written)==100&&lives("0","|armor=yes",enemy,written)==200,"armor= decides for one man, either way");
+  check(lives("4","|hp=60",enemy,written)==120,"hp= is the man, and the vest goes on top");}
  report<<"checks="<<checks<<" result="<<(passed?"PASS":"FAIL")<<'\n';return passed;
 }
 }

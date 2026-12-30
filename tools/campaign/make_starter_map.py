@@ -74,7 +74,7 @@ CLUTTER_KINDS = ['paper', 'cardboard', 'bottle', 'electronics A', 'electronics B
 CREATURES = ['Huntsman', 'Wasp', 'Brute', 'Warden', 'Mutant', 'Snatcher', 'Chimera', 'Transformed', 'Machine']
 ACTORS = ['Worker', 'Wasp', 'Huntsman', 'Cargo', 'Cleanup', 'Cleanup Engineer', 'Cleanup Sharpshooter', 'Cleanup Heavy',
           'Cleanup Medic', 'Cleanup Rusher', 'Scientist', 'Senior Scientist', 'Female Scientist', 'Female Doctor',
-          'Lab Tech', 'Investigator']
+          'Lab Tech', 'Investigator', 'Incinerator', 'Riot Guard']
 HAZARDS = ['Electricity', 'Steam', 'Crusher', 'Toxic', 'Fire', 'Falling debris', 'Pressure', 'Anomaly']
 PICKUPS = ['Health', 'Shotgun ammo', 'Handgun ammo']
 MATERIALS = {0: 'default wall', 1: 'water (hidden)', 2: 'steel', 3: 'wall finish', 4: 'rust', 5: 'concrete',

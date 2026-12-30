@@ -84,11 +84,14 @@ void Game::addPropJoints(int level,std::vector<Clutter>& list,const std::vector<
   // A kinematic body (the prop in the hand) holds no joint: what hangs from it follows, and it is never pulled.
  }
  // The player's weight on the jointed prop he stands on.
- if(level==m_level&&!m_noclip&&!m_inspectionCamera)for(size_t bi=0;bi<space.bodies.size()&&bi<jointed.size();++bi){if(!jointed[bi])continue;auto&body=space.bodies[bi];if(body.user<0||body.kinematic||body.invMass<=0)continue;
-  const auto&c=list[size_t(body.user)];float top=0;if(!topAt(c,m_player.pos,.1f,top)||std::fabs(m_player.z-top)>.08f)continue;
+ // (Everybody's. A seesaw that only one of you could tip was not much of a seesaw.)
+ struct Standing{Vec2 at;float z;};std::vector<Standing> stood;if(level==m_level&&!m_noclip&&!m_inspectionCamera)stood.push_back({m_player.pos,m_player.z});
+ for(const auto& r:m_remoteBodies)if(r.level==level&&r.body.health>0)stood.push_back({r.body.pos+chunkOffset(m_level)-chunkOffset(level),r.body.z});
+ for(const auto& on:stood)for(size_t bi=0;bi<space.bodies.size()&&bi<jointed.size();++bi){if(!jointed[bi])continue;auto&body=space.bodies[bi];if(body.user<0||body.kinematic||body.invMass<=0)continue;
+  const auto&c=list[size_t(body.user)];float top=0;if(!topAt(c,on.at,.1f,top)||std::fabs(on.z-top)>.08f)continue;
   // His weight where he stands, and his mass in the body's inertia (its own weight kept at its middle).
   const float own=1/body.invMass,with=own+PlayerWeight/14.f;body.sleeping=false;body.sleepTime=0;body.invMass=1/with;body.invInertiaLocal=body.invInertiaLocal*(own/with);body.inertiaLocal=body.inertiaLocal*(with/own);body.gravity=body.gravity*(own/with);
-  body.applyForce({0,0,-PlayerWeight},{m_player.pos.x,m_player.pos.y,top});}
+  body.applyForce({0,0,-PlayerWeight},{on.at.x,on.at.y,top});}
 }
 void Game::afterPropJoints(int level,std::vector<Clutter>& list,Space& space,std::deque<Joint>& joints,const std::vector<int>& which){
  auto&w=friendlyWorld(level);auto&states=w.m_jointStates;const auto&specs=w.joints();
@@ -99,6 +102,8 @@ void Game::afterPropJoints(int level,std::vector<Clutter>& list,Space& space,std
   if(j.broken||gap>tune("joints.tear",.5f)){const V3 at=j.worldA(space);snapPropJoint(level,i,{at.x,at.y,at.z});}}
  m_jointCache[level].swap(space.jointCache);(void)list;
 }
+std::vector<int> Game::brokenJoints(int level)const{std::vector<int> out;if(level<0||level>=chunkCount()||!chunkResident(level))return out;
+ const auto& states=chunkWorld(level).m_jointStates;for(size_t i=0;i<states.size();++i)if(states[i].broken)out.push_back(int(i));return out;}
 void Game::snapPropJoint(int level,int joint,Point3 at,bool quiet){
  auto&w=friendlyWorld(level);auto&states=w.m_jointStates;if(joint<0||size_t(joint)>=states.size()||states[size_t(joint)].broken)return;auto&s=states[size_t(joint)];const auto&spec=w.joints()[size_t(joint)];
  s.broken=true;s.brokenAt=m_elapsed;s.force=0;if(spec.snapState)setState(spec.snapState,1);

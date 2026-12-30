@@ -25,7 +25,7 @@ namespace retro::net {
 // --net-test: Games in one process play over one LoopbackHub. The maps are written to a temp folder here (no
 // untracked map is needed): a walled arena with a wall across its middle, two sleeping creatures and a box of
 // shells. Deathmatch with a map download, interpolation, a kill, respawn, the frag limit and its restart, the
-// host's hand-over; co-op with creatures, pickups and the host leaving; and a lossy, slow hub.
+// host's hand-over; co-op with creatures, pickups, a new host, a saved game and teammates; and a lossy, slow hub.
 bool testMatch(std::ostream& report){return Match::selfTest(report);}
 bool testBots(std::ostream& report,const std::filesystem::path& map,int count,int seconds,int skill){return Match::botMatch(report,map,count,seconds,skill);}
 
@@ -585,8 +585,8 @@ bool Match::selfTest(std::ostream& report){
    put(*host,*guest,{12.5f,18.5f});const float walled=volume();
    host->m_settings.proximityVoice=false;const float off=volume();host->m_settings.proximityVoice=true;
    check(near==1.f&&open>.5f&&open<.9f&&walled>0&&walled<.25f&&off==1.f,"co-op proximity voice: beside "+std::to_string(near)+", 8 m in the open "+std::to_string(open)+", 12 m behind the wall "+std::to_string(walled)+", proximity off "+std::to_string(off));}
-  sh->leave();frames(10);
-  check(!guest->m_match&&guest->m_titleScreen&&guest->m_matchView.status.find("host left")!=std::string::npos,"co-op ends for the guest when the host leaves, with a plain line: \""+guest->m_matchView.status+"\"");
+  playing={guest.get()};sh->leave();frames(10);
+  check(guest->m_match&&guest->m_match->coopHost()&&!guest->m_titleScreen&&!guest->m_netScriptsOff&&!guest->m_netCreaturesRemote,"co-op goes on under the guest when the host leaves");
   playing.clear();
  }
  // ===== Co-op: one world for every player (scripts, creatures, guards over Game::players()) =====
@@ -1152,6 +1152,112 @@ bool Match::selfTest(std::ostream& report){
   {wire::Writer w;w.u8(15).u32(0).u8(0).u8(50);const std::size_t bytes=w.b.size()+50*13;
    report<<"INFO PropState with 50 props: "<<bytes<<" bytes; at 15 Hz "<<float(bytes)*15/1024<<" KB/s per guest; PropCarry 15 bytes at 30 Hz up while carrying ("<<15*30/1024.f<<" KB/s); PropThrow 45, PropKnock 33, PropBreak 8, PropSpawn 23, PaneBreak 4 bytes\n";}
  }
+ // ===== Co-op going on: the host leaves, a saved game, things handed over, and teammates with nobody in them (MatchKeep.cpp) =====
+ {
+  const std::string goFile="Net Going On.rmc";
+  std::string t=coopText();const auto cut=t.find("--- CUSTOM_CAMPAIGN_DATA_END");
+  t.insert(cut,"CLUTTER|0|7|8|20|2|0|17|0.3|0.3|0.3|0|0|#0\nJOINT|0|rope|0|-1|8|20|2.2|8|20|3.2\nCLOTH|0|strap|15|20|2.6|17|20|2.6|length=2.4|width=0.06\nCREATURE|0|0|3.5|2.5|0||400|asleep\nCREATURE|0|0|7.5|2.5|0||400|asleep\n");
+  bool made=true;try{loadCustomCampaignText(t,"go.rmc");}catch(const std::exception& e){report<<"  "<<e.what()<<'\n';made=false;}
+  if(!made){t=coopText();t.insert(t.find("--- CUSTOM_CAMPAIGN_DATA_END"),"CLUTTER|0|7|8|20|2|0|17|0.3|0.3|0.3|0|0|#0\nJOINT|0|rope|0|-1|8|20|2.2|8|20|3.2\nCLOTH|0|strap|15|20|2.6|17|20|2.6|length=2.4|width=0.06\nCREATURE|0|0|3.5|2.5|0||400|asleep\nCREATURE|0|0|7.5|2.5|0||400|asleep\n");}
+  for(const auto& d:{hostMaps,guestMaps,thirdMaps})std::ofstream(d/goFile,std::ios::binary)<<t;
+  const auto saves=root/"saves";fs::create_directories(saves);
+  LoopbackHub hub;auto sh=hub.connect("Hana"),sg=hub.connect("Gus"),st=hub.connect("Tam");
+  auto host=std::make_unique<Game>(loadCustomCampaignFile(hostMaps/goFile));host->m_customMapDirectory=hostMaps.wstring();host->setSaveDirectory(saves.wstring());
+  auto guest=makeGuest(guestMaps,false),third=makeGuest(thirdMaps,false);guest->m_customCampaigns.push_back(loadCustomCampaignFile(guestMaps/goFile));third->m_customCampaigns.push_back(loadCustomCampaignFile(thirdMaps/goFile));
+  host->setNetSession(sh.get());guest->setNetSession(sg.get());third->setNetSession(st.get());host->m_god=true;
+  playing={host.get(),guest.get()};frames(1);
+  HostOptions o;o.mode=Mode::Coop;o.map=goFile;o.mapHash=mapFileHash(hostMaps/goFile);o.maxPlayers=4;sh->host(o);frames(1);sg->joinCode(sh->lobby().joinCode);
+  until(240,[&]{return guest->m_match&&guest->m_match->started();});frames(30);
+  const StateId key=stateId("a_key");const int gs=slotOfGame(*guest);const std::uint32_t gone=stateId("a_thing_that_happened");
+  // --- From one pocket to another ---
+  host->m_player.pos={6.5f,16.5f};put(*host,*guest,{8.f,16.5f});frames(30);
+  host->giveQuestItem(key,2);host->m_medkits=2;guest->m_medkits=0;host->grantHandgun(30);guest->m_player.pool(WeaponId::Handgun).total=0;
+  auto item=[&](Game& g,auto want)->Game::InvItem{for(const auto& i:g.inventoryItems())if(want(i))return i;return {};};
+  check(host->mateNear()==gs&&guest->mateNear()==0,"standing together, each has the other within reach");
+  host->giveItem(item(*host,[&](const Game::InvItem& i){return i.quest==key;}));frames(20);
+  check(host->questItemCount(key)==1&&guest->questItemCount(key)==1,"the host hands the guest one of its two keys (\""+guest->pickupNotice()+"\")");
+  guest->giveItem(item(*guest,[&](const Game::InvItem& i){return i.quest==key;}));frames(20);
+  check(host->questItemCount(key)==2&&guest->questItemCount(key)==0,"and the guest hands it back");
+  host->giveItem(item(*host,[](const Game::InvItem& i){return i.key==2;}));frames(20);
+  check(host->m_medkits==1&&guest->m_medkits==1,"a medkit goes across");
+  {const int all=host->m_player.pool(WeaponId::Handgun).total+guest->m_player.pool(WeaponId::Handgun).total;host->giveItem(item(*host,[](const Game::InvItem& i){return i.key==2000+int(WeaponId::Handgun);}));frames(20);
+   const int a=host->m_player.pool(WeaponId::Handgun).total,b=guest->m_player.pool(WeaponId::Handgun).total;check(b>0&&a+b==all,"rounds go across, and none are lost or made ("+std::to_string(a)+" + "+std::to_string(b)+")");}
+  {// He walked off as it was handed over.
+   NetHand h;h.kind=NetHand::Kind::Give;h.actor=gs;h.level=0;h.node=key;h.reply=1;put(*host,*guest,{20.f,20.f});frames(10);host->takeQuestItem(key,1);host->m_netHands.push_back(h);frames(20);
+   check(host->questItemCount(key)==2&&guest->questItemCount(key)==0&&host->mateNear()<0,"out of reach, it comes back to the one who gave it");}
+  // --- Ropes, straps and splashes ---
+  check(!host->m_world.joints().empty()&&!host->m_cloths.empty(),"the map has a rope and a strap");
+  if(!host->m_cloths.empty()){
+   put(*host,*guest,{16.f,18.f});frames(60);host->m_netStirs.push_back({0,1,{16,20,1.6f},{},2.f,6.f});frames(6);
+   float moved=0;if(!guest->m_cloths.empty())for(int i=0;i<guest->m_cloths[0]->beads;++i){const auto& v=guest->m_cloths[0]->space.bodies[size_t(i)].v;moved=std::max(moved,std::fabs(v.x)+std::fabs(v.y)+std::fabs(v.z));}
+   check(moved>.2f,"what stirs a cloth on the host stirs it for the guest ("+std::to_string(moved)+" m/s)");}
+  {const size_t had=guest->m_waterSplashes.size();host->raiseWaterSplash(0,{16.f,18.f,0.f},{0,0,1},.8f,WaterSplashKind::Entry);frames(8);
+   check(guest->m_waterSplashes.size()>had,"what falls in the water by the host is seen to by the guest");}
+  // --- A companion goes with whoever spoke to it, not with whoever owns the computer ---
+  {std::string why;host->m_player.pos={6.5f,20.f};put(*host,*guest,{16.f,18.f});frames(20);const size_t before=host->m_enemies.size();const int made=host->summon("hunter",1,"order=follow faction=facility",why);
+   check(made==1&&host->m_enemies.size()==before+1,"somebody to follow them ("+why+")");
+   if(made==1){auto dog=[&]()->Enemy&{return host->m_enemies.back();};dog().lead=std::uint8_t(gs);frames(30);const Vec2 him=length(dog().home-Vec2{16.f,18.f})<3.f?dog().home:Vec2{};
+    check(him.x>0,"told by the guest, it makes for the guest (it wants to be at "+std::to_string(dog().home.x)+", "+std::to_string(dog().home.y)+")");
+    dog().lead=0;frames(30);check(length(dog().home-host->m_player.pos)<3.f,"told by the host, for the host");
+    host->m_enemies.pop_back();frames(30);}}
+  // --- A latecomer ---
+  host->grantHandgun(20);host->giveQuestItem(Game::Flashlight,1);
+  host->m_firedEvents.push_back(gone);
+  playing={host.get(),guest.get(),third.get()};frames(2);st->joinCode(sh->lobby().joinCode);until(300,[&]{return third->m_match&&third->m_match->started();});frames(90);
+  check(third->m_match&&third->m_match->started()&&third->ownsWeapon(WeaponId::Handgun)&&third->hasFlashlight(),"somebody who joins late has the host's gun and a torch");
+  // --- The game kept ---
+  host->setState(stateId("kept_state"),7);host->m_player.pos={9.5f,18.5f};frames(5);
+  check(host->saveCoop()&&!host->coopLabel(host->m_customCampaign.get()).empty(),"the host's co-op game saves (\""+host->coopLabel(host->m_customCampaign.get())+"\")");
+  check(!guest->saveCoop(),"a guest's does not: it is not theirs");
+  // --- The host leaves ---
+  {auto& far=host->m_enemies;if(far.size()>1){far[1].alive=false;far[1].hp=0;far[1].deathTime=5;}}
+  frames(150);
+  const int guards=int(host->m_enemies.size());playing={guest.get(),third.get()};sh->leave();host->setNetSession(nullptr);frames(120);
+  Game* heir=guest->m_match&&guest->m_match->coopHost()?guest.get():third->m_match&&third->m_match->coopHost()?third.get():nullptr;Game* other=heir==guest.get()?third.get():guest.get();
+  check(heir&&other->m_match&&other->m_match->started()&&!other->m_match->coopHost(),"the host leaves; one of the two takes over and the other plays on");
+  if(heir){
+   check(std::count(heir->m_firedEvents.begin(),heir->m_firedEvents.end(),gone)==1&&heir->state(stateId("kept_state"))==7,"the new host knows what has been, and the states");
+   check(heir->questItemCount(key)>=2,"and has what was in the old host's pockets");
+   check(int(heir->m_enemies.size())==guards&&guards>1&&!heir->m_enemies[1].alive&&heir->m_enemies[0].alive,"who was dead stays dead and nobody else is");
+   check(!heir->m_netScriptsOff&&!heir->m_netCreaturesRemote&&!heir->m_netPropsRemote,"its scripts, creatures and props run");
+   put(*heir,*other,{21.f,3.f});frames(60);
+   check(heir->state(stateId("pad_hit"))==1&&other->state(stateId("pad_hit"))==1&&!other->world().doors().empty()&&other->world().doors()[0].opening,"the pad still works for the one who is left, and the door opens for both");
+   if(!heir->m_clutter.empty()){auto& c=heir->m_clutter[0];const auto id=c.netId;heir->damageClutter(0,0,1e6f,{c.pos.x,c.pos.y,c.z},{1,0,0});frames(20);const auto* seen=propOnWorld(*other,id);check(!seen||seen->broken||!heir->m_clutter[0].broken,"what breaks on the new host breaks on the other");}
+   check(remote(*other,slotOfGame(*heir))&&gap(remote(*other,slotOfGame(*heir))->position,here(*heir))<.2f,"each still sees the other where they are");
+   // The old host thinks better of it and comes back, as a guest. He used to be number 0; now somebody else is.
+   auto back=makeGuest(hostMaps,false);back->m_customCampaigns.push_back(loadCustomCampaignFile(hostMaps/goFile));auto sb=hub.connect("Hana");back->setNetSession(sb.get());playing.push_back(back.get());frames(2);
+   sb->joinCode((heir==guest.get()?sg:st)->lobby().joinCode);until(300,[&]{return back->m_match&&back->m_match->started();});frames(60);
+   check(back->m_match&&back->m_match->started()&&slotOfGame(*back)>0&&heir->players().size()==3,"he comes back as a guest, under a number of his own");
+   if(back->m_match&&back->m_match->started()){put(*heir,*back,{12.f,19.f});heir->m_player.pos={6.5f,20.f};frames(20);back->m_player.angle=kPi*.5f;back->m_player.pitch=0;InputState pull{};pull.use=true;back->update(pull,dt);frames(30);
+    check(heir->state(stateId("lever_on"))==1&&back->state(stateId("lever_on"))==1,"and his hand on the lever works the new host's world");}
+   back->setNetSession(nullptr);playing.pop_back();}
+  // --- And taken up again another evening ---
+  playing.clear();
+  {LoopbackHub later;auto sa=later.connect("Hana"),sb=later.connect("Gus");
+   auto again=std::make_unique<Game>(loadCustomCampaignFile(hostMaps/goFile));again->m_customMapDirectory=hostMaps.wstring();again->setSaveDirectory(saves.wstring());again->setNetSession(sa.get());again->m_hostDraft.resume=true;again->m_hostDraft.bots=2;again->m_god=true;
+   auto friendly=makeGuest(guestMaps,false);friendly->m_customCampaigns.push_back(loadCustomCampaignFile(guestMaps/goFile));friendly->setNetSession(sb.get());
+   playing={again.get(),friendly.get()};frames(1);sa->host(o);frames(3);
+   check(again->m_match&&again->m_match->coopHost()&&again->state(stateId("kept_state"))==7&&length(again->m_player.pos-Vec2{9.5f,18.5f})<1.f&&again->ownsWeapon(WeaponId::Handgun),"the saved co-op game goes on where it was, with what they had");
+   sb->joinCode(sa->lobby().joinCode);until(300,[&]{return friendly->m_match&&friendly->m_match->started();});frames(60);
+   check(friendly->m_match&&friendly->m_match->started()&&friendly->state(stateId("kept_state"))==7,"and a guest walks into it");
+   // --- Teammates ---
+   if(again->m_match){auto& m=*again->m_match;int mates=0;for(int i=0;i<MaxSlots;++i)mates+=m.m_slots[size_t(i)].used&&m.m_slots[size_t(i)].bot;check(mates==2,"two computer teammates were asked for and came ("+std::to_string(mates)+")");
+    again->m_player.pos={6.5f,16.5f};frames(120);
+    {InputState go{};go.forward=true;again->m_player.angle=0;for(int i=0;i<150;++i)for(auto* g:playing)g->update(g==again.get()?go:InputState{},dt);frames(240);}
+    float worst=0;for(auto& [i,b]:m.m_bots){const auto& p=m.m_slots[size_t(i)].latest.world;worst=std::max(worst,std::hypot(p.x-again->m_player.pos.x,p.y-again->m_player.pos.y));}
+    const auto* fr=m.m_slots[size_t(slotOfGame(*friendly))].used?&m.m_slots[size_t(slotOfGame(*friendly))].latest.world:nullptr;float nearest=worst;if(fr)for(auto& [i,b]:m.m_bots){const auto& p=m.m_slots[size_t(i)].latest.world;nearest=std::min(nearest,std::hypot(p.x-fr->x,p.y-fr->y));}
+    check(std::min(worst,nearest)<5.f,"they keep up with the people ("+std::to_string(worst)+" m)");
+    check(remote(*friendly,m.m_bots.empty()?0:m.m_bots.begin()->first)!=nullptr,"the guest sees them");
+    // A sleeping one is left asleep; one that is coming is shot at.
+    int shots=0;for(auto& [i,b]:m.m_bots)shots+=m.m_slots[size_t(i)].latest.shots;check(shots==0,"they start nothing");
+    Enemy* foe=nullptr;for(auto& e:again->m_enemies)if(e.alive&&!e.companion()){foe=&e;break;}
+    if(foe){foe->pos=again->m_player.pos+Vec2{0,again->m_player.pos.y>18?-3.8f:3.8f};foe->z=again->m_player.z;foe->state=Enemy::State::Chase;foe->awareness=1;foe->hp=60;const int hp=foe->hp;
+     for(int i=0;i<600&&foe->alive;++i){foe->state=Enemy::State::Chase;foe->awareness=1;frames(1);}int fired=0;for(auto& [i,b]:m.m_bots)fired+=m.m_slots[size_t(i)].latest.shots;
+     check(fired>0&&(!foe->alive||foe->hp<hp),"and they shoot at what is coming for you ("+std::to_string(fired)+" rounds, "+std::to_string(foe->hp)+" of "+std::to_string(hp)+" left)");}}
+   again->setNetSession(nullptr);friendly->setNetSession(nullptr);playing.clear();}
+  guest->setNetSession(nullptr);third->setNetSession(nullptr);
+ }
+
  // ===== A lossy, slow hub =====
  {
   LoopbackHub hub;hub.unreliableLossPercent=20;hub.latencyTicks=6;

@@ -159,10 +159,10 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
  Vec2 goal=pose.position;float goalZ=pose.z;bool wantsMove=false;float speedScale=1;
  int guardMs=0;
  if(config.mode==ActorAiMode::Scripted)scriptedHandoffIntent(world,level,actor,track,pose,dt,enemies,goal,goalZ,wantsMove,speedScale);
- else if(config.mode==ActorAiMode::Guard){guardMs=(get("guard_fraction")+int(std::round(double(dt)*1000000)))/1000;guardIntent(level,actor,track,pose,dt,*stimuli,goal,goalZ,wantsMove);if(get("guard_danger_ms"))speedScale=1.35f;if(get("evac_level"))speedScale=1.8f;}
+ else if(config.mode==ActorAiMode::Guard){guardMs=(get("guard_fraction")+int(std::round(double(dt)*1000000)))/1000;guardIntent(level,actor,track,pose,dt,*stimuli,goal,goalZ,wantsMove);if(get("guard_danger_ms"))speedScale=1.35f;if(get("evac_level"))speedScale=1.8f;else if(get("shield_run"))speedScale=std::max(1.f,3.1f/std::max(.1f,config.speed));}
  else civilianEscortIntent(world,level,actor,track,pose,dt,enemies,goal,goalZ,wantsMove,speedScale);
  bool wantCrouch=false;
- if(config.mode==ActorAiMode::Guard&&!get("evac_level"))wantCrouch=get("guard_cover_mode")==2||get("guard_under_fire")>0||get("weapon_reload")>0||get("weapon_reloading")||(track.health>0&&state(track.damageState)>=int(track.health*.65f));
+ if(config.mode==ActorAiMode::Guard&&!get("evac_level")&&!guardRiot(track))wantCrouch=get("guard_cover_mode")==2||get("guard_under_fire")>0||get("weapon_reload")>0||get("weapon_reloading")||(track.health>0&&state(track.damageState)>=int(track.health*.65f));
  // A crouching player close by (any of them) has him crouch too.
  if((config.mode==ActorAiMode::Escort||config.mode==ActorAiMode::Civilian)&&level==m_level)for(const auto& p:players())if(p.body->crouched&&length(pose.position-p.body->pos)<3.5f){wantCrouch=true;break;}
  float crouchHeight=npcCrouchedHeight(track);
@@ -314,6 +314,7 @@ ActorPose Game::updateFriendlyAI(World& world,int level,size_t actor,const Actor
  if(pose.clip==0&&!get("guard_danger_ms")&&moved<.0001f&&(config.mode==ActorAiMode::Civilian||config.mode==ActorAiMode::Escort||(config.mode==ActorAiMode::Guard&&guardState(actor)==GuardState::Patrol)))
   pose=friendlyAwareness(world,level,track,m_friendlyActors[actor].homeLevel,m_friendlyActors[actor].homeActor,old,pose,dt);
  int stuck=wantsMove&&moved<.0001f?std::clamp(get("stuck"),0,500)+ms:0;if(stuck>500){timer=0;stuck=0;}put("stuck",stuck);
+ if(guardRiot(track))pose.yaw=riotTurn(actor,old.yaw,pose.yaw,dt);
  put("repath",int(std::round(timer*1000)));put("way_x",int(std::round(waypoint.x*1000)));put("way_y",int(std::round(waypoint.y*1000)));
  put("x",int(std::round(pose.position.x*1000)));put("y",int(std::round(pose.position.y*1000)));put("z",int(std::round(pose.z*1000)));put("yaw",int(std::round(std::remainder(pose.yaw,2*kPi)*10000)));put("phase",int(std::round(pose.phase*10000)));put("walking",pose.clip==1);put("crouched",crouched?1:0);put("grounded",grounded?1:0);put("vv",int(std::round(vv*1000)));put("locomotion",1);put("saved",1);
  // Watch actual local displacement before Streaming converts the actor into

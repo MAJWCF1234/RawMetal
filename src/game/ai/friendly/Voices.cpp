@@ -15,6 +15,8 @@ int voiceRole(const ActorTrack& track){
   case ActorVisual::CleanupHeavy:return 4;
   case ActorVisual::CleanupMedic:return 5;
   case ActorVisual::CleanupRusher:return 6;
+  case ActorVisual::CleanupRiot:return 4;
+  case ActorVisual::CleanupIncinerator:return 1;   // (the Assault man's, through a different mask. He has not complained)
   // The Investigator in person (11 is the same voice over the radio).
   case ActorVisual::Investigator:return 12;
   case ActorVisual::Worker:case ActorVisual::Scientist:case ActorVisual::SeniorScientist:case ActorVisual::LabTech:
@@ -98,11 +100,18 @@ int cueCooldownMs(NpcVoiceCue cue){
 }
 
 bool Game::npcHasVoice(size_t actor)const{return actor<m_friendlyActors.size()&&voiceRole(m_friendlyActors[actor].track())!=0;}
+// Everybody's ears, not the host's. (Two of you could be told apart by whom the guards bothered to shout at.)
+float Game::earDistanceSq(int level,Vec2 at,float z)const{
+ const Vec2 here=at+chunkOffset(level)-chunkOffset(m_level);float best=lengthSq(here-m_player.pos)+(z-m_player.z)*(z-m_player.z);
+ for(const auto& r:m_remoteBodies)if(r.body.health>0&&(r.level==level||stitchedTo(r.level,level)))best=std::min(best,lengthSq(here-r.body.pos)+(z-r.body.z)*(z-r.body.z));
+ return best;}
+void Game::speak(int level,SoundEvent e){
+ if(m_netPropsHost&&!inPlayerFrame(level)){e.position+=chunkOffset(m_level)-chunkOffset(level);m_netHeard.push_back({level,e});}else m_sounds.push_back(e);}
 bool Game::npcVoice(size_t actor,NpcVoiceCue cue){
  if(actor>=m_friendlyActors.size())return false;const auto&npc=m_friendlyActors[actor];const auto&track=npc.track();
  int role=painVoiceRole(track,cue);if(!role||!autonomousActor(track)||!chunkResident(npc.level)||state(track.deadState)||npcIncapacitated(actor))return false;
  Vec2 position=npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level);
- if(lengthSq(position-m_player.pos)+std::pow(npc.pose.z-m_player.z,2)>22*22)return false;
+ if(earDistanceSq(npc.level,npc.pose.position,npc.pose.z)>22*22)return false;
  // A man going down with his squad still near keys his radio for his last words about three
  // deaths in seven; the rest die with a cry (and a man with no last words, too).
  if(cue==NpcVoiceCue::Down&&track.ai.squad&&(unsigned(state(stateId("npc_voice_deaths")))*5u+unsigned(actor)*3u)%7u<3u){
@@ -157,7 +166,7 @@ bool Game::npcVoice(size_t actor,NpcVoiceCue cue){
  std::erase_if(m_sounds,[&](const auto&event){return event.speech>=0&&event.speaker==actor+1;});
  // Hurt, he cries out a shade higher or lower than the next man.
  const float pitch=cue==NpcVoiceCue::Hurt||deathCue(cue)?actorVoicePitch(actor):1.f;
- m_sounds.push_back({Sound::WorkerDying,position,.95f,pitch,true,22,npc.pose.z+track.scale*.85f,clip,actor+1,priority});return true;
+ speak(npc.level,{Sound::WorkerDying,position,.95f,pitch,true,22,npc.pose.z+track.scale*.85f,clip,actor+1,priority});return true;
 }
 // A written line rather than a bark: no cooldowns, no variants, he has been told to say it.
 float Game::npcLine(size_t actor,std::string_view line){
@@ -167,7 +176,7 @@ float Game::npcLine(size_t actor,std::string_view line){
  for(size_t i=0;i<NpcVoiceClips.size();++i){const auto&clip=NpcVoiceClips[i];if(clip.role!=role||line!=clip.line)continue;
   const int ms=int(std::ceil(clip.seconds*1000))+180;setState(friendlyKey(actor,"voice_lock"),ms);setState(friendlyKey(actor,"voice_priority"),3);setState(stateId("npc_voice_busy"),ms+350);
   std::erase_if(m_sounds,[&](const auto&event){return event.speech>=0&&event.speaker==actor+1;});
-  m_sounds.push_back({Sound::WorkerDying,at,.95f,1,true,22,npc.pose.z+track.scale*.85f,int(i),actor+1,3});return clip.seconds;}
+  speak(npc.level,{Sound::WorkerDying,at,.95f,1,true,22,npc.pose.z+track.scale*.85f,int(i),actor+1,3});return clip.seconds;}
  return 0;
 }
 void Game::scriptedPersonCry(const ActorTrack& track,size_t index,Vec2 at,float feet,bool killed){
@@ -255,7 +264,7 @@ void Game::updateNpcVoices(float dt){
   // A squad on a truce or allied with the player greets him as he walks up,
   // at most once a minute; a hostile squad half gone pleads or bargains in a fight.
   for(const char*field:{"voice_greet_cd","voice_plead_cd"})put(field,std::max(0,get(field)-ms));
-  {const auto stance=npcStance(track);const float near=lengthSq(npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level)-m_player.pos);
+  {const auto stance=npcStance(track);const float near=earDistanceSq(npc.level,npc.pose.position,npc.pose.z);
    if((stance==SquadStance::Truce||stance==SquadStance::Ally)&&near<4.f*4.f&&!get("voice_greet_cd")&&!talking()&&!get("voice_pending"))put("voice_greet_cd",npcVoice(actor,NpcVoiceCue::Greet)?60000:5000);
    if(track.ai.mode==ActorAiMode::Guard&&track.ai.squad&&near<14.f*14.f&&!get("voice_plead_cd")&&guardState(actor)==GuardState::Alert&&factionsHostile(npcFaction(track),AiFaction::Player)&&squadMood(actor)==3)
     put("voice_plead_cd",npcVoice(actor,NpcVoiceCue::Plead)?15000:5000);}
@@ -276,7 +285,7 @@ void Game::updateNpcVoices(float dt){
     else if(mode==int(GuardState::Patrol)&&previous==int(GuardState::Search)&&get("voice_hunt")){
      // Calling off a search for the player: one voice per radio net, from a
      // guard the player can hear (a distant claim would gag a near squadmate).
-     bool taken=state(stateId("npc_voice_cd_giveup"))>0||lengthSq(npc.pose.position+chunkOffset(npc.level)-chunkOffset(m_level)-m_player.pos)+std::pow(npc.pose.z-m_player.z,2)>22*22;
+     bool taken=state(stateId("npc_voice_cd_giveup"))>0||earDistanceSq(npc.level,npc.pose.position,npc.pose.z)>22*22;
      for(size_t other=0;other<m_friendlyActors.size()&&!taken;++other)taken=other!=actor&&sameRadio(actor,other)&&pendingCue(other)==int(NpcVoiceCue::GiveUp);
      if(!taken){pending(NpcVoiceCue::GiveUp,5000);if(pendingCue(actor)==int(NpcVoiceCue::GiveUp))put("voice_giveup",get("voice_hunt"));}
     }

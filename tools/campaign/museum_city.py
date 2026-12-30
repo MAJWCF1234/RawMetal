@@ -327,6 +327,47 @@ def scrapyard(c):
     m = s.at(170, 180)
     s.emitter(170, 180, .9, 0, 0, .6, 1.0, .3, .6, 20, 8, 1, '')
     s.light(170, 180, 1.4, 1.2, 8, 1900)
+    # Something is coming up behind the bus, and there is a man for that. He starts when you are near enough to watch.
+    for name, x, y, yaw, scale in (('cave_fungus_bulbs', 171.6, 187.6, .5, .6), ('cave_fungus_funnel', 169.9, 188.4, 2.1, .42),
+                                   ('cave_nest_pod', 172.9, 186.7, 1.2, .7), ('cave_nest_pod', 170.6, 187.0, 3.0, .5),
+                                   ('grow_fungal_tower', 168.7, 187.5, .4, 1.0), ('grow_polyp_spire', 170.9, 188.7, 1.9, .85), ('grow_spore_pod', 167.8, 186.0, 2.6, .8),
+                                   ('grow_slime_blob', 169.0, 184.9, .9, .3), ('grow_angler_plant', 172.2, 189.0, 3.6, .9), ('grow_alien_fungus', 166.6, 187.6, 0, .6)):
+        s.model(name, x, y, 0, scale, yaw, solid=0)
+    # Three more over by the fence, with a drum that goes off. Well out of his way: he would set it off before anybody had walked over.
+    for name, x, y, yaw, scale in (('grow_spore_pod', 185.9, 180.2, 1.2, .8), ('grow_slime_blob', 188.7, 180.0, .4, .3), ('grow_fungal_tower', 187.2, 183.6, 2.2, 1.0)):
+        s.model(name, x, y, 0, scale, yaw, solid=0)
+    m = s.at(187.5, 180.5)
+    _, lx, ly = s.local(187.5, 180.5)
+    m.setdefault('drums', set()).add((int(lx), int(ly)))
+    m = s.at(171.4, 183.6)
+    i = m['index']
+    s.clock(m, 'city_burner_clock')
+    n = s.actor(m, 'city_burner_clock', 16, [(0, 171.4, 183.6, 0, 0, 0, 0), (60000, 171.4, 183.6, 0, 0, 0, 1)])
+    s.rec(m, 'ACTOR_AI', i, n, 3, '', 1.1, 2, 6)
+    s.rec(m, 'ACTOR_FACTION', i, n, 5, 'city_burner')
+    s.rec(m, 'ACTOR_GUARD', i, n, 9, .6, 600, 7000, '')
+    s.rec(m, 'ACTOR_WEAPON', i, n, 3, 650, 1000, 5.2, 18)
+    s.rec(m, 'ACTOR_ROLE', i, n, 7)
+    _, lx, ly = s.local(171.4, 183.6)
+    s.rec(m, 'ACTOR_PATROL', i, n, lx, ly, 0, 60000, 0)
+    s.rec(m, 'ACTOR_HEALTH', i, n, 90, 'city_burner_hurt', 'city_burner_down')
+    # The man with the plate, in the open north of the shed. He minds his own business until the terminal says otherwise, and he gets up again.
+    m = s.at(161, 167.4)
+    i = m['index']
+    s.clock(m, 'city_riot_clock')
+    n = s.actor(m, 'city_riot_clock', 17, [(0, 161, 167.4, 0, -PI / 2, 0, 0), (60000, 161, 167.4, 0, -PI / 2, 0, 1)])
+    s.rec(m, 'ACTOR_AI', i, n, 3, '', 1.3, 2, 6)
+    s.rec(m, 'ACTOR_FACTION', i, n, 5, 'city_riot')
+    s.rec(m, 'ACTOR_STANCE', i, n, 'city_riot_spar')
+    s.rec(m, 'ACTOR_GUARD', i, n, 12, .3, 900, 5000, '')
+    s.rec(m, 'ACTOR_WEAPON', i, n, 1, 650, 1000, 9, 18)
+    s.rec(m, 'ACTOR_ROLE', i, n, 6)
+    _, lx, ly = s.local(161, 167.4)
+    s.rec(m, 'ACTOR_PATROL', i, n, lx, ly, 0, 60000, -PI / 2)
+    s.rec(m, 'ACTOR_HEALTH', i, n, 90, 'city_riot_hurt', 'city_riot_down')
+    s.rec(m, 'ACTOR_RISE', i, n, 6)
+    s.light(157, 167, 4.2, 1.3, 9, 3400)
+    s.terminal(152, 169.2, 0, 'THE PLATE', 'HE STOPS WHAT YOU PUT IN FRONT OF HIM. MIND HIS SHINS.', 'E: HE STARTS / STOPS', 'city_riot_spar', PI)
     c.sound('metal_tapping', 154, 177, .35, 10)
     s.zone(144, 164, 192, 192, 'CITY / the scrapyard')
 

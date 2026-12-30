@@ -163,7 +163,7 @@ void Game::crossChunkBoundary(){
  // It goes only where it fits: not into a duct after you.
  auto fitsThrough=[&](const Enemy& e){const Vec2 back{std::clamp(m_player.pos.x,.5f,World::Width-.5f),std::clamp(m_player.pos.y,.5f,World::Height-.5f)};const float wide=std::min(e.radius(),.3f);
   for(Vec2 off:{Vec2{0,0},Vec2{.35f,0},Vec2{-.35f,0},Vec2{0,.35f},Vec2{0,-.35f}}){const Vec2 at=back+off;if(hullFits(at,groundHeight(at,m_player.z+.3f,wide)+.02f,e.hull(),wide,false,false))return true;}return false;};
- auto comes=[&](const Enemy&e){return e.companion()&&e.order==std::uint8_t(SummonOrder::Follow)&&e.alive&&!e.frozen&&!(e.wakeState&&!state(e.wakeState))&&fitsThrough(e);};
+ auto comes=[&](const Enemy&e){return e.companion()&&e.order==std::uint8_t(SummonOrder::Follow)&&(m_remoteBodies.empty()||e.lead==0)&&e.alive&&!e.frozen&&!(e.wakeState&&!state(e.wakeState))&&fitsThrough(e);};
  if(open||std::any_of(m_enemies.begin(),m_enemies.end(),hunting)||std::any_of(m_enemies.begin(),m_enemies.end(),comes)){
   moved.assign(m_enemies.size(),{});std::vector<Enemy> staying;
   const Vec2 crossing=m_player.pos+shift;
@@ -842,6 +842,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         updateGuardCombat(dt);
         {perf::Scope profile(perf::GuardTasks);for(size_t actor=0;actor<m_friendlyActors.size();++actor)if(m_friendlyActors[actor].track().ai.mode==ActorAiMode::Guard&&actorInFrame(m_friendlyActors[actor].level))finishGuardTask(actor);}
         {perf::Scope profile(perf::Grenades);updateTacticalGrenades(dt);}}
+        updateFlames(dt);
         updateShots(dt);updateEnemies(dt);updateWater(dt,true);updateWaves(dt);
         // AI may walk back into a held prop after the hand sweep; clear that overlap.
         resolveHeldPropBodies();
@@ -936,6 +937,9 @@ void Game::applyNpcPunchHit(size_t actor){
  sound(Sound::PunchHit,.65f);m_verticalSpringVelocity+=.25f;
  bool rearTakedown=canTakedown(actor);
  float damage=rearTakedown?float(track.health):kUnarmedMelee.damage;
+ // Go on then. Punch the shield.
+ if(const auto o=chunkOffset(npc.level)-chunkOffset(m_level);!rearTakedown){const Vec2 way=normalized(npc.pose.position+o-m_player.pos);const Point3 at{npc.pose.position.x+o.x-way.x*.35f,npc.pose.position.y+o.y-way.y*.35f,npc.pose.z+track.scale*.6f};
+  if(shieldStops(actor,at,{way.x,way.y,0})){strikeShield(actor,at,{way.x,way.y,0},damage*.5f,{ShotKind::Player,m_level,0});return;}}
  damageFriendly(actor,damage,m_player.pos,{ShotKind::Player,m_level,0});
  if(rearTakedown)m_hitStopRemaining=std::max(m_hitStopRemaining,.06f);
 }

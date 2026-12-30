@@ -3,6 +3,7 @@
 #include <thread>
 #include <chrono>
 #include <algorithm>
+#include "../net/Match.h"
 #include "Game.h"
 #include "world/CampaignExport.h"
 #include "world/ModelIds.h"
@@ -884,11 +885,31 @@ void Game::finishLoad(){
 }
 const std::string& Game::lastLoadFailure(){return t_loadFailure;}
 bool Game::saveSlot(int slot){
- if(m_match){m_menuMessage="NO SAVING IN A MATCH";return false;}   // multiplayer: the host's world is the truth
+ if(m_match){const bool ok=saveCoop();m_menuMessage=ok?"CO-OP GAME SAVED":!m_match->coopHost()?"THE HOST KEEPS THE SAVE":crewRule()?"A CREW IS SAVED WHEN THE SHIFT ENDS":"SAVE FAILED";return ok;}   // (one file, whichever slot was pressed: the host's world is the truth)
  if(slot<0||slot>=3||m_saveDirectory.empty()){m_menuMessage="SAVE LOCATION UNAVAILABLE";return false;}
  try {writeAtomic(slotPath(m_saveDirectory,slot),encodeSave());try{writeAtomic(labelPath(slotPath(m_saveDirectory,slot)),saveLabel(m_level,m_elapsed,m_player.health));}catch(const std::exception&){}refreshSaveSlots();m_menuMessage="GAME SAVED";return true;}catch(const std::exception&){m_menuMessage="SAVE FAILED / CHECK DISK AND FOLDER";return false;}
 }
-bool Game::saveCheckpoint(){if(m_saveDirectory.empty()||m_match)return false;try{writeAtomic(checkpointPath(m_saveDirectory),encodeSave());try{writeAtomic(labelPath(checkpointPath(m_saveDirectory)),saveLabel(m_level,m_elapsed,m_player.health));}catch(const std::exception&){}refreshSaveSlots();return true;}catch(const std::exception&){return false;}}
+std::filesystem::path Game::coopFile(const CustomCampaign* campaign)const{
+ if(m_saveDirectory.empty())return {};return std::filesystem::path(m_saveDirectory)/(L"coop-"+(campaign?std::filesystem::path(campaign->sourceFile).stem().wstring():std::wstring(L"the campaign"))+L".rms");
+}
+std::string Game::coopLabel(const CustomCampaign* campaign)const{
+ std::error_code ec;const auto path=coopFile(campaign);if(path.empty()||!std::filesystem::is_regular_file(path,ec))return {};
+ try{if(auto text=readFile(labelPath(path));!text.empty()&&text.size()<64)return text;}catch(const std::exception&){}return "A SAVED GAME";
+}
+// The host's game, whole. The guests' pockets are their own business, as they always were.
+bool Game::saveCoop(){
+ if(!m_match||!m_match->coopHost()||crewRule()||dead()||m_saveDirectory.empty())return false;const auto path=coopFile(m_customCampaign.get());
+ try{writeAtomic(path,encodeSave());try{writeAtomic(labelPath(path),saveLabel(m_level,m_elapsed,m_player.health));}catch(const std::exception&){}return true;}catch(const std::exception&){return false;}
+}
+bool Game::resumeCoop(){
+ const auto path=coopFile(m_customCampaign.get());Game next;
+ try{const auto data=readFile(path);if(!prepareLoad(data,next)||next.m_worldId!=m_worldId||next.m_customCampaignKey!=m_customCampaignKey){logLoadFailure(path,t_loadFailure);m_titleNotice="THE SAVED GAME DID NOT LOAD";return false;}}
+ catch(const std::exception& error){logLoadFailure(path,error.what());return false;}
+ // The match is the one calling. It would rather like to still be here when this returns.
+ auto match=std::move(m_match);next.m_netSession=m_netSession;next.m_hostDraft=m_hostDraft;next.m_customCampaignErrors=m_customCampaignErrors;next.m_titleScreen=false;
+ *this=std::move(next);m_match=std::move(match);refreshSaveSlots();return true;
+}
+bool Game::saveCheckpoint(){if(m_match)return saveCoop();if(m_saveDirectory.empty())return false;try{writeAtomic(checkpointPath(m_saveDirectory),encodeSave());try{writeAtomic(labelPath(checkpointPath(m_saveDirectory)),saveLabel(m_level,m_elapsed,m_player.health));}catch(const std::exception&){}refreshSaveSlots();return true;}catch(const std::exception&){return false;}}
 bool Game::loadCheckpoint(){if(m_match){m_menuMessage="NO LOADING IN A MATCH";return false;}if(m_saveDirectory.empty()){m_menuMessage="AUTOSAVE UNAVAILABLE";return false;}
  const auto path=checkpointPath(m_saveDirectory);std::string why;
  try{auto data=readFile(path);if(m_asyncLoads)return beginLoad(std::move(data),-1);if(decodeSave(data)){noteRefit(path,refitSaveFile(path,data));return true;}why=t_loadFailure;}catch(const std::exception& error){why=error.what();}

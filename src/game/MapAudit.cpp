@@ -678,7 +678,7 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   auto fail=[&](const std::string& what){report<<"WARN "<<what<<'\n';};
   using namespace model;
   auto natural=[&](int m){static const int list[]={fern_a,fern_big,grass_a,grass_b,grass_c,rock_big,rock_mid,rock_small,grass_l,bush_a,bush_b,bush_c,bush_d,grass_patch,grass_bush,rock_mossy,
-   cave_boulder_a,cave_boulder_round,cave_calcified_tree,cave_ceiling_rock,cave_crystal_bed_blue,cave_fish_skeleton,cave_fungus_bulbs,cave_fungus_funnel,cave_fungus_giant,cave_fungus_shelf,cave_fungus_spire,cave_nest_pod,
+   cave_boulder_a,cave_boulder_round,cave_calcified_tree,cave_ceiling_rock,cave_crystal_bed_blue,cave_fish_skeleton,cave_fungus_bulbs,cave_fungus_funnel,cave_fungus_giant,cave_fungus_shelf,cave_fungus_spire,cave_nest_pod,grow_alien_fungus,grow_spore_pod,grow_slime_blob,grow_polyp_spire,grow_fungal_tower,grow_angler_plant,
    cave_oldcity_arch,cave_oldcity_dais,cave_oldcity_gateway,cave_oldcity_pillar,cave_oldcity_pillar_broken,cave_oldcity_pillar_fallen,cave_oldcity_relic,cave_oldcity_rubble,cave_oldcity_wall_ruin,cave_ossuary_wall,
    cave_rock_block,cave_rock_column,cave_rock_slab,cave_stalactite,cave_stalactite_cluster,cave_stalagmite,cave_stalagmite_cluster,cave_web_corner,res_rock_crag,res_rock_spire,res_rock_low,
    res_crystal_l,res_crystal_m,res_crystal_s,res_crystal_wall};

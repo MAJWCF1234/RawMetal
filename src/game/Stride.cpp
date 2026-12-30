@@ -9,7 +9,9 @@ namespace retro {
 namespace stride {
 int body(ActorVisual v){return !humanActorVisual(v)?-1:cleanupActorVisual(v)?biped::CleanupFirst+cleanupActorBody(v):std::max(0,civilianActorBody(v));}
 // Quicker than the ground strictly asks for. Matched to the floor he wades; this is what looks like a man with somewhere to be.
-float rate(ActorVisual v,Vec2 velocity,float yaw){const auto* g=biped::gaitOf(body(v),1);const float speed=length(velocity);if(!Enabled||!g)return speed*1.1f;
+// One of them has a run of his own. The others walk faster, and we do not talk about it.
+int paces(ActorVisual v,Vec2 velocity,float yaw){return v==ActorVisual::CleanupRiot&&dot(velocity,biped::aheadOf(yaw))>2.2f?8:1;}
+float rate(ActorVisual v,Vec2 velocity,float yaw){const auto* g=biped::gaitOf(body(v),paces(v,velocity,yaw));const float speed=length(velocity);if(!Enabled||!g)return speed*1.1f;
  return speed<1e-3f?0:speed*(dot(velocity,biped::aheadOf(yaw))<-.25f*speed?-1.1f:1.1f);}
 }
 namespace {
@@ -39,7 +41,7 @@ void Game::updateStrides(float dt){
   const bool crouched=pose.clip==5||(actor>=0&&friendlyHullHeight(size_t(actor),track)<track.scale-.01f),going=pose.clip==1;
   biped::Input in;in.root=pose.position;in.z=pose.z;in.yaw=pose.yaw;in.height=track.scale;
   in.stand=biped::standOf(body,crouched?5:0);if(!in.stand)in.stand=biped::standOf(body,0);
-  if(going){in.gait=biped::gaitOf(body,1);in.cadence=stride::rate(track.visual,m.w.velocity,pose.yaw);
+  if(going){L.clip=stride::paces(track.visual,m.w.velocity,pose.yaw);in.gait=biped::gaitOf(body,L.clip);in.cadence=stride::rate(track.visual,m.w.velocity,pose.yaw);
    // A mind keeps its own count (it is saved, and sent to guests); rails do not.
    if(actor>=0)L.phase=pose.phase;else L.phase=biped::share(L.phase+in.cadence*std::min(dt,.1f));in.phase=L.phase;if(in.cadence==0)in.gait=nullptr;}
   const balance::Pose* off=actor>=0?npcBalance(size_t(actor)):nullptr;in.held=off||crouched;

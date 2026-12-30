@@ -109,7 +109,10 @@ std::array<Point3,2> Game::takedownGrips()const{
 NpcWeaponPose Game::npcWeaponPoseAt(size_t actor,const ActorPose& pose,Point3 target,float raise)const{
  const auto&track=m_friendlyActors.at(actor).track();NpcWeaponPose weapon;
  if(npcIncapacitated(actor)||track.ai.mode!=ActorAiMode::Guard||!track.ai.armed)return weapon;
- weapon.armed=true;weapon.handgun=guardHandgun(track.ai);weapon.raise=std::clamp(raise,0.f,1.f);
+ if(guardRiot(track)){auto get=[&](const char* f){return state(friendlyKey(actor,f));};const int up=get("shield_up"),shove=get("shove_ms");
+  weapon.shield=true;weapon.crouched=friendlyHullHeight(actor,track)<track.scale-.01f;
+  if(shove>0)weapon.burst=ShieldBraced+(1-ShieldBraced)*std::min(1.f,float(shove)/float(ShoveMs));else if(up>0)weapon.burst=ShieldBraced*float(up)*.001f;return weapon;}
+ weapon.armed=true;weapon.handgun=guardHandgun(track.ai);weapon.flamer=guardFlamer(track.ai);weapon.raise=std::clamp(raise,0.f,1.f);
  float scale=track.scale/1.6f;Point3 forward{std::sin(pose.yaw),std::cos(pose.yaw),0},right{forward.y,-forward.x,0};
  // The cleanup shotgun sits close enough for the retained short forearms to
  // support its receiver. Rendering and shot clearance share this same grip.
@@ -124,6 +127,22 @@ NpcWeaponPose Game::npcWeaponPoseAt(size_t actor,const ActorPose& pose,Point3 ta
   upperBody=cleanupBodyFrame(cleanupActorBody(track.visual),upperClip,upperPhase);lowerBody=cleanupBodyFrame(cleanupActorBody(track.visual),lowerClip,pose.phase);
   if(weapon.crouched){auto standing=cleanupBodyFrame(cleanupActorBody(track.visual),0,pose.phase);crouchDrop=std::max(0.f,((standing.rightShoulder.y+standing.leftShoulder.y)-(upperBody.rightShoulder.y+upperBody.leftShoulder.y))*.5f)*scale;}
  }
+ if(weapon.flamer){// From the hip, like a man watering a garden. The clip has his arms where they should be; it is hung on his right wrist.
+  const int burst=state(friendlyKey(actor,"flame_ms"));const bool lit=state(friendlyKey(actor,"flame_lit"))!=0;const float through=float(burst)/float(FlameBurstMs);if(burst>0)weapon.burst=through;
+  if(cleanup&&layerAim&&burst>0&&!weapon.crouched&&cleanupAnimationDuration(track.visual,2)>0)upperBody=cleanupBodyFrame(cleanupActorBody(track.visual),2,through);
+  const Point3 feet{pose.position.x,pose.position.y,pose.z},low=unit(forward+Point3{0,0,-.30f});
+  // And side to side, twice over the burst: nobody was ever told to hold it still.
+  const float sweep=lit?.2f*std::sin((through-float(FlameOnMs)/FlameBurstMs)*4*kPi):0;const float cs=std::cos(sweep),sn=std::sin(sweep);
+  auto place=[&](Point3 direction){Point3 hand{-.2f,.98f,.12f};
+   if(cleanup){const Point3 rebase=lowerBody.pelvis-upperBody.pelvis,pivot=upperBody.spine+rebase,local=upperBody.rightWrist+rebase-pivot;
+    const float yaw=layerAim?std::remainder(std::atan2(direction.x,direction.y)-pose.yaw,2*kPi)*weapon.raise:0,pitch=layerAim?std::asin(std::clamp(direction.z,-1.f,1.f))*weapon.raise:0;
+    hand=pivot+actorBodyAim(local,yaw,pitch);hand.z=std::clamp(hand.z,.02f,.28f);hand.x=std::clamp(hand.x,-.34f,-.06f);}
+   else hand.y-=crouchDrop/scale;
+   weapon.grip=feet+(right*hand.x+forward*hand.z+Point3{0,0,hand.y+.065f})*scale;weapon.direction=direction;};
+  place(low);
+  if(weapon.raise>0)for(int i=0;i<4;++i){auto aimed=unit(target-weapon.grip-Point3{0,0,.087f*scale});aimed={aimed.x*cs+aimed.y*sn,aimed.y*cs-aimed.x*sn,aimed.z};place(unit(low*(1-weapon.raise)+aimed*weapon.raise));}
+  const float flat=std::hypot(weapon.direction.x,weapon.direction.y);const auto r=flat>.001f?Point3{weapon.direction.y/flat,-weapon.direction.x/flat,0}:right;const auto& d=weapon.direction;const Point3 up{r.y*d.z,-r.x*d.z,r.x*d.y-r.y*d.x};
+  weapon.muzzle=weapon.grip+d*(.68f*scale)+up*(.087f*scale);return weapon;}
  weapon.grip=Point3{pose.position.x,pose.position.y,pose.z}+right*(-.12f*scale)+forward*(gripForward*scale)+Point3{0,0,(1.024f+.216f*weapon.raise)*scale-crouchDrop};
  const auto carryGrip=weapon.grip;
  // The imported Remington butt centre is .249 m behind the grip, with
@@ -161,7 +180,7 @@ NpcWeaponPose Game::npcWeaponPose(size_t actor)const{
  else if(get("weapon_target")){auto shift=chunkOffset(npc.level);Point3 target{get("weapon_x")*.001f-shift.x,get("weapon_y")*.001f-shift.y,get("weapon_z")*.001f},cover;if(guardSuppressionPoint(actor,cover))target=cover;weapon=npcWeaponPoseAt(actor,npc.pose,target,raise);}
  else{
   // A raised saved pose without an aim target retains its low-ready direction.
-  weapon=npcWeaponPoseAt(actor,npc.pose,{},0);float lift=.216f*raise*track.scale/1.6f;weapon.grip.z+=lift;weapon.muzzle.z+=lift;weapon.raise=raise;
+  weapon=npcWeaponPoseAt(actor,npc.pose,{},0);float lift=.216f*raise*track.scale/1.6f;if(!weapon.flamer){weapon.grip.z+=lift;weapon.muzzle.z+=lift;}weapon.raise=raise;
  }
  weapon.flash=get("weapon_flash")/80.f;weapon.recoil=get("weapon_recoil")/220.f;
  weapon.treatment=float(get("support_ms"))/guardTreatmentDuration(track);
@@ -203,8 +222,16 @@ void Game::updateGuardCombat(float dt){
   const auto&gun=weaponDef(guardHandgun(config)?WeaponId::Handgun:WeaponId::Shotgun);
   auto get=[&](const char*field){return state(friendlyKey(i,field));};auto put=[&](const char*field,int value){setState(friendlyKey(i,field),value);};
   auto cancelAction=[&](){put("weapon_action",0);put("weapon_action_ms",0);put("weapon_action_events",0);put("weapon_bash",0);put("weapon_bash_pose",0);};
-  if(get("evac_level")||npcIncapacitated(i)||!autonomousActor(track)||npc.pose.clip==4||(track.deadState&&state(track.deadState))){put("weapon_aim",0);put("weapon_raise",0);put("weapon_flash",0);put("weapon_recoil",0);put("guard_suppress_ms",0);put("weapon_reload",0);put("weapon_reloading",0);put("weapon_reload_events",0);cancelAction();continue;}
+  // The tank does not care how its owner is getting on.
+  if(get("tank_fuse")>0)updateFuelTank(i,std::max(1,int(std::lround(dt*1000))));
+  const bool flamer=guardFlamer(config);
+  if(flamer&&get("flame_ms")&&(npcIncapacitated(i)||npc.pose.clip==4||(track.deadState&&state(track.deadState)))){put("flame_ms",0);put("flame_lit",0);}
+  if(get("evac_level")||npcIncapacitated(i)||!autonomousActor(track)||npc.pose.clip==4||(track.deadState&&state(track.deadState))){put("weapon_aim",0);put("weapon_raise",0);put("weapon_flash",0);put("weapon_recoil",0);put("guard_suppress_ms",0);put("weapon_reload",0);put("weapon_reloading",0);put("weapon_reload_events",0);cancelAction();if(guardRiot(track))for(const char* f:{"shield_up","shove_ms","shield_open","shield_run"})put(f,0);continue;}
   int ms=npcMilliseconds(i,dt,"weapon_fraction");
+  if(guardRiot(track)){updateRiotGuard(i,ms);continue;}
+  // Whichever way out of this loop he takes, the valve is looked at once. Open only if somebody below said so.
+  struct Valve {Game& g;size_t i;int ms;bool on,open=false;~Valve(){if(on)g.guardFlameClock(i,ms,open);}} valve{*this,i,ms,flamer};
+  const bool chore=flamer&&guardState(i)==GuardState::Patrol&&(get("burn_aim")||get("flame_ms"));if(flamer&&!chore&&get("burn_aim"))put("burn_aim",0);
   auto shift=chunkOffset(npc.level)-chunkOffset(m_level);
   auto pump=[&](float gain,float pitch){m_sounds.push_back({Sound::Pump,npc.pose.position+shift,gain,pitch,true,17,npc.pose.z+track.scale*.7f});};
   auto phase=[&](GuardAction action,int elapsed,unsigned consumed){put("weapon_action",int(action));put("weapon_action_ms",elapsed);put("weapon_action_events",int(consumed));};
@@ -254,8 +281,12 @@ void Game::updateGuardCombat(float dt){
   }
   if(get("weapon_reloading")&&(reloadAllowed||get("weapon_reload_events"))&&(action==GuardAction::None||action==GuardAction::Reload)){action=GuardAction::Reload;phase(action,1800-reload,unsigned(get("weapon_reload_events")));}
   else if(!get("weapon_reloading")&&action==GuardAction::Reload){cancelAction();action=GuardAction::None;}
-  if(visible){auto global=target.position+chunkOffset(npc.level);put("weapon_target",1);put("weapon_x",int(std::round(global.x*1000)));put("weapon_y",int(std::round(global.y*1000)));put("weapon_z",int(std::round(aimPoint.z*1000)));}
-  else if(!target.valid())put("weapon_target",0);
+  if(visible&&flamer&&get("flame_ms")){// It is a hose, not a rifle: he can only bring it round so fast. Keep moving.
+   const auto o=chunkOffset(npc.level);const Point3 to{target.position.x+o.x,target.position.y+o.y,aimPoint.z},at{get("weapon_x")*.001f,get("weapon_y")*.001f,get("weapon_z")*.001f},d=to-at;
+   const float gap=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z),step=std::max(.004f,2.4f*float(ms)*.001f);const Point3 now=gap>step?at+d*(step/gap):to;
+   put("weapon_x",int(std::lround(now.x*1000)));put("weapon_y",int(std::lround(now.y*1000)));put("weapon_z",int(std::lround(now.z*1000)));}
+  else if(visible){auto global=target.position+chunkOffset(npc.level);put("weapon_target",1);put("weapon_x",int(std::round(global.x*1000)));put("weapon_y",int(std::round(global.y*1000)));put("weapon_z",int(std::round(aimPoint.z*1000)));}
+  else if(!target.valid()&&!chore)put("weapon_target",0);
   put("guard_suppress_ms",guardSuppressionEnabled(config)&&visible?1200:std::max(0,get("guard_suppress_ms")-ms));
   // Grenade cooldown and personal sighting clocks tick exactly once even when
   // support, reload or movement owns the actor; the helper gates execution.
@@ -275,12 +306,12 @@ void Game::updateGuardCombat(float dt){
   const bool engaged=config.squad&&target.kind==ShotKind::Player&&get("guard_confirmed")&&
      (get("guard_under_fire")||get("guard_radio")>=RadioCallMs||get("cut_ms")||(get("guard_heard")&ai::SoundWeapon));
   const int hold=get("guard_hold_ms"),pace=hold>0?ms*6:engaged?ms*5:ms*3;
-  int raised=hold>0||((fireAllowed||bashAllowed)&&(visible||suppress)&&(!reload||close)&&(npc.pose.clip!=1||repositioning))?1000:0;int current=get("weapon_raise");put("weapon_raise",current+std::clamp(raised-current,-pace,pace));
+  int raised=hold>0||chore||(flamer&&get("flame_ms"))||((fireAllowed||bashAllowed)&&(visible||suppress)&&(!reload||close)&&(npc.pose.clip!=1||repositioning))?1000:0;int current=get("weapon_raise");put("weapon_raise",current+std::clamp(raised-current,-pace,pace));
   if(hold>0){put("guard_hold_ms",std::max(0,hold-ms));put("weapon_aim",0);put("weapon_bash",0);if(action==GuardAction::Bash&&elapsed<300){cancelAction();action=GuardAction::None;}continue;}
   // At contact range a finite, interruptible weapon bash takes precedence.
   // It is usable with an empty tube, and never spends ammunition or shares a
   // frame with a firearm attack. The live target/cover test runs every tick.
-  if(bashAllowed&&close&&!recovery&&npc.pose.clip!=1){
+  if(bashAllowed&&close&&!recovery&&npc.pose.clip!=1&&!(flamer&&get("flame_ms"))){
    put("weapon_aim",0);if(get("weapon_raise")<1000){put("weapon_bash",0);continue;}
    if(action!=GuardAction::Bash){action=GuardAction::Bash;elapsed=0;consumed=0;}
    elapsed=std::min(300,elapsed+std::min(ms,1800));auto events=consumeGuardAction(action,elapsed,consumed);phase(action,elapsed,consumed);put("weapon_bash",elapsed);
@@ -291,6 +322,14 @@ void Game::updateGuardCombat(float dt){
    damageGuardTarget(i,12.f);m_sounds.push_back({Sound::PunchHit,{origin.x,origin.y},.7f,.85f,true,17,origin.z});auto global=chunkOffset(m_level);m_guardShots.push_back({{origin.x+global.x,origin.y+global.y},origin.z,4.f,.7f,true,int(i)});continue;
   }
   put("weapon_bash",0);if(action==GuardAction::Bash&&elapsed<300){cancelAction();action=GuardAction::None;if(get("weapon_reloading"))phase(GuardAction::Reload,1800-reload,unsigned(get("weapon_reload_events")));}
+  if(flamer){
+   // Lit, it stays lit while there is somebody to point it at, seen or not: the corner you went round gets it too.
+   if(get("flame_ms")){valve.open=chore||target.valid();put("weapon_aim",0);continue;}
+   if(chore){if(!recovery&&!reload&&get("weapon_raise")>=1000&&startGuardFlame(i,true)){put("burn_tries",std::min(3,get("burn_tries")+1));valve.open=true;}continue;}
+   if(!fireAllowed||!visible||reload||recovery||(npc.pose.clip==1&&!repositioning)||get("weapon_raise")<1000||!guardFireSlot(i)){put("weapon_aim",0);continue;}
+   const auto hose=npcWeaponPose(i);const bool ready=guardShotMatches(i,guardShot(i,npc.pose,hose));
+   const int aim=ready?std::min(config.aimMs,get("weapon_aim")+ms):0;put("weapon_aim",aim);if(aim>=config.aimMs&&startGuardFlame(i,false))valve.open=true;
+   continue;}
   // A flank still to reach holds no fire either: whenever he has a clear line he takes it.
   if(!fireAllowed||(!visible&&!suppress)||reload||recovery||(npc.pose.clip==1&&!repositioning)||get("weapon_raise")<1000||!guardFireSlot(i)){put("weapon_aim",0);continue;}
   auto weapon=suppress?npcWeaponPoseAt(i,npc.pose,coverPoint,1):npcWeaponPose(i);auto origin=weapon.muzzle+Point3{shift.x,shift.y,0};auto hit=guardShot(i,npc.pose,weapon);

@@ -123,6 +123,8 @@ std::array<electric::Flash,4> Game::weaponFlashes()const{
  static const Point3 firelight=WorldLight::tone(1900,0,{1,1,1});
  for(const auto& f:fires())if(f.kind==heat::Kind::Flame&&f.strength>0){const auto origin=chunkOffset(f.level);const float p=float(f.seed&1023u)*.0061f,flick=.82f+.12f*std::sin(m_elapsed*11.3f+p)+.09f*std::sin(m_elapsed*17.9f+p*2.3f);
   offer({{f.at.x+origin.x+f.lean.x*.4f,f.at.y+origin.y+f.lean.y*.4f,f.at.z+f.tall*.45f},f.strength*std::clamp(.12f+.75f*f.half+.2f*f.tall,.12f,.85f)*flick*(1+.6f*dark)*(1+.8f*f.drained),firelight*(1-f.drained)+Point3{.62f,.36f,1.f}*f.drained,3.5f+4*std::min(1.f,f.tall)});}
+ for(const auto& j:flameJets()){const auto origin=chunkOffset(j.level);const bool burning=j.kind==FlameJet::Burning;const float flick=.88f+.08f*std::sin(m_elapsed*23.f)+.06f*std::sin(m_elapsed*37.f),far=burning?j.reach*.55f:.1f;
+  offer({{j.from.x+j.way.x*far+origin.x,j.from.y+j.way.y*far+origin.y,j.from.z+j.way.z*far+.05f},(burning?1.15f*std::min(1.f,.3f+j.reach*.3f):j.kind==FlameJet::Leak?.7f:.05f)*flick*(1+.6f*dark),firelight,burning?8.f:j.kind==FlameJet::Leak?4.f:1.2f});}
  m_electricFrame.flashes=flashes;m_electricFrame.lit=true;return flashes;
 }
 // A terminal worked by a player (E on it, or a co-op guest's hand the host runs for them): what it does to

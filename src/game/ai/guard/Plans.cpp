@@ -33,6 +33,8 @@ GuardScheduleChoice Game::guardScheduleChoice(int level,size_t actor,const Actor
  }
  guardBaseIntent(level,actor,track,pose,ms,goal,goalZ,wantsMove);
  auto mode=unsigned(guardState(actor));choice.schedule=mode<guardModeSchedules.size()?guardModeSchedules[mode]:GuardSchedule::Investigate;
+ // No gun, no cover, nobody's doctor. He has somewhere to be.
+ if(guardRiot(track)){guardAvoidGrenade(actor,pose,goal,goalZ,wantsMove);return choice;}
  bool defensive=track.ai.armed&&((conditions&(GuardHurt|GuardNeedsReload))||(target.valid()&&((get("guard_cover_mode")==2&&get("guard_cover"))||(track.health>0&&state(track.damageState)>=track.health*.65f))));
  if(defensive)choice.schedule=GuardSchedule::Cover;
  bool maySupport=!defensive&&!(conditions&GuardCloseThreat)&&!(changed&&previous!=GuardSchedule::None);

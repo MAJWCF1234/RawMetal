@@ -538,6 +538,17 @@ void gather(const Game& game,const World& w,const Particles::View& view,const Pa
  // The jet out of an extinguisher. What it leaves behind is the cells' (below); this is only the part that hisses.
  for(const auto&c:game.chunkClutter(level)){if(c.spraying<=0||c.broken)continue;Source jet;jet.species=Species::Steam;jet.seed=mix32(std::uint32_t(c.netId)+0x3a11u);const Point3 d=c.sprayWay;jet.at=Point3{c.pos.x,c.pos.y,c.z+c.height()*.85f}+d*.2f;
   jet.travel=d*3.f;jet.box={.01f,.01f,.01f};jet.cone=.22f;jet.size=.045f;jet.grow=.5f;jet.life=.5f;jet.rate=70;jet.strength=1.4f;jet.floor=floorUnder(jet.at);out.push_back(jet);}
+ // Flamethrowers (game/Flame.cpp). Fat, orange, dirty at the far end, and a small blue-hot promise at the nozzle the rest of the time.
+ for(const auto&j:game.flameJets()){if(j.level!=level)continue;Source s;s.seed=mix32(std::uint32_t(j.actor)*31u+0x77e1u+std::uint32_t(j.kind));s.at=j.from+j.way*.03f;s.floor=floorUnder(j.from);
+  if(j.kind==Game::FlameJet::Pilot){s.species=Species::Flame;s.travel=j.way*.05f+Point3{0,0,.05f};s.size=.022f;s.grow=-.008f;s.life=.22f;s.rate=26;s.strength=.7f;out.push_back(s);continue;}
+  s.t0=now-j.age;
+  if(j.kind==Game::FlameJet::Leak){Source gas=s;gas.species=Species::Steam;gas.travel=j.way*1.4f;gas.cone=.16f;gas.size=.03f;gas.grow=.35f;gas.life=.4f;gas.rate=60;gas.strength=1;out.push_back(gas);
+   s.species=Species::Blaze;s.travel=j.way*j.reach;s.cone=.08f;s.size=.03f;s.grow=.17f;s.life=.34f;s.rate=90;out.push_back(s);continue;}
+  // The same stuff an explosion is made of, going one way. (It was standing flames at first. It looked like he was watering a hedge.)
+  Source core=s;core.species=Species::Blaze;core.travel=j.way*(j.reach*1.02f);core.box={.012f,.012f,.012f};core.cone=.035f;core.size=.045f;core.grow=.30f;core.life=.46f;core.rate=150;core.strength=1;out.push_back(core);
+  Source body=s;body.species=Species::Blaze;body.seed^=0x3c6ef372u;body.travel=j.way*j.reach+Point3{0,0,.12f};body.box={.03f,.03f,.03f};body.cone=.075f;body.size=.07f;body.grow=.62f;body.life=.66f;body.rate=95;body.strength=.85f;out.push_back(body);
+  Source ember=s;ember.species=Species::Ember;ember.seed^=0xa54ff53au;ember.travel=j.way*(j.reach*1.2f)+Point3{0,0,.4f};ember.cone=.16f;ember.size=.011f;ember.grow=-.004f;ember.life=1.1f;ember.rate=26;ember.strength=1;out.push_back(ember);
+  if(j.reach>1.5f){Source soot=s;soot.species=Species::Soot;soot.seed^=0x510e527fu;soot.at=j.from+j.way*(j.reach*.75f)+Point3{0,0,.2f};soot.box={.3f,.3f,.15f};soot.travel=j.way*.5f+Point3{0,0,1.2f};soot.size=.18f;soot.grow=.7f;soot.life=2.4f;soot.rate=7;soot.strength=.4f;out.push_back(soot);}}
  // What burns (game/Heat.cpp): the map's own FIRE emitter, but it walks about, spreads and goes out. Its streams have been
  // running for as long as it has burned, so a fire carried through a door trails its smoke rather than starting it again.
  for(const auto&f:game.fires()){if(f.level!=level)continue;Source s;s.seed=f.seed;s.at=f.at;s.t0=f.kind==heat::Kind::Flame?now-f.since:f.since;s.floor=floorUnder(f.at);

@@ -114,6 +114,13 @@ const bool tube=add({
   {auto turning=std::make_unique<Game>(g);auto& h=*turning;auto one=cast();one.resize(1);one[0].weapon=0;one[0].slot=9;auto draw=[&]{LabAccess::remotePlayers(h)=one;tickUpdate(h,{},1.f/60);LabAccess::remotePlayers(h)=one;r.render(h);for(const auto& x:r.remoteBodyReports())if(x.slot==9)return x.lower;return -1;};
    for(int i=0;i<20;++i)draw();const float from=one[0].angle;int stepping=0,after=0;one[0].angle=from+100*Deg;for(int i=0;i<150;++i){const int clip=draw();stepping+=clip>=28&&clip<=31;after=clip;if(i==24)s.shoot("Ash, turning on the spot: stepping round");}
    s.board["mp.turn.stepping"]=stepping;s.board["mp.turn.after"]=after;}
+  // Off their feet: up a ladder, swimming, over a ledge. Three people who used to do all of it standing to attention.
+  {auto moving=std::make_unique<Game>(g);auto& h=*moving;auto three=cast();three.resize(3);const char* names[]={"Climbs","Swims","Vaults"};
+   for(int i=0;i<3;++i){auto& p=three[size_t(i)];p=net::RemotePlayer{};p.slot=std::uint8_t(10+i);p.name=names[i];p.character=i;p.weapon=2;p.move=i+1;p.grounded=false;p.position={9.4f+2.4f*float(i),10.4f,i==0?.5f:i==1?1.f:0.f};p.angle=20*Deg;p.velocity=i==1?Vec2{1.2f,0}:Vec2{0,i==2?-1.6f:0.f};}
+   for(int i=0;i<50;++i){three[0].position.z=.2f+.012f*float(i);three[2].position.z=std::min(.6f,.015f*float(i));LabAccess::remotePlayers(h)=three;tickUpdate(h,{},1.f/60);LabAccess::remotePlayers(h)=three;r.render(h);if(i==24||i==36||i==49)s.shoot("off their feet: a ladder, the water, a ledge ("+std::to_string(i)+")");}
+   // And somebody standing close enough to hand a thing to.
+   auto mate=cast();mate.resize(1);mate[0].position={g.player().pos.x+1.2f,g.player().pos.y-.6f,g.player().z};LabAccess::matchView(h).mode=net::Mode::Coop;h.giveQuestItem(stateId("eng_keycard"),1);
+   LabAccess::remotePlayers(h)=mate;InputState bag;bag.inventory=true;tickUpdate(h,bag,1.f/60);for(int i=0;i<30;++i){LabAccess::remotePlayers(h)=mate;tickUpdate(h,{},1.f/60);}LabAccess::remotePlayers(h)=mate;LabAccess::pickInPack(h,stateId("eng_keycard"));r.render(h);s.shoot("the pack, with somebody beside you");}
   // The title and its multiplayer pages, on a copy of the game (no match), over a loopback hub with five games open.
   net::LoopbackHub hub;std::vector<std::unique_ptr<net::LoopbackSession>> hosts;
   struct Open{const char* who;const char* name;const char* map;net::Mode mode;int players,max,ping;bool priv;};

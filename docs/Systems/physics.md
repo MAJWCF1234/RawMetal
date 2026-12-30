@@ -544,6 +544,8 @@ live); each material says what it does with it in `PropMaterialTraits` (`soaks s
 - **People and creatures** catch after most of a second in flames, reel, lose 7.5% of their health each half second, and are
   out by themselves in 9 s if that has not killed them. Water puts them out. The dead burn 42 s and stay charred, and catch
   from what burns beside them. Machines and miners don't burn; a CREATURE's `burns=` says otherwise. Saves keep it.
+- **What grows** (`game/Growth.h`) dies standing: at `burnt` 1 it is a husk that no longer moves and breaks dry. A blast within 1.75 m
+  plus half its width bursts it; to 4 m, with nothing in the way, it is lit whatever it was soaked in and starts nearly half burnt.
 - **Curtains and straps** burn bead by bead, up faster than across. A burnt bead lets go of its neighbours, so what hung from it
   falls, still alight. A cable doesn't burn. CLOTH `burns=0|1`, `alight=1`. Saves keep the holes.
 - **Doors** that swing and are made of wood (DOOR `leaf` 3) catch, burn 75 s from the foot up, and are gone: a doorway, with

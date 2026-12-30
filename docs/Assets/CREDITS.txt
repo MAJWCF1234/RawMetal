@@ -35,3 +35,9 @@ Street and car sounds
 Birdsong, street ambience, passing cars, the car door and the far sirens are
 edited from Horror SFX Complete by YourPalRob (purchased). The engine loop and
 the horn are from "PSX Style Cars" by GGBot.
+
+The Incinerator's flamethrower sweep
+------------------------------------
+The data used in this project was obtained from mocap.cs.cmu.edu. The database
+was created with funding from NSF EIA-0196217. (Subject 79, trial 77. The man
+was vacuuming. It fits better than it should.)

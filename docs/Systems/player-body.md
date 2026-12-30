@@ -82,6 +82,20 @@ Clip order:
 | 36, 37 | pistol shot, pistol reload (UAL `Pistol_Shoot`, `Pistol_Reload`) |
 | 38 | hit reaction (`basic-shooter-pack/hit reaction`) |
 | 39 | landing (`P/jump down`) |
+| 40 | up a ladder (`Q/climbing-ladder-climbing-up-a-ladder`, turned round with `:about`: it was shot from behind) |
+| 41, 42 | swimming, treading water (UAL `Swim_Fwd_Loop`, `Swim_Idle_Loop`) |
+| 43 | over a ledge, a crate, a wall (`Q/climbing-to-top-climbing-up-a-ladder-to-standing`, its first 76 frames) |
+
+Clips 40-43 are for a body seen from outside: other players, third person,
+replays. Climbing goes by the metre climbed, so somebody who stops half way up
+stops moving their arms. On a ladder or in water there is no floor to stand on,
+so the body hangs by its hips (`ClaireOutside::hipsAt`).
+
+`bash tools/player/bake_players.sh OUT_DIR` bakes all 44 clips onto all four
+characters. Two clips of Claire's and two of Kit's were cut from takes that are
+not written down here, so those two get new clips added on the end instead:
+`append_claire_clips.py` for Claire (then `RawMetalSkeletalFit`), and
+`join_bone_banks.py` for Kit.
 
 Clips 0-27 are the bake above plus v1.1.14's four (24-27). The turns and the
 third-person holds are baked on their own and joined to it with

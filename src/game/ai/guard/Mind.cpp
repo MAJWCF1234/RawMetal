@@ -68,6 +68,7 @@ void Game::validateGuardState(size_t actor)const{
  validateGuardLocker(actor);
  validateGuardPolicyState(actor);
  validateGuardDanger(actor);
+ validateGuardFlame(actor);validateGuardShield(actor);
  validateGuardSchedule(actor);
 }
 void Game::updateGuardFlags(){
@@ -461,7 +462,8 @@ void Game::guardBaseIntent(int level,size_t actor,const ActorTrack&track,ActorPo
  if(mode==GuardState::Suspicious){face(remembered);wantsMove=false;}
  if(mode==GuardState::Alert||mode==GuardState::Investigate){goal=remembered;goalZ=rememberedZ;
   float distance=length(pose.position-goal);wantsMove=distance>(mode==GuardState::Alert?2.f:.35f)||std::fabs(pose.z-goalZ)>.3f;
-  if(defensiveIntent){
+  if(guardRiot(track))riotIntent(actor,pose,ms,remembered,rememberedZ,goal,goalZ,wantsMove);
+  else if(defensiveIntent){
    // Losing sight from a protected position must not make a reloading or
    // recently injured guard walk straight back into exposure. Use only its
    // remembered location; fresh visibility still belongs to guardThreat.
@@ -544,6 +546,7 @@ void Game::guardBaseIntent(int level,size_t actor,const ActorTrack&track,ActorPo
   if(remaining==0){mode=GuardState::Patrol;put("guard_arrived",0);put("guard_pause",0);put("repath",0);put("guard_memory",0);put("guard_confirmed",0);put("guard_recognition",0);put("guard_return",level!=m_friendlyActors[actor].homeLevel);rememberGuardTarget(actor,{});}}
  if(mode!=GuardState::Patrol&&get("choice"))put("choice",0);
  if(mode==GuardState::Patrol&&!get("talking")&&guardPonders(actor,level,pose,ms,goal,goalZ,wantsMove)){if(wantsMove)guardRoute(level,actor,goal+globalOrigin,goalZ,ms,goal,goalZ);}
+ else if(mode==GuardState::Patrol&&!get("talking")&&!get("guard_ear_ms")&&guardBurnsGrowth(actor,level,pose,ms,goal,goalZ,wantsMove)){if(wantsMove)guardRoute(level,actor,goal+globalOrigin,goalZ,ms,goal,goalZ);}
  else if(mode==GuardState::Patrol){auto home=chunkOffset(m_friendlyActors[actor].homeLevel)-globalOrigin;const auto&patrol=config.patrol.at(size_t(point));goal=patrol.position+home;goalZ=patrol.z;
   bool arrived=lengthSq(goal-pose.position)<.25f*.25f&&std::fabs(goalZ-pose.z)<.3f;
   if(arrived){put("guard_return",0);int pause=get("guard_pause");if(!get("guard_arrived")){

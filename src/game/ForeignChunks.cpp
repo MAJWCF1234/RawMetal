@@ -80,6 +80,7 @@ void Game::updateForeignChunks(float dt){
   updateGuardCombat(dt);
   for(size_t actor=0;actor<m_friendlyActors.size();++actor)if(m_friendlyActors[actor].level==level&&m_friendlyActors[actor].track().ai.mode==ActorAiMode::Guard)finishGuardTask(actor);
   updateTacticalGrenades(dt);
+  updateSummons(dt);updateAnimations(dt);   // a companion on that map follows whoever is there, and what waits for somebody has got somebody
   updateEnemies(dt);
   // Its curtains only while something is eating them: every guest swings his own, and the host cannot see these.
   if(!m_world.cloths().empty()&&clothStirs(level))stepCloth(dt);
@@ -105,7 +106,7 @@ void Game::chaseThrough(int player,int from,int to,Vec2 global,float z){
  if(m_worldId==WorldId::Ashfall||from==to||!stitchedTo(from,to)||!chunkResident(from))return;
  auto listOf=[&](int l)->std::vector<Enemy>&{return l==m_level?m_enemies:m_chunks[size_t(l)].enemies;};
  const Vec2 there=global-chunkOffset(from),crossing=global-chunkOffset(to),shift=chunkOffset(from)-chunkOffset(to);
- auto comes=[&](const Enemy& e){return e.target==player&&atHeels(e,there);};
+ auto comes=[&](const Enemy& e){return (e.target==player&&atHeels(e,there))||(e.companion()&&e.order==std::uint8_t(SummonOrder::Follow)&&e.lead==player&&e.alive&&!e.frozen&&e.arrive<=0&&!(e.wakeState&&!state(e.wakeState)));};
  if(std::none_of(listOf(from).begin(),listOf(from).end(),comes))return;
  ensureChunk(to);auto& left=listOf(from);auto& joined=listOf(to);const World& ground=chunkWorld(to);
  std::vector<Enemy> staying;std::vector<AiTargetRef> moved(left.size());

@@ -99,7 +99,9 @@ Guards must use a human visual and cannot be moving platforms. Visual 0 is Worke
 4 Cleanup Assault, 5 Cleanup Engineer, 6 Cleanup Sharpshooter, 7 Cleanup Heavy,
 8 Cleanup Medic and 9 Cleanup Rusher. The research staff are 10 Scientist,
 11 Senior Scientist, 12 Female Scientist, 13 Female Doctor and 14 Lab Tech (light
-hazmat suit and respirator); they play the Worker's clips. Author 1–64
+hazmat suit and respirator); they play the Worker's clips. 15 is the Investigator,
+16 the Incinerator and 17 the riot guard (an armed Guard with this body has a shield instead of
+a gun, whatever ACTOR_WEAPON says: he charges, shoves, and stops shots from the front). Author 1–64
 patrol points, visited in the listed order. Points use coordinates within the
 guard's home chunk (0.25–23.75 m on each horizontal axis) and absolute elevation
 (-100–100 m). Each point pauses for 0–60000 ms. Patrol routes remain in the home
@@ -110,7 +112,9 @@ post with the configured pause. Sight range accepts 1–30 m, the sight dot thre
 save version 13 remain compatible.
 
 Guards are unarmed unless `ACTOR_WEAPON` is present. Weapon 1 selects the existing
-Shotgun; weapon 2 selects the shared Handgun. Other values are rejected. The record has exactly eight fields and may
+Shotgun; weapon 2 selects the shared Handgun; weapon 3 is a flamethrower (`src/game/Flame.cpp`),
+whose reach is 5.2 m whatever the record says. Role 7 carries one unless the weapon is 2. With nobody
+to chase, whoever has one walks round his post burning what grows there. Other values are rejected. The record has exactly eight fields and may
 appear anywhere after its actor's `ACTOR` record. Its final AI mode must be Guard,
 even if the weapon parameters are all defaults. Aim duration accepts 100–3000 ms,
 recovery 300–5000 ms, range 1–18 m and damage 1–100. Omitted weapon configuration
@@ -143,7 +147,7 @@ projectile physics and saved inventory, with throw/reload exclusion and allied
 landing checks. See [the cleanup squad pass](kill-squad-pass-20261011.md).
 
 `ACTOR_ROLE` values are 0 Independent, 1 Assault, 2 Engineer, 3 Sharpshooter,
-4 Heavy, 5 Medic and 6 Rusher. Explicit roles require an armed Guard and a named
+4 Heavy, 5 Medic, 6 Rusher and 7 Incinerator. Explicit roles require an armed Guard and a named
 squad. They select flank, spacing, suppression and support policies independently
 of visual appearance. Medic has two 30-point treatments with a 2400 ms stationary
 work interval and a six-second cooldown. Engineer has two drone deployments,

@@ -44,3 +44,6 @@ Credit: Leon's model is based on "Boykisser Custom Low Poly Avatar (Scratch Mode
 
 ## Prototyping Textures 32px (debug materials)
 Structure materials 54-80 are "Prototyping Textures 32px" by Emerald Eel, CC0 / public domain (credit appreciated, not required). Built by `tools/library/debug_materials.py` from the pack; each 32 px tile is scaled to 256 px with nearest-neighbour sampling.
+
+## Carnegie Mellon motion capture (the Incinerator)
+The Incinerator's flamethrower sweep is baked from subject 79, trial 77 of the CMU Graphics Lab Motion Capture Database, free to use, commercial work included. Acknowledgment asked for and given: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." Source and note: `source-assets/cmu-mocap`; built by `tools/BakeIncinerator.py`. His body and the flamethrower are from purchased packs.

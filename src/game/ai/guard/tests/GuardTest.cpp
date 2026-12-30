@@ -64,6 +64,8 @@ bool Game::testGuardAI(){
   for(int x=0;x<24;++x)if(x!=6)map->layers[0].rows[8][x]='#';Door gate{6,7,8,0,false,false,false};if(locked)gate.requireState=stateId("guard_door_permission");map->doors.push_back(gate);campaign->maps[0]=map;Game g(campaign);tick(g,420);
   check(locked?(g.npcActors()[0].pose.position.y<8&&!g.world().doors()[0].opening):g.npcActors()[0].pose.position.y>8.5f,"Guard opens ordinary doors and preserves authored locks");
  }
+ {auto g=scene();const int stops=int(g.m_friendlyActors[0].track().ai.patrol.size());g.setState(g.friendlyKey(0,"guard_point"),stops+3);g.setState(g.friendlyKey(0,"guard_patrol_point_seen"),stops+4);g.setState(g.friendlyKey(0,"weapon_aim"),2900);Game restored(g.m_customCampaign);
+  check(restored.decodeSave(g.encodeSave())&&restored.state(restored.friendlyKey(0,"guard_point"))==0,"A save from before his round was shortened still loads, and he starts it over");}
  {auto g=scene();g.setState(g.friendlyKey(0,"guard_point"),99);Game restored(g.m_customCampaign);check(!restored.decodeSave(g.encodeSave()),"Invalid saved patrol index is rejected safely");}
  {auto original=scene();auto campaign=std::make_shared<CustomCampaign>(*original.m_customCampaign);auto home=std::make_shared<AuthoredMapData>(*campaign->maps[0]);auto neighbor=std::make_shared<AuthoredMapData>(*home);home->actorTracks.clear();neighbor->definition.origin={24,0};neighbor->actorTracks[0].ai.patrol={{{6.5f,11.5f},0,1000}};for(auto&key:neighbor->actorTracks[0].keys)key.yaw=0;
   for(int x=0;x<24;++x)if(x!=6)neighbor->layers[0].rows[8][x]='#';neighbor->doors.push_back({6,7,8,0,false,false,false});campaign->maps={home,neighbor};Game g(campaign);tick(g,420);
@@ -92,7 +94,7 @@ bool Game::testGuardAI(){
  check(rejects(ai+guard+"ACTOR_PATROL|0|0|24|6.5|0|900\n"),"Guard authoring rejects patrol points outside the home chunk");
  try{auto authored=load("ACTOR_WEAPON|0|0|1|650|1000|9|18\n"+guard+point+ai);const auto&config=authored->maps[0]->actorTracks[0].ai;check(config.armed&&config.aimMs==650&&config.attackDamage==18,"Armed guard configuration survives record ordering");}catch(const std::exception&){check(false,"Armed guard configuration survives record ordering");}
  check(load(ai+guard+point+"ACTOR_WEAPON|0|0|2|650|1000|9|8\n")->maps[0]->actorTracks[0].ai.weapon==2,"Guard weapon authoring accepts the shared handgun profile");
- check(rejects(ai+guard+point+"ACTOR_WEAPON|0|0|3|650|1000|9|18\n"),"Guard weapon authoring rejects unsupported weapons");
+ check(rejects(ai+guard+point+"ACTOR_WEAPON|0|0|4|650|1000|9|18\n"),"Guard weapon authoring rejects unsupported weapons");
  check(rejects("ACTOR_AI|0|0|2||1.4|2|6\nACTOR_WEAPON|0|0|1|650|1000|9|18\n"),"Weapon authoring rejects armed civilian/escort modes");
  check(rejects(ai+guard+point+"ACTOR_WEAPON|0|0|1|99|1000|9|18\n"),"Guard weapon authoring bounds reaction delay");
  check(rejects(ai+guard+point+"ACTOR_WEAPON|0|0|1|650|1000|9|101\n"),"Guard weapon authoring bounds damage");

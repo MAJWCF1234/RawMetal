@@ -30,9 +30,16 @@ constexpr GuardRoleProfile guardRoleProfile(GuardSquadRole role){
  case GuardSquadRole::Heavy:return {"Heavy",.70f,0,false,true,0};
  case GuardSquadRole::Medic:return {"Medic",.85f,0,false,false,2};
  case GuardSquadRole::Rusher:return {"Rusher",.12f,0,true,false,0};
+ case GuardSquadRole::Incinerator:return {"Incinerator",.55f,0,false,false,0};
  default:return {"Independent",.85f,0,true,false,0};
  }
 }
 constexpr bool guardSuppressionEnabled(const ActorAiConfig& ai){return ai.suppress||guardRoleProfile(ai.role).suppresses;}
-constexpr bool guardHandgun(const ActorAiConfig& ai){return ai.weapon==2||ai.role==GuardSquadRole::Medic||ai.role==GuardSquadRole::Engineer;}
+// One squeeze of it: he braces, it burns while the arms make their pass, he lets go. Clip 2 of the Incinerator is all of that.
+constexpr int FlameBurstMs=3600,FlameOnMs=320,FlameOffMs=3200,FlameFuel=2,TankFuseMs=1500;
+// He came with a plate on his arm and no holster. It goes with the body: whatever gun the map wrote him, he left it in the van.
+constexpr bool guardRiot(const ActorTrack& t){return t.visual==ActorVisual::CleanupRiot&&t.ai.mode==ActorAiMode::Guard&&t.ai.armed;}
+// Clip 2 of his: nine frames into the brace, then all of the shove, which ends in the brace. Clip 8 is him running.
+constexpr int ShoveMs=1900,ShoveLandsMs=900;constexpr float ShieldBraced=9.f/66;
+constexpr bool guardHandgun(const ActorAiConfig& ai){return !guardFlamer(ai)&&(ai.weapon==2||ai.role==GuardSquadRole::Medic||ai.role==GuardSquadRole::Engineer);}
 }

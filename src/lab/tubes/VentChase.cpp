@@ -97,9 +97,9 @@ bool spots(){
 // The whole thing as a film with the game's own sound: RM_LAB_FILM names the folder. The door jams, then one crawl to the end.
 // The looks over the shoulder are the camera's; the hands on the keys are vent-chase's, and it was never slowed down for a good shot.
 bool film(){
- constexpr int W=1280,H=720;const char* dir=std::getenv("RM_LAB_FILM");std::ofstream o("vent-film.txt");if(!dir||!*dir){o<<"PASS nothing asked for (RM_LAB_FILM)\n";return true;}
+ constexpr int W=1920,H=1080;const char* dir=std::getenv("RM_LAB_FILM");std::ofstream o("vent-film.txt");if(!dir||!*dir){o<<"PASS nothing asked for (RM_LAB_FILM)\n";return true;}
  auto r=std::make_unique<SoftwareRenderer>(W,H);if(!r->enableHardware()){o<<"FAIL no card\n";return false;}
- const std::string to=dir;FILE* out=_popen(("ffmpeg -v error -y -f rawvideo -pix_fmt bgr0 -s 1280x720 -r 60 -i - -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p \""+to+"/picture.mp4\"").c_str(),"wb");
+ const std::string to=dir;FILE* out=_popen(("ffmpeg -v error -y -f rawvideo -pix_fmt bgr0 -s 1920x1080 -r 60 -i - -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p \""+to+"/picture.mp4\"").c_str(),"wb");
  if(!out){o<<"FAIL no ffmpeg\n";return false;}
  std::vector<int16_t> sound;int frames=0;
  double cost[3]{};auto shot=[&](Game& g,AudioEngine& a){auto t=std::chrono::steady_clock::now();auto lap=[&](int i){const auto n=std::chrono::steady_clock::now();cost[i]+=std::chrono::duration<double,std::milli>(n-t).count();t=n;};

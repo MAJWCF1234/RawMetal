@@ -917,7 +917,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   }else if(tag=="ACTOR_WEAPON"){
    if(f.size()!=8)throw std::runtime_error("malformed ACTOR_WEAPON record");auto map=mapAt(maps,f);int index=integer(f,2,"actor index");
    if(index<0||index>=int(map->actorTracks.size()))throw std::runtime_error("weapon configuration has no actor");
-   int weapon=integer(f,3,"actor weapon");if(weapon<1||weapon>2)throw std::runtime_error("invalid actor weapon; use Shotgun (1) or Handgun (2)");map->actorTracks[size_t(index)].ai.weapon=weapon;
+   int weapon=integer(f,3,"actor weapon");if(weapon<1||weapon>3)throw std::runtime_error("invalid actor weapon; use Shotgun (1), Handgun (2) or Flamethrower (3)");map->actorTracks[size_t(index)].ai.weapon=weapon;
    auto& ai=map->actorTracks[size_t(index)].ai;ai.armed=true;ai.aimMs=integer(f,4,"weapon aim duration");ai.recoveryMs=integer(f,5,"weapon recovery duration");ai.attackRange=number(f,6,"weapon attack range");ai.attackDamage=number(f,7,"weapon attack damage");
    guardTargets.emplace_back(integer(f,1,"map index"),index);
   }else if(tag=="ACTOR_VOICE"){
@@ -969,7 +969,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    reply.stance=f[9].empty()?-1:integer(f,9,"reply stance");if(reply.stance<-1||reply.stance>3)throw std::runtime_error("invalid reply stance");
    owner->replies.push_back(std::move(reply));
   }else if(tag=="ACTOR_ROLE"){
-   if(f.size()!=4)throw std::runtime_error("malformed ACTOR_ROLE record");auto map=mapAt(maps,f);int index=integer(f,2,"actor index"),role=integer(f,3,"squad role");if(index<0||index>=int(map->actorTracks.size())||role<0||role>6)throw std::runtime_error("invalid guard role");map->actorTracks[size_t(index)].ai.role=GuardSquadRole(role);guardTargets.emplace_back(integer(f,1,"map index"),index);
+   if(f.size()!=4)throw std::runtime_error("malformed ACTOR_ROLE record");auto map=mapAt(maps,f);int index=integer(f,2,"actor index"),role=integer(f,3,"squad role");if(index<0||index>=int(map->actorTracks.size())||role<0||role>int(LastGuardRole))throw std::runtime_error("invalid guard role");map->actorTracks[size_t(index)].ai.role=GuardSquadRole(role);guardTargets.emplace_back(integer(f,1,"map index"),index);
   }else if(tag=="ACTOR_TACTICS"){
    if(f.size()!=5)throw std::runtime_error("malformed ACTOR_TACTICS record");auto map=mapAt(maps,f);int index=integer(f,2,"actor index"),suppress=integer(f,3,"suppress fire");
    if(index<0||index>=int(map->actorTracks.size())||suppress<0||suppress>1)throw std::runtime_error("invalid actor tactics target or suppression");

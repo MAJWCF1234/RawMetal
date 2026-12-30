@@ -18,7 +18,7 @@ namespace retro {
 bool copyTextToClipboard(const std::string& text);
 namespace {
 enum Action:int{ActNone,ActQuick,ActBrowse,ActHost,ActJoin,ActCharacter,ActPlayerName,ActBack,ActQuickDeathmatch,ActQuickCoop,ActRefresh,ActMode,ActHideFull,
- ActLobby,ActHostMode,ActHostMap,ActHostPlayers,ActHostBots,ActHostAim,ActHostPrivate,ActHostRun,ActHostName,ActHostGo,ActCopy,ActLeave,ActJoinField,ActJoinGo,ActClaire,ActLimitator,ActLeon,ActKit,ActNameKey,ActChapter1,ActChapter2,ActIntro,ActDifficulty};
+ ActLobby,ActHostMode,ActHostMap,ActHostPlayers,ActHostBots,ActHostAim,ActHostPrivate,ActHostRun,ActHostFrom,ActHostMates,ActHostName,ActHostGo,ActCopy,ActLeave,ActJoinField,ActJoinGo,ActClaire,ActLimitator,ActLeon,ActKit,ActNameKey,ActChapter1,ActChapter2,ActIntro,ActDifficulty};
 constexpr int BrowseTop=355,BrowseRow=66,BrowseRows=6;   // the study's table: rows under the header at 326
 constexpr int NameColumns=10,NameRows=4;
 constexpr std::string_view NameLetters="1234567890abcdefghijklmnopqrstuvwxyz";
@@ -182,9 +182,13 @@ std::vector<TitleItem> Game::titleItems()const{
    row(Y+2*H,"PLAYERS",std::to_string(m_hostDraft.maxPlayers),true,ActHostPlayers);
    {const bool dm=m_hostDraft.mode==net::Mode::Deathmatch;const auto* rules=haveMap?campaignMultiplayer(m_hostDraft.map):nullptr;const int own=rules?rules->bots:0;static constexpr const char* aims[]={"EASY","FAIR","DEADLY"};
     const auto kept=!dm&&m_hostDraft.map>=0&&haveMap&&rules?runLabel(*m_customCampaigns[size_t(m_hostDraft.map)]):std::string();
-    if(!kept.empty())row(Y+3*H,"SAVED RUN",m_hostDraft.resume?"GO ON: "+kept:std::string("START A NEW ONE"),true,ActHostRun);   // the crew's own, from the last shift they finished
+    const bool own_=!dm&&haveMap&&kept.empty();const auto saved=own_?coopLabel(m_hostDraft.map==MainCampaignChoice?nullptr:m_customCampaigns[size_t(m_hostDraft.map)].get()):std::string();
+    if(own_&&m_hostDraft.map==MainCampaignChoice){static constexpr const char* starts[]={"","CHAPTER 1","CHAPTER 1, NO INTRO","CHAPTER 2"};const int from=std::clamp(m_hostDraft.from,saved.empty()?1:0,3);row(Y+3*H,"START AT",from?std::string(starts[from]):"GO ON: "+saved,true,ActHostFrom);}
+    else if(own_)row(Y+3*H,"SAVED GAME",saved.empty()?std::string("NONE YET"):m_hostDraft.resume?"GO ON: "+saved:std::string("START A NEW ONE"),!saved.empty(),ActHostRun);
+    else if(!kept.empty())row(Y+3*H,"SAVED RUN",m_hostDraft.resume?"GO ON: "+kept:std::string("START A NEW ONE"),true,ActHostRun);   // the crew's own, from the last shift they finished
     else row(Y+3*H,"COMPUTER PLAYERS",!dm?"NOT IN CO-OP":m_hostDraft.bots<0?(own?std::to_string(own)+", THE MAP'S":std::string("NONE")):m_hostDraft.bots?std::to_string(m_hostDraft.bots):std::string("NONE"),dm,ActHostBots);
-    row(Y+4*H,"THEIR AIM",aims[size_t(m_hostDraft.bots<0&&rules?rules->botSkill:m_hostDraft.botSkill)],dm&&(m_hostDraft.bots>0||own>0),ActHostAim);}
+    if(!dm)row(Y+4*H,"COMPUTER TEAMMATES",!kept.empty()?std::string("NOT ON A CREW"):m_hostDraft.bots>0?std::to_string(std::min(m_hostDraft.bots,3)):std::string("NONE"),kept.empty(),ActHostMates);
+    else row(Y+4*H,"THEIR AIM",aims[size_t(m_hostDraft.bots<0&&rules?rules->botSkill:m_hostDraft.botSkill)],dm&&(m_hostDraft.bots>0||own>0),ActHostAim);}
    row(Y+5*H,"PRIVATE",m_hostDraft.privateGame?"ON":"OFF",true,ActHostPrivate);
    add(TitleItem::Field,X,Y+6*H,W,T,"NAME",m_hostDraft.name,true,ActHostName);
    row(Y+7*H+G,busy?"OPENING THE LOBBY":"HOST GAME","",usable&&haveMap&&!m_hostDraft.name.empty(),ActHostGo);back(Y+8*H+G);break;}
@@ -312,6 +316,8 @@ void Game::updateMultiplayerMenu(const InputState& input){
   case ActHostAim:if(change&&item.enabled){if(m_hostDraft.bots<0){const auto* rules=campaignMultiplayer(m_hostDraft.map);m_hostDraft.bots=rules?rules->bots:0;m_hostDraft.botSkill=rules?rules->botSkill:1;}m_hostDraft.botSkill=(m_hostDraft.botSkill+(change>0?1:2))%3;}return;
   case ActIntro:if(change)m_skipIntro=!m_skipIntro;return;
   case ActDifficulty:if(change){m_settings.difficulty=(std::clamp(m_settings.difficulty,0,2)+(change>0?1:2))%3;m_settingsSaveDue=true;}return;
+  case ActHostFrom:if(change){const int least=coopLabel(nullptr).empty()?1:0,n=4-least;m_hostDraft.from=least+(std::clamp(m_hostDraft.from,least,3)-least+(change>0?1:n-1))%n;}return;
+  case ActHostMates:if(change)m_hostDraft.bots=(std::clamp(m_hostDraft.bots,0,3)+(change>0?1:3))%4;return;
   case ActHostRun:if(change)m_hostDraft.resume=!m_hostDraft.resume;return;
   case ActHostPrivate:if(change)m_hostDraft.privateGame=!m_hostDraft.privateGame;return;
   case ActMode:if(change){m_browseMode=(m_browseMode+(change>0?1:2))%3;browseRefresh();}return;

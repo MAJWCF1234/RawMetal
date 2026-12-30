@@ -4,6 +4,7 @@
 #include "lab/Lab.h"
 #include "lab/LabAccess.h"
 #include "renderer/Carcass.h"
+#include "renderer/Mesh.h"
 #include "renderer/GpuRenderer.h"
 #include "vr/VrRuntime.h"
 #include "net/Loopback.h"
@@ -138,6 +139,8 @@ const bool registered=[]{
    std::filesystem::current_path(home);}
   return all&&!files.empty();});
  // Map 95's hit engineer flinched at every round and never died: any Cleanup man on a keyed track can.
+ engine("radar","the guards on the handset",[]{return Game::testRadar();});
+ engine("cleanup-tank-aim","every Cleanup body aimed about: hands, waist, feet",[]{return Mesh::testCleanupTankAim();});
  engine("cleanup-die","every Cleanup man on a keyed track has health and a dead state; 95's sitting engineer is shot dead",+[]{
   std::ofstream r("cleanup-die.txt");bool ok=true;int armed=0;
   for(int level=0;level<CampaignChunkCount;++level){const auto map=campaignMap(level);if(!map)continue;

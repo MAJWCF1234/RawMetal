@@ -53,10 +53,11 @@ static int bakeTakes(int argc,char**argv,bool skeletal=false){
  // A take may also be one action of a Quaternius library (FILE@ACTION:FIRST:LAST): its
  // bones are the Unreal mannequin's, and its rest is the library's A_TPose action.
  // :sN samples the window N times instead of once a frame (a long take kept small).
- struct Take{std::string file,action;int first=1,last=1,count=0;bool drift=false,loop=false;};std::vector<Take> takes;
+ struct Take{std::string file,action;int first=1,last=1,count=0;bool drift=false,loop=false,about=false;};std::vector<Take> takes;
  for(int i=4;i<argc;++i){std::string spec=argv[i];Take t;t.loop=i<6;
   for(bool more=true;more;){more=false;
    if(spec.ends_with(":loop")){t.loop=true;spec.resize(spec.size()-5);more=true;}
+   if(spec.ends_with(":about")){t.about=true;spec.resize(spec.size()-6);more=true;}   // (some takes were shot with their back to us)
    if(spec.ends_with(":drift")){t.drift=true;spec.resize(spec.size()-6);more=true;}
    auto s=spec.rfind(":s");if(s!=std::string::npos&&s+2<spec.size()&&spec.find_first_not_of("0123456789",s+2)==std::string::npos){t.count=std::stoi(spec.substr(s+2));spec.resize(s);more=true;}}
   auto b=spec.rfind(':'),a=b==std::string::npos?b:spec.rfind(':',b-1);if(a==std::string::npos||a<2)return 1; // a drive letter's colon is never the field separator
@@ -131,12 +132,13 @@ static int bakeTakes(int argc,char**argv,bool skeletal=false){
    // Grounded: each frame's lowest point stands on the floor.
    std::vector<ufbx_vec3> positions;double floor=1e9;
    for(auto [node,index]:unique){auto n=skinned->nodes[node];auto p=ufbx_get_vertex_vec3(&n->mesh->skinned_position,index);if(n->mesh->skinned_is_local)p=ufbx_transform_position(&n->geometry_to_world,p);positions.push_back(p);floor=std::min(floor,double(p.y));}
-   for(auto&p:positions)p.y-=floor;
-   for(const char* hand:{"RightHand","LeftHand"}){auto n=skinned->nodes[bone(hand)->typed_id];float xyz[]={float(n->node_to_world.m03),float(n->node_to_world.m13-floor),float(n->node_to_world.m23)};anchors.write(reinterpret_cast<char*>(xyz),sizeof(xyz));}
+   for(auto&p:positions){p.y-=floor;if(take.about){p.x=-p.x;p.z=-p.z;}}
+   for(const char* hand:{"RightHand","LeftHand"}){auto n=skinned->nodes[bone(hand)->typed_id];const float s=take.about?-1.f:1.f;float xyz[]={s*float(n->node_to_world.m03),float(n->node_to_world.m13-floor),s*float(n->node_to_world.m23)};anchors.write(reinterpret_cast<char*>(xyz),sizeof(xyz));}
    clipFrames.push_back(std::move(positions));
    if(skeletal){const auto* skin=skinned->nodes[skinNode->typed_id]->mesh->skin_deformers[0];std::vector<retro::skeletal::Bone> sample(clusterCount);
     for(size_t k=0;k<clusterCount;++k){const auto x=skin->clusters[k]->geometry_to_world_transform;auto& b=sample[k];
      b.t[0]=x.translation.x;b.t[1]=x.translation.y;b.t[2]=x.translation.z;b.q[0]=x.rotation.x;b.q[1]=x.rotation.y;b.q[2]=x.rotation.z;b.q[3]=x.rotation.w;
+     if(take.about){b.t[0]=-b.t[0];b.t[2]=-b.t[2];const auto q0=b.q[0],q1=b.q[1],q2=b.q[2],q3=b.q[3];b.q[0]=q2;b.q[1]=q3;b.q[2]=-q0;b.q[3]=-q1;}
      const float sc[3]={float(x.scale.x),float(x.scale.y),float(x.scale.z)};
      if(!scaleKnown)for(int a=0;a<3;++a)clusterScale[k][size_t(a)]=sc[a];
      for(int a=0;a<3;++a)scaleDrift=std::max(scaleDrift,double(std::fabs(sc[a]-clusterScale[k][size_t(a)])));}

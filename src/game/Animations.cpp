@@ -44,7 +44,7 @@ void Game::updateAnimations(float dt){
   const int who=at.by.empty()?-1:animActor(at.by);
   const bool ready=at.by.empty()||(who>=0&&!m_enemies[size_t(who)].sleeping()&&m_enemies[size_t(who)].arrive<=0);
   const bool stated=!at.state.empty(),open=!stated||state(stateId(at.state))==at.value;
-  const bool near=at.radius<=0||(length(m_player.pos-at.pos)<=at.radius&&std::fabs(m_player.z-at.z)<3.f);
+  const bool near=at.radius<=0||[&]{for(const auto& p:players())if(p.alive()&&length(p.body->pos-at.pos)<=at.radius&&std::fabs(p.body->z-at.z)<3.f)return true;return false;}();
   if(run.phase==AnimRun::Waiting){
    // It starts on the conditions turning true: one that repeats has to see them false first.
    const bool met=open&&near&&ready;
@@ -58,7 +58,7 @@ void Game::updateAnimations(float dt){
   if(run.phase==AnimRun::Counting){
    if(run.age<at.delay){run.age+=dt;continue;}
    run.phase=AnimRun::Playing;run.age=0;run.heard=-1;
-   const Vec2 to=m_player.pos-at.pos;run.yaw=at.face&&lengthSq(to)>.0001f?std::atan2(to.y,to.x):at.yaw;
+   const Vec2 to=nearestPlayer(at.pos,at.z).body->pos-at.pos;run.yaw=at.face&&lengthSq(to)>.0001f?std::atan2(to.y,to.x):at.yaw;
    if(who>=0){const auto& e=m_enemies[size_t(who)];run.from=e.pos;run.fromZ=e.z;run.fromYaw=e.heading;}
   }
   else if(at.held&&!open){run.phase=AnimRun::Waiting;run.age=0;run.armed=true;continue;}

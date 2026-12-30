@@ -76,6 +76,16 @@ Clutter* Match::propById(int level,std::uint32_t id,int* found,std::size_t* inde
 }
 
 // ----- The host -----
+namespace {
+wire::Writer propSpawn(int l,const Clutter& c){const auto s=c.size();wire::Writer w;w.u8(PropSpawn).u8(unsigned(l)).u16(c.netId&0xFFFFu).u8(unsigned(std::clamp(c.kind,0,255))).i16(c.model)
+  .u16(unsigned(std::clamp(int(s[0]*1000),0,65535))).u16(unsigned(std::clamp(int(s[1]*1000),0,65535))).u16(unsigned(std::clamp(int(s[2]*1000),0,65535)));
+ writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));return w;}
+}
+// What has turned up since the maps were built, to somebody who has too.
+void Match::sendSpawned(const PeerId& to){
+ Game& g=m_game;for(int l=0;l<g.chunkCount();++l)if(g.chunkResident(l))for(const auto& c:l==g.m_level?g.m_clutter:g.m_chunks[size_t(l)].clutter)
+  if(named(c)&&!c.broken&&namedOn(c.netId)==l&&(c.netId&0xFFFFu)>=SpawnedBase){const auto w=propSpawn(l,c);send(to,Events,w,true);m_propBytes+=w.b.size();}
+}
 void Match::hostProps(float dt){
  // Where the VR players' hands are, from their last reports: loose things give way to them (Game::addNetReaches).
  {auto& reaches=m_game.m_netReaches;std::vector<Game::NetReach> next;
@@ -88,14 +98,15 @@ void Match::hostProps(float dt){
     next.push_back(r);}}
   reaches=std::move(next);}
  Game& g=m_game;const int maps=g.chunkCount();
- if(int(m_spawnedProps.size())!=maps){m_spawnedProps.assign(size_t(maps),0);m_panesSeen.assign(size_t(maps),std::size_t(-1));}
+ if(int(m_spawnedProps.size())!=maps){m_spawnedProps.assign(size_t(maps),0);
+  // (A world somebody else was running until a moment ago has names in it already.)
+  for(int l=0;l<maps;++l)for(const auto& c:l==g.m_level?g.m_clutter:g.m_chunks[size_t(l)].clutter)if(named(c)&&(c.netId&0xFFFFu)>=SpawnedBase)if(const int on=namedOn(c.netId);on>=0&&on<maps)m_spawnedProps[size_t(on)]=std::max<std::uint32_t>(m_spawnedProps[size_t(on)],(c.netId&0xFFFFu)-SpawnedBase+1);
+  m_panesSeen.assign(size_t(maps),std::size_t(-1));}
  for(int l=0;l<maps;++l){if(!g.chunkResident(l))continue;auto& list=l==g.m_level?g.m_clutter:g.m_chunks[size_t(l)].clutter;
   // Props that came into being here (not shards or gibs): named, and announced.
   for(auto& c:list){if(c.netId)continue;if(c.kind==6||c.model<0){c.netId=Clutter::NetDebris;continue;}
    c.netId=(std::uint32_t(l+1)<<16)|(SpawnedBase+std::min<std::uint32_t>(m_spawnedProps[size_t(l)]++,0x7FFF));
-   const auto s=c.size();wire::Writer w;w.u8(PropSpawn).u8(unsigned(l)).u16(c.netId&0xFFFFu).u8(unsigned(std::clamp(c.kind,0,255))).i16(c.model)
-    .u16(unsigned(std::clamp(int(s[0]*1000),0,65535))).u16(unsigned(std::clamp(int(s[1]*1000),0,65535))).u16(unsigned(std::clamp(int(s[2]*1000),0,65535)));
-   writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));broadcast(Events,w,true);m_propBytes+=w.b.size();}
+   const auto w=propSpawn(l,c);broadcast(Events,w,true);m_propBytes+=w.b.size();}
   // Panes and walls the host's world lost.
   const auto& broken=g.chunkWorld(l).brokenBreakables();auto& seen=m_panesSeen[size_t(l)];
   if(seen==std::size_t(-1)||seen>broken.size())seen=broken.size();

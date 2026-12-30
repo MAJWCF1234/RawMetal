@@ -24,6 +24,7 @@ SoundEvent splashSound(const WaterSplash& s,Vec2 at){
 void Game::raiseWaterSplash(int level,Point3 point,Point3 direction,float power,WaterSplashKind kind,float delay){
  if(level<0||level>=chunkCount()||!chunkResident(level)||!std::isfinite(point.x+point.y+point.z))return;
  WaterSplash s{point,direction,m_elapsed+std::max(0.f,delay),level,std::clamp(power,.1f,3.f),kind,delay<=0};
+ if(m_netPropsHost&&delay<=0&&(kind==WaterSplashKind::Shot||kind==WaterSplashKind::Entry))m_netStirs.push_back({level,2,point,direction,float(int(kind)),s.power});
  m_waterSplashes.push_back(s);if(m_waterSplashes.size()>64)m_waterSplashes.erase(m_waterSplashes.begin());
  if(s.sounded&&kind!=WaterSplashKind::Wake){const auto shift=chunkOffset(level)-chunkOffset(m_level);m_sounds.push_back(splashSound(s,Vec2{point.x,point.y}+shift));}
 }

@@ -381,7 +381,7 @@ bool Game::testStealth(){
   auto map=std::make_shared<AuthoredMapData>();map->name="Existing mechanics test room";map->definition={{0,0},{4.5f,6.5f},0,Environment::Interior,false,8,.3f,42};
   AuthoredLayerData layer;for(auto&row:layer.rows)row=std::string(24,'.');map->layers.push_back(layer);
   TimedSequence timer;timer.timerState=stateId("stealth_clock");timer.finishState=stateId("stealth_done");timer.soundIntervalMs=0;timer.loop=true;map->timedSequences.push_back(timer);
-  ActorTrack track;track.timerState=timer.timerState;track.visual=ActorVisual::Cleanup;track.keys={{0,{5.5f,6.5f},0,kPi*.5f},{30000,{5.5f,6.5f},0,kPi*.5f}};track.scale=1.6f;track.health=90;track.damageState=stateId("stealth_damage");track.deadState=stateId("stealth_dead");track.ai.mode=ActorAiMode::Guard;track.ai.armed=true;track.ai.patrol={{{5.5f,6.5f},0,5000}};map->actorTracks.push_back(track);campaign->maps.push_back(map);return Game(campaign);
+  ActorTrack track;track.timerState=timer.timerState;track.visual=ActorVisual::Cleanup;track.keys={{0,{5.5f,6.5f},0,kPi*.5f},{30000,{5.5f,6.5f},0,kPi*.5f}};track.scale=1.6f;track.health=90/ArmorHealth;track.damageState=stateId("stealth_damage");track.deadState=stateId("stealth_dead");track.ai.mode=ActorAiMode::Guard;track.ai.armed=true;track.ai.patrol={{{5.5f,6.5f},0,5000}};map->actorTracks.push_back(track);campaign->maps.push_back(map);return Game(campaign);
  };
  for(int rate:{60,120}){
   auto g=scene();InputState q;q.subdue=true;g.update(q,1.f/rate);

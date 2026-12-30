@@ -166,6 +166,9 @@ void Game::useGood(StateId id){
  sound(Sound::Pickup,.5f,.8f);m_pickupNotice=item->name;m_pickupNoticeTime=1.5f;
  if(item->quiet>0){sound(Sound::LockerLatch,.35f,1.5f);m_pickupNotice="SUPPRESSOR ON / "+std::to_string(quietRounds(*item))+" ROUNDS";m_pickupNoticeTime=2.5f;}
 }
+void Game::passGood(int from,int to,StateId id){
+ const int have=goodsCarried(from,id);if(!opsHost()||!seated(to)||have<=0)return;setState(bagState(from,id),have-1);setState(bagState(to,id),std::min(9,goodsCarried(to,id)+1));
+}
 bool Game::consume(int who,StateId id,bool own){
  const auto* item=itemText(id);if(!opsHost()||!seated(who)||!item||crewState(who)!=CrewState::Fit||(item->numb&&effectLeft(who,Effect::Numb)>0)||(item->quiet>0&&suppressorLeft(who)>0))return false;
  if(!own){const int have=goodsCarried(who,id);if(have<=0)return false;setState(bagState(who,id),have-1);}

@@ -63,7 +63,7 @@ bool Game::testRadar(){
   g.m_player.pos={std::clamp(at.x,1.f,23.f),std::clamp(at.y,1.f,23.f)};g.m_player.angle=std::atan2(pose.position.y-g.m_player.pos.y,pose.position.x-g.m_player.pos.x);g.m_player.z=0;}
  for(int i=0;i<600&&g.guardState(1)!=GuardState::Alert;++i)g.update({},1.f/60);
  contacts=g.radarContacts();east=find(contacts,1);check(g.guardState(1)==GuardState::Alert&&east&&east->state==GuardState::Alert,"A guard who has the player shows as alerted");
- g.damageFriendly(2,90,g.player().pos,{ShotKind::Player,0,0});for(int i=0;i<30;++i)g.update({},1.f/60);
+ g.damageFriendly(2,400,g.player().pos,{ShotKind::Player,0,0});for(int i=0;i<30;++i)g.update({},1.f/60);
  contacts=g.radarContacts();check(g.state("radar_corner_dead")&&!find(contacts,2),"A dead guard drops off the handset");
  {Game loaded(campaign);bool same=loaded.decodeSave(g.encodeSave())&&loaded.state(CctvRadar)!=0;auto after=loaded.radarContacts();same&=after.size()==contacts.size()&&!after.empty();
   for(size_t i=0;same&&i<after.size();++i)same&=after[i].actor==contacts[i].actor&&after[i].state==contacts[i].state&&length(after[i].position-contacts[i].position)<.01f;

@@ -70,7 +70,8 @@ enum Message:std::uint8_t{
  Heard=47,       // host -> one guest: u32 host ms, u8 count, {u8 level, u8 flags (1 z, 2 speech), u16 sound, i16 x y z (1/256 m), u8 gain
                  //   pitch radius, [u16 clip, u16 speaker, u8 priority]}
  Blast=48,       // host -> guests: u8 level, u8 barrel, u8 tile x y, at
- MapState=49,    // host -> guests: u8 level, u16 count {u16 broken pane}, u16 count {u8 x y destroyed tile}, u8 count {i16 x y crate (1/1024 m)}
+ MapState=49,    // host -> guests: u8 level, u16 count {u16 broken pane}, u16 count {u8 x y destroyed tile}, u8 count {i16 x y crate (1/1024 m)},
+                 //   u16 count {u16 snapped joint}, u16 count {u8 cloth, u16 bead that came off its clip}
  Arc=52,         // host -> guests: u8 level, u8 sparks, u8 length (1/50 s), u8 strength, at from, at to
  Upset=53,       // host -> guests: u16 actor, u8 fell, at, i16 push x y (1/1024), u8 hurt (a man knocked off his balance)
  Grenades=54,    // host -> one guest: u8 count {u8 level, u8 fuse (1/50 s), u8 danger, at}
@@ -81,7 +82,13 @@ enum Message:std::uint8_t{
  BodyPose=60,    // either way, and the host passes a guest's on: u8 level, u8 flags (1 creature, 2 at rest), u32 slot
                  //   high, u32 slot low, i16 centre x y z, u8 count, {i16 turn w x y z, i16 middle x y z, i16 velocity x y z}
                  //   (a body being dragged: Game::BodyPoseNet; unreliable while it moves, reliable as it comes to rest)
+ Pushed=65,      // host -> the guest it happens to: i16 velocity x y (1/512 m/s): thrown back by somebody's shield
  Puddles=61,     // host -> guests: u8 level, u8 count {u8 kind, i16 x y (1/512 m), f32 z, f32 cubic metres}: what is spilt on that map's floors
+ Keep=67,        // host -> guests: u8 flags (1 forget the rest), u16 count {u8 what (1 event gone by, 2 dead creature, 3 in the host's
+                 //   pocket; |128 no longer; 4 a gun, 5 a thing, for a latecomer), u32, u32} (MatchKeep.cpp)
+ Given=68,       // host -> one guest: u8 what (0 thing, 2 medkit, 3 rounds), u32 id, u16 count, str who from (empty: it came back)
+ Stir=66,        // host -> guests: u8 level, u8 kind (0 a round past a cloth, 1 a blast by one, 2 a splash), at a, i16 b x y z (1/256),
+                 //   u8 reach (1/16), u8 strength (1/64): what moves the guest's own cloth and water
  Dents=62,       // host -> guests: u8 level, u8 count {u8 door, u32 id (a prop's name, a door's place), u8 count {i16 at x y z (1/1024 m),
                  //   i8 in x y z, u8 depth (mm), u8 radius (1/256 m)}}: what has been bent on that map, all of it
  MapChunk=30,    // host -> guest: u32 total, u32 offset, bytes (<= MapChunkBytes)

@@ -4,6 +4,22 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.10 - Burn what grows (2026-12-29)
+
+- Cleanup has brought a man with a flamethrower. He was sent for the growths. You are also not supposed to be here. The tank on his back is exactly as good an idea as it looks.
+- The riot guard has no gun, only a plate the size of a door. He walks, then he runs, then he hits you with it. He can hardly turn once he has started.
+- Six new growths sway, and flinch when you come close. Fire withers them. A blast leaves you wiping them off the walls.
+- A guard in armor now takes twice as much stopping.
+- Co-op goes on without its host. If the host leaves, somebody else becomes the host and the shift carries on where it was. The campaign saves at every checkpoint, and the host can go on from there or start at either chapter.
+- Hand things over. Stand next to somebody, open your pack and choose GIVE for a medkit, a box of rounds or anything else that isn't a gun.
+- Short a crew? Up to three computer teammates will follow you through co-op. They start nothing.
+- Players climb, swim and vault like people who have done it before.
+- Curtains, ropes and splashes now look the same to everybody in the room.
+- Fixed older saves that v1.10.9 refused to load. If yours stopped opening, try it again.
+- The game opens with its own title films. Hold any key to skip them.
+- For map makers, the Incinerator, the riot guard and the growths are all in the Campaign Builder. The Starter Map has them in the scrapyard.
+- Everyone in the crew needs v1.10.10 to play together.
+
 ## v1.10.9 - Watch each other's backs (2026-12-29)
 
 - When a guard spots you, a squadmate can move to cut off your escape before the radio call finishes. Break sight and change direction to shake them.

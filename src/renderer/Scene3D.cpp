@@ -10,6 +10,8 @@
 #include "LightVisibility.h"
 #include <chrono>
 #include "SoftMesh.h"
+#include "Growths.h"
+#include "../game/Growth.h"
 #include "../game/physics/PropBodies.h"
 #include "Materials.h"
 #include "Wetness.h"
@@ -3918,9 +3920,22 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // A mattress bent on its bones (Clutter::bend): its mesh cut fine everywhere and each vertex carried by its segment.
    const bool boned=c.bend[0]!=0||c.bend[1]!=0,bent2=!c.dents.empty();
    static const std::array<EntityTraits,3> redHot=[]{std::array<EntityTraits,3> k;for(int i=0;i<3;++i){k[size_t(i)].tinted=true;k[size_t(i)].tint=i==0?Point3{1,.55f,.45f}:i==1?Point3{1.3f,.5f,.25f}:Point3{1.7f,.7f,.3f};k[size_t(i)].emissive=.5f+.9f*float(i);}return k;}();
-   auto sheetOf=[&](int part)->const Texture&{const auto& t=lookedTexture(c.model,part,c.traits.get());return glow?lookFace(t,redHot[size_t(glow-1)]):t;};
-   for(auto face:boned||bent2?softmesh::refinedAll(c.model,mesh):pad?softmesh::refined(c.model,mesh):mesh.triangles){float faceShade=pad?0.f:1.f;for(auto&v:face.v){auto p=v.p-center;if(pad){const float bent=softmesh::bend(c.model,*pad,mesh,v.p),k=softmesh::shade(c.model,*pad,mesh,v.p,bent,softL);p.y-=bent;v.light*=k;faceShade+=k/3;}
-    Point3 local{p.x*size[0]/std::max(.001f,range.x),p.z*size[1]/std::max(.001f,range.z),p.y*size[2]/std::max(.001f,range.y)};if(boned)local=vectra::chainSkin(c,local);if(bent2){float dark=0;local=dents::bend(c.dents,local,&dark);v.light*=1-.6f*dark;}if(scorched)v.light*=char01(local);auto r=c.rotate(local.x,local.y,local.z);v.p={c.pos.x+r[0],c.pos.y+r[1],mid+r[2]};}auto n=cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);float light=(.8f+.25f*std::fabs(n.z)/std::max(.001f,std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z)))*faceShade;m_card.tint=clearGlass;tri(face.v[0],face.v[1],face.v[2],glassOf(c,sheetOf(face.part)),light);m_card.tint=false;
+   // Dead growth is black right through, not in shadow: a lit room holds a colour up however little of the light is let on to it.
+   static const std::array<EntityTraits,6> char6=[]{std::array<EntityTraits,6> k;for(int i=0;i<6;++i){const float l=.82f-.114f*float(i);k[size_t(i)].tinted=true;k[size_t(i)].tint={l,l*.93f,l*.88f};}return k;}();
+   const int black=c.heat.burnt>0&&growth::is(c)?std::clamp(int(6*std::sqrt(c.heat.burnt)),1,6):0;
+   auto sheetOf=[&](int part)->const Texture&{const auto& t=lookedTexture(c.model,part,c.traits.get());return black?lookFace(t,char6[size_t(black-1)]):glow?lookFace(t,redHot[size_t(glow-1)]):t;};
+   // What grows moves (Growths.h). Closer than it likes, it moves more; on fire, it thrashes.
+   thread_local std::vector<Point3> stirred;const growths::Stir* stir=!m_staticGeometryBuild&&!boned&&!bent2&&!pad?growths::of(c.model,mesh):nullptr;
+   if(stir){auto ramp=[](float a,float b,float x){const float t=std::clamp((x-a)/(b-a),0.f,1.f);return t*t*(3-2*t);};const float away=length(c.pos-player.pos),level01=(1-ramp(growths::Near,growths::Far,away))*(1-ramp(.35f,.95f,c.heat.burnt));
+    const float upset=std::max({c.heat.alight?1.f:0.f,std::clamp((c.heat.over-40)/160,0.f,1.f),.4f*(1-ramp(1.2f,3.2f,away))});
+    if(level01>0)growths::pose(*stir,game.elapsed(),c.pos.x*.37f+c.pos.y*.61f+c.yaw*.13f,level01,upset,stirred);else stir=nullptr;}
+   size_t faceAt=0;
+   // Fire takes the water out of it (game/Growth.h): it sinks, hangs over to one side, draws in and wrinkles.
+   const float withered=c.heat.burnt>0&&!boned&&!bent2&&growth::is(c)?std::sqrt(std::clamp(c.heat.burnt,0.f,1.f)):0.f;const float hangs=c.pos.x*5.3f+c.pos.y*7.1f;const Vec2 over{std::cos(hangs)*.26f*range.y*withered,std::sin(hangs)*.26f*range.y*withered};
+   auto wither=[&](Point3 p){const float up=std::clamp(p.y/std::max(.001f,range.y)+.5f,0.f,1.f),fold=std::sin(p.x*17/std::max(.2f,range.x)+p.y*23/std::max(.2f,range.y))*std::sin(p.z*19/std::max(.2f,range.z)-p.y*11/std::max(.2f,range.y)),in=1-withered*(.12f+.26f*up+.13f*fold);
+    return Point3{p.x*in+over.x*up*up,-.5f*range.y+(p.y+.5f*range.y)*(1-withered*(.36f+.05f*fold)),p.z*in+over.y*up*up};};
+   for(auto face:boned||bent2?softmesh::refinedAll(c.model,mesh):pad?softmesh::refined(c.model,mesh):mesh.triangles){float faceShade=pad?0.f:1.f;for(auto&v:face.v){auto p=v.p-center;if(stir)p=p+stirred[growths::vertex(*stir,faceAt,int(&v-face.v))];if(withered>0)p=wither(p);if(pad){const float bent=softmesh::bend(c.model,*pad,mesh,v.p),k=softmesh::shade(c.model,*pad,mesh,v.p,bent,softL);p.y-=bent;v.light*=k;faceShade+=k/3;}
+    Point3 local{p.x*size[0]/std::max(.001f,range.x),p.z*size[1]/std::max(.001f,range.z),p.y*size[2]/std::max(.001f,range.y)};if(boned)local=vectra::chainSkin(c,local);if(bent2){float dark=0;local=dents::bend(c.dents,local,&dark);v.light*=1-.6f*dark;}if(scorched)v.light*=char01(local);auto r=c.rotate(local.x,local.y,local.z);v.p={c.pos.x+r[0],c.pos.y+r[1],mid+r[2]};}auto n=cross3(face.v[1].p-face.v[0].p,face.v[2].p-face.v[0].p);float light=(.8f+.25f*std::fabs(n.z)/std::max(.001f,std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z)))*faceShade;m_card.tint=clearGlass;tri(face.v[0],face.v[1],face.v[2],glassOf(c,sheetOf(face.part)),light);m_card.tint=false;++faceAt;
     if(gloveLine&&&c==gloveTarget)gloveFaces.push_back({face.v[0].p,face.v[1].p,face.v[2].p});}
    if(gloveLine&&&c==gloveTarget)gloveOutline();
   }else if(const auto look=woodShard?shardLook(c):ShardLook{};look.mesh){
@@ -3969,7 +3984,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   objectLighting=false;objectNormalLighting=nullptr;movingGeometry=false;
  };
  std::array<std::vector<const Clutter*>,36> resting;
- for(const auto&c:game.chunkClutter(level)){if(c.model>=0&&c.sleeping&&!c.broken&&m_gpuFrame&&&c!=gloveTarget&&!c.liquid.holds()&&!c.heat.alight&&c.heat.over<330&&c.heat.wet<=0){int cell=std::clamp(int(c.pos.y/4),0,5)*6+std::clamp(int(c.pos.x/4),0,5);resting[cell].push_back(&c);}else drawClutter(c);}
+ for(const auto&c:game.chunkClutter(level)){if(c.model>=0&&c.sleeping&&!c.broken&&m_gpuFrame&&&c!=gloveTarget&&!c.liquid.holds()&&!c.heat.alight&&c.heat.over<330&&c.heat.wet<=0&&!(growths::moves(c.model)&&length(c.pos-player.pos)<growths::Far)){int cell=std::clamp(int(c.pos.y/4),0,5)*6+std::clamp(int(c.pos.x/4),0,5);resting[cell].push_back(&c);}else drawClutter(c);}
  int cellBakes=0;
  if(m_gpuFrame)for(int cell=0;cell<36;++cell){if(resting[cell].empty()){m_gpu->dropStaticCache(4*Game::MaxChunks+level*36+cell);continue;} // nothing rests there now: its old props gofloat bottom=1000,top=-1000;for(const auto*c:resting[cell]){bottom=std::min(bottom,c->z);top=std::max(top,c->z+c->height());}if(!sphereVisible({(cell%6)*4.f+2,(cell/6)*4.f+2,(bottom+top)*.5f},3.f+(top-bottom)*.5f))continue;
   auto key=geometryKey;auto hash=[&](std::uint64_t value){key^=value;key*=1099511628211ull;};for(const auto*c:resting[cell]){hash(c->model);for(float v:{c->pos.x,c->pos.y,c->z,c->yaw,c->pitch,c->roll,c->dims[0],c->dims[1],c->dims[2]})hash(std::uint64_t(std::llround(v*4096)));if(c->heat.burnt>0)hash(std::uint64_t(1+c->heat.burnt*64));if(const auto*p=softPadOf(*c))hash(0x9e3779b97f4a7c15ull+p->version);}
@@ -4808,9 +4823,13 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     float aimPhase=pose.phase;
     int upperClip=0;
     if(weapon&&weapon->action==GuardAction::Fire&&(!weapon->handgun||mesh.hasDirectCreatureMotion())&&!engineering){upperClip=2;aimPhase=std::clamp(weapon->actionProgress,0.f,1.f);}
-    if(legs&&pose.clip<=1&&!(pose.clip==1&&legs->walk>=1)&&!(weapon&&weapon->crouched)){const float walks=legs->walk*legs->walk*(3-2*legs->walk);mesh.poseCreatureTank(0,aimPhase,upperClip,aimPhase,aimYaw,aimPitch,1,legs->phase,walks);}
+    if(weapon&&weapon->burst>=0&&mesh.hasDirectCreatureMotion()&&!engineering){upperClip=2;aimPhase=std::clamp(weapon->burst,0.f,1.f);}
+    // The riot guard goes into a shove from the soles up, so standing he is all clip 2; on the move his legs are his own business.
+    const bool plate=weapon&&weapon->shield&&weapon->burst>=0;const int stands=plate?2:0,walksIn=legs?legs->clip:1;const float standsAt=plate?aimPhase:pose.phase;
+    if(plate&&!weapon->crouched&&(pose.clip==0||(pose.clip==1&&!legs)))mesh.poseCreatureTank(pose.clip?1:2,pose.clip?pose.phase:aimPhase,2,aimPhase,0,0,walksIn,legs?legs->phase:0,legs?legs->walk*legs->walk*(3-2*legs->walk):0);
+    else if(legs&&pose.clip<=1&&!(pose.clip==1&&legs->walk>=1)&&!(weapon&&weapon->crouched)){const float walks=legs->walk*legs->walk*(3-2*legs->walk);mesh.poseCreatureTank(stands,plate?standsAt:aimPhase,upperClip,aimPhase,aimYaw,aimPitch,walksIn,legs->phase,walks);}
     else if(pose.clip==5||(weapon&&weapon->crouched&&pose.clip<=1))mesh.poseCreatureTank(5,pose.phase,5,pose.phase,aimYaw,aimPitch);
-    else if(pose.clip==1)mesh.poseCreatureTank(1,pose.phase,upperClip,aimPhase,aimYaw,aimPitch);
+    else if(pose.clip==1)mesh.poseCreatureTank(walksIn,pose.phase,upperClip,aimPhase,aimYaw,aimPitch);
     else if(pose.clip==0)mesh.poseCreatureTank(0,pose.phase,upperClip,aimPhase,aimYaw,aimPitch);
     else{if(rising&&pose.phase>.86f){mesh.poseCreature(0,0);standingBy=mesh.triangles;}mesh.poseCreature(pose.clip,pose.phase);}
    }else if(legs&&pose.clip<=1)mesh.poseCreatureBlend(0,pose.phase,1,legs->phase,std::max(1e-4f,legs->walk*legs->walk*(3-2*legs->walk)));
@@ -4892,10 +4911,10 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    auto dot=[](Point3 a,Point3 b){return a.x*b.x+a.y*b.y+a.z*b.z;};
    auto unit=[&](Point3 p){return p*(1.f/std::sqrt(std::max(.000001f,dot(p,p))));};
    gunForward=unit(weapon->direction);gunRight=unit({gunForward.y,-gunForward.x,0});gunUp=unit(cross3(gunRight,gunForward));
-   float bodyScale=track.scale/1.6f;gunScale=weapon->handgun?bodyScale:.75f/(m_weaponMesh.maximum.z-m_weaponMesh.minimum.z)*bodyScale;
+   float bodyScale=track.scale/1.6f;gunScale=weapon->handgun||weapon->flamer?bodyScale:.75f/(m_weaponMesh.maximum.z-m_weaponMesh.minimum.z)*bodyScale;
    auto recoil=gunForward*(-.022f*weapon->recoil*bodyScale);
    gunGrip=weapon->grip+recoil;gunMuzzle=weapon->muzzle+recoil;
-   if(cleanup){auto barrel=gunGrip+gunForward*((weapon->handgun?.172f:.500522f)*bodyScale)+gunUp*((weapon->handgun?.035f:.058961f)*bodyScale)+gunRight*((weapon->handgun?0.f:-.007496f)*bodyScale);m_cleanupBarrelError=std::max(m_cleanupBarrelError,std::sqrt(dot(barrel-gunMuzzle,barrel-gunMuzzle)));}
+   if(cleanup&&!weapon->flamer){auto barrel=gunGrip+gunForward*((weapon->handgun?.172f:.500522f)*bodyScale)+gunUp*((weapon->handgun?.035f:.058961f)*bodyScale)+gunRight*((weapon->handgun?0.f:-.007496f)*bodyScale);m_cleanupBarrelError=std::max(m_cleanupBarrelError,std::sqrt(dot(barrel-gunMuzzle,barrel-gunMuzzle)));}
    // Civilian joints come from each FBX (kCivilianRigs); cleanup calibration
    // comes from each retained Blender mesh. All imports face +Z, matching the
    // shared NPC yaw.
@@ -4945,6 +4964,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     // fore-end; the shotgun's barrel remains the common gameplay muzzle.
     arm.targetHand=side?gunPoint({.02f,1.10f,-1.15f})+(gunRight*.085f-gunUp*.040f)*bodyScale:gunGrip+(gunRight*.008f-gunUp*.090f+gunForward*.010f)*bodyScale;
     if(weapon->handgun)arm.targetHand=gunGrip+(gunRight*(side?.055f:.008f)-gunUp*.065f+gunForward*(side?.025f:0.f))*bodyScale;
+    // Under the barrel. It is a length of pipe with a handle on it, there is not much to get wrong.
+    if(side&&weapon->flamer)arm.targetHand=gunGrip+(gunForward*.285f-gunUp*.035f+gunRight*.01f)*bodyScale;
     if(side&&weapon->reload>0){float feed=std::sin(weapon->reload*3.f*kPi);arm.targetHand=gunGrip+(gunForward*(.10f+.06f*feed)-gunUp*(.10f+.05f*std::fabs(feed))+gunRight*.09f)*bodyScale;}
     if(!side&&weapon->grenadeThrow>0){float wind=std::sin(weapon->grenadeThrow*kPi);arm.targetHand=gunGrip+(gunRight*.12f-gunForward*(.12f*wind)+gunUp*(.08f+.12f*wind))*bodyScale;}
     if(engineering)arm.targetHand=fieldTerminalHand(terminal,side,terminalTouch);
@@ -4958,9 +4979,9 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
      // The receiver/linkage and pump form a continuous support surface from
      // 0-.363 m ahead of the grip. Extreme aim can move a short arm back
      // from the bulky pump onto the receiver without stretching its cuff.
-     float preferred=2.25f*gunScale;auto base=arm.targetHand-gunForward*preferred;auto delta=base-arm.shoulder;float axial=dot(delta,gunForward),perpendicular=dot(delta,delta)-axial*axial;
+     const float preferred=weapon->flamer?.285f*bodyScale:2.25f*gunScale;auto base=arm.targetHand-gunForward*preferred;auto delta=base-arm.shoulder;float axial=dot(delta,gunForward),perpendicular=dot(delta,delta)-axial*axial;
      float reachLimit=l1+l2-.005f,furthest=-axial+std::sqrt(std::max(0.f,reachLimit*reachLimit-perpendicular));
-     arm.targetHand=base+gunForward*std::clamp(furthest,0.f,.363f*bodyScale);
+     arm.targetHand=base+gunForward*std::clamp(furthest,0.f,(weapon->flamer?.285f:.363f)*bodyScale);
     }
     float supportRelease=0;
     if(posedArms&&side&&weapon->handgun&&weapon->reload<=0&&!engineering&&!treating&&weapon->haul<=0){auto delta=arm.targetHand-arm.shoulder;float limit=l1+l2-.005f;
@@ -5028,7 +5049,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   mixFloat(emitIdentity,pose.phase);if(unsteady)mixFloat(emitIdentity,game.elapsed());else if(legs)mixFloat(emitIdentity,legs->phase+legs->walk);if(m_heldPose){for(const float a:m_heldPose->head)mixFloat(emitIdentity,a);for(const auto& j:m_heldPose->joint)for(const float a:j)mixFloat(emitIdentity,a);}if(wasp)mixFloat(emitIdentity,game.elapsed());mixBits(emitIdentity,headless?1u:0u);
   // A body moves until it comes to rest; at rest it is the same body every frame.
   if(corpse){mixBits(emitIdentity,std::uint32_t(corpse->signature));mixBits(emitIdentity,std::uint32_t(corpse->signature>>32));mixFloat(emitIdentity,corpse->carcass.asleep()?-1.f:corpse->carcass.age());}
-  if(weapon){mixBits(emitIdentity,weapon->armed);mixBits(emitIdentity,weapon->handgun);mixBits(emitIdentity,weapon->crouched);mixBits(emitIdentity,weapon->maintenance);
+  if(weapon){mixFloat(emitIdentity,weapon->burst);mixBits(emitIdentity,weapon->armed);mixBits(emitIdentity,weapon->handgun);mixBits(emitIdentity,weapon->crouched);mixBits(emitIdentity,weapon->maintenance);
    mixBits(emitIdentity,weapon->supportAnimation);mixBits(emitIdentity,weapon->padVisible);mixBits(emitIdentity,weapon->pistolVisible);mixBits(emitIdentity,std::uint32_t(weapon->supportClip));
    mixBits(emitIdentity,std::uint32_t(weapon->action));mixFloat(emitIdentity,weapon->supportPhase);mixFloat(emitIdentity,weapon->treatment);mixFloat(emitIdentity,weapon->engineering);
    mixFloat(emitIdentity,weapon->grip.x);mixFloat(emitIdentity,weapon->grip.y);mixFloat(emitIdentity,weapon->grip.z);mixFloat(emitIdentity,weapon->muzzle.x);mixFloat(emitIdentity,weapon->muzzle.y);mixFloat(emitIdentity,weapon->muzzle.z);
@@ -5123,14 +5144,15 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   }
   if(armed){
    auto gunPoint=[&](Point3 source){auto p=(source-Point3{.02f,.70f,1.10f})*gunScale;return gunGrip+gunRight*p.x+gunUp*p.y-gunForward*p.z;};
-   const auto&gunMesh=weapon->handgun?m_handgunMesh:m_weaponMesh;
-   const auto&gunTexture=weapon->handgun?m_handgunTexture:m_weaponTexture;
+   const bool metres=weapon->handgun||weapon->flamer;   // the Remington came in somebody else's units
+   const auto&gunMesh=weapon->flamer?m_flamerMesh:weapon->handgun?m_handgunMesh:m_weaponMesh;
+   const auto&gunTexture=weapon->flamer?m_flamerTexture:weapon->handgun?m_handgunTexture:m_weaponTexture;
    GpuRenderer::ActorMaterial gunMaterial{};bool gunMaterialReady=false;
    Point3 holsterGrip=Point3{pose.position.x,pose.position.y,pose.z}+Point3{c,-s,0}*(.27f*track.scale/1.6f)+Point3{s,c,0}*(.025f*track.scale/1.6f)+Point3{0,0,.87f*track.scale/1.6f};
    // The pistol's magazine part is the player's reload; an actor's gun draws as it always has.
-   for(auto face:gunMesh.bindTriangles()){if(!weapon->handgun&&face.part==3)continue;if(weapon->handgun&&face.part==5)continue;for(auto&v:face.v){auto p=v.p;
+   for(auto face:gunMesh.bindTriangles()){if(!metres&&face.part==3)continue;if(weapon->handgun&&face.part==5)continue;for(auto&v:face.v){auto p=v.p;
     if(engineering&&weapon->handgun)v.p=holsterGrip+(Point3{c,-s,0}*p.x+Point3{s,c,0}*p.y-Point3{0,0,1}*p.z)*gunScale;
-    else v.p=weapon->handgun?gunGrip+(gunRight*p.x+gunUp*p.y+gunForward*p.z)*gunScale:gunPoint(p);}
+    else v.p=metres?gunGrip+(gunRight*p.x+gunUp*p.y+gunForward*p.z)*gunScale:gunPoint(p);}
     actorTriangle(face,gunTexture,gunMaterial,gunMaterialReady);
    }
   }
@@ -5589,13 +5611,20 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    m_bodyStance=stance;
    if(m_bodyTransitionClip>=0){const float t=(now-m_bodyTransitionStart)/m_bodyTransitionLength;
     if(t>=1||t<0||speed>=.25f||!state.grounded||game.dead())m_bodyTransitionClip=-1;else{clip=m_bodyTransitionClip;phase=t*m_bodyTransitionRange;}}}
+  // Off the floor. Only from outside: looking down a ladder at your own knees is no help to anybody.
+  const bool offFloor=m_bodyOutside&&!game.dead()&&(game.climbing()||game.swimming());
+  if(offFloor){m_bodyTransitionClip=-1;
+   if(game.vaulting()){clip=ClaireOutside::Vault;phase=std::clamp(game.haulProgress(),0.f,1.f);}
+   else if(game.climbing()){clip=ClaireOutside::Climb;phase=gait;}
+   else if(speed<.25f){clip=ClaireOutside::Tread;phase=std::fmod(game.elapsed()/2.4f,1.f);}
+   else{clip=ClaireOutside::Swim;phase=gait;}}
   // From outside, the legs keep this locomotion clip under any hold.
   const float feetDt=m_bodyLastElapsed<0||game.elapsed()<m_bodyLastElapsed?0.f:std::min(.1f,game.elapsed()-m_bodyLastElapsed);
   if(!((m_vrRendering||m_vrScripted)&&m_vrPoseReady))m_bodyFeet.pace(body.character,false,state.crouched,state.angle,1.7f,state.crouched?1.7f:game.bodySprinting()?2.9f:2.44f,feetDt,clip,phase);   // (Movement.cpp's strides)
   const int legsClip=clip;const float legsPhase=phase;
   // Aiming, firing and reloading where she stands (24-27: aim idle, crouched
   // aim idle, the rifle shot, the reload stretched over the shell reload).
-  if(!game.dead()&&state.grounded&&!state.prone&&speed<.25f&&m_bodyTransitionClip<0){
+  if(!game.dead()&&state.grounded&&!state.prone&&!offFloor&&speed<.25f&&m_bodyTransitionClip<0){
    if(game.reloading()&&game.activeFirearm()==WeaponId::Shotgun){clip=27;phase=game.reloadProgress();}
    else if(game.shotAge()<.3f&&!game.unarmed()){clip=26;phase=game.shotAge()/.3f;}
    else if(game.aimBlend()>.5f){clip=state.crouched?25:24;phase=std::fmod(game.elapsed()/(state.crouched?1.9f:2.03f),1.f);}}
@@ -5646,7 +5675,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   const auto& bodyClip=outside;
   const bool outside=m_bodyOutside&&m_claireOutside.prepare(mesh)&&m_claireOutside.hasClip(ClaireClip::Land);
   // 1 the shotgun, 2 the handgun, 3 the MAC-11 (held as the pistol: the same clips and fit, its own mesh).
-  const int held=!outside||game.dead()||game.unarmed()?0:game.equippedWeapon()==WeaponId::Handgun?2:game.equippedWeapon()==WeaponId::MachinePistol?3:(game.equippedWeapon()==WeaponId::Shotgun||game.equippedWeapon()==WeaponId::Sniper)?1:0;
+  const int held=!outside||offFloor||game.dead()||game.unarmed()?0:game.equippedWeapon()==WeaponId::Handgun?2:game.equippedWeapon()==WeaponId::MachinePistol?3:(game.equippedWeapon()==WeaponId::Shotgun||game.equippedWeapon()==WeaponId::Sniper)?1:0;
   Point3 outsideAim{0,0,1};float outsideAimed=0;int layerClip=-1;ClaireOutside::Gun heldGun{};Point3 heldSocket{};
   if(outside){
    int lower=clip;float lowerPhase=phase;
@@ -5658,7 +5687,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    // A hit staggers her for under half a second; a fall of more than a third
    // of a second lands with bent knees.
    if(game.damageFlash()>m_outsideDamage+.15f)m_outsideHitStart=now;m_outsideDamage=game.damageFlash();
-   if(!state.grounded)m_outsideAir+=frameDt;else{if(m_outsideAir>.35f)m_outsideLandStart=now;m_outsideAir=0;}
+   if(!state.grounded&&!offFloor)m_outsideAir+=frameDt;else{if(m_outsideAir>.35f)m_outsideLandStart=now;m_outsideAir=0;}
    const bool transition=lower>=20&&lower<=23;
    if(!game.dead()&&state.grounded&&!state.prone&&!transition&&speed<.25f&&now-m_outsideLandStart<.5f){lower=ClaireClip::Land;lowerPhase=.25f+.75f*(now-m_outsideLandStart)/.5f;}
    const bool upright=!game.dead()&&state.grounded&&!state.prone&&!transition&&lower!=ClaireClip::Land;
@@ -5757,6 +5786,8 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
    const float duck=vrBody&&!state.crouched?std::clamp(Player::StandingEye-m_vrPose.eye-.75f*(1-std::cos(m_vrSolve.lean)),0.f,.45f):0.f;
    sunk=m_bodyFeet.apply(mesh,body.character,at,feet,angle,scale,center,range.y*.5f,duck);
   }else m_bodyFeet.clear();
+  // Hung by the hips when there is no floor to hang from.
+  float hang=0;if(offFloor&&outside&&ClaireOutside::offFloor(clip))hang=ClaireOutside::hipsAt(clip)-(m_claireOutside.centroid(ClaireOutside::Pelvis,true).y-mesh.minimum.y)*scale;
   Point3 receiver{at.x,at.y,feet+.85f};
   const WorldLight* keyLight=nullptr;float keyDistance=36.f;
   if(!w.outdoors())for(const auto&source:w.lights()){auto emitter=source.emitter();float dx=emitter.x-at.x,dy=emitter.y-at.y,d2=dx*dx+dy*dy;
@@ -5777,7 +5808,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   m_outsideReport.character=body.character;m_outsideReport.lowest=1e9f;Point3 eyeSum{},headSum{};int eyeCount=0,headCount=0;
   filmFaces.clear();if(keyLight)filmBegin(keyLight->emitter(),{at.x,at.y});
   for(size_t f=0;f<mesh.triangles.size();++f){auto face=mesh.triangles[f];
-   for(auto&v:face.v){Point3 p=(v.p-center)*scale;float localY=p.z,height=p.y+range.y*scale*.5f;
+   for(auto&v:face.v){Point3 p=(v.p-center)*scale;float localY=p.z,height=p.y+range.y*scale*.5f+hang;
     v.p={at.x+localY*std::cos(angle)+p.x*std::sin(angle),at.y+localY*std::sin(angle)-p.x*std::cos(angle),feet+height+.01f};
     m_outsideReport.lowest=std::min(m_outsideReport.lowest,v.p.z);
     if(f<body.eyeFace.size()&&body.eyeFace[f]){eyeSum=eyeSum+v.p;++eyeCount;}

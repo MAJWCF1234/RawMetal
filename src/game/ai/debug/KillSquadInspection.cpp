@@ -1,3 +1,4 @@
+#include "../../../core/CleanupBodies.h"
 #include "../../Game.h"
 #include "../../../world/CustomCampaign.h"
 #include <algorithm>
@@ -12,17 +13,17 @@ Game Game::cleanupLayerInspection(int role,int sample,int view,float phase){
  // Any authored guard serves as the template; its visual and role are replaced.
  const ActorTrack* guard=nullptr;
  for(const auto&source:authored->maps)for(const auto&candidate:source->actorTracks)if(!guard&&candidate.ai.mode==ActorAiMode::Guard)guard=&candidate;
- if(role<0||role>6||sample<0||sample>15||!guard)throw std::runtime_error("Invalid cleanup layer inspection");
+ if(role<0||role>=kCleanupBodies||sample<0||sample>15||!guard)throw std::runtime_error("Invalid cleanup layer inspection");
  auto campaign=std::make_shared<CustomCampaign>();campaign->name="Cleanup animation inspection";campaign->key=883013;
  auto map=std::make_shared<AuthoredMapData>();map->name="Unobstructed pose inspection";map->definition={{0,0},{10.5f,9.5f},0,Environment::Interior,false,8,.7f,42};
  AuthoredLayerData floor;for(auto&row:floor.rows)row=std::string(24,'.');map->layers.push_back(floor);
  // Role 6 is the Investigator: a Default-role guard with a handgun, 1.8 m tall.
- auto track=*guard;track.visual=role==6?ActorVisual::Investigator:ActorVisual(int(ActorVisual::Cleanup)+role);track.scale=role==6?1.8f:1.6f;
+ auto track=*guard;track.visual=role==8?ActorVisual::CleanupRiot:role==7?ActorVisual::CleanupIncinerator:role==6?ActorVisual::Investigator:ActorVisual(int(ActorVisual::Cleanup)+role);track.scale=role==6?1.8f:1.6f;
  track.timerState=stateId("cleanup_inspection_clock");track.keys={{0,{8.5f,8.5f},0,0},{30000,{8.5f,8.5f},0,0}};track.idleKeys.clear();track.ai.patrol={{{8.5f,8.5f},0,1000}};
  // The template may be a guard with a conversation or a stance; the inspection room carries neither.
  track.talk=0;track.ai.stance=0;
  TimedSequence clock;clock.timerState=track.timerState;clock.finishState=stateId("cleanup_inspection_done");clock.loop=true;clock.soundIntervalMs=0;map->timedSequences.push_back(clock);
- constexpr GuardSquadRole roles[]={GuardSquadRole::Assault,GuardSquadRole::Engineer,GuardSquadRole::Sharpshooter,GuardSquadRole::Heavy,GuardSquadRole::Medic,GuardSquadRole::Rusher,GuardSquadRole::Default};
+ constexpr GuardSquadRole roles[]={GuardSquadRole::Assault,GuardSquadRole::Engineer,GuardSquadRole::Sharpshooter,GuardSquadRole::Heavy,GuardSquadRole::Medic,GuardSquadRole::Rusher,GuardSquadRole::Default,GuardSquadRole::Incinerator,GuardSquadRole::Rusher};
  track.ai.role=roles[role];track.ai.mode=ActorAiMode::Guard;track.ai.armed=true;track.ai.enableState=0;track.ai.weapon=role==6?2:1;
  map->actorTracks={track};campaign->maps.push_back(map);Game g(campaign);auto&npc=g.m_friendlyActors.at(0);auto&pose=npc.pose;
  pose.yaw=0;pose.phase=phase<0?(sample==2?.99f:.5f):std::clamp(phase,0.f,1.f);pose.clip=sample==0?0:(sample==7||sample==12||sample==13)?5:sample==11?4:1;

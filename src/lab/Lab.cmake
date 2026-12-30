@@ -22,7 +22,7 @@ target_include_directories(RawMetalLab PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${
 target_compile_definitions(RawMetalLab PRIVATE NOMINMAX UNICODE _UNICODE WINVER=0x0A00 _WIN32_WINNT=0x0A00
   RAWMETAL_LAB=1 "RAWMETAL_LAB_SOURCE=\"${CMAKE_CURRENT_SOURCE_DIR}\"" "RAWMETAL_LAB_ROOT=\"${RAWMETAL_ROOT}\""
   "RAWMETAL_LAB_SHADERS=\"${RAWMETAL_SHADERS}\"")
-target_link_libraries(RawMetalLab PRIVATE user32 gdi32 winmm cabinet bcrypt advapi32 comctl32 ole32 windowscodecs
+target_link_libraries(RawMetalLab PRIVATE user32 gdi32 winmm cabinet bcrypt advapi32 comctl32 ole32 mfuuid windowscodecs
   Vulkan::Vulkan webpdecoder RawMetalNeuralTextures)
 set_target_properties(RawMetalLab PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<0:>"

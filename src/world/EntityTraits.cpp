@@ -93,11 +93,12 @@ const char* orderWord(int order){return order>=0&&order<6?OrderWords[order]:"";}
 bool parseWeaponWord(std::string_view word,int& out){
  const auto v=lower(word);
  if(v=="rifle"||v=="shotgun"||v=="1"){out=1;return true;}if(v=="handgun"||v=="pistol"||v=="2"){out=2;return true;}
+ if(v=="flamethrower"||v=="3"){out=3;return true;}
  if(v=="none"||v=="unarmed"||v=="0"){out=0;return true;}return false;
 }
 bool parseRoleWord(std::string_view word,GuardSquadRole& out){
- constexpr const char* roles[]={"default","assault","engineer","sharpshooter","heavy","medic","rusher"};
- const auto v=lower(word);for(int i=0;i<7;++i)if(v==roles[i]){out=GuardSquadRole(i);return true;}
+ constexpr const char* roles[]={"default","assault","engineer","sharpshooter","heavy","medic","rusher","incinerator"};
+ const auto v=lower(word);for(int i=0;i<=int(LastGuardRole);++i)if(v==roles[i]){out=GuardSquadRole(i);return true;}
  if(v=="soldier"){out=GuardSquadRole::Assault;return true;}return false;
 }
 bool parseActorAiWord(std::string_view word,ActorAiMode& out){
@@ -109,7 +110,7 @@ bool parseActorAiWord(std::string_view word,ActorAiMode& out){
 
 const std::vector<std::string_view>& knownNamedKeys(){
  static const std::vector<std::string_view> keys{"name","mass","health","breakable","density","floats","friction","restitution","frozen","volume","soft","anchored","solid","material","burns","conducts","alight",
-  "tint","scale","texture","emissive","impact","faction","ai","hp","weapon","role","display",
+  "tint","scale","texture","emissive","impact","faction","ai","hp","armor","weapon","role","display",
   // Read by the records they belong to: BREAKABLE glass (CustomCampaign.cpp) and GLAZING (Openings.cpp).
   "glaze","cracked","cols","spacing","rows","sill","head","frame","depth","look","door","door_head","pane","panes","infill","cut","wall",
   "shape","rebar","rubble","seed","toward",
@@ -202,8 +203,9 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
    if(tag=="ACTOR"){ActorAiMode m{};if(!parseActorAiWord(decodeValue(f.value),m))bad(f,"use scripted, civilian, escort or guard (or idle, follow, patrol, hunt)");t.aiMode=int(m);}
    else if(!parseOrderWord(decodeValue(f.value),t.order))bad(f,"use idle, patrol, wander, guard, hunt or follow");}
   else if(k=="hp")t.hp=number(f,1,100000);
-  else if(k=="weapon"){if(!parseWeaponWord(decodeValue(f.value),t.weapon))bad(f,"use rifle, handgun or none");if(creature)bad(f,"creatures carry no weapon");}
-  else if(k=="role"){GuardSquadRole r{};if(!parseRoleWord(decodeValue(f.value),r))bad(f,"use default, assault, engineer, sharpshooter, heavy, medic or rusher");t.role=int(r);}
+  else if(k=="armor"){if(tag!="ACTOR")bad(f,"only an ACTOR wears armor");const auto v=lower(decodeValue(f.value));if(v=="yes"||v=="1")t.armor=1;else if(v=="no"||v=="0")t.armor=0;else bad(f,"use yes or no");}
+  else if(k=="weapon"){if(!parseWeaponWord(decodeValue(f.value),t.weapon))bad(f,"use rifle, handgun, flamethrower or none");if(creature)bad(f,"creatures carry no weapon");}
+  else if(k=="role"){GuardSquadRole r{};if(!parseRoleWord(decodeValue(f.value),r))bad(f,"use default, assault, engineer, sharpshooter, heavy, medic, rusher or incinerator");t.role=int(r);}
   else if(k=="body"){constexpr const char* names[]={"distilled","hollowed","receiver"};const auto v=lower(decodeValue(f.value));
    if(creature){for(int i=0;i<TransformedBodies;++i)if(v==names[i])t.model=i;if(t.model<0)bad(f,"use distilled, hollowed or receiver");}}
   else if(k=="bends")t.bends=flag(f);
@@ -250,7 +252,10 @@ int entityPropertyValue(std::string_view text){
 // copies of the things they change. Authored data stays as written (the exporter
 // and the Builder write it back), so a size factor is never applied twice.
 std::shared_ptr<const AuthoredMapData> playedMap(std::shared_ptr<const AuthoredMapData> map){
- if(!map||(!map->entityTraits&&map->glazings.empty()&&map->breaches.empty()))return map;
+ if(!map)return map;
+ const bool plates=std::any_of(map->actorTracks.begin(),map->actorTracks.end(),[](const ActorTrack& a){return a.health>0&&actorArmored(a);});
+ const bool flames=std::any_of(map->actorTracks.begin(),map->actorTracks.end(),[](const ActorTrack& a){return guardFlamer(a.ai);});
+ if(!plates&&!flames&&!map->entityTraits&&map->glazings.empty()&&map->breaches.empty())return map;
  auto out=std::make_shared<AuthoredMapData>(*map);
  // Window walls cut and fill the played copy's walls (Openings.cpp); the authored map keeps the records.
  applyOpenings(*out);
@@ -271,6 +276,9 @@ std::shared_ptr<const AuthoredMapData> playedMap(std::shared_ptr<const AuthoredM
   if(t.weapon>=0){a.ai.armed=t.weapon>0;if(t.weapon>0)a.ai.weapon=t.weapon;}
   if(t.hp>0){a.health=int(std::lround(t.hp));
    if(!a.damageState)a.damageState=actorTrackState(a.timerState,i,"damage");if(!a.deadState)a.deadState=actorTrackState(a.timerState,i,"dead");}}
+ for(auto& a:out->actorTracks)if(guardFlamer(a.ai))a.ai.attackRange=std::min(a.ai.attackRange,FlamerReach);
+ // Last, because faction= and hp= above decide who this is about.
+ for(auto& a:out->actorTracks)if(a.health>0&&actorArmored(a,a.traits?a.traits->armor:-1))a.health*=ArmorHealth;
  return out;
 }
 }

@@ -25,6 +25,7 @@ A custom map or campaign override (`.rmc`) is a list of pipe-delimited records b
 | Growth | `rooted` | FIXTURE | `CustomCampaign.cpp`: `rooted=1` breaks the slab under the plant (a Growth break mark of its own size, made when the map is read and never written to the file). The Builder sets it on plants put on a floor; plants in finished maps have none and stay as they are |
 | Audio | `impact` | CLUTTER | `Clutter::impactSound` |
 | Bodies | `faction ai hp weapon role display` | CREATURE, ACTOR | `spawnCreature` and the summon order loop (`Enemy::ordered`); `playedMap` for actor tracks |
+| Armor | `armor=yes\|no` | ACTOR | An armored enemy has twice the health written on him (`actorArmored`, applied by `playedMap`). Left out, the six squad bodies count as armored when they are on the enemy side; the Investigator, the staff and anybody on your side do not. `ACTOR_HEALTH` and `hp=` stay the man's own number |
 | Transformed | `body=distilled\|hollowed\|receiver` | CREATURE kind 7 | What it used to be (`TransformedBodies.cpp`). `hollowed` lies flat until somebody is within 2.4 m (1.4 m crouched), a loud noise lands near it, a Receiver calls or it is shot; with a wake state it waits for that instead. `receiver` replays recorded cries for help while the player is 4-18 m off, and on sight sends every awake creature of its side within 16 m. `distilled` is only a look. Left out: the work suit |
 | Throwing | `throws=no\|yes\|often` | CREATURE | Whether it picks loose props up and throws them (`ai/enemy/PropUse.cpp`). Left out, its kind decides |
 | Attached | `attached=no\|loose\|yes\|firm` | CLUTTER, FIXTURE | It stays where it was put, held by nothing you can see, until a hand takes it or a blow of 0.4, 1.4 or 5 m/s knocks it off; then it is loose. A FIXTURE with it becomes a prop, as every extinguisher does by itself. `Attached.cpp`. A prop that is only sunk into something needs no field: it sleeps as placed until touched |
@@ -329,7 +330,9 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
   when the map opens).
 - **A wooden door** is a DOOR with `swinging` 1 and `leaf` 3 (0 steel, 1 bars, 2 a painted panel). Fire takes it: about 75 s
   from catching to a doorway. It cannot be an entry or exit door. Named fields for any swinging door that is not one:
-  `burns=0|1` (wood does, the rest do not) and `alight=1` (burning when the map opens).
+  `burns=0|1` (wood does, the rest do not) and `alight=1` (burning when the map opens). A FIXTURE takes `burns=1` too: it
+  is then a growth, rooted where it stands: fire withers it to a black husk, a blast close by bursts it. The cave funguses, nest pods, webs and meat are that by
+  themselves (`burns=0` or anchored leaves them as scenery).
 - **A glazed door** is a DOOR with `swinging` 1 and `leaf` 4: steel to the waist, a pane above (`Door::GlassFoot` to
   `GlassHead`). Sight goes through the pane, sound and bodies do not. Broken, it lets sound, smoke, rounds and small props
   through, and a door with `lock` 0 or 2 can be opened by reaching in (`Door::reachThrough`). Not an entry or exit door.

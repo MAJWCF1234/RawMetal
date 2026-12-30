@@ -130,6 +130,11 @@ void Game::stepCloth(float dt){
   const float speed=tune("plants.wind",1.f)*(1.f+.35f*std::sin(now*.21f)+.25f*std::sin(now*.57f+1.3f))*(1.f+2.5f*storm)*(.6f+.8f*gust),angle=.7f+.35f*std::sin(now*.031f);
   breeze=V3{std::cos(angle),std::sin(angle),0}*(speed*tune("cloth.wind",1.2f));}
  for(int i=0;i<int(m_cloths.size())&&i<64;++i){const auto& r=*m_cloths[size_t(i)];m_world.curtainDown(i,!r.gone.empty()&&std::count(r.gone.begin(),r.gone.end(),1)*5>r.beads*2);}
+ struct Walker{Vec2 at;float z,wide,tall;Vec2 speed;};std::vector<Walker> walkers;
+ {const size_t n=m_enemies.size()+m_friendlyActors.size();const bool known=m_clothFeetOf==m_level&&m_clothFeet.size()==n;if(!known)m_clothFeet.assign(n,Vec2{});m_clothFeetOf=m_level;
+  auto walks=[&](size_t i,Vec2 at,float z,float wide,float tall){Vec2 v=known?(at-m_clothFeet[i])*(1/std::max(1e-3f,dt)):Vec2{};m_clothFeet[i]=at;if(lengthSq(v)>12*12||lengthSq(v)<.05f*.05f)v={};walkers.push_back({at,z,wide,tall,v});};
+  for(size_t i=0;i<m_enemies.size();++i){const auto& e=m_enemies[i];if(e.alive)walks(i,e.pos,e.z,.35f,1.7f);}
+  for(size_t i=0;i<m_friendlyActors.size();++i){const auto& a=m_friendlyActors[i];if(a.level==m_level&&a.pose.clip!=4&&!npcIncapacitated(i))walks(m_enemies.size()+i,a.pose.position,a.pose.z,.28f,1.75f);}}
  for(auto& run:m_cloths){ClothRun& r=*run;r.carry=std::min(r.carry+dt,4*ClothStep);
   while(r.carry>=ClothStep){r.carry-=ClothStep;
    Space& s=r.space;s.bodies.resize(size_t(r.beads));
@@ -148,7 +153,8 @@ void Game::stepCloth(float dt){
    if(here)person(self.pos,self.z,.28f,self.hullHeight(),{moved.x,moved.y,moved.z},200000);
    if(m_foreignFrame){for(const auto& p:m_remoteBodies)if(p.level==m_level&&!p.hidden)person(p.body.pos,p.body.z,.28f,p.body.hullHeight(),{p.velocity.x,p.velocity.y,0},200001+p.id);}
    else for(const auto& p:m_remotePlayers)if(p.alive)person({p.position.x,p.position.y},p.position.z,.28f,p.prone?.6f:p.crouched?1.1f:1.8f,{p.velocity.x,p.velocity.y,0},200001+int(p.slot));
-   for(int i=0;i<int(m_enemies.size());++i){const auto& e=m_enemies[size_t(i)];if(e.alive)person(e.pos,e.z,.35f,1.7f,{},300000+i);}
+   // Whatever else walks through here. They used to stand in it like furniture.
+   for(size_t i=0;i<walkers.size();++i){const auto& w=walkers[i];person(w.at,w.z,w.wide,w.tall,{w.speed.x,w.speed.y,0},300000+int(i));}
    // Asleep with nothing moving near and no wind: nothing to step.
    // A draught (Smoke.cpp), asked once in the middle of it: near enough for a curtain.
    Point3 draught{};if(!open){draught=windAt(m_level,{(lo.x+hi.x)*.5f,(lo.y+hi.y)*.5f,(lo.z+hi.z)*.5f});stirring|=draught.x*draught.x+draught.y*draught.y>.01f;}
@@ -174,16 +180,21 @@ void Game::stepCloth(float dt){
 
 // What held it there lets go of it: a bead like the ones next to it from here on.
 static void letGo(ClothRun& r,int bead){auto& b=r.space.bodies[size_t(bead)];if(!b.kinematic||r.isGone(bead))return;const int next=bead>0?bead-1:bead+1;
- const auto& like=r.space.bodies[size_t(next)];b.kinematic=false;b.setMass(like.invMass>0?1/like.invMass:.05f);b.updateInertia();for(int i=0;i<r.beads;++i)r.space.wake(i);}
+ const auto& like=r.space.bodies[size_t(next)];r.loose.push_back(bead);
+ b.kinematic=false;b.setMass(like.invMass>0?1/like.invMass:.05f);b.updateInertia();for(int i=0;i<r.beads;++i)r.space.wake(i);}
 // A blast: it all goes outward, and a cable comes off its clips. (A curtain's rail is a rail. It takes more than that.)
+void Game::loosenCloth(int cloth,int bead){if(cloth<0||size_t(cloth)>=m_cloths.size())return;auto& r=*m_cloths[size_t(cloth)];if(bead>=0&&bead<r.beads)letGo(r,bead);}
+std::vector<std::pair<int,int>> Game::looseCloth(int level)const{std::vector<std::pair<int,int>> out;const auto* list=clothsOn(level);if(!list)return out;
+ for(size_t i=0;i<list->size();++i)for(int b:(*list)[i]->loose)out.push_back({int(i),b});return out;}
 void Game::jarCloth(Point3 at,float reach,float strength){
+ if(m_netPropsHost&&!m_cloths.empty())m_netStirs.push_back({m_level,1,at,{},reach,strength});
  for(auto& run:m_cloths){ClothRun& r=*run;bool hit=false;
   for(int i=0;i<r.beads;++i){Body& b=r.space.bodies[size_t(i)];const V3 d=b.x-v3of(at);const float far=len(d);if(far>=reach)continue;const float k=strength*(1-far/reach);
    if(b.kinematic&&r.spec.kind!=ClothKind::Curtain&&r.spec.attached>0&&k>(r.spec.attached==1?.15f:r.spec.attached==2?.4f:.8f))letGo(r,i);
    if(!b.kinematic){b.v=b.v+d*(6*k/std::max(.2f,far));hit=true;}}
   if(hit)for(int i=0;i<r.beads;++i)r.space.wake(i);}}
 void Game::shootCloth(Point3 origin,Point3 end){
- const V3 o=v3of(origin),e=v3of(end),way=e-o;const float l2=lenSq(way);if(l2<1e-8f)return;const V3 dir=way*(1/std::sqrt(l2));
+ const V3 o=v3of(origin),e=v3of(end),way=e-o;const float l2=lenSq(way);if(l2<1e-8f)return;const V3 dir=way*(1/std::sqrt(l2));bool touched=false;
  for(auto& run:m_cloths){ClothRun& r=*run;bool hit=false;
   for(int i=0;i<r.beads;++i){Body& b=r.space.bodies[size_t(i)];const float t=std::clamp(dot(b.x-o,way)/l2,0.f,1.f);const float d=len(o+way*t-b.x);
    // On the clip: a good shot, and worth something.
@@ -192,7 +203,9 @@ void Game::shootCloth(Point3 origin,Point3 end){
    const float reach=std::max(r.bead+.04f,r.spacing*.6f);if(d>reach)continue;
    // The round knocks the beads it passes (most the nearest), and on along its way.
    const float k=1-d/reach;b.v=b.v+dir*(tune("cloth.shot",4.f)*k);hit=true;}
-  if(hit)for(int i=0;i<r.beads;++i)r.space.wake(i);}}
+  if(hit)for(int i=0;i<r.beads;++i)r.space.wake(i);
+  touched|=hit;}
+ if(touched&&m_netPropsHost)m_netStirs.push_back({m_level,0,origin,end});}
 
 bool Game::clothBeads(int index,std::vector<Point3>& points,int& cols,int& rows,float& bead)const{
  if(index<0||index>=int(m_cloths.size()))return false;const ClothRun& r=*m_cloths[size_t(index)];cols=r.cols;rows=r.rows;bead=r.bead;points.resize(size_t(r.beads));

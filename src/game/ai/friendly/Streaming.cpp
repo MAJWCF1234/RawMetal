@@ -1,6 +1,7 @@
 #include "../../../core/FrameProfile.h"
 #include "../../Game.h"
 #include "../Navigation.h"
+#include "../guard/Config.h"
 #include "../WalkQueryCache.h"
 #include "Schedule.h"
 #include <cmath>
@@ -28,6 +29,13 @@ void Game::rebuildFriendlyActors(){
    int restraint=state(friendlyKey(index,"restraint")),restraintMs=state(friendlyKey(index,"restraint_ms"));
    int restraintFraction=state(friendlyKey(index,"restraint_fraction"));
    if(restraint<0||restraint>2||restraintMs<0||restraintMs>120000||restraintFraction<0||restraintFraction>=1000||(restraint&&!state(friendlyKey(index,"saved"))))throw std::runtime_error("Invalid saved NPC restraint");
+   // The save is last week's and the map is today's. We shortened a man's round once, and everybody whose save had him on the
+   // fifth stop of it was told their file was damaged. What only stopped fitting is cut to fit; what no map could ever have
+   // written is still refused, below.
+   if(track.ai.mode==ActorAiMode::Guard){const auto& now=track.ai;auto fit=[&](const char* f,int most,int ever){const auto key=friendlyKey(index,f);if(const int v=state(key);v>most&&v<=ever)setState(key,most);};
+    if(const int point=state(friendlyKey(index,"guard_point"));point>=int(now.patrol.size())&&point<32)for(const char* f:{"guard_point","guard_arrived","guard_pause","guard_patrol_wait","guard_patrol_progress","guard_patrol_point_seen"})setState(friendlyKey(index,f),0);
+    fit("guard_patrol_point_seen",int(now.patrol.size()),32);fit("guard_recognition",now.recognitionMs,5000);fit("guard_search",std::max(now.searchMs,HuntSearchMs+AlertLatchMs),60000);
+    fit("weapon_aim",now.aimMs,3000);fit("weapon_recovery",std::max(now.recoveryMs,900),5000);fit("weapon_rounds",weaponDef(guardHandgun(now)?WeaponId::Handgun:WeaponId::Shotgun).cycle.tubeCapacity,64);fit("guard_hurt_amount",std::max(0,track.health),100000);}
    if(track.ai.mode==ActorAiMode::Guard)validateGuardState(index);
    // A Caution saved under a longer clock than this build's is cut to it, not refused.
    if(track.ai.mode==ActorAiMode::Guard)if(auto key=guardCautionKey(index);state(key)>CautionMs)setState(key,CautionMs);

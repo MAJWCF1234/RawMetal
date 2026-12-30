@@ -26,7 +26,7 @@ Open it with the backtick key (`` ` ``). Esc closes it. Commands are not case-se
 ## Summons
 
 ```
-summon <kind> [count] [ally|enemy|neutral|faction=NAME] [ai=ORDER] [hp=N] [scale=N] [weapon=rifle|handgun|none] [name=X]
+summon <kind> [count] [ally|enemy|neutral|faction=NAME] [ai=ORDER] [hp=N] [scale=N] [weapon=rifle|handgun|flamethrower|none] [name=X]
 ```
 
 `spawn` works the same as `summon`. You can give `count` from 1 to 16.
@@ -37,7 +37,7 @@ summon <kind> [count] [ally|enemy|neutral|faction=NAME] [ai=ORDER] [hp=N] [scale
 |---|---|
 | `huntsman`, `wasp`, `brute` (also `fiend`), `warden` (also `stalker`), `mutant`, `snatcher`, `chimera`, `transformed` (and its bodies `distilled`, `hollowed`, `receiver`), `machine` (also `equipment`) | Every creature kind. The cursed equipment comes up awake. |
 | `hunter` (also `r117`) | R-117's kind: a Chimera that is a recurring hunter. It cannot be finished. When badly hurt it runs, and once out of sight it is gone. Its default order is `hunt`. |
-| `guard`, `soldier`, `engineer`, `sharpshooter`, `heavy`, `medic`, `rusher` | Cleanup men on the guard AI, with the matching squad role. Summoned men on the same side form one squad, so they cover and flank together. Engineers and medics carry handguns. Their default order is `guard`. |
+| `guard`, `soldier`, `engineer`, `sharpshooter`, `heavy`, `medic`, `rusher`, `incinerator`, `riot` | Cleanup men on the guard AI, with the matching squad role. Summoned men on the same side form one squad, so they cover and flank together. Engineers and medics carry handguns. Their default order is `guard`. |
 | `civilian` (also `worker`), `scientist`, `doctor`, `labtech` | Civilians on the civilian AI. They are neutral by default. |
 
 ### Sides
@@ -76,7 +76,7 @@ When a summon meets something hostile, its own AI takes over the fight. The orde
 |---|---|
 | `hp=N` | Health. For a man, it is his track health. |
 | `scale=N` | Size, from 0.25 to 4. It scales the body, hull and reach. |
-| `weapon=rifle`, `handgun` or `none` | A man's weapon. Creatures carry none. |
+| `weapon=rifle`, `handgun`, `flamethrower` or `none` | A man's weapon. Creatures carry none. |
 | `name=X` | The name shown in `list`. |
 
 ### Placement
