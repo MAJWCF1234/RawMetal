@@ -61,6 +61,7 @@ const bool registered=[]{
  engine("decisions","a guard, a creature and a computer player pick what to do next at a placed decision point",+[]{std::ofstream r("decisions-test.txt");return Game::testDecisions(r);});
  engine("operations","the crew rule, power cells, drop-offs and the shift, alone and with two guests",+[]{std::ofstream r("operations-test.txt");return Game::testOperations(r);});
  engine("lifts","LIFT records: their floors, doors, calls and riders, in every look there is",+[]{return Game::testElevators();});
+ engine("glass-looks","every kind and colour of glass in a window wall, a pane and a solid; what is refused; and the leaded sheets meet at their edges",+[]{std::ofstream r("glass-looks-test.txt");return testGlassLooks(r);});
  engine("machinery","walls at an angle, movers, belts, carts on rails, pipes, machines and boxes that keep things; copies in rows; a save in the middle; and a guest at the works",+[]{std::ofstream r("machinery-test.txt");return Game::testMachinery(r);});
  engine("signals","every signal box on a wall, by hand, by noise and by light; what obeys them; a save in the middle; and a guest at the button",+[]{std::ofstream r("signals-test.txt");return Game::testSignals(r);});
  engine("minimap","the drawn plan is what the collision says, and stays put while its neighbours are asked for",MinimapCache::test);

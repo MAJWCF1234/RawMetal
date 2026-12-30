@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 // Shadow stage: screen-space lamp shadows from the scene's planar depth
 // (alpha). Output: r = lamp visibility (1 lit, lower shadowed), gba = the
 // coloured lamp and torch shafts. Jittered on the 4x4 Bayer grid; the compose
@@ -23,7 +24,8 @@ void pickPixel(){
 }
 // Per-pixel lamp grid and cube shadow maps (see scene.frag), for shafts.
 // scatter.rgb is the torch's tone while it is on.
-layout(std430,set=0,binding=1) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[164];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
+#include "glass.glsl"
+layout(std430,set=0,binding=1) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[164];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[262144];GLASS_TABLE} lampGrid;
 layout(set=0,binding=2) uniform sampler2DArrayShadow lampShadows;
 const vec3 ShadowFace[6]=vec3[6](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
 const vec3 ShadowUp[6]=vec3[6](vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(0,0,1),vec3(0,1,0),vec3(0,1,0));
@@ -115,6 +117,8 @@ float shadowTap(int slot,vec3 d,float range){
  return texture(lampShadows,vec4(st,float(slot*6+face),length(d)/range-0.004));
 }
 // A lamp record's final tone (blackbody x tint x gel), packed as half floats.
+layout(constant_id=1) const int GlassPart=0;
+#include "glassthrough.glsl"
 vec3 lampTone(vec4 params){vec2 rg=unpackHalf2x16(floatBitsToUint(params.z)),b=unpackHalf2x16(floatBitsToUint(params.w));return vec3(rg,b.x);}
 // WorldLight::beam (see scene.frag): a ceiling fitting's shaft is a cone.
 float lampBeam(vec4 params,vec3 away){
@@ -162,7 +166,7 @@ vec3 lampShafts(float depth,float jitter){
    float visible=params.y>=0.0?shadowTap(int(params.y),-toLamp,lamp.w):1.0;
    // Mild forward scattering (Henyey-Greenstein, g=0.3) toward the viewer.
    float c=dot(direction,toLamp*inversesqrt(max(d2,1e-4)));float phase=0.75/pow(1.09-0.6*c,1.5);
-   sum+=lampTone(params)*(falloff*visible*phase);
+   if(falloff*visible>0.0)sum+=lampTone(params)*(falloff*visible*phase)*(GlassPart==1&&falloff*visible>0.01?throughGlass(index,world,lamp.xyz,1,true):vec3(1.0));
   }
  }
  return sum*far/float(Steps)*length(ray);

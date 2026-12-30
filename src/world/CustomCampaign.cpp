@@ -1117,8 +1117,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(f.size()!=13&&f.size()!=15)throw std::runtime_error("malformed BREAKABLE record");auto map=mapAt(maps,f);
    Breakable v{number(f,2,"breakable x1"),number(f,3,"breakable y1"),number(f,4,"breakable x2"),number(f,5,"breakable y2"),number(f,6,"breakable bottom"),number(f,7,"breakable top"),integer(f,8,"breakable material"),number(f,9,"breakable health"),boolean(f,10,"breakable holds"),stateField(f[11]),stateField(f[12])};
    if(f.size()==15){v.fixture=integer(f,13,"breakable fixture");v.part=unsigned(integer(f,14,"breakable part"));}
-   // Map format 2: glaze= how the glass looks (clear dirty tinted frosted wired), cracked= star cracks it starts with (0-8).
-   if(const auto* g=findNamedField(namedFields,"glaze")){if(!parseGlazeWord(decode(g->value),v.glaze))throw std::runtime_error("named field glaze="+g->value+": use clear, dirty, tinted, frosted or wired");}
+   // Map format 2: glaze= how the glass looks (clear dirty tinted frosted wired block diamond roundel honeycomb stained), cracked= star cracks it starts with (0-8).
+   if(const auto* g=findNamedField(namedFields,"glaze")){if(!parseGlazeWord(decode(g->value),v.glaze))throw std::runtime_error("named field glaze="+g->value+": use clear, dirty, tinted, frosted, wired, block, diamond, roundel, honeycomb or stained");}
    if(const auto* c=findNamedField(namedFields,"cracked")){int n=-1;try{n=std::stoi(c->value);}catch(...){}if(n<0||n>8||std::to_string(n)!=c->value)throw std::runtime_error("named field cracked="+c->value+": 0 to 8");v.cracks=std::uint8_t(n);}
    if(const auto* g=findNamedField(namedFields,"glass"))v.glass=glassColour(*g);
    map->breakables.push_back(v);

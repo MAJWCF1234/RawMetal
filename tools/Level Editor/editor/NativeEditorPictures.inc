@@ -125,7 +125,7 @@
     box(glazingHeightList, GlazingHeightList, 0);
     box(glazingBaysList, GlazingBaysList, 2);
     box(glazingRowsList, GlazingRowsList, 1);
-    box(glazingPaneList, GlazingPaneList, 8);
+    box(glazingPaneList, GlazingPaneList, paneMix());
     box(glazingLookList, GlazingLookList, 1);
     box(glazingDoorList, GlazingDoorList, 0);
     {

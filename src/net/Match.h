@@ -26,7 +26,7 @@ namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
 constexpr int BenchMark=254;                   // a Death that is nobody's: a late joiner sitting out the shift
-constexpr std::uint16_t ProtocolVersion=19;     // 19: map numbers are two bytes, flooded rooms. 18: flamethrowers, riot guards, growths are props, ropes and cloth and splashes told, and what a body is climbing. 17: ordered objectives and host-granted pickups.
+constexpr std::uint16_t ProtocolVersion=20;     // 20: the Starter Map has coloured glass in it, and v1.10.12 cannot read that. 19: map numbers are two bytes, flooded rooms. 18: flamethrowers, riot guards, growths are props, ropes and cloth and splashes told, and what a body is climbing. 17: ordered objectives and host-granted pickups.
                                                // 16: a door's pane and boards, a shoulder to it, a quiet shot. 15: a prop taken into a pack. 14: a creature from another map says which. 13: extinguishers, and fires that resonance is at. 12: a message brings its voice. 11: dents. 10: broken and burning doors, puddles. 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)
@@ -244,7 +244,7 @@ private:
  std::vector<std::pair<std::uint32_t,int>> m_sentStates,m_sentObjectives,m_sentProps;
  std::vector<std::pair<std::uint32_t,float>> m_clockSent;   // a running clock's id and when it was last sent
  std::vector<std::uint32_t> m_clocks;                       // sorted ids of states that tick every frame
- float m_syncTimer=0,m_fullSyncTimer=0,m_actorTimer=0;std::uint32_t m_lastActorsMs=0;
+ float m_syncTimer=0,m_fullSyncTimer=0,m_actorTimer=0;bool m_statesTold=false;std::uint32_t m_lastActorsMs=0;
  std::vector<ActorTarget> m_actorTargets;
  std::size_t m_coopBytes=0;   // co-op world traffic sent (scripts, state, people)
  // MatchChat.cpp: chat lines and notices (joined, left, kills) and the voice upkeep (mutes, speaking marks,

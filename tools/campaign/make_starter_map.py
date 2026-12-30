@@ -1200,7 +1200,11 @@ def showcase(s, slot, catalogue):
     label(m, 11.5, 7.65, 'STEEL AND CHROME', 'materials 2, 20, 8, 19, 11', 'S', 1.8)
     exhibit(m, (8, 1, 15, 8.5), 'LIGHT / steel, pale steel, copper: specular', 'STEEL AND CHROME', 'metals under a lamp', 11.5, 4)
     # Glass: two panes, one along each axis, with colour behind them.
-    s.struct(m, 16.5, 5.0, 21.5, 5.06, 0, 2.6, 17)
+    # The long one is five colours, and the lamp behind it puts all five on the floor.
+    for i, look in enumerate(('glass=c03020', 'glass=d88a20', 'glaze=stained', 'glass=3c8f4a', 'glass=2f6fb5')):
+        s.rec(m, 'STRUCT', m['index'], 16.5 + i, 5.0, 17.5 + i, 5.06, 0, 2.6, 0, 17, 1, '', '', look)
+    for x in (17.5, 18.5, 19.5, 20.5):
+        s.struct(m, x - .03, 4.97, x + .03, 5.09, .06, 2.6, 2)
     s.struct(m, 19, 1.5, 19.06, 4.6, 0, 2.6, 17)
     for a in ((16.42, 4.97, 16.5, 5.09, 0, 2.68), (21.5, 4.97, 21.58, 5.09, 0, 2.68), (16.42, 4.97, 21.58, 5.09, 2.6, 2.68),
               (16.5, 4.97, 21.5, 5.09, 0, .06), (18.97, 4.6, 19.09, 4.68, 0, 2.68), (18.97, 1.5, 19.09, 4.68, 2.6, 2.68),
@@ -1208,7 +1212,7 @@ def showcase(s, slot, catalogue):
         s.struct(m, *a, 2)
     s.struct(m, 17.2, 2.2, 18.2, 3.2, 0, 1.2, 14)
     s.struct(m, 20, 2.2, 21, 3.2, 0, 1.6, 13)
-    s.rec(m, 'LIGHT', i, 19, 6.6, 3.85, 0, 0, 1.3, 8, 4000)
+    s.rec(m, 'LIGHT', i, 19, 6.6, 3.85, 0, 0, 2.4, 9, 4600, 'casts=1')
     label(m, 19, 7.65, 'GLASS', 'material 17: see through it', 'S', 1.6)
     exhibit(m, (16, 1, 22.5, 8.5), 'LIGHT / glass panes, material 17', 'GLASS', 'two panes', 19, 4)
     # Standing water: clear (murk 0) beside dark (murk 0.85), a lamp over them and a blue one beyond.

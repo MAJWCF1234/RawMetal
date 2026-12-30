@@ -52,6 +52,8 @@ RULES = [
      [EXTRA_CAMPAIGN], False, True),
     (r'^src/game/(Operations|OperationsTest|Signals|SignalsTest|Store|Habits)\.cpp$|^src/world/Goods\.h$',
      ['operations', 'signals', 'ai-director', 'saves', 'pickups', 'inventory'], [], False, False),
+    (r'^src/(world/(Openings|GlassLooksTest)\.cpp|renderer/(LeadedGlass|GlassLight)\.h)$',
+     ['glass-looks', 'glass', 'map-format'], [], False, False),
     (r'^src/(game/Machinery(Test)?\.cpp|world/(Machinery\.(h|cpp)|CustomCampaignMachinery\.inc|PrimitiveKinds\.h))$',
      ['machinery', 'lifts', 'signals', 'map-format', 'props', 'saves'], [], False, False),
     (r'^src/game/Game\.(h|cpp)$',

@@ -84,6 +84,8 @@ void Game::updateDry(float dt){
   for(int i=0;i<int(rooms.size());++i){auto& r=rooms[size_t(i)];if(!r.flood)continue;const float want=state(r.flood)!=0?1.f:0.f;
    // (A loaded game: a room that says how full it is comes back that full. One that does not has had time to settle.)
    const int kept=r.full?std::clamp(state(r.full),0,100):0;const auto [it,fresh]=m_dryFill.try_emplace({level,i},kept?kept*.01f:want);float& now=it->second;
+   // (A guest runs his own pump, and the host's gauge has the last word: a few percent apart is the wire, more is a different room.)
+   if(m_netPropsRemote&&r.full&&!fresh&&std::fabs(kept*.01f-now)>.06f)now=kept*.01f;
    if(!fresh&&now!=want){const float step=r.seconds>0?dt/r.seconds:1.f,before=now;now=want>now?std::min(want,now+step):std::max(want,now-step);
     // The first of it is the loudest.
     if(before==0&&want>0)raiseWaterSplash(level,{(r.x1+r.x2)*.5f,(r.y1+r.y2)*.5f,r.bottom+.05f},{0,0,-1},2.4f,WaterSplashKind::Body);}

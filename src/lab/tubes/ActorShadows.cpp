@@ -14,14 +14,14 @@ namespace retro::lab {
 namespace {
 struct Rig {int shadow=0,body=0,frames=0;};
 std::map<const Scene*,Rig> rigs;
-// Pixels the film darkened: each channel of `with` is ~0.62-0.88 of `without` (a black film of
-// alpha .24 over the floor, read after the display curve), on a floor bright enough to tell.
+// Pixels the film darkened: every channel of `with` down by about the same share of `without`, on a floor bright enough
+// to tell. The film has a soft edge now (ShadowFilm.h), so a little darker counts too, as long as it is all of it.
 void count(const std::uint32_t* with,const std::vector<std::uint32_t>& without,int n,int& shadow,int& body){
  for(int i=0;i<n;++i){const std::uint32_t a=with[i],b=without[size_t(i)];if(a==b)continue;
   float r[3];bool lit=true;for(int c=0;c<3;++c){const float x=float((a>>(c*8))&255u),y=float((b>>(c*8))&255u);if(y<14){lit=false;break;}r[c]=x/y;}
   if(!lit){++body;continue;}
   const float lo=std::min({r[0],r[1],r[2]}),hi=std::max({r[0],r[1],r[2]});
-  if(hi<.93f&&lo>.45f&&hi-lo<.12f)++shadow;else ++body;}}
+  if(hi<.985f&&lo>.35f&&hi-lo<(hi<.93f?.12f:.03f))++shadow;else ++body;}}
 
 const bool tube=add({
  .name="actor-shadows",.summary="creatures and people beside a lamp throw their shadow on the floor: pixels darkened by the shadow film, against the same room without them",

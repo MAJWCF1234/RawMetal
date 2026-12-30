@@ -134,7 +134,7 @@ class LightVisibility {
 public:
  uint64_t volumeKey(const World& world,uint64_t game,unsigned revision){
   const auto definition=world.definitionIdentity().serial;
-  if(!definition||!game||!world.custom()||world.hasLift()||
+  if(!definition||!game||world.hasLift()||
      (!world.outdoors()&&world.waterVolumes().empty()))return 0;
   auto& state=volumes[unsigned(world.level())%volumes.size()];
   bool changed=state.game!=game||state.definition!=definition||

@@ -6,7 +6,7 @@
   // The Glass tool writes a single window into a solid wall the same way (one bay), and a thin
   // pane, centred, into an opening or across open floor, with the wall closed over it.
   HWND glazingBaysList = nullptr, glazingRowsList = nullptr, glazingHeightList = nullptr, glazingLookList = nullptr,
-       glazingPaneList = nullptr, glazingDoorList = nullptr;
+       glazingPaneList = nullptr, glazingDoorList = nullptr, glazingColourList = nullptr;
   struct WallRun {
     bool alongX = true;
     float a0 = 0, a1 = 0;     // the run along the wall
@@ -81,7 +81,49 @@
     w.a0 = lo, w.a1 = hi, w.c0 = across - .1f, w.c1 = across + .1f;
     return w;
   }
-  static constexpr const char *glazingPaneLetters = "cdtfwmxe";
+  // The kinds a pane can be, in the order of the Panes list; the list's last row is a mix of them.
+  struct PaneKind {
+    char letter;
+    const char *word; // what a BREAKABLE's glaze= calls it; empty where only a window wall has it
+    const wchar_t *name, *said;
+  };
+  static const std::vector<PaneKind> &paneKinds() {
+    static const std::vector<PaneKind> all{{'c', "clear", L"Clear", L"clear"}, {'d', "dirty", L"Dirty", L"dirty"}, {'t', "tinted", L"Tinted", L"tinted"}, {'f', "frosted", L"Frosted", L"frosted"},
+                                           {'b', "block", L"Glass block", L"glass block"}, {'l', "diamond", L"Leaded diamonds", L"leaded diamonds"}, {'o', "roundel", L"Leaded roundels", L"leaded roundels"},
+                                           {'h', "honeycomb", L"Leaded honeycomb", L"leaded honeycomb"}, {'s', "stained", L"Church window", L"a church window"},
+                                           {'w', "wired", L"Wired (holds)", L"wired"}, {'m', "", L"Chain-link mesh", L"chain-link mesh"}, {'x', "", L"Pre-cracked", L"pre-cracked"}, {'e', "", L"Empty frame", L"empty"}};
+    return all;
+  }
+  static int paneMix() { return int(paneKinds().size()); }
+  static int paneKindOf(char letter) {
+    for (int i = 0; i < paneMix(); ++i)
+      if (paneKinds()[size_t(i)].letter == letter)
+        return i;
+    return 0;
+  }
+  int panePick() const { return std::clamp(listIndex(glazingPaneList), 0, paneMix()); }
+  static const std::vector<std::pair<std::string, std::wstring>> &glassColours() {
+    static const std::vector<std::pair<std::string, std::wstring>> all{{"c03020", L"Red"}, {"d88a20", L"Amber"}, {"3c8f4a", L"Green"}, {"2f6fb5", L"Blue"}, {"7a4fa0", L"Violet"}, {"6a5236", L"Bottle brown"}, {"202428", L"Smoked"},
+      // The ones with a job: what stops the ultraviolet, what stops the arc, what the tanks are behind, what says keep out.
+      {"e6c22a", L"Laboratory yellow"}, {"1c4a2c", L"Welding green"}, {"3fa39a", L"Tank teal"}, {"e06a1c", L"Hazard orange"}};
+    return all;
+  }
+  // The colour picked in Colour, or nothing for the glass's own.
+  std::string glassColourPick() const {
+    const int k = std::clamp(listIndex(glazingColourList), 0, int(glassColours().size()));
+    return k ? glassColours()[size_t(k) - 1].first : std::string();
+  }
+  // The Glass tool's pane takes the same two lists.
+  std::vector<std::pair<std::string, std::string>> glassPaneNamed() const {
+    std::vector<std::pair<std::string, std::string>> out;
+    if (const int k = panePick(); k && k < paneMix() && *paneKinds()[size_t(k)].word)
+      out.push_back({"glaze", paneKinds()[size_t(k)].word});
+    else if (k < paneMix() && paneKinds()[size_t(k)].letter == 'x')
+      out.push_back({"cracked", "3"});
+    if (const auto c = glassColourPick(); !c.empty())
+      out.push_back({"glass", c});
+    return out;
+  }
   // The tool's choices as GLAZING named fields; `window` is the Glass tool's one-bay window.
   void glazingFields(std::vector<std::string> &f, const WallRun &w, float floorZ, float top, bool window) {
     const float length = w.a1 - w.a0, height = top - floorZ;
@@ -102,16 +144,18 @@
         put("rows", std::to_string(rows));
     }
     put("sill", shortNumber(sill)), put("head", shortNumber(head));
+    const int panes = panePick();
+    if (panes == paneMix() && !window)
+      put("panes", "cdcmcddmcxcd"), put("pane", "c"); // a mix, as a long-shut shopfront has
+    else if (panes && panes < paneMix())
+      put("pane", std::string(1, paneKinds()[size_t(panes)].letter));
+    if (const auto c = glassColourPick(); !c.empty())
+      put("glass", c);
     if (!window) {
       static constexpr const char *looks[] = {"aluminium", "metal", "steel", "wood"};
       int look = std::clamp(listIndex(glazingLookList), 0, 3);
       if (look)
         put("look", looks[look]);
-      int panes = std::clamp(listIndex(glazingPaneList), 0, 8);
-      if (panes == 8)
-        put("panes", "cdcmcddmcxcd"), put("pane", "c"); // a mix, as a long-shut shopfront has
-      else if (panes)
-        put("pane", std::string(1, glazingPaneLetters[panes]));
       int doorPick = std::clamp(listIndex(glazingDoorList), 0, 3);
       if (doorPick) {
         int count = bays > 0 ? bays : std::max(1, int(std::lround(length / 1.2f)));
@@ -168,6 +212,8 @@
       message(lineFor(how, listIndex(glazingHeightList)));
     } else if (id == GlazingPaneList)
       message(L"Every pane breaks on its own. Mesh is chain-link: it stops you, not light or rounds. Wired glass holds together.");
+    else if (id == GlazingColourList)
+      message(L"Colour goes in new glass, and in any bay you click. In a church window it is the colour it has most of.");
     else if (id == GlazingDoorList)
       message(L"A doorway bay is open to the floor, with a pane over it.");
     relayout();
@@ -178,18 +224,30 @@
     row(glazingBaysList, L"Bays");
     row(glazingRowsList, L"Rows");
     row(glazingPaneList, L"Panes");
+    row(glazingColourList, L"Colour");
     row(glazingLookList, L"Frame");
     row(glazingDoorList, L"Doorway");
   }
+  template <class Row> void glassRows(Row &&row) {
+    row(glazingPaneList, L"Kind");
+    row(glazingColourList, L"Colour");
+  }
   std::vector<HWND> glazingControls() const {
-    return {glazingBaysList, glazingRowsList, glazingHeightList, glazingLookList, glazingPaneList, glazingDoorList};
+    return {glazingBaysList, glazingRowsList, glazingHeightList, glazingLookList, glazingPaneList, glazingDoorList, glazingColourList};
   }
   template <class Choices> void makeGlazingControls(Choices &&choices) {
     glazingHeightList = choices(GlazingHeightList, {L"Storefront (0.45 - 2.6 m)", L"Window (0.9 - 2.1 m)", L"Floor to ceiling", L"Clerestory (1.8 - 2.7 m)"}, 0);
     glazingBaysList = choices(GlazingBaysList, {L"Auto (a bay every 1.2 m)", L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8"}, 0);
     glazingRowsList = choices(GlazingRowsList, {L"1 row", L"2 rows", L"3 rows"}, 0);
-    glazingPaneList = choices(GlazingPaneList, {L"Clear", L"Dirty", L"Tinted", L"Frosted", L"Wired (holds)", L"Chain-link mesh", L"Pre-cracked", L"Empty frame",
-                                                L"Mixed: clear, dirty, mesh, cracked"}, 0);
+    glazingPaneList = choices(GlazingPaneList, {});
+    for (const auto &k : paneKinds())
+      SendMessageW(glazingPaneList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(k.name));
+    SendMessageW(glazingPaneList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Mixed: clear, dirty, mesh, cracked"));
+    SendMessageW(glazingPaneList, CB_SETCURSEL, 0, 0);
+    glazingColourList = choices(GlazingColourList, {L"Its own"});
+    for (const auto &c : glassColours())
+      SendMessageW(glazingColourList, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(c.second.c_str()));
+    SendMessageW(glazingColourList, CB_SETCURSEL, 0, 0);
     glazingLookList = choices(GlazingLookList, {L"Aluminium", L"Painted metal", L"Steel", L"Wood"}, 0);
     glazingDoorList = choices(GlazingDoorList, {L"No doorway", L"Doorway in the middle", L"Doorway at the start", L"Doorway at the end"}, 0);
   }
@@ -203,6 +261,7 @@
     bool transom = false;
     std::string panes;
     char pane = 'c';
+    std::vector<std::string> glasses; // glasses=, a colour a pane
     // The pane numbers in bay `bay`, bottom to top.
     std::vector<int> panesIn(int bay) const {
       std::vector<int> out;
@@ -231,6 +290,11 @@
       else if (k == "door_head") doorHead = number(v, 2.1f);
       else if (k == "pane" && !v.empty()) g.pane = v[0];
       else if (k == "panes") g.panes = v;
+      else if (k == "glasses") {
+        std::istringstream in(v);
+        for (std::string one; std::getline(in, one, ',');)
+          g.glasses.push_back(one);
+      }
     }
     g.alongX = x2 - x1 >= y2 - y1;
     g.a0 = g.alongX ? x1 : y1, g.length = std::max(.01f, g.alongX ? x2 - x1 : y2 - y1);
@@ -260,8 +324,8 @@
       }
       if (bottomOnly)
         targets.resize(1);
-      const int pick = std::clamp(listIndex(glazingPaneList), 0, 8);
-      const char letter = pick == 8 ? "cdmx"[size_t(bay) % 4] : glazingPaneLetters[pick];
+      const int pick = panePick();
+      const char letter = pick == paneMix() ? "cdmx"[size_t(bay) % 4] : paneKinds()[size_t(pick)].letter;
       std::string panes = g.panes;
       const int needed = targets.back() + 1;
       while (int(panes.size()) < needed)
@@ -275,6 +339,20 @@
           v = panes, had = true;
       if (!had)
         named.push_back({"panes", panes});
+      // The colour goes in with the glass; a bay done over in "Its own" loses the one it had.
+      const auto dye = glassColourPick();
+      if (!dye.empty() || !g.glasses.empty()) {
+        while (int(g.glasses.size()) < needed)
+          g.glasses.push_back("-");
+        for (int t : targets)
+          g.glasses[size_t(t)] = dye.empty() ? "-" : dye;
+        std::string all;
+        for (const auto &one : g.glasses)
+          all += (all.empty() ? "" : ",") + one;
+        named.erase(std::remove_if(named.begin(), named.end(), [](const auto &n) { return n.first == "glasses"; }), named.end());
+        if (all.find_first_not_of("-,") != std::string::npos)
+          named.push_back({"glasses", all});
+      }
       remember();
       doc.ensureFormat2();
       // ensureFormat2 may have put FORMAT|2 in above the record: find it again.
@@ -286,8 +364,7 @@
       record = int(doc.replaceNamed(at, f, named));
       publish();
       selectRecord(record);
-      static const wchar_t *kinds[] = {L"clear", L"dirty", L"tinted", L"frosted", L"wired", L"chain-link mesh", L"pre-cracked", L"empty"};
-      const wchar_t *kind = kinds[std::string_view(glazingPaneLetters).find(letter)];
+      const wchar_t *kind = paneKinds()[size_t(paneKindOf(letter))].said;
       message(std::wstring(L"Bay ") + std::to_wstring(bay + 1) + (targets.size() == 1 ? L": its pane is " : L": its panes are ") + kind + L" now.");
       return true;
     }

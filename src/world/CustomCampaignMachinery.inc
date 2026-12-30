@@ -6,6 +6,9 @@ void placedParts(AuthoredMapData& map,size_t first,const NamedFields& named){
  if(const auto* g=findNamedField(named,"glass")){const int v=glassColour(*g);bool any=false;
   for(size_t i=first;i<map.structures.size();++i)if(map.structures[i].material==17){map.structures[i].glass=v;any=true;}
   if(!any)throw std::runtime_error("glass= colours glass, and there is none in this (material 17)");}
+ if(const auto* g=findNamedField(named,"glaze")){Glaze v{};if(!parseGlazeWord(decode(g->value),v)||(v!=Glaze::Clear&&v<Glaze::Block))throw std::runtime_error("glaze="+g->value+" on a solid is block, diamond, roundel, honeycomb or stained; the other kinds are a BREAKABLE's");bool any=false;
+  for(size_t i=first;i<map.structures.size();++i)if(map.structures[i].material==17){map.structures[i].glaze=v;any=true;}
+  if(!any)throw std::runtime_error("glaze= is for glass, and there is none in this (material 17)");}
  const auto* a=findNamedField(named,"angle");const auto* m=findNamedField(named,"mover");if(!a&&!m)return;
  AngledPart p;p.first=first;p.count=map.structures.size()-first;
  if(a)p.angle=float(multiplayerValue(*a,-360,360,false))*kPi/180;

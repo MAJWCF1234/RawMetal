@@ -164,7 +164,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   "in","out","reset","reads","rest","level","notches",
   "dims","opens","drive","lit","ripples",
   // Machinery (Machinery.h): at an angle, on a MOVER, copied in rows; and what MOVER, CONVEYOR, TRACK, CHUTE, MACHINE and STORAGE say.
-  "angle","mover","repeat","step","glass","art",
+  "angle","mover","repeat","step","glass","glasses","art",
   "dx","dy","dz","spin","loop","ease","follows","legs","side","via","gives","wants","every","holds","room","open","size",
   "respawn"}; // PICKUP: seconds until it is back (CustomCampaign.cpp)
  return keys;

@@ -4,6 +4,18 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.13 - Mind where your shadow goes (2026-12-30)
+
+You have had a shadow all along. We would like to apologise for some of them.
+
+- Shadows are shadows again. People and creatures used to leave something on the floor that looked more like an X-ray of themselves. Now it is one soft dark shape, and it stays with its owner.
+- People and creatures cast a shadow in sunlight. Cars always did. Nobody can say why it was only the cars.
+- Coloured glass colours the light that comes through it: on the floor, in the haze, and on whoever walks past. Stand in front of the big window in The Works, in the Starter Map, and hold still for a moment.
+- For map makers: glass block, diamonds, roundels, honeycomb and church windows, in any colour, one pane at a time. They are in the Window wall and Glass tools in the Campaign Builder.
+- Rooms with water in them run faster. Water Treatment runs more than half again as fast as it did, and looks the same.
+- Join a crew late and the flooded rooms are as flooded for you as they are for everybody else.
+- Everyone in the crew needs v1.10.13 to play together.
+
 ## v1.10.12 - Please keep your hands inside the cart (2026-12-30)
 
 This one is mostly for people who build things. Everybody else gets to stand on what they built.

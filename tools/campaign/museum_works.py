@@ -110,11 +110,20 @@ def fill(r):
         r.rec('LIGHT', (x1 + x2) / 2 + (.35 if x1 > 12 else -.35), 12.5, 3.35, 2, 0, .8, 4.5, 2100, 0, *[''] * 10, 1, .5, .2, 0, 'mover=works_beacon')
 
     # ---- Walls at angles, coloured glass with a lamp behind it, somebody's own tiles, and ten posts that were typed once.
-    for k, c in enumerate(('c03020', 'd88a20', '3c8f4a', '2f6fb5', '7a4fa0')):
-        x = 10.6 + k * 1.35
-        r.rec('STRUCT', x, 20.6, x + 1.2, 20.66, .3, 2.7, 0, GLASS, 1, '', '', 'glass=' + c, 'angle=22')
+    # The window in the middle is one GLAZING, a pane of every kind there is, and every pane of it breaks. The two beside it are walls.
+    r.rec('GLAZING', 10.2, 20.5, 17.4, 20.7, 0, 3.0, 'cols=6', 'rows=2', 'sill=0.3', 'head=2.7', 'cut=0', 'look=dark-steel', 'panes=bbllssoohhls',
+          'glasses=-,3c8f4a,c03020,-,-,-,d88a20,-,2f6fb5,-,7a4fa0,2f6fb5')
+    r.st(10.2, 20.5, 17.4, 20.7, 0, .24, 201)
+    for x, c, kind in ((8.0, 'd88a20', 'honeycomb'), (17.8, 'c03020', 'roundel')):
+        r.rec('STRUCT', x, 20.6, x + 1.2, 20.66, .3, 2.7, 0, GLASS, 1, '', '', 'glass=' + c, 'glaze=' + kind, 'angle=22')
         r.rec('STRUCT', x, 20.55, x + 1.2, 20.71, 0, .3, 0, 201, 1, '', '', 'angle=22')
-    r.rec('LIGHT', 13.9, 22.3, 1.9, 2, 0, 1.7, 6, 3600)
+    # What comes through is coloured, so the lamps behind stand high enough to put it on the floor on your side.
+    for x in (11.4, 13.8, 16.2):
+        r.rec('LIGHT', x, 22.4, 2.9, 2, 0, 3.6, 9, 4600, *['casts=1'] * (x == 13.8))
+    # A lab partition: four plain panes in the colours a lab has reasons for, and the bench lamp behind them.
+    r.rec('GLAZING', 6.4, 4.9, 10.8, 5.02, 0, 2.7, 'cols=4', 'rows=1', 'sill=0.5', 'head=2.6', 'cut=0', 'look=steel', 'pane=c', 'glasses=d88a20,c03020,3c8f4a,2f6fb5')
+    r.st(6.4, 4.9, 10.8, 5.02, 0, .46, 212)
+    r.rec('LIGHT', 8.6, 6.3, 3.2, 2, 0, 4.4, 8, 5200, 'casts=1')
     r.rec('STRUCT', 2.0, 3.6, 6.4, 3.85, 0, 2.6, 0, OWN, 1, '', '', 'angle=-24')
     r.rec('PRIM', 'column', 19.2, 19.3, 0, .34, .34, 2.6, 0, 212, 1, 'repeat=3x3', 'step=1.3,1.3,0')
 

@@ -249,7 +249,7 @@ The Pointer (creature 10) has no eyes: it goes to light that moves. `lure=1` mak
   - adds the frame as `STRUCT` boxes;
   - adds every glass pane as a `BREAKABLE` after the map's own.
 - Mesh panes are `STRUCT` material 52 (`ChainLinkMaterial`). Like glass, `seeThroughMaterial` lets light, sight and rounds through it; unlike glass, it never breaks.
-- `BREAKABLE` takes `glaze=` (clear dirty tinted frosted wired) and `cracked=` (0-8 star cracks it starts with). Pre-cracks are ordinary pane hits, so the `world` section of the save keeps them with the rest.
+- `BREAKABLE` takes `glaze=` (clear dirty tinted frosted wired block diamond roundel honeycomb stained) and `cracked=` (0-8 star cracks it starts with). Pre-cracks are ordinary pane hits, so the `world` section of the save keeps them with the rest.
 - The lab tube `storefront` (src/lab/tubes/Storefront.cpp) checks:
   - the cut;
   - each pane breaking alone;
@@ -579,6 +579,8 @@ Everything here is FORMAT|2, stands relative to the ground, works for guests, an
 ## Parts at an angle, in rows, in colour
 - `angle=` on a STRUCT or PRIM turns it about its own middle, clockwise on the plan, for walking, bullets, light, navigation and the picture. It and `mover=` go through `World::placements()`: the part is kept square in its own frame and asked there.
 - `repeat=3x4x2` with `step=x,y,z` makes copies at load, 1024 at most a record. Named ones become `NAME_2`, `NAME_3`.
-- `glass=RRGGBB` on a STRUCT or PRIM of material 17, or a glass BREAKABLE. GLAZING does not take it.
+- `glass=RRGGBB` on a STRUCT or PRIM of material 17, a glass BREAKABLE, or a GLAZING (every pane). `glasses=RRGGBB,-,RRGGBB` on a GLAZING gives panes their own, in the order of `panes=`; `-` takes `glass=`.
+- Light through coloured glass is coloured (`src/renderer/GlassLight.h`, `shaders/glassthrough.glsl`): every lamp and the sun, on the map, in the lamp shafts, on bodies, and in the baked bounce. `glaze=stained` throws its picture. A pane shot out stops doing it, and a half-broken one does half. The nearest 128 coloured panes count, 24 to a lamp. Clear, dirty, tinted, frosted and wired glass without `glass=` leave light as it was.
+- `glaze=block|diamond|roundel|honeycomb|stained` on a STRUCT or PRIM of material 17. In `pane=` and `panes=` they are the letters `b l o h s`. In a pane the pattern is fitted a whole number of times; on a solid it repeats every 0.6 m (block 0.8, stained 1). `stained` without `glass=` has five colours of its own. Glass block has 140 health where other panes have 20. The sheets are drawn in `src/renderer/LeadedGlass.h`; the block is a pack's picture.
 - PRIM `bars` (`gap=`) and `mesh` are see-through and stop people, not light.
 - MATERIAL `art=NAME` paints a SIGN_ART on it, `size` metres wide. The base material still says how it shines.

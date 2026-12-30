@@ -304,7 +304,9 @@ bool Match::handleCoopEvent(int slot,unsigned type,wire::Reader& r){
    g.setState(id,v);}
   if(full&&!r.bad){std::sort(named.begin(),named.end());std::vector<StateId> gone;
    for(const auto& s:g.m_states)if(shared(s.id)&&!std::binary_search(named.begin(),named.end(),s.id))gone.push_back(s.id);
-   for(auto id:gone)g.setState(id,0);}
+   for(auto id:gone)g.setState(id,0);
+   // The first of these is somebody walking in: rooms are as full as they say, not filling up from the moment he looked.
+   if(!m_statesTold){m_statesTold=true;g.m_dryFill.clear();}}
   if(flags&2){
    const auto count=r.u32();
    if(r.bad||r.left()<2||count>(r.left()-2)/5)return true;

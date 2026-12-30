@@ -451,7 +451,7 @@ RECORDS = [
         ('WEAR|map|kind|x1|y1|x2|y2|width[|amount[|z1[|z2]]]', 'What the floor remembers: a stroke width metres wide from x1,y1 to x2,y2 (both ends the same: a round patch). kind 0 dust, pale and dull; 1 polish, where feet go every day, which catches the light; 2 oil, dark and slick; 3 decay, damp and moss growing in the finish; 4 cracks; 5 dirt; 6 rust; 7 damp. amount 0 to 1; 0 wipes what is under it. z1 and z2, the heights of the two ends in metres, put it on a wall, a ceiling or a floor upstairs instead: keep it 0.15 m off the face. Dust (0) and moss (3) lie on whatever faces up at that height, and moss climbs walls too. A stroke 0.3 m wide stays 0.3 m tall. Indoors, floors gather dust along their walls and a polish at their doors by themselves: use this for the path people really took and the spot where the machine leaked. Up to 512 a map.'),
         ('BREAKABLE|map|x1|y1|x2|y2|bottom|top|material|health|holds|brokenState|triggerState[|fixture|part]', 'A box that shatters when shot (glass is material 17). brokenState is set when it breaks. '
          'A glass pane is a thin box (2-3 cm through) standing in the middle of a wall or an opening: it breaks a piece at a time where it is hit, and a save keeps its holes. '
-         'holds 1 is laminated glass that webs and sags but stays up. With FORMAT|2, <code>glaze=</code> clear, dirty, tinted, frosted or wired changes how it looks, and <code>cracked=</code> 1-8 starts it with that many star cracks.'),
+         'holds 1 is laminated glass that webs and sags but stays up. With FORMAT|2, <code>glaze=</code> clear, dirty, tinted, frosted, wired, block, diamond, roundel, honeycomb or stained changes how it looks, and <code>cracked=</code> 1-8 starts it with that many star cracks.'),
         ('GLAZING|map|x1|y1|x2|y2|bottom|top', 'A window wall or a storefront: the box of wall it opens (along its longer side; across, the wall\'s thickness), from the floor at bottom to top, the height of the wall it fills. '
          'It cuts the wall there (# tiles and wall STRUCT boxes) from the sill to the head, builds the wall back below the sill and above the head where it cut tiles, and stands a frame in the middle of the wall: '
          'a mullion between bays, a transom between rows, and a pane in every gap. Every glass pane is a BREAKABLE pane of its own, so a round breaks only the pane it hits; the frame is solid. '
@@ -653,7 +653,7 @@ NAMED_FIELDS = [
     ('weapon', 'Weapon', 'rifle handgun flamethrower none', 'ACTOR', 'What a man carries; none disarms him.'),
     ('role', 'Squad role', 'assault engineer sharpshooter heavy medic rusher incinerator', 'ACTOR', 'A guard\'s role in his squad.'),
     ('display', 'Display name', '1 to 40 characters', 'CREATURE, ACTOR', 'The name the game shows for it (the console, what you aim at).'),
-    ('glaze', 'Glass look', 'clear dirty tinted frosted wired', 'BREAKABLE (glass)', 'How the pane looks: dirty is filmed with grime, tinted bronze, frosted milky, wired has a wire mesh cast in it.'),
+    ('glaze', 'Glass look', 'clear dirty tinted frosted wired block diamond roundel honeycomb stained', 'BREAKABLE (glass); STRUCT, PRIM (glass, the last five)', 'How the glass looks: dirty is filmed with grime, tinted bronze, frosted milky, wired has a wire mesh cast in it. block is glass block and takes a beating; diamond, roundel and honeycomb are small panes held in lead; stained is a church window.'),
     ('cracked', 'Starts cracked', '0 to 8', 'BREAKABLE (glass)', 'Star cracks the pane already has when the map loads; it is weaker there.'),
     ('cols', 'Bays', '0 to 48 (0: by spacing)', 'GLAZING', 'How many bays the window wall is split into.'),
     ('spacing', 'Mullion spacing (m)', '0.3 to 8', 'GLAZING', 'Metres between mullions when cols is 0.'),
@@ -665,7 +665,7 @@ NAMED_FIELDS = [
     ('look', 'Look', 'GLAZING: aluminium metal steel dark-steel wood, or a material. LIFT: cage mine freight passenger platform', 'GLAZING, LIFT, STATION, SIGNAL, CHUTE', 'LIFT: cage, mine, freight, passenger, platform, scissor, slab, birdcage, lantern, screw or grown. CHUTE: glass or steel. What a window frame is made of, what kind of lift it is, or the model number a STATION wears (none: you built one there).'),
     ('door', 'Doorway bay', '-1 or a bay from 0', 'GLAZING', 'That bay is a doorway, open to the floor, with a pane over it.'),
     ('door_head', 'Doorway height (m)', '1.5 up to the head', 'GLAZING', 'The top of the doorway.'),
-    ('pane', 'Pane kind', 'c d t f w m e x', 'GLAZING', 'Every pane\'s kind: clear, dirty, tinted, frosted, wired, mesh, empty, pre-cracked.'),
+    ('pane', 'Pane kind', 'c d t f w m e x b l o h s', 'GLAZING', 'Every pane\'s kind: clear, dirty, tinted, frosted, wired, mesh, empty, pre-cracked, glass block, leaded diamonds, roundels, honeycomb, church window.'),
     ('panes', 'Pane kinds', 'a letter a pane', 'GLAZING', 'Each pane\'s own kind, bay by bay along the wall and bottom to top; panes past the end take pane.'),
     ('infill', 'Fill the wall back', '1 or 0', 'GLAZING, BREACH', 'Builds the cut wall tiles back below the sill and above the head (round the hole).'),
     ('cut', 'Cut the wall', '1 or 0', 'GLAZING', '0 stands it in an opening without cutting anything.'),
@@ -794,7 +794,8 @@ NAMED_FIELDS = [
     ('mover', 'Moved by', 'the name of a MOVER', 'STRUCT, PRIM, FIXTURE, LIGHT', 'It goes wherever that goes.'),
     ('repeat', 'Copies', '3x4 or 3x4x2: across, down the plan, up', 'STRUCT, PRIM, FIXTURE, CLUTTER, LIGHT and most things that stand somewhere', 'That many of it, step apart, the first where the record says. A named one gets _2, _3 and so on. 1024 at most.'),
     ('step', 'Each copy further by', 'x,y,z in metres', 'anything with repeat=', 'How far each copy is from the last, each way.'),
-    ('glass', 'Glass colour', 'RRGGBB', 'STRUCT and PRIM of glass (material 17), BREAKABLE', 'Colours the glass: c03020 is red.'),
+    ('glass', 'Glass colour', 'RRGGBB', 'STRUCT and PRIM of glass (material 17), BREAKABLE, GLAZING', 'Colours the glass: c03020 is red. In a window wall it is every pane. Lamps and sun that shine through it come out that colour, on the floor, the walls, the haze and whoever walks past; break the pane and the light is plain again.'),
+    ('glasses', 'Pane colours', 'RRGGBB,-,RRGGBB', 'GLAZING', 'Each pane\'s own colour, in the order of panes=; - takes glass=.'),
     ('art', 'Own picture', 'the name of a SIGN_ART', 'MATERIAL', 'A picture of yours instead of the base material\'s colours; the base still says how it shines and wears. size is how many metres wide one of it is. It travels in the map, so guests see it too.'),
     ('dx', 'Goes right (m)', '-24 to 24', 'MOVER', 'Left, below 0.'),
     ('dy', 'Goes down the plan (m)', '-24 to 24', 'MOVER', 'Up the plan, below 0.'),

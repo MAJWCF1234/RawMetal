@@ -57,7 +57,7 @@
     box(glazingHeightList, GlazingHeightList, 0);
     box(glazingBaysList, GlazingBaysList, 4);
     box(glazingRowsList, GlazingRowsList, 1);
-    box(glazingPaneList, GlazingPaneList, 8);
+    box(glazingPaneList, GlazingPaneList, paneMix());
     box(glazingLookList, GlazingLookList, 1);
     box(glazingDoorList, GlazingDoorList, 1);
     const size_t linesBefore = doc.lines.size();
@@ -128,7 +128,7 @@
     // ---- One bay at a time: a click on bay 0 makes its panes mesh; the bottom pane of bay 1 alone frosted ----
     {
       pick(GlazingTool);
-      box(glazingPaneList, GlazingPaneList, 5); // chain-link mesh
+      box(glazingPaneList, GlazingPaneList, paneKindOf('m')); // chain-link mesh
       const auto panesBefore = named(doc.records("GLAZING", map)[0], "panes");
       const size_t u = history.size();
       mouse(WM_LBUTTONDOWN, 3.5f, 12.5f);
@@ -154,7 +154,41 @@
       require(named(doc.records("GLAZING", map)[0], "panes") == panesBefore, "undo did not take the bays' pane kinds back");
       report << "PASS: a click on a bay gives all its panes the kind picked (" << after << "), Shift+click its bottom pane only (" << after2
              << "); one Undo each; the wall untouched; the engine reads it\n" << std::flush;
-      box(glazingPaneList, GlazingPaneList, 8);
+      box(glazingPaneList, GlazingPaneList, paneMix());
+    }
+    // ---- Leaded and coloured: a bay done over in red diamonds, and back again ----
+    {
+      pick(GlazingTool);
+      const auto before = doc.lines[doc.records("GLAZING", map)[0]];
+      box(glazingPaneList, GlazingPaneList, paneKindOf('l')), box(glazingColourList, GlazingColourList, 1);
+      require(paintGlazingBay(3.5f, 12.5f, false), "a click with leaded diamonds found no storefront");
+      const auto line = doc.lines[doc.records("GLAZING", map)[0]];
+      const auto g = glazingBays(line);
+      for (int t : g.panesIn(0))
+        require(g.panes[size_t(t)] == 'l' && g.glasses[size_t(t)] == "c03020", "bay 0 is not red diamonds: " + line);
+      require(validateDocument(), "the engine refused red diamonds: " + line);
+      box(glazingColourList, GlazingColourList, 0);
+      require(paintGlazingBay(3.5f, 12.5f, false) && doc.lines[doc.records("GLAZING", map)[0]].find("glasses=") == std::string::npos, "a bay done over in its own colour kept the red");
+      SendMessageW(window, WM_COMMAND, Undo, 0);
+      SendMessageW(window, WM_COMMAND, Undo, 0);
+      require(doc.lines[doc.records("GLAZING", map)[0]] == before, "undo did not take the red diamonds back");
+      // Every kind in the list, as a new pane across the gap: the engine reads each one.
+      pick(GlassTool);
+      const int dyes = int(glassColours().size()) + 1;
+      for (int n = 0; n < std::max(paneMix() + 1, dyes); ++n) {
+        const int k = n % (paneMix() + 1);
+        box(glazingPaneList, GlazingPaneList, k), box(glazingColourList, GlazingColourList, n % dyes);
+        drag(15.2f, 12.5f, 17.8f, 12.5f);
+        const auto made = doc.records("BREAKABLE", map);
+        require(made.size() == 1, "the Glass tool made no pane of kind " + std::to_string(k));
+        if (k < paneMix() && *paneKinds()[size_t(k)].word && k)
+          require(named(made[0], "glaze") == paneKinds()[size_t(k)].word, "the pane is not " + std::string(paneKinds()[size_t(k)].word) + ": " + doc.lines[made[0]]);
+        require(n % dyes == 0 || named(made[0], "glass") == glassColours()[size_t(n % dyes) - 1].first, "the pane has no colour: " + doc.lines[made[0]]);
+        require(validateDocument(), "the engine refused a pane: " + doc.lines[made[0]]);
+        SendMessageW(window, WM_COMMAND, Undo, 0);
+      }
+      box(glazingPaneList, GlazingPaneList, 0), box(glazingColourList, GlazingColourList, 0);
+      report << "PASS: a bay takes leaded glass and a colour and gives them back; the Glass tool makes every kind in every colour, and the engine reads them all\n" << std::flush;
     }
     // ---- The Glass tool: a window in the wall, a thin pane in the gap ----
     pick(GlassTool);

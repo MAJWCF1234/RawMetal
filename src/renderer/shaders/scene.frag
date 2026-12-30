@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 layout(set=0,binding=0) uniform sampler2D colorMap;
 layout(set=0,binding=1) uniform sampler2D normalMap;
 layout(set=0,binding=2) uniform sampler2D emissionMap;
@@ -8,7 +9,8 @@ layout(set=1,binding=0) uniform StereoProjection {mat4 clip;vec4 enabled;vec4 fo
 // Per-pixel lamps: a world-space grid lists up to 16 lamps per cell. Lamp i is
 // lamps[2i] = position, range and lamps[2i+1] = intensity, shadow slot, tone.
 // scatter.w is 1 when the shadow stage carries the lamp shafts this frame.
-layout(std430,set=1,binding=2) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[164];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
+#include "glass.glsl"
+layout(std430,set=1,binding=2) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[164];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[262144];GLASS_TABLE} lampGrid;
 layout(set=1,binding=5) uniform sampler3D probeAtlas;
 layout(set=1,binding=6) uniform samplerCubeArray reflectionAtlas;
 // Soft particles: the room's planar depth (the scene target's alpha) once the room is drawn.
@@ -145,6 +147,7 @@ vec3 lampColour(float kelvin,float tint){
 
 // A lamp record's final tone (blackbody x tint x gel, WorldLight::tone), packed
 // on the CPU as half floats: z = red, green and w = blue, 1.
+#include "glassthrough.glsl"
 vec3 lampTone(vec4 params){vec2 rg=unpackHalf2x16(floatBitsToUint(params.z)),b=unpackHalf2x16(floatBitsToUint(params.w));return vec3(rg,b.x);}
 // WorldLight::beam: the share of a lamp's light leaving toward `away` (unit,
 // lamp to receiver), by the beam code packed beside its blue channel.
@@ -332,6 +335,8 @@ vec4 probeReflection(vec3 p,vec3 R,float roughness,out float sky){sky=0.0;int be
 // The shader is built three times (GpuRenderer, WaterPart): 0 for a room with no pool in sight, 1 for one with, 2 for the
 // water. One build for all of them cost a millisecond a frame for looking at a dry wall.
 layout(constant_id=0) const int WaterPart=0;
+// And once more each for a map with coloured glass in it. Merely having that code in here, never run, was a fifth of the frame.
+layout(constant_id=1) const int GlassPart=0;
 #define WaterCount int(lampGrid.water[0].x)
 #define PoolCount (WaterPart==1?WaterCount:0)
 #define WaterRow(i,k) lampGrid.water[4+4*(i)+(k)]
@@ -1199,6 +1204,8 @@ void main(){
     // Same falloff as WorldLight::falloff and the CPU bake.
     float t=1.0-d2/r2,falloff=params.x*3.2*t*t/(1.0+d2*0.12);
     float bounce=params.x*0.2*t*t;
+    // (Asked once, for the light and what the room gives back of it: they are thirty centimetres apart.)
+    vec3 glass=vec3(1.0);
     // The probes hold the fixed lamps' return as it really falls (colour, corners, the far side of
     // a pillar), so they carry most of it; each lamp's flat share stays under them at a fifth, so a
     // big hall the bake sees little of still fills. A switchable lamp (code 16 and up) keeps its whole
@@ -1206,7 +1213,9 @@ void main(){
     if(probed&&unpackHalf2x16(floatBitsToUint(params.w)).y<15.5)bounce*=0.2;
     if(bounce>0.002){
      vec3 q=bouncePoint-lamp.xyz;float texelQ=length(q)*2.0/float(textureSize(lampShadows,0).x);
-     bounceLight+=lampTone(params)*bounce*(params.y>=0.0?lampVisible(int(params.y),q,lamp.w,texelQ*2.0/lamp.w):1.0);
+     float seen=params.y>=0.0?lampVisible(int(params.y),q,lamp.w,texelQ*2.0/lamp.w):1.0;
+     if(GlassPart==1&&(seen>0.0||dot(Ng,toLamp)>0.0))glass=throughGlass(index,worldPos,lamp.xyz,2,false);
+     bounceLight+=lampTone(params)*bounce*seen*glass;
     }
     float distance=sqrt(d2);vec3 L=toLamp/distance;
     // In a probe capture the lamp itself glows on the surface it hangs from, at its real intensity: the
@@ -1226,7 +1235,7 @@ void main(){
     }
     if(shadow<=0.0)continue;
     // Soft terminator: normal maps never cut a lit face to black.
-    vec3 tone=lampTone(params);
+    vec3 tone=lampTone(params)*glass;
     lampLight+=tone*falloff*shadow*(0.04+0.96*max(dot(N,L),0.0))*smoothstep(0.0,0.12,geometric);
     lampSpecularRGB+=tone*falloff*shadow*specularSphere(N,V,toLamp,0.3,specAlpha2,F0)*smoothstep(0.0,0.12,geometric);
    }
@@ -1270,13 +1279,15 @@ void main(){
     float slope=clamp(sqrt(max(1.0-geometric*geometric,0.0))/max(geometric,0.05),0.0,6.0);
     float visible=sunShadow(cascade,worldPos+Ng*texelWorld*(1.5+slope)+L*texelWorld,texelWorld*(1.0+0.5*slope));
     float terminator=smoothstep(0.0,0.1,geometric);
-    sunLight=lampGrid.sunColor.rgb*lampGrid.sun.w*visible*(0.04+0.96*max(dot(N,L),0.0))*terminator;
+    // (A window on the sun. The one everybody thinks of.)
+    vec3 stained=GlassPart==1&&lampGrid.glassHead.y!=0u&&visible>0.0?throughGlass(256,worldPos,worldPos+L*60.0,2,false):vec3(1.0);
+    sunLight=lampGrid.sunColor.rgb*stained*lampGrid.sun.w*visible*(0.04+0.96*max(dot(N,L),0.0))*terminator;
     if(WaterPart==1)for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);float under=top.x-worldPos.z;
      if(under>0.0&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){
       // (In a dry room it has come down through all that and then a window: the colour of the sea, and not much of it.)
       sunLight*=(inDry?0.55*mix(1.0,causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z),min(lampGrid.water[69+2*dryIn].z,1.0)):causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z))*exp(-WaterRow(i,2).rgb*max(under-3.0,0.0)*0.45);break;}}   // and a long way down there is not much of it left
     sunDebug=vec3(visible,max(dot(N,L),0.0),float(cascade)/3.0+0.2);
-    sunSpecular+=lampGrid.sunColor.rgb*lampGrid.sun.w*visible*specularGGX(N,V,L,specAlpha2,F0)*terminator;
+    sunSpecular+=lampGrid.sunColor.rgb*stained*lampGrid.sun.w*visible*specularGGX(N,V,L,specAlpha2,F0)*terminator;
    }
    // Sky ambient: the flat outdoor bake becomes a hemisphere term.
    hemisphere=0.62+0.38*max(N.z,0.0);
@@ -1374,6 +1385,25 @@ void main(){
   vec4 fill=probeIrradiance(worldPos,facing);
   if(fill.w>=0.0){vec3 light=ProbeCeiling*(1.0-exp(-fill.rgb*ProbeGain*FillScale/ProbeCeiling));float luma=dot(light,vec3(0.2126,0.7152,0.0722));
    if(luma>1e-4)result*=mix(vec3(1.0),light/luma,clamp(luma/max(lighting.x*vertexLight,0.02),0.0,1.0));}
+ }
+ // Whoever walks through the coloured light wears it. Their brightness was settled on the CPU, one number a side, so all that
+ // is worked out here is what share of the lamps reached this spot through glass, and what it did to them on the way.
+ if(GlassPart==1&&directLight<0.0&&surface.z<0.5&&surface.w>1.5&&lampGrid.glassHead.x!=0u&&lampGrid.flags.x!=0&&!inHollow){
+  ivec3 cell=ivec3(floor((worldPos-lampGrid.origin.xyz)/lampGrid.origin.w));vec3 worn=vec3(0.0),bare=vec3(0.02);
+  if(lampGrid.size.w>0&&all(greaterThanEqual(cell,ivec3(0)))&&all(lessThan(cell,lampGrid.size.xyz))){
+   int base=((cell.z*lampGrid.size.y+cell.y)*lampGrid.size.x+cell.x)*16;
+   for(int k=0;k<8;++k){uint entry=lampGrid.cells[base+k];if(entry==0u)break;
+    int index=int(entry)-1;vec4 lamp=lampGrid.lamps[index*2],params=lampGrid.lamps[index*2+1];vec3 d=lamp.xyz-worldPos;float d2=dot(d,d),r2=lamp.w*lamp.w;if(d2>=r2||d2<0.01)continue;
+    float t=1.0-d2/r2,power=params.x*3.2*t*t/(1.0+d2*0.12)*lampBeam(params,-d*inversesqrt(d2));if(power<0.01)continue;
+    // Its own body is in the map too: ask from a little way out.
+    if(params.y>=0.0)power*=lampVisible(int(params.y),-d+normalize(d)*0.35,lamp.w,0.02);
+    vec3 glass=power>0.0?throughGlass(index,worldPos,lamp.xyz,2,true):vec3(1.0);bare+=power;worn+=glass*power;}
+  }
+  if(lampGrid.glassHead.y!=0u&&lampGrid.sun.w>0.0){
+   vec3 L=lampGrid.sun.xyz;float away=distance(worldPos,view.eyeYaw.xyz);int cascade=away<7.0?0:away<22.0?1:2;
+   float power=lampGrid.sun.w*sunShadow(cascade,worldPos+L*0.35,lampGrid.cascades[cascade*4].w*2.0);
+   if(power>0.01){bare+=power;worn+=throughGlass(256,worldPos,worldPos+L*60.0,2,false)*power;}}
+  result*=(worn+vec3(0.02))/bare;
  }
 
  // The vertex-lit highlights (two baked lamp directions) carry a metal's F0 for the dielectric's .04.

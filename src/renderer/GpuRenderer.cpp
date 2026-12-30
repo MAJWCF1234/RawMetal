@@ -614,6 +614,9 @@ struct GpuRenderer::Impl {
  std::vector<PendingUpload> pendingUploads;size_t pendingUploadBytes=0;Buffer atlasStaging;std::array<std::uint64_t,4> uploadStats{};
  VkDescriptorSetLayout setLayout=VK_NULL_HANDLE;VkDescriptorPool descriptors=VK_NULL_HANDLE;
  VkPipelineLayout pipelineLayout=VK_NULL_HANDLE;VkRenderPass renderPass=VK_NULL_HANDLE;VkPipeline opaque=VK_NULL_HANDLE,additive=VK_NULL_HANDLE,transparent=VK_NULL_HANDLE,liquid=VK_NULL_HANDLE,water=VK_NULL_HANDLE,depthOnly=VK_NULL_HANDLE,opaqueLaid=VK_NULL_HANDLE,opaquePool=VK_NULL_HANDLE,opaqueLaidPool=VK_NULL_HANDLE;
+ std::array<VkPipeline,5> glassed{};   // opaque, laid, both with a pool, actors: the same five for a map with coloured glass in it
+ bool glassOn()const{return glassTable&&glassTable->head[0];}
+ VkPipeline forGlass(VkPipeline p)const{if(!glassOn())return p;const VkPipeline plain[]={opaque,opaqueLaid,opaquePool,opaqueLaidPool,actorOpaque};for(size_t i=0;i<glassed.size();++i)if(p==plain[i]&&glassed[i])return glassed[i];return p;}
  VkPipeline actorOpaque=VK_NULL_HANDLE,actorAdditive=VK_NULL_HANDLE,actorTransparent=VK_NULL_HANDLE;
  VkSampler wrap=VK_NULL_HANDLE,clamp=VK_NULL_HANDLE,sceneSampler=VK_NULL_HANDLE,pointSampler=VK_NULL_HANDLE;VkFramebuffer framebuffer=VK_NULL_HANDLE;
  Image target,sceneColor,depth,blackEmission;Buffer readback,dynamicUpload;
@@ -629,7 +632,7 @@ struct GpuRenderer::Impl {
  std::array<Image,2> exposureImages{};std::array<VkFramebuffer,2> exposureFrames{};std::array<VkImageLayout,2> exposureLayouts{VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_UNDEFINED};int exposureWrite=0;
  // Post pass (HDR, non-VR): reads scene RGB + planar depth in alpha, writes the
  // final linear image that both readback and the window composite consume.
- struct FullscreenStage{bool lampAccess=false;Image image;VkRenderPass pass=VK_NULL_HANDLE;VkFramebuffer framebuffer=VK_NULL_HANDLE;VkPipeline pipeline=VK_NULL_HANDLE;VkPipelineLayout layout=VK_NULL_HANDLE;
+ struct FullscreenStage{bool lampAccess=false;Image image;VkRenderPass pass=VK_NULL_HANDLE;VkFramebuffer framebuffer=VK_NULL_HANDLE;VkPipeline pipeline=VK_NULL_HANDLE,glassed=VK_NULL_HANDLE;VkPipelineLayout layout=VK_NULL_HANDLE;
   VkDescriptorSetLayout setLayout=VK_NULL_HANDLE;VkDescriptorPool pool=VK_NULL_HANDLE;std::array<VkDescriptorSet,FrameCount> sets{};uint32_t samplers=1;};
  // Occlusion stage: AO + one-bounce light. Compose stage: denoise, haze,
  // volumetric lamps, bloom, grade. Both read scene RGB + planar depth (alpha).
@@ -677,7 +680,7 @@ struct GpuRenderer::Impl {
   }
  }
  void destroyStageTarget(FullscreenStage& stage){if(stage.framebuffer)vkDestroyFramebuffer(device,stage.framebuffer,nullptr);stage.framebuffer=VK_NULL_HANDLE;destroy(stage.image);}
- void destroyStage(FullscreenStage& stage){destroyStageTarget(stage);if(stage.pipeline)vkDestroyPipeline(device,stage.pipeline,nullptr);if(stage.layout)vkDestroyPipelineLayout(device,stage.layout,nullptr);if(stage.setLayout)vkDestroyDescriptorSetLayout(device,stage.setLayout,nullptr);if(stage.pool)vkDestroyDescriptorPool(device,stage.pool,nullptr);if(stage.pass)vkDestroyRenderPass(device,stage.pass,nullptr);}
+ void destroyStage(FullscreenStage& stage){destroyStageTarget(stage);if(stage.pipeline)vkDestroyPipeline(device,stage.pipeline,nullptr);if(stage.glassed)vkDestroyPipeline(device,stage.glassed,nullptr);if(stage.layout)vkDestroyPipelineLayout(device,stage.layout,nullptr);if(stage.setLayout)vkDestroyDescriptorSetLayout(device,stage.setLayout,nullptr);if(stage.pool)vkDestroyDescriptorPool(device,stage.pool,nullptr);if(stage.pass)vkDestroyRenderPass(device,stage.pass,nullptr);}
  struct Material {Image color,normal,emission,relief;VkDescriptorSet set=VK_NULL_HANDLE;bool additive=false,transparent=false,liquid=false,soft=false;bool solid=false;/* no hole in it anywhere: the depth pass may lay it */uint32_t sortKey=0,colorLevels=1;};
  std::unordered_map<uint64_t,Material> materials;
  std::unordered_set<uint64_t> missingMaterials;
@@ -858,7 +861,8 @@ struct GpuRenderer::Impl {
  }
  static constexpr size_t LampBufferBytes=sizeof(LampHeader)+size_t(MaxLamps)*2*16+size_t(MaxLampCells)*LampsPerCell*4;
  // Plant physbones after the lamp grid (scene.vert: lampGrid.plants): wind, then two vec4 a plant.
- static constexpr size_t PlantBytes=size_t(8+8*16384)*4,LampTotalBytes=LampBufferBytes+PlantBytes;
+ static constexpr size_t PlantBytes=size_t(8+8*16384)*4,GlassAt=LampBufferBytes+PlantBytes,LampTotalBytes=GlassAt+sizeof(glasslight::Table);
+ std::unique_ptr<glasslight::Table> glassTable;uint64_t glassKey=0,glassGeneration=0;std::array<uint64_t,FrameCount> glassUploaded{};
  int plantSlot=-1;std::vector<float> plantData;
  std::array<Buffer,FrameCount> lampBuffers{};std::array<uint64_t,FrameCount> lampUploaded{};
  std::vector<uint8_t> lampData;uint64_t lampGeneration=1,lampKey=0;bool pixelLighting=false;
@@ -1086,7 +1090,7 @@ struct GpuRenderer::Impl {
      VkDeviceSize offset=0;vkCmdBindVertexBuffers(cmd,0,1,&part->second.buffer.handle,&offset);int ahead=-1;
      for(auto&cached:part->second.batches){auto*material=findMaterial(cached.material);if(!material||material->transparent!=(round==1))continue;
       if(const int now=companion||cached.front;now!=ahead){ahead=now;viewport.maxDepth=now?ModelsAhead:1.f;vkCmdSetViewport(cmd,0,1,&viewport);}
-      auto pipeline=material->transparent?(material->liquid?liquid:transparent):material->additive?additive:opaque;if(pipeline!=bound){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);bound=pipeline;}
+      auto pipeline=material->transparent?(material->liquid?liquid:transparent):material->additive?additive:forGlass(opaque);if(pipeline!=bound){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);bound=pipeline;}
       vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipelineLayout,0,1,&material->set,0,nullptr);vkCmdDraw(cmd,cached.count,1,cached.start,0);}}
     vkCmdEndRenderPass(cmd);
     // Into the atlas: the face, then each mip from the one above it.
@@ -1281,7 +1285,7 @@ struct GpuRenderer::Impl {
    if(casterPipeline)vkDestroyPipeline(device,casterPipeline,nullptr);if(shadowPipeline)vkDestroyPipeline(device,shadowPipeline,nullptr);if(shadowLayout)vkDestroyPipelineLayout(device,shadowLayout,nullptr);if(shadowPass)vkDestroyRenderPass(device,shadowPass,nullptr);if(shadowSampler)vkDestroySampler(device,shadowSampler,nullptr);
    for(auto&slot:retiredBuffers)for(auto&buffer:slot)destroy(buffer);
    for(auto&entry:materials){destroy(entry.second.color);destroy(entry.second.normal);destroy(entry.second.emission);destroy(entry.second.relief);}
-   if(transparent)vkDestroyPipeline(device,transparent,nullptr);if(liquid)vkDestroyPipeline(device,liquid,nullptr);if(water)vkDestroyPipeline(device,water,nullptr);if(opaque)vkDestroyPipeline(device,opaque,nullptr);if(depthOnly)vkDestroyPipeline(device,depthOnly,nullptr);if(opaqueLaid)vkDestroyPipeline(device,opaqueLaid,nullptr);if(opaquePool)vkDestroyPipeline(device,opaquePool,nullptr);if(opaqueLaidPool)vkDestroyPipeline(device,opaqueLaidPool,nullptr);if(additive)vkDestroyPipeline(device,additive,nullptr);
+   for(auto p:glassed)if(p)vkDestroyPipeline(device,p,nullptr);if(transparent)vkDestroyPipeline(device,transparent,nullptr);if(liquid)vkDestroyPipeline(device,liquid,nullptr);if(water)vkDestroyPipeline(device,water,nullptr);if(opaque)vkDestroyPipeline(device,opaque,nullptr);if(depthOnly)vkDestroyPipeline(device,depthOnly,nullptr);if(opaqueLaid)vkDestroyPipeline(device,opaqueLaid,nullptr);if(opaquePool)vkDestroyPipeline(device,opaquePool,nullptr);if(opaqueLaidPool)vkDestroyPipeline(device,opaqueLaidPool,nullptr);if(additive)vkDestroyPipeline(device,additive,nullptr);
    if(actorTransparent)vkDestroyPipeline(device,actorTransparent,nullptr);if(actorOpaque)vkDestroyPipeline(device,actorOpaque,nullptr);if(actorAdditive)vkDestroyPipeline(device,actorAdditive,nullptr);
    if(compositePipeline)vkDestroyPipeline(device,compositePipeline,nullptr);if(compositePass)vkDestroyRenderPass(device,compositePass,nullptr);if(compositeLayout)vkDestroyPipelineLayout(device,compositeLayout,nullptr);if(compositeSetLayout)vkDestroyDescriptorSetLayout(device,compositeSetLayout,nullptr);if(compositeDescriptors)vkDestroyDescriptorPool(device,compositeDescriptors,nullptr);if(renderPass)vkDestroyRenderPass(device,renderPass,nullptr);if(passOpaque)vkDestroyRenderPass(device,passOpaque,nullptr);if(passBlended)vkDestroyRenderPass(device,passBlended,nullptr);if(pipelineLayout)vkDestroyPipelineLayout(device,pipelineLayout,nullptr);
    if(descriptors)vkDestroyDescriptorPool(device,descriptors,nullptr);if(setLayout)vkDestroyDescriptorSetLayout(device,setLayout,nullptr);
@@ -1713,7 +1717,7 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
   VkShaderModuleCreateInfo shader{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};shader.codeSize=sizeof(vertexShader);shader.pCode=vertexShader;check(vkCreateShaderModule(m->device,&shader,nullptr,&vert),"Create vertex shader");shader.codeSize=sizeof(fragmentShader);shader.pCode=fragmentShader;check(vkCreateShaderModule(m->device,&shader,nullptr,&frag),"Create fragment shader");
   VkPipelineShaderStageCreateInfo stages[2]{};for(auto&s:stages){s.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;s.pName="main";}stages[0].stage=VK_SHADER_STAGE_VERTEX_BIT;stages[0].module=vert;stages[1].stage=VK_SHADER_STAGE_FRAGMENT_BIT;stages[1].module=frag;
   // scene.frag's WaterPart: 0 dry, 1 a pool in sight, 2 the water itself.
-  std::int32_t waterPart=0;const VkSpecializationMapEntry partEntry{0,0,sizeof waterPart};const VkSpecializationInfo partInfo{1,&partEntry,sizeof waterPart,&waterPart};stages[1].pSpecializationInfo=&partInfo;
+  std::int32_t parts[2]{};std::int32_t& waterPart=parts[0];const VkSpecializationMapEntry partEntry[2]{{0,0,4},{1,4,4}};const VkSpecializationInfo partInfo{2,partEntry,sizeof parts,parts};
   VkVertexInputBindingDescription binding{0,sizeof(Vertex),VK_VERTEX_INPUT_RATE_VERTEX};VkVertexInputAttributeDescription attrs[]={{0,0,VK_FORMAT_R32G32B32A32_SFLOAT,0},{1,0,VK_FORMAT_R32G32_SFLOAT,16},{2,0,VK_FORMAT_R32G32B32A32_SFLOAT,24},{3,0,VK_FORMAT_R32G32B32A32_SFLOAT,40},{4,0,VK_FORMAT_R32G32B32A32_SFLOAT,56},{5,0,VK_FORMAT_R32G32B32A32_SFLOAT,72},{6,0,VK_FORMAT_R32G32B32A32_SFLOAT,88}};
   VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};input.vertexBindingDescriptionCount=1;input.pVertexBindingDescriptions=&binding;input.vertexAttributeDescriptionCount=7;input.pVertexAttributeDescriptions=attrs;VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};assembly.topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
   VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};viewport.viewportCount=viewport.scissorCount=1;VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};raster.polygonMode=VK_POLYGON_MODE_FILL;raster.cullMode=VK_CULL_MODE_NONE;raster.frontFace=VK_FRONT_FACE_COUNTER_CLOCKWISE;raster.lineWidth=1;
@@ -1723,11 +1727,12 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
   VkPipelineColorBlendAttachmentState blends[2]{};auto syncBlend=[&]{blends[0]=blend;blends[1]=VkPipelineColorBlendAttachmentState{};blends[1].colorWriteMask=blend.blendEnable?0u:0xfu;};blending.attachmentCount=2;blending.pAttachments=blends;
   VkDynamicState states[]={VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR};VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};dynamic.dynamicStateCount=2;dynamic.pDynamicStates=states;
   VkGraphicsPipelineCreateInfo pipeline{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};pipeline.stageCount=2;pipeline.pStages=stages;pipeline.pVertexInputState=&input;pipeline.pInputAssemblyState=&assembly;pipeline.pViewportState=&viewport;pipeline.pRasterizationState=&raster;pipeline.pMultisampleState=&samples;pipeline.pDepthStencilState=&depthState;pipeline.pColorBlendState=&blending;pipeline.pDynamicState=&dynamic;pipeline.layout=m->pipelineLayout;pipeline.renderPass=m->renderPass;
+  const auto glassToo=[&](size_t which){parts[1]=1;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->glassed[which]),"Create coloured glass pipeline");parts[1]=0;};stages[1].pSpecializationInfo=&partInfo;
   // The depth pass: the same vertex shader (its position is invariant) and no fragment shader at all. Then the solid
   // surfaces are lit against it with depth writes off, or the discard in scene.frag makes the card light first and ask later.
   syncBlend();blends[0].colorWriteMask=blends[1].colorWriteMask=0;pipeline.stageCount=1;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->depthOnly),"Create depth pipeline");pipeline.stageCount=2;
-  syncBlend();depthState.depthWriteEnable=VK_FALSE;depthState.depthCompareOp=VK_COMPARE_OP_LESS_OR_EQUAL;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaqueLaid),"Create laid opaque pipeline");waterPart=1;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaqueLaidPool),"Create laid pool pipeline");waterPart=0;depthState.depthWriteEnable=VK_TRUE;depthState.depthCompareOp=VK_COMPARE_OP_LESS;
-  syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaque),"Create opaque Vulkan pipeline");waterPart=1;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaquePool),"Create pool pipeline");waterPart=0;blend.blendEnable=VK_TRUE;blend.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;blend.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;depthState.depthWriteEnable=VK_FALSE;syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->additive),"Create additive Vulkan pipeline");blend.srcColorBlendFactor=VK_BLEND_FACTOR_SRC_ALPHA;blend.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->transparent),"Create transparent blend pipeline");
+  syncBlend();depthState.depthWriteEnable=VK_FALSE;depthState.depthCompareOp=VK_COMPARE_OP_LESS_OR_EQUAL;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaqueLaid),"Create laid opaque pipeline");glassToo(1);waterPart=1;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaqueLaidPool),"Create laid pool pipeline");glassToo(3);waterPart=0;depthState.depthWriteEnable=VK_TRUE;depthState.depthCompareOp=VK_COMPARE_OP_LESS;
+  syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaque),"Create opaque Vulkan pipeline");glassToo(0);waterPart=1;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->opaquePool),"Create pool pipeline");glassToo(2);waterPart=0;blend.blendEnable=VK_TRUE;blend.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;blend.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;depthState.depthWriteEnable=VK_FALSE;syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->additive),"Create additive Vulkan pipeline");blend.srcColorBlendFactor=VK_BLEND_FACTOR_SRC_ALPHA;blend.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->transparent),"Create transparent blend pipeline");
   // Liquids blend like glass but write depth and the material target, so the
   // post pass reflects off the surface the way it does off a wet floor.
   // Colour blends by a constant; the alpha channel carries the liquid's own
@@ -1744,7 +1749,7 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
    {6,0,VK_FORMAT_R32G32B32A32_SFLOAT,72},{7,0,VK_FORMAT_R32_SFLOAT,88},{8,0,VK_FORMAT_R32_SFLOAT,92}};
   input.vertexAttributeDescriptionCount=9;input.pVertexAttributeDescriptions=actorAttrs;
   blend.blendEnable=VK_FALSE;blend.srcColorBlendFactor=blend.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;depthState.depthWriteEnable=VK_TRUE;
-  syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->actorOpaque),"Create opaque actor pipeline");
+  syncBlend();check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&pipeline,nullptr,&m->actorOpaque),"Create opaque actor pipeline");glassToo(4);
   // Alpha is how far away the pixel is, not how solid. The water above left it set to overwrite, so everybody's shadow at 24% told
   // the reflections it was 24 cm from the eye, and a wet floor lost its shine wherever anybody stood.
   blend.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;blend.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
@@ -1778,6 +1783,8 @@ GpuRenderer::GpuRenderer(void* nativeWindow):m(std::make_unique<Impl>()){
     VkDynamicState ds[]={VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR};VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};dyn.dynamicStateCount=2;dyn.pDynamicStates=ds;
     VkGraphicsPipelineCreateInfo gp{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};gp.stageCount=2;gp.pStages=st;gp.pVertexInputState=&vi;gp.pInputAssemblyState=&ia;gp.pViewportState=&vp;gp.pRasterizationState=&rs;gp.pMultisampleState=&ms;gp.pColorBlendState=&cbs;gp.pDynamicState=&dyn;gp.layout=stage.layout;gp.renderPass=stage.pass;
     check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&gp,nullptr,&stage.pipeline),name);
+    // The lamp shafts take on the colour of the glass, where there is any (GlassPart, as in scene.frag).
+    if(&stage==&m->shadowStage){const std::int32_t on=1;const VkSpecializationMapEntry entry{1,0,4};const VkSpecializationInfo info{1,&entry,4,&on};st[1].pSpecializationInfo=&info;check(vkCreateGraphicsPipelines(m->device,VK_NULL_HANDLE,1,&gp,nullptr,&stage.glassed),name);}
    }catch(...){if(pv)vkDestroyShaderModule(m->device,pv,nullptr);if(pf)vkDestroyShaderModule(m->device,pf,nullptr);throw;}
    vkDestroyShaderModule(m->device,pv,nullptr);vkDestroyShaderModule(m->device,pf,nullptr);
   };
@@ -2352,6 +2359,12 @@ void GpuRenderer::setWater(const std::vector<std::array<float,16>>& basins,float
 void GpuRenderer::setWaves(const std::int16_t* rgba,std::uint64_t serial,int n,float cell,float x,float y){
  auto&w=m->waterRows;w[1]=rgba&&m->wavesReady?1.f:0.f;w[4]=x;w[5]=y;w[6]=cell;w[7]=float(n);
  if(w[1]>0&&serial!=m->waveSerial){m->waveSerial=serial;m->waveTexels.assign(rgba,rgba+size_t(n)*n*4);m->wavesDue=true;}}
+void GpuRenderer::setColouredGlass(const std::vector<glasslight::Pane>& panes){
+ if(panes.empty()&&!m->glassTable)return; // most maps, for their whole lives
+ uint64_t key=1469598103934665603ull^m->lampKey;auto mix=[&](float v){key^=std::bit_cast<uint32_t>(v);key*=1099511628211ull;};
+ for(const auto& p:panes){for(float v:{p.at.x,p.at.y,p.at.z,p.half.x,p.half.y,p.half.z,p.c,p.s,p.left})mix(v);mix(float(int(p.glaze)));mix(float(p.colour));}
+ if(m->glassTable&&key==m->glassKey)return;m->glassKey=key;if(!m->glassTable)m->glassTable=std::make_unique<glasslight::Table>();
+ glasslight::fill(*m->glassTable,panes,m->lamps);++m->glassGeneration;}
 void GpuRenderer::setPlants(const float* data,size_t floats){m->plantData.assign(data,data+std::min(floats,Impl::PlantBytes/4));}
 namespace {
 // Who gives up a slot when there are more maps about than slots. They used to go to whoever was drawn first, which is map
@@ -2641,6 +2654,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
   std::memcpy(static_cast<uint8_t*>(m->lampBuffers[m->frameIndex].mapped)+offsetof(Impl::LampHeader,flags)+2*sizeof(int32_t),&m->skyStyle,sizeof(int32_t));
   std::memcpy(static_cast<uint8_t*>(m->lampBuffers[m->frameIndex].mapped)+offsetof(Impl::LampHeader,flags)+3*sizeof(int32_t),&m->storm,sizeof(int32_t));}
  static_assert(sizeof(Impl::LampHeader)==16*(7+12+4+4+1+1+1+Impl::WaterRows+1+16+144+288),"scene.vert reads lampGrid.plants at this offset");
+ if(m->glassTable&&m->glassUploaded[m->frameIndex]!=m->glassGeneration){std::memcpy(static_cast<uint8_t*>(m->lampBuffers[m->frameIndex].mapped)+Impl::GlassAt,m->glassTable.get(),sizeof(glasslight::Table));m->glassUploaded[m->frameIndex]=m->glassGeneration;}
  if(!m->plantData.empty())std::memcpy(static_cast<uint8_t*>(m->lampBuffers[m->frameIndex].mapped)+Impl::LampBufferBytes,m->plantData.data(),m->plantData.size()*4);
  if(!m->actorLights.empty())std::memcpy(m->actorBuffers[m->frameIndex].mapped,m->actorLights.data(),m->actorLights.size()*sizeof(ActorLighting));
  // Complete atlas initialization before any descriptor is used by a draw.
@@ -2750,7 +2764,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
   VkDescriptorSet material=VK_NULL_HANDLE;
   for(const auto& c:calls){stand(c.front);
    if(currentBuffer!=c.buffer){vkCmdBindVertexBuffers(cmd,0,1,&c.buffer,&offset);currentBuffer=c.buffer;++st[3];}
-   auto pipeline=c.laid&&world&&layDepth?(pools?m->opaqueLaidPool:m->opaqueLaid):pools&&c.pipeline==m->opaque?m->opaquePool:c.pipeline;
+   auto pipeline=c.laid&&world&&layDepth?(pools?m->opaqueLaidPool:m->opaqueLaid):pools&&c.pipeline==m->opaque?m->opaquePool:c.pipeline;if(m->glassOn())pipeline=m->forGlass(pipeline);
    if(pipeline!=previous){vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);previous=pipeline;++st[2];}
    if(material!=c.material){vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,m->pipelineLayout,0,1,&c.material,0,nullptr);material=c.material;++st[1];}
    vkCmdDraw(cmd,c.count,c.copies,c.first,c.step);++st[0];
@@ -2833,7 +2847,7 @@ void GpuRenderer::finish(std::vector<std::uint32_t>&pixels){
    VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};begin.renderPass=stage.pass;begin.framebuffer=framebuffer?framebuffer:stage.framebuffer;begin.renderArea.extent=extent;
    VkViewport stageViewport{0,0,float(extent.width),float(extent.height),0,1};VkRect2D stageScissor{{0,0},extent};
    vkCmdBeginRenderPass(cmd,&begin,VK_SUBPASS_CONTENTS_INLINE);vkCmdSetViewport(cmd,0,1,&stageViewport);vkCmdSetScissor(cmd,0,1,&stageScissor);
-   vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,stage.pipeline);vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,stage.layout,0,1,&stage.sets[m->frameIndex],0,nullptr);
+   vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,stage.glassed&&m->glassOn()?stage.glassed:stage.pipeline);vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,stage.layout,0,1,&stage.sets[m->frameIndex],0,nullptr);
    vkCmdPushConstants(cmd,stage.layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(params),push?push:params);vkCmdDraw(cmd,6,1,0,0);vkCmdEndRenderPass(cmd);
   };
   float screenLight[32];std::copy(std::begin(params),std::end(params),screenLight);screenLight[10]=m->screenLightExtent.width<uint32_t(m->width)?2.f:1.f;

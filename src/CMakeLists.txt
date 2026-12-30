@@ -281,6 +281,7 @@ add_executable(RawMetal WIN32
     world/EntityTraits.cpp
     world/Elevator.cpp
     world/Openings.cpp
+    world/GlassLooksTest.cpp
     world/Decisions.cpp
     world/Gait.cpp
     world/Chases.cpp
@@ -350,7 +351,7 @@ file(MAKE_DIRECTORY "${RAWMETAL_SHADERS}")
 foreach(SHADER scene.vert scene.frag composite.vert composite.frag post.frag occlusion.frag shadow.frag lampshadow.vert lampshadow.frag taa.frag sunshadow.vert sunshadow.frag exposure.frag bloom.frag darkvision.frag)
   add_custom_command(OUTPUT "${RAWMETAL_SHADERS}/${SHADER}.inc"
     COMMAND Vulkan::glslc --target-env=vulkan1.0 -O -mfmt=c "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/${SHADER}" -o "${RAWMETAL_SHADERS}/${SHADER}.inc"
-    DEPENDS "renderer/shaders/${SHADER}" "renderer/shaders/darkvision.glsl" VERBATIM)
+    DEPENDS "renderer/shaders/${SHADER}" "renderer/shaders/darkvision.glsl" "renderer/shaders/glass.glsl" "renderer/shaders/glassthrough.glsl" VERBATIM)
   target_sources(RawMetal PRIVATE "${RAWMETAL_SHADERS}/${SHADER}.inc")
 endforeach()
 add_custom_command(OUTPUT "${RAWMETAL_SHADERS}/actor.vert.inc"

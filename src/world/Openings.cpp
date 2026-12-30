@@ -9,6 +9,7 @@
 #include "World.h"
 #include "ModelIds.h"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <stdexcept>
 
@@ -33,7 +34,8 @@ int lookOf(const std::string& text){
  if(text=="wood"||text=="timber")return 51;
  const int v=integerOf(text,"glazing look");if(v<0||v>60||v==1||v==6||v==9||v==CollisionProxyMaterial)throw std::runtime_error("invalid glazing look: "+text);
  return v;}
-bool paneLetter(char c){return std::string_view("cdtfwmex").find(c)!=std::string_view::npos;}
+int colourOf(const std::string& t){int v=-1;const auto r=std::from_chars(t.data(),t.data()+t.size(),v,16);if(t.size()!=6||r.ec!=std::errc{}||r.ptr!=t.data()+6)throw std::runtime_error("glazing glass is a colour as RRGGBB (c03020): "+t);return v;}
+bool paneLetter(char c){return std::string_view("cdtfwmexblohs").find(c)!=std::string_view::npos;}
 
 struct Box {float x1,y1,x2,y2,z1,z2;};
 bool overlaps(const Structure& s,const Box& h){
@@ -111,16 +113,17 @@ void applyGlazing(AuthoredMapData& m,const Glazing& g){
  // ---- The panes ----
  int index=0;
  auto pane=[&](float a,float b,float z1,float z2){
-  const char kind=index<int(g.panes.size())?g.panes[size_t(index)]:g.pane;++index;
+  const char kind=index<int(g.panes.size())?g.panes[size_t(index)]:g.pane;const int colour=index<int(g.glasses.size())&&g.glasses[size_t(index)]>=0?g.glasses[size_t(index)]:g.glass;++index;
   if(kind=='e'||b-a<.02f||z2-z1<.02f)return;
   if(kind=='m'){m.structures.push_back(structure(box(a,b,.008f,z1,z2),ChainLinkMaterial));return;}
   const Box p=box(a,b,.012f,z1,z2);
   Breakable v{p.x1,p.y1,p.x2,p.y2,p.z1,p.z2,17,g.health,kind=='w'};
-  v.glaze=kind=='d'?Glaze::Dirty:kind=='t'?Glaze::Tinted:kind=='f'?Glaze::Frosted:kind=='w'?Glaze::Wired:Glaze::Clear;
+  v.glaze=kind=='d'?Glaze::Dirty:kind=='t'?Glaze::Tinted:kind=='f'?Glaze::Frosted:kind=='w'?Glaze::Wired:kind=='b'?Glaze::Block:kind=='l'?Glaze::Diamond:kind=='o'?Glaze::Roundel:kind=='h'?Glaze::Honeycomb:kind=='s'?Glaze::Stained:Glaze::Clear;
+  v.glass=colour;
   if(kind=='x')v.cracks=3;
   // A pane too near the map's edge for a breakable stays as unbreakable glass.
   if(v.x1>=.3f&&v.y1>=.3f&&v.x2<=23.7f&&v.y2<=23.7f)m.breakables.push_back(v);
-  else m.structures.push_back(structure(p,17));};
+  else{auto s=structure(p,17);s.glass=colour;if(v.glaze>=Glaze::Block)s.glaze=v.glaze;m.structures.push_back(s);}};
  for(int i=0;i<bays;++i){const float lo=mullion(i).second,hi=mullion(i+1).first;
   if(i==door){if(transom)pane(lo,hi,zb+g.doorHead+fr,zh);continue;}
   for(int r=0;r<g.rows;++r){const float z1=zs+(zh-zs)*float(r)/float(g.rows),z2=zs+(zh-zs)*float(r+1)/float(g.rows);
@@ -241,9 +244,9 @@ void applyBreach(AuthoredMapData& m,const Breach& b){
 }
 
 bool parseGlazeWord(std::string_view word,Glaze& out){
- static constexpr const char* words[]={"clear","dirty","tinted","frosted","wired"};
+ static constexpr const char* words[]={"clear","dirty","tinted","frosted","wired","block","diamond","roundel","honeycomb","stained"};
  for(int i=0;i<int(Glaze::Count);++i)if(word==words[i]){out=Glaze(i);return true;}return false;}
-const char* glazeWord(Glaze glaze){static constexpr const char* words[]={"clear","dirty","tinted","frosted","wired"};return int(glaze)<int(Glaze::Count)?words[int(glaze)]:"clear";}
+const char* glazeWord(Glaze glaze){static constexpr const char* words[]={"clear","dirty","tinted","frosted","wired","block","diamond","roundel","honeycomb","stained"};return int(glaze)<int(Glaze::Count)?words[int(glaze)]:"clear";}
 
 Glazing parseGlazing(const std::vector<std::string>& f,const NamedFields& named){
  if(f.size()!=8)throw std::runtime_error("malformed GLAZING record (GLAZING|map|x1|y1|x2|y2|bottom|top)");
@@ -261,8 +264,10 @@ Glazing parseGlazing(const std::vector<std::string>& f,const NamedFields& named)
   else if(k=="look")g.look=lookOf(v);
   else if(k=="door")g.door=integerOf(v,"glazing door");
   else if(k=="door_head")g.doorHead=numberOf(v,"glazing door_head");
-  else if(k=="pane"){if(v.size()!=1||!paneLetter(v[0]))throw std::runtime_error("glazing pane is one of c d t f w m e x: "+v);g.pane=v[0];}
-  else if(k=="panes"){if(!std::all_of(v.begin(),v.end(),paneLetter))throw std::runtime_error("glazing panes are letters c d t f w m e x: "+v);g.panes=v;}
+  else if(k=="pane"){if(v.size()!=1||!paneLetter(v[0]))throw std::runtime_error("glazing pane is one of c d t f w m e x b l o h s: "+v);g.pane=v[0];}
+  else if(k=="panes"){if(!std::all_of(v.begin(),v.end(),paneLetter))throw std::runtime_error("glazing panes are letters c d t f w m e x b l o h s: "+v);g.panes=v;}
+  else if(k=="glass")g.glass=colourOf(v);
+  else if(k=="glasses"){size_t at=0;while(at<=v.size()){const size_t end=std::min(v.find(',',at),v.size());const auto one=v.substr(at,end-at);g.glasses.push_back(one=="-"||one.empty()?-1:colourOf(one));at=end+1;}if(g.glasses.size()>400)throw std::runtime_error("GLAZING glasses= has more colours than it could have panes");}
   else if(k=="infill")g.infill=flagOf(v,"glazing infill");
   else if(k=="cut")g.cut=flagOf(v,"glazing cut");
   else if(k=="wall"){g.wall=integerOf(v,"glazing wall");if(g.wall<0||g.wall>60)throw std::runtime_error("invalid glazing wall: "+v);}

@@ -136,7 +136,7 @@ void World::removeBreakable(int i){if(i<0||i>=int(breakables().size()))return;if
 // default) for a 0.6 m2 pane, more for a larger one (which breaks a piece at a time first;
 // Game::damagePane). Holds glass never does, unless the design gives it a health of its own.
 float World::breakableLimit(int i)const{const auto&b=breakables()[size_t(i)];if(b.holds)return b.health>0?b.health:1e30f;
- if(b.material==17){const auto f=paneFrame(i);return (b.health>0?b.health:20.f)*std::max(1.f,f.width*f.height/.6f);}return b.health>0?b.health:b.material==22?8.f:35.f;}
+ if(b.material==17){const auto f=paneFrame(i);return (b.health>0?b.health:b.glaze==Glaze::Block?140.f:20.f)*std::max(1.f,f.width*f.height/.6f);}return b.health>0?b.health:b.material==22?8.f:35.f;}
 bool World::damageBreakable(int i,float amount){if(!breakableIntact(i)||!std::isfinite(amount)||amount<=0)return false;const auto&b=breakables()[i];m_breakableAge[i]=0;m_breakableDamage[i]=std::min(b.holds?std::max(180.f,b.health):1000000.f,m_breakableDamage[i]+amount);if(m_breakableDamage[i]>=breakableLimit(i)){removeBreakable(i);return true;}return false;}
 void World::solvePane(int i){auto&p=m_paneGlass.at(size_t(i));const auto&b=breakables()[size_t(i)];p.missing=glass::solve(paneLattice(i),p.hits,b.holds,p.gone);++p.revision;}
 std::vector<std::uint8_t> World::addPaneHit(int i,glass::Hit hit){auto&p=m_paneGlass.at(size_t(i));const auto f=paneFrame(i);auto before=p.gone;

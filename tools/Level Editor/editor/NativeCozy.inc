@@ -157,7 +157,10 @@
       else if (key == "look" && kindName == "CHUTE") words = {{"glass", L"Glass"}, {"steel", L"Steel"}};
       else if (key == "side") words = {{"left", L"Off to its left"}, {"right", L"Off to its right"}};
       else if (key == "start" && kindName == "STORAGE") words = {{"shut", L"Shut"}, {"open", L"Open"}};
-      else if (key == "glass") words = {{"c03020", L"Red"}, {"d88a20", L"Amber"}, {"3c8f4a", L"Green"}, {"2f6fb5", L"Blue"}, {"7a4fa0", L"Violet"}, {"6a5236", L"Bottle brown"}, {"202428", L"Smoked"}};
+      else if (key == "glass") words = glassColours();
+      else if (key == "glaze" && (kindName == "STRUCT" || kindName == "PRIM")) { for (const auto &k : paneKinds()) if (std::string_view("blohs").find(k.letter) != std::string_view::npos) words.push_back({k.word, k.name}); }
+      else if (key == "glaze") { for (const auto &k : paneKinds()) if (*k.word) words.push_back({k.word, k.name}); }
+      else if (key == "pane" && kindName == "GLAZING") for (const auto &k : paneKinds()) words.push_back({std::string(1, k.letter), k.name});
       else if (key == "legs" || key == "ease") words = {{"yes", L"Yes"}, {"no", L"No"}};
       else if (key == "loop") words = {{"yes", L"There and back, always"}, {"no", L"Only when told"}};
       else if (key == "again" && kindName == "MACHINE") words = {{"yes", L"The oldest comes back"}, {"no", L"Then it is empty"}};

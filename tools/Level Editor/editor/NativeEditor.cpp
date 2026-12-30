@@ -878,7 +878,7 @@ enum {
   // The Flooring tool (NativeFlooringMethods.inc).
   FlooringLookList=2620,FlooringSlopeList,FlooringTrimToggle,
   // The Window wall and Glass tools (NativeGlazingTool.inc).
-  GlazingHeightList=790,GlazingBaysList,GlazingRowsList,GlazingPaneList,GlazingLookList,GlazingDoorList,
+  GlazingHeightList=790,GlazingBaysList,GlazingRowsList,GlazingPaneList,GlazingLookList,GlazingDoorList,GlazingColourList,
   // The Breach tool (NativeBreachTool.inc).
   BreachShapeList=800,BreachEdgeList,BreachSizeList,BreachRubbleList,
   // The Growth brush (NativeGrowthTool.inc).
@@ -1128,7 +1128,7 @@ static constexpr Friendly friendlyFields[] = {
     {"STORAGE", "room", L"Is full at (things)"}, {"STORAGE", "count", L"Counts them in"}, {"STORAGE", "full", L"How full it is, in (0 to 100)"}, {"STORAGE", "open", L"On while it is open"},
     {"STRUCT", "angle", L"Turned"}, {"STRUCT", "glass", L"Glass colour"}, {"STRUCT", "repeat", L"Copies"}, {"STRUCT", "step", L"Each copy further by (right,down,up in metres)"}, {"STRUCT", "mover", L"Moved by"},
     {"PRIM", "angle", L"Turned"}, {"PRIM", "gap", L"Between bars (m)"}, {"PRIM", "repeat", L"Copies"}, {"PRIM", "step", L"Each copy further by (right,down,up in metres)"}, {"PRIM", "mover", L"Moved by"},
-    {"BREAKABLE", "glass", L"Glass colour"}, {"FIXTURE", "mover", L"Moved by"}, {"LIGHT", "mover", L"Moved by"},
+    {"BREAKABLE", "glass", L"Glass colour"}, {"GLAZING", "glass", L"Glass colour"}, {"STRUCT", "glaze", L"Kind of glass"}, {"FIXTURE", "mover", L"Moved by"}, {"LIGHT", "mover", L"Moved by"},
     {"PRIM", "kind", L"Shape"},
     {"PRIM", "w", L"Width (m; 0 = usual)"},
     {"PRIM", "d", L"Depth (m; 0 = usual)"},
@@ -1317,7 +1317,8 @@ struct Editor {
     if (f.size() > 2 && f[0] == "PRIM" && (f[2] == "ladder" || f[2] == "catwalk")) offered = {"rails"};
     if (!f.empty() && (f[0] == "STRUCT" || f[0] == "PRIM")) for (const char *key : {"angle", "repeat", "step"}) offered.push_back(key);
     if (f.size() > 2 && f[0] == "PRIM" && f[2] == "bars") offered.insert(offered.begin(), "gap");
-    if ((f.size() > 9 && f[0] == "STRUCT" && f[9] == "17") || (!f.empty() && f[0] == "BREAKABLE")) offered.push_back("glass");
+    if ((f.size() > 9 && f[0] == "STRUCT" && f[9] == "17") || (!f.empty() && f[0] == "BREAKABLE")) offered.push_back("glaze"), offered.push_back("glass");
+    if (!f.empty() && f[0] == "GLAZING") offered.push_back("pane"), offered.push_back("glass");
     if (!f.empty() && f[0] == "MOVER") { const bool spins = std::any_of(rows.begin(), rows.end(), [](const auto &r) { return r.first == "spin"; }); offered = spins ? std::vector<const char *>{"spin", "when", "follows"} : std::vector<const char *>{"dx", "dy", "dz", "turn", "seconds", "loop", "wait", "ease", "when", "follows"}; }
     if (!f.empty() && f[0] == "CONVEYOR") offered = {"speed", "takes", "side", "sets", "legs", "when", "follows"};
     if (f.size() > 8 && f[0] == "TRACK" && f[8] == "powered") offered = {"speed", "when", "sets"};
@@ -4930,6 +4931,14 @@ struct Editor {
       set("material", "17"), set("health", "20");
       set("holds", "0"), set("brokenState", uniqueName("BREAKABLE", 11, "glass_broken_")), set("triggerState", "");
       glassPaneFields(f, ax, ay, bx, by, floorZ); // thin, in the middle of the wall's line (NativeGlazingTool.inc)
+      f.resize(13); // the fixture and part columns are for panes in doors; left blank in front of a key= they read as a bad number
+      for (const auto &[key, value] : glassPaneNamed()) {
+        if (value == "wired")
+          set("holds", "1");
+        else if (value == "block")
+          set("health", "140"); // eight centimetres of it: it takes some persuading
+        doc.ensureFormat2(), f.push_back(key + "=" + value);
+      }
     } else if (k == "GLAZING") {
       auto run = wallRunAt(ax, ay, bx, by);
       glazingBox(f, run, floorZ, creationCeiling());
@@ -6560,6 +6569,8 @@ struct Editor {
       row(hangModeList, L"Hang");
     if (tool == GlazingTool)
       glazingRows(row);
+    if (tool == GlassTool)
+      glassRows(row);
     if (tool == BreachTool)
       breachRows(row);
     if (tool == ClothTool)

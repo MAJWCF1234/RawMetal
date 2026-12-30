@@ -1,4 +1,5 @@
 #include "renderer/LightProbes.h"
+#include "renderer/GlassLight.h"
 #include "world/ModelIds.h"
 #include "world/CustomCampaign.h"
 #include <algorithm>
@@ -110,6 +111,8 @@ ProbeBake bakeLightProbes(const World& w,const ProbeBakeInput& input){
  auto albedo=[&](Point3 n){return n.z>.6f?surfaces.floor:n.z<-.6f?surfaces.ceiling:surfaces.wall;};
  // Light falling on a surface at q facing n: every lamp in reach through its beam (shadowed as the
  // vertex bake shadows it, but never through a wall), the crystals, and the sun outdoors.
+ const auto coloured=glasslight::panes(w); // a red window makes a pink room
+ auto dyed=[&](Point3 tone,Point3 a,Point3 b){return coloured.empty()?tone:times(tone,glasslight::through(coloured,a,b));};
  auto irradiance=[&](Point3 q,Point3 n,std::uint64_t& rays){
   Point3 sum{};const Point3 from=q+n*.03f;
   for(const auto&l:lamps){const Point3 d=l.emitter-q;const float d2=dot3(d,d),range=l.light->range;if(d2>=range*range||d2<1e-4f)continue;
@@ -117,14 +120,14 @@ ProbeBake bakeLightProbes(const World& w,const ProbeBakeInput& input){
    const float f=l.light->falloff(d2)*l.power*l.light->beam(d*(-1.f/distance));if(f<=.002f)continue;
    // A wall between them stops it outright: bounce light never comes through a wall.
    if(l.light->shadows){Point3 hit;++rays;if(w.lightRayHit(from,l.target,hit)<.999f)continue;}
-   sum=sum+l.tone*(f*(.04f+.96f*facing));}
+   sum=sum+dyed(l.tone,from,l.target)*(f*(.04f+.96f*facing));}
   for(const auto&e:input.emitters){const Point3 d=e.position-q;const float d2=dot3(d,d);if(d2>=e.range*e.range||d2<1e-4f)continue;
    const float distance=std::sqrt(d2),facing=dot3(n,d)/distance;if(facing<=0)continue;
    const float f=crystalGlow(e,d2);
    // The crystal's own body stops a ray only at its heart, not at its skin.
    Point3 hit;++rays;const float reach=w.lightRayHit(from,e.position,hit);if(reach<.999f&&(1.f-reach)*distance>e.radius*1.6f)continue;
    sum=sum+e.tone*(f*facing);}
-  if(sun.intensity>0){const float c=dot3(n,sun.direction);if(c>0){Point3 hit;++rays;if(w.lightRayHit(from,from+sun.direction*80.f,hit)>=.999f)sum=sum+sunTone*(sun.intensity*c);}}
+  if(sun.intensity>0){const float c=dot3(n,sun.direction);if(c>0){Point3 hit;++rays;if(w.lightRayHit(from,from+sun.direction*80.f,hit)>=.999f)sum=sum+dyed(sunTone,from,from+sun.direction*80.f)*(sun.intensity*c);}}
   return sum;
  };
  // A surface patch's returned light is computed once per half-metre square of its plane and shared
