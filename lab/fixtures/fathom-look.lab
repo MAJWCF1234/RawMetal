@@ -1,0 +1,6 @@
+# Fathom House (src/lab/tubes/FathomHouse.cpp): the undersea demo map, for pictures.
+world custom "custom maps/Fathom House.rmc"
+map-name The Hall
+camera 12 16 -999 -90 0
+size 1280 720
+frames 12

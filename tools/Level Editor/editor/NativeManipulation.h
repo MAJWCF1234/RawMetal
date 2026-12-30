@@ -6,7 +6,7 @@ inline size_t nativeField(const std::vector<std::string>& names,const std::vecto
   auto i=std::find(names.begin(),names.end(),name);
   return i==names.end()||size_t(i-names.begin())>=fields.size()?size_t(-1):size_t(i-names.begin());
 }
-inline bool nativeLineKind(const std::string& kind) {return kind=="PIPE"||kind=="LEAD"||kind=="DOOR"||kind=="WEAR";}
+inline bool nativeLineKind(const std::string& kind) {return kind=="PIPE"||kind=="LEAD"||kind=="DOOR"||kind=="WEAR"||kind=="TRACK"||kind=="CHUTE";}
 inline size_t nativeModelWidth(const std::vector<std::string>& fields) {
   return nativeLooseModel(fields) ? 8 : 6;
 }
@@ -64,7 +64,7 @@ inline bool resizeNative(std::vector<std::string>& f,const std::vector<std::stri
     f[ax]=nativeNumber(l);f[ay]=nativeNumber(n);f[bx]=nativeNumber(r);f[by]=nativeNumber(b);return true;
   }
   size_t wi=nativeField(names,f,"width"),di=nativeField(names,f,"depth");
-  if(wi==size_t(-1))wi=nativeField(names,f,"w");if(di==size_t(-1))di=nativeField(names,f,"d");
+  if(wi==size_t(-1))wi=nativeField(names,f,"w");if(di==size_t(-1))di=nativeField(names,f,"d");if(f[0]=="CONVEYOR")di=nativeField(names,f,"length");
   if(wi==size_t(-1)||di==size_t(-1))return false;
   float yaw=0;auto angle=nativeField(names,f,"yaw");if(angle!=size_t(-1))yaw=std::stof(f[angle]);else{angle=nativeField(names,f,"facing");if(angle!=size_t(-1))yaw=std::stof(f[angle])*1.57079632679f;}
   float c=std::cos(yaw),s=std::sin(yaw),dx=x-fixed.first,dy=y-fixed.second;

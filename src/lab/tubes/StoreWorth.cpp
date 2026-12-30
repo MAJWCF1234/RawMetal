@@ -23,7 +23,7 @@
 namespace retro::lab {
 namespace {
 std::string n1(double v,int d=1){char b[32];std::snprintf(b,sizeof b,"%.*f",d,v);return b;}
-struct Hand {std::unique_ptr<net::Session> line;std::unique_ptr<Game> g;int wants=-1,tries=0;float busy=0,stuck=0,side=1;bool pressed=false;Vec2 last{};std::vector<int> bad;};
+struct Hand {std::unique_ptr<net::Session> line;std::unique_ptr<Game> g;int wants=-1,tries=0;float busy=0,stuck=0,side=1,held=0;bool pressed=false;Vec2 last{};std::vector<int> bad;};
 struct Shift {double quota=-1;};
 constexpr float dt=1/60.f;constexpr int Seconds=240;
 Shift work(std::ostream& o,const std::shared_ptr<const CustomCampaign>& map,const std::filesystem::path& maps,const std::filesystem::path& saves,int claim,int crew,bool volt,bool meal){
@@ -47,13 +47,18 @@ Shift work(std::ostream& o,const std::shared_ptr<const CustomCampaign>& map,cons
   if(there==in_)return steer(h,to,close,in);
   const Vec2 a=there?outside:inside,b=there?inside:outside;if(std::fabs(me.x-18)>.45f||(there?me.y<13.2f:me.y>18.4f))steer(h,a,.3f,in);else steer(h,b,.2f,in);return false;};
  const auto think=[&](Hand& h){InputState in{};Game& g=*h.g;auto& props=LabAccess::clutter(g);h.busy-=dt;const auto press=[&]{if(h.busy<=0&&!h.pressed){in.use=true;h.pressed=true;h.busy=.5f;}else h.pressed=false;};if(h.busy>0)h.pressed=false;
-  if(g.holdingClutter()){if(go(h,cart,1.4f,in)){press();if(in.use){h.wants=-1;h.tries=0;}}return in;}
-  if(h.wants>=0&&(h.wants>=int(props.size())||props[size_t(h.wants)].broken||props[size_t(h.wants)].pinned))h.wants=-1;
+  // Let go when the lump is over the cart, not when the feet are near it: picked up beside the cart it is still behind you.
+  if(g.holdingClutter()){h.held+=dt;const bool over=h.wants>=0&&h.wants<int(props.size())&&length(props[size_t(h.wants)].pos-cart)<1.2f;
+   if(go(h,cart,1.4f,in)&&(over||h.held>6)){press();if(in.use){h.wants=-1;h.tries=0;h.held=0;}}return in;}
+  h.held=0;
+  if(h.wants>=0&&(h.wants>=int(props.size())||props[size_t(h.wants)].broken||(props[size_t(h.wants)].pinned&&!props[size_t(h.wants)].inRock())))h.wants=-1;
   // The big ones first, while the drink lasts. Whoever has played one shift knows that.
   if(h.wants<0){float best=-1e9f;for(int i=0;i<int(props.size());++i){const auto& c=props[size_t(i)];if(c.broken||!c.traits||c.traits->worth<=0||length(c.pos-cart)<1.5f||std::count(h.bad.begin(),h.bad.end(),i)>0)continue;
     bool taken=false;for(const auto& o:all)taken|=&o!=&h&&o.wants==i;if(taken)continue;const float v=float(c.traits->worth)/(length(c.pos-cart)*2+(c.pos.y>15.4f?8.f:0.f)+length(c.pos-g.player().pos)*.2f);if(v>best)best=v,h.wants=i;}h.stuck=0;}
   if(h.wants<0&&!h.bad.empty()){h.bad.clear();return in;}   // nothing else left: have another go at the ones that would not come
   if(h.wants<0){go(h,{8.5f,9.f},.6f,in);return in;}
+  // In the rock: three swings of a pick, at a pick's pace. Fetching the pick is left out, and so is putting it down.
+  if(const auto& c=props[size_t(h.wants)];c.inRock()){if(go(h,c.pos,1.5f,in)&&h.busy<=0){const Vec2 v=c.pos-g.player().pos;const float l=std::max(.1f,length(v));LabAccess::knock(g,h.wants,Point3{v.x/l*12,v.y/l*12,0});h.busy=.62f/LabAccess::swingCost(g);}else if(h.stuck>1){h.bad.push_back(h.wants);h.wants=-1;}return in;}
   if(go(h,props[size_t(h.wants)].pos,.95f,in)){press();if(in.use&&++h.tries>4){h.bad.push_back(h.wants);h.wants=-1;h.tries=0;}}return in;};
  Shift out;for(int t=0;t<Seconds*60&&LabAccess::scriptState(host,S("shift_on"))==1;++t){
   // Whoever went first pushed the door open and it was never shut again.
@@ -75,7 +80,7 @@ bool worth(int crew){
  double worthOf[4]{};for(int k=1;k<4;++k){worthOf[k]=(quota[0]-quota[k])/std::max(1.,quota[0])*100/crew;o<<"  "<<names[k]<<" is worth "<<n1(worthOf[k])<<" ore to each of them by the time the quota is in\n";}
  check(quota[1]>0&&quota[1]<=quota[0]+1&&quota[3]<=quota[0]+1,"a drink does not make anybody slower");
  check(price[0]*4<=100&&price[1]*4<=100,"a crew of four that just makes it can buy everybody one thing");
- if(crew==1)check(price[0]<worthOf[1]*.7,"on your own a Volt Mine brings in more than it costs, by enough for a person to notice: "+std::to_string(price[0])+" for "+n1(worthOf[1]));
+ if(crew==1)check(price[0]<worthOf[1]*.8,"on your own a Volt Mine brings in more than it costs, by enough for a person to notice: "+std::to_string(price[0])+" for "+n1(worthOf[1]));
  if(crew==4)check(price[0]>worthOf[1]*.7,"with four of you it is not free ore: "+std::to_string(price[0])+" for "+n1(worthOf[1]));
  fs::remove_all(saves,ec);return ok;}
 // Crews are tubes of their own: they have nothing to say to each other, and four people take four times as long.

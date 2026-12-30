@@ -129,7 +129,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
  // Each world's ramps (ShapeRamp, not solid: the slope its step proxies stand for), found once a frame.
  std::vector<std::pair<const World*,std::vector<int>>> ramps;
  auto rampsOf=[&](const World& w)->const std::vector<int>&{for(const auto&[k,v]:ramps)if(k==&w)return v;std::vector<int> found;
-  for(int i=0;i<int(w.structures().size());++i){const auto&st=w.structures()[size_t(i)];if(st.shape==ShapeRamp&&!st.solid)found.push_back(i);}ramps.push_back({&w,found});return ramps.back().second;};
+  for(int i=0;i<int(w.structures().size());++i){const auto&st=w.structures()[size_t(i)];if(st.shape==ShapeRamp&&!st.solid&&!st.placed)found.push_back(i);}ramps.push_back({&w,found});return ramps.back().second;};
  // Internal edges: a ramp's step proxies (solid boxes standing for its slope, each riser up to half a step over it) are
  // not the ramp. A prop meets the true slope; the risers' faces and corners would be edges inside the slope's one face,
  // and a crate slid onto the ramp's foot caught on the first and hopped (45 mm, 0.9 m/s up past the slope's own speed).
@@ -190,10 +190,10 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    const Vec2 k=cq-Vec2{b.x.x,b.x.y};const float x0=b.boundsLo.x+k.x-pad,x1=b.boundsHi.x+k.x+pad,y0=b.boundsLo.y+k.y-pad,y1=b.boundsHi.y+k.y+pad,z0=b.boundsLo.z-pad,z1=b.boundsHi.z+pad;   // in cw's own coordinates
    auto& memo=rp.open[size_t(b.user)];const float doors=doorSignature(cw);
    // What moves by itself (lifts, platforms, crates) can arrive in a region that was empty a moment ago: there it is asked afresh.
-   const bool settled=cw.elevators().empty()&&!cw.hasLift()&&cw.cargoLift().upper<=cw.cargoLift().lower&&cw.pushCrates().empty()&&std::none_of(cw.actorTracks().begin(),cw.actorTracks().end(),[](const auto& t){return t.platform;});
+   const bool settled=cw.elevators().empty()&&!cw.anyPlacedMoves()&&!cw.hasLift()&&cw.cargoLift().upper<=cw.cargoLift().lower&&cw.pushCrates().empty()&&std::none_of(cw.actorTracks().begin(),cw.actorTracks().end(),[](const auto& t){return t.platform;});
    if(settled&&memo.valid&&memo.flat&&memo.world==&cw&&memo.doors==doors&&x0>=memo.x0&&x1<=memo.x1&&y0>=memo.y0&&y1<=memo.y1&&z0>=memo.lo&&z1<=memo.hi)return;
    auto empty=[&](float X0,float Y0,float Z0,float X1,float Y1,float Z1){
-    if(X0<0||Y0<0||X1>=24||Y1>=24)return false;
+    if(X0<0||Y0<0||X1>=24||Y1>=24||cw.placedOver(X0,Y0,Z0,X1,Y1,Z1))return false;
     for(const auto&st:cw.structures())if(st.solid&&st.x2>=X0&&st.x1<=X1&&st.y2>=Y0&&st.y1<=Y1&&st.top>=Z0&&st.bottom<=Z1)return false;
     auto column=[&](float x,float y){return cw.supportBelow(x,y,Z0+.06f,true)<Z0&&cw.fits(x,y,Z0,Z1-Z0,true,true)&&!cw.doorBlocks(x,y,Z0,Z1-Z0);};
     if(!column((X0+X1)*.5f,(Y0+Y1)*.5f))return false;
@@ -282,7 +282,9 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
     if(f.position.x+r<lx0||f.position.x-r>lx1||f.position.y+r<ly0||f.position.y-r>ly1)continue;const float bottom=cw.floorHeight(f.position.x,f.position.y)+f.base,top=bottom+f.height;if(top<lz0||bottom>lz1)continue;
     const float c=std::cos(f.yaw),s=std::sin(f.yaw);const Vec2 ax{c,-s},ay{s,c};for(int i=0;i<4;++i){const Vec2 q=f.position+ax*(i&1?hx:-hx)+ay*(i&2?hy:-hy);corner(q.x,q.y,bottom,top);}}
    for(const auto&st:cw.structures()){if(!st.solid||st.shape==ShapeRamp||rampProxy(cw,st))continue;if(st.x2<lx0||st.x1>lx1||st.y2<ly0||st.y1>ly1||st.top<lz0||st.bottom>lz1)continue;
-    corner(st.x1,st.y1,st.bottom,st.top);corner(st.x2,st.y1,st.bottom,st.top);corner(st.x1,st.y2,st.bottom,st.top);corner(st.x2,st.y2,st.bottom,st.top);}}
+    corner(st.x1,st.y1,st.bottom,st.top);corner(st.x2,st.y1,st.bottom,st.top);corner(st.x1,st.y2,st.bottom,st.top);corner(st.x2,st.y2,st.bottom,st.top);}
+   for(const auto& p:cw.placements()){if(p.x2<lx0||p.x1>lx1||p.y2<ly0||p.y1>ly1||p.top<lz0||p.bottom>lz1)continue;
+    for(const auto& k:p.boxes)if(cw.placedShut(k))for(const Vec2 q:{Vec2{k.x1,k.y1},Vec2{k.x2,k.y1},Vec2{k.x1,k.y2},Vec2{k.x2,k.y2}}){const Vec2 at=p.now.out(q);corner(at.x,at.y,k.bottom+p.now.z,k.top+p.now.z);}}}
   if(hits.empty())return;
   // Group: the floor, the ceiling, the walls by the way they face (eight ways round).
   // (The floor under each part of a compound is its own manifold: a chair on its back rests on its back and its
@@ -308,7 +310,8 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
     n=norm(sum);for(auto&h:group)h.sep*=n.z;}
    Manifold m;m.a=bi;m.b=-1;m.partA=0;m.partB=g;m.normal=neg(n);m.material=Material::mix(b.material,Ground);m.material.restitution=b.material.restitution;m.count=0;
    // A floor gives its own material (Space::prepare mixes it with the prop's): under the points' middle.
-   if(g==0||g>=40||g==30){V3 mid{};for(const auto&h:group)mid=mid+h.p;mid=mid*(1.f/float(group.size()));Vec2 q{mid.x,mid.y};q=q+shift;const World& w=physicalWorld(q);float sep=0;for(const auto&h:group)sep+=h.sep;m.surface.grip(floorGrip(w,q.x,q.y,mid.z-sep/float(group.size())));}
+   if(g==0||g>=40||g==30){V3 mid{};for(const auto&h:group)mid=mid+h.p;mid=mid*(1.f/float(group.size()));Vec2 q{mid.x,mid.y};q=q+shift;const World& w=physicalWorld(q);float sep=0;for(const auto&h:group)sep+=h.sep;m.surface.grip(floorGrip(w,q.x,q.y,mid.z-sep/float(group.size())));
+    if(!w.conveyors().empty()){const Vec2 go=w.beltAt(q.x,q.y,mid.z-sep/float(group.size()));m.surface.velocity={go.x,go.y,0};}}
    for(const auto&h:group){auto&c=m.points[size_t(m.count++)];c=ContactPoint{};c.p=h.p;c.separation=h.sep-worldSlop;c.localA=b.q.unrotate(h.p-b.x);c.localB=h.p;}
    out.push_back(m);}
  };
@@ -522,7 +525,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   for(size_t bi=0;bi<space.bodies.size();++bi){auto&b=space.bodies[bi];if(!b.movable()||b.user<0)continue;const int index=b.user;auto&c=list[size_t(index)];
    c.impactCooldown=std::max(0.f,c.impactCooldown-RigidStep);c.bodyImpactCooldown=std::max(0.f,c.bodyImpactCooldown-RigidStep);c.paneRearm=std::max(0.f,c.paneRearm-RigidStep);c.tipTime=std::max(0.f,c.tipTime-RigidStep);
    Vec2 q=c.pos+shift;const World& w=physicalWorld(q);
-   const float surface=waterLevel(w,q.x,q.y);   // the waves too, or it floats on a sheet of glass
+   const float surface=waterLevel(w,q.x,q.y,c.z);   // the waves too, or it floats on a sheet of glass
    if(surface>-999.f){V3 lo,hi;b.boundsLo={1e30f,1e30f,1e30f};for(int p=0;p<b.shape->count;++p){partBounds(b,p,lo,hi);b.boundsLo.z=std::min(b.boundsLo.z,lo.z);}
     const float bottom=b.boundsLo.z;
     // Through the surface this step, falling: the splash (its base above the water now, under it after).
@@ -662,7 +665,7 @@ if(space.bodies[size_t(ev.a)].user<0||(ev.b>=0&&space.bodies[size_t(ev.b)].user<
  // held, riding, jointed, on springs of its own or on water, which stay awake for their own reasons.
  for(int i=0;i<int(list.size());++i){auto&c=list[size_t(i)];
   if(!inPlay(i)||c.sleeping||c.pinned||i==held||chained(c)||std::any_of(jointPairs.begin(),jointPairs.end(),[&](const auto&pair){return pair.first==i||pair.second==i;})){c.stillFor=0;continue;}
-  {Vec2 q=c.pos+shift;const World&w=physicalWorld(q);if(w.waterSurface(q.x,q.y)>c.z){c.stillFor=0;continue;}}
+  {Vec2 q=c.pos+shift;const World&w=physicalWorld(q);if(w.waterSurface(q.x,q.y,c.z)>c.z){c.stillFor=0;continue;}}
   const Point3 at{c.pos.x,c.pos.y,c.z};const auto turn=propOrientation(c);const std::array<float,4> now{turn.w,turn.x,turn.y,turn.z};
   const Point3 moved=at-c.stillAt;float same=0;for(size_t k=0;k<4;++k)same+=now[k]*c.stillTurn[k];
   if(c.stillFor<=0||moved.x*moved.x+moved.y*moved.y+moved.z*moved.z>.02f*.02f||std::fabs(same)<.9975f){c.stillAt=at;c.stillTurn=now;c.stillFor=RigidStep;continue;}

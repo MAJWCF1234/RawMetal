@@ -54,7 +54,7 @@ void Game::showTitleScreen(){
     m_menuSelection=0;m_menuMessage.clear();m_dragSlider=-1;m_suppressFire=true;refreshSaveSlots();
 }
 
-void Game::restart(){m_fetchers.clear();m_runPockets.clear();m_fetchClock=m_fetchSeen=m_overClock=m_lostClock=m_takenFor=0;m_runDue=false;m_sayNext=m_sayCount=m_storePart=-1;m_sayQuiet=0;m_saidDown=false;m_effectClock={};m_owed.fill(0);m_seatTaken.fill(false);m_wasDrunk=m_winded=false;m_stamina=1;m_staminaRest=0;m_crewOrders.clear();m_crewDrawn.clear();m_mates.clear();m_matesFor=~0u;m_crewClock.fill(0);m_crewDrip.fill(0);m_crewTreat.fill(0);m_cellClock.clear();m_shiftClock=m_huntOver=m_crewGrace=0;m_watch=-1;m_bodyGrab={};m_bodyGrabReport={};m_limpNpcs.clear();m_bodyPosesIn.clear();m_bodyPosesOut.clear();m_skinbots.clear();m_roam={};m_previousSubdue=false;++m_sessionRevision;m_ambientNext.clear();m_ambientLatch.clear();m_acoustics={};m_hitStopRemaining=0;m_bulletImpacts.clear();m_barrelExplosions.clear();m_breakEvents.clear();m_glassBreaks.clear();m_hazmat={};m_hazmatPushCooldown=0;m_hungSuits.clear();m_suitPushCooldown=0;m_cloths.clear();m_clothShelf.clear();m_clothPoses.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;m_inventoryOpen=false;m_equippedWeapon=WeaponId::Shotgun;m_weaponEquipped=true;m_switchTarget=WeaponId::Fists;m_switchRaise=false;m_medkits=0;m_selectedItem=-1;m_itemCells={12,0,2,1,4};m_lastSidearm=WeaponId::Handgun;m_states.clear();m_saveStore={};m_objectives.clear();m_questItems.clear();m_firedEvents.clear();m_scriptEvents.clear();m_friendlyActors.clear();m_summons.clear();m_summonKeys.clear();m_factionOverrides.clear();m_guardShots.clear();m_hazardSoundTimer=0;m_previousFlashlight=false;int start=m_level;for(int level=0;level<chunkCount();++level){loadLevel(level,false,false);storeChunk();if(loadProgressCounter)++*loadProgressCounter;}loadLevel(std::min(start,chunkCount()-1),false);seedScripts();updateStreaming(0);rebuildFriendlyActors();
+void Game::restart(){m_fetchers.clear();m_runPockets.clear();m_fetchClock=m_fetchSeen=m_overClock=m_lostClock=m_takenFor=0;m_runDue=false;m_sayNext=m_sayCount=m_storePart=-1;m_sayQuiet=0;m_saidDown=false;m_pickSwing=m_pickRest=m_jobWait=m_jobClock=0;m_jobSeen=-1;m_jobShift=0;m_effectClock={};m_owed.fill(0);m_seatTaken.fill(false);m_wasDrunk=m_winded=false;m_stamina=1;m_staminaRest=0;m_crewOrders.clear();m_crewDrawn.clear();m_mates.clear();m_matesFor=~0u;m_crewClock.fill(0);m_crewDrip.fill(0);m_crewTreat.fill(0);m_cellClock.clear();m_shiftClock=m_huntOver=m_crewGrace=0;m_watch=-1;m_bodyGrab={};m_bodyGrabReport={};m_limpNpcs.clear();m_bodyPosesIn.clear();m_bodyPosesOut.clear();m_skinbots.clear();m_roam={};m_previousSubdue=false;++m_sessionRevision;m_ambientNext.clear();m_ambientLatch.clear();m_acoustics={};m_hitStopRemaining=0;m_bulletImpacts.clear();m_barrelExplosions.clear();m_breakEvents.clear();m_glassBreaks.clear();m_hazmat={};m_hazmatPushCooldown=0;m_hungSuits.clear();m_suitPushCooldown=0;m_cloths.clear();m_clothShelf.clear();m_clothPoses.clear();m_clothMap=nullptr;m_clothLevel=-1;m_clothPlayerSeen=false;m_inventoryOpen=false;m_equippedWeapon=WeaponId::Shotgun;m_weaponEquipped=true;m_switchTarget=WeaponId::Fists;m_switchRaise=false;m_medkits=0;m_selectedItem=-1;m_itemCells={12,0,2,1,4};m_lastSidearm=WeaponId::Handgun;m_states.clear();m_saveStore={};m_objectives.clear();m_questItems.clear();m_firedEvents.clear();m_scriptEvents.clear();m_friendlyActors.clear();m_summons.clear();m_summonKeys.clear();m_factionOverrides.clear();m_guardShots.clear();m_hazardSoundTimer=0;m_previousFlashlight=false;int start=m_level;for(int level=0;level<chunkCount();++level){loadLevel(level,false,false);storeChunk();if(loadProgressCounter)++*loadProgressCounter;}loadLevel(std::min(start,chunkCount()-1),false);seedScripts();updateStreaming(0);rebuildFriendlyActors();
  // Fresh worlds and restored saves share one zero-time pose initialization.
  // This stamps canonical machinery/NPC state without executing script events
  // or advancing AI work, sounds, healing or finite resource clocks.
@@ -221,7 +221,7 @@ void Game::loadLevel(int level,bool carry,bool reportHealth) {
     // A fresh map: the shotgun's 72 with six in the tube, no 9 mm and no handgun rounds.
     m_player.pools={AmmoPool{},AmmoPool{72,6},AmmoPool{},AmmoPool{}};
     if(carry){m_player.health=health;m_player.pools=pools;}
-    m_player.z = m_world.hasTerrain()?groundHeight(m_player.pos,float(World::TerrainMaxZ+1)):m_world.definition().spawnHeight;
+    m_player.z = startHeight();
     m_player.verticalVelocity = 0.0f;
     m_player.grounded = true;
     m_velocity = {};
@@ -237,7 +237,7 @@ void Game::loadLevel(int level,bool carry,bool reportHealth) {
     m_damageFlash = 0.0f;
     m_elapsed = 0.0f;
     m_casings.clear();m_spread=m_recoilDebt=0;   // spent cases belong to the map they fell in
-    m_waterSplashes.clear();m_waterField.still();m_waterFieldTime=0;m_waterFeet=-1e9f;m_wakeWay=0;m_waterSoundsSeen=0;m_waterNpcDown.clear();m_waterDeaths.clear();
+    m_dryFill.clear();m_waterSplashes.clear();m_waterField.still();m_waterFieldTime=0;m_waterFeet=-1e9f;m_wakeWay=0;m_waterSoundsSeen=0;m_waterNpcDown.clear();m_waterDeaths.clear();
     m_kills = 0;
     m_won = false;
     m_hitFlash=0;m_critFlash=0;
@@ -647,7 +647,7 @@ void Game::updateFrame(const InputState& input, float dt) {
     // Photo mode: the world holds its breath, except a match's, which cannot; there she stands where she was left.
     if(m_photo.on&&!m_cameraFeeding){
      if(escapePressed){closePhoto();return;}updatePhoto(input,dt);
-     if(m_match&&m_matchView.active){InputState idle{};idle.console=input.console;idle.inventory=input.inventory;idle.flashlight=input.flashlight;m_cameraFeeding=true;updateFrame(idle,dt);m_cameraFeeding=false;m_suppressFire=true;}
+     if(m_match&&m_matchView.active){InputState idle{};if(m_photo.hand){idle=input;idle.fire=idle.jump=idle.use=idle.reload=false;idle.vrGrip=idle.vrTrigger={};idle.vrMoveForward=idle.vrMoveRight=0;}idle.console=input.console;idle.inventory=input.inventory;idle.flashlight=input.flashlight;m_cameraFeeding=true;updateFrame(idle,dt);m_cameraFeeding=false;m_suppressFire=true;}
      return;}
     // The map has the camera: everything goes on but her. Jump or use lets it go.
     if(m_shot.on&&!m_cameraFeeding&&!m_paused&&!escapePressed){
@@ -660,7 +660,7 @@ void Game::updateFrame(const InputState& input, float dt) {
       else showTitleScreen();
      }else if(m_paused&&m_menuPage!=MenuPage::Pause){
       if(m_menuPage==MenuPage::Overwrite||m_menuPage==MenuPage::ConfirmLoad){m_menuPage=m_menuPage==MenuPage::Overwrite?MenuPage::Save:MenuPage::Load;m_menuSelection=m_pendingSlot;}
-      else {m_menuSelection=m_menuPage==MenuPage::Save?PauseSave:PauseLoad;m_menuPage=MenuPage::Pause;}
+      else {m_menuSelection=m_menuPage==MenuPage::Save?PauseSave:m_menuPage==MenuPage::Say?PauseMatchCode:PauseLoad;m_menuPage=MenuPage::Pause;}
       m_menuMessage.clear();
      }else {m_paused=!m_paused;m_menuPage=MenuPage::Pause;m_menuSelection=0;m_menuArmed=-1;m_menuMessage.clear();}
      m_dragSlider=-1;m_menuPrevious=input;m_suppressFire=true;return;
@@ -843,7 +843,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         {perf::Scope profile(perf::GuardTasks);for(size_t actor=0;actor<m_friendlyActors.size();++actor)if(m_friendlyActors[actor].track().ai.mode==ActorAiMode::Guard&&actorInFrame(m_friendlyActors[actor].level))finishGuardTask(actor);}
         {perf::Scope profile(perf::Grenades);updateTacticalGrenades(dt);}}
         updateFlames(dt);
-        updateShots(dt);updateEnemies(dt);updateWater(dt,true);updateWaves(dt);
+        updateShots(dt);updateEnemies(dt);updateDry(dt);updateWater(dt,true);updateWaves(dt);
         // AI may walk back into a held prop after the hand sweep; clear that overlap.
         resolveHeldPropBodies();
         {perf::Scope profile(perf::Voices);updateStances(dt);if(!m_netCreaturesRemote)updateNpcVoices(dt);updateAmbience(dt);}
@@ -854,7 +854,7 @@ void Game::updateFrame(const InputState& input, float dt) {
         // numerically last compiled chunk is never an implicit ending.
     }
 
-    updateCrew(std::min(dt,.05f));updateGoods(std::min(dt,.05f));
+    updateCrew(std::min(dt,.05f));updatePick(std::min(dt,.05f));updateGoods(std::min(dt,.05f));
     if(dead()&&heldNpc()>=0)releaseNpc(true);
     m_previousFire = input.fire;
     m_weaponKick = std::max(0.0f, m_weaponKick - dt * 3.0f);
@@ -1144,8 +1144,9 @@ namespace retro {
 // in the map in play and every resident one. One opens only once every other follower on the same state is shut,
 // so an airlock's two hatches on one cycle state are never open together: cycling shuts one, then opens the other.
 void Game::followDoors(){
- auto drive=[&](World& w){const auto& doors=w.doors();
+ auto drive=[&](World& w){auto& doors=w.m_doors;
   for(size_t i=0;i<doors.size();++i){const Door& d=doors[i];if(!d.follow||!d.requireState)continue;
+   if(d.measured){Door& own=doors[i];own.called=signalStrength(state(d.requireState));own.opening=own.called>.02f;continue;}   // as far as it is told, no airlock about it
    const bool want=state(d.requireState)==d.requireValue;
    if(!want){if(d.opening)w.driveDoor(int(i),false);continue;}
    if(d.opening)continue;

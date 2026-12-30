@@ -43,7 +43,7 @@ std::string f2(double v){char b[32];std::snprintf(b,sizeof b,"%.2f",v);return b;
 }
 static const bool registered=add({
  .name="vr-guns",.summary="VR guns in scripted hands: the shotgun two-handed (fore-end snap, fire, pump), a pistol magazine from the belt pouch part way up the well, a shell part way into the loading port; pictures of the VR drawing through the scripted head",
- .fixtures={"vr-guns-shotgun","vr-guns-magazine","vr-guns-shell","vr-guns-mac","vr-guns-macreload","vr-guns-machip"},
+ .fixtures={"vr-guns-shotgun","vr-guns-magazine","vr-guns-shell","vr-guns-mac","vr-guns-macreload","vr-guns-machip","vr-guns-photo"},
  .setup=[](Scene& s){rigs().erase(&s);auto& rig=rigs()[&s];rig.runtime=std::make_unique<VrRuntime>();Game& g=s.g();LabAccess::setGod(g,true);LabAccess::playerCamera(g);
   auto& p=LabAccess::player(g);p.angle=0;p.pitch=0;const std::string scene=s.fixture->value("scene");
   const bool mac=scene=="mac"||scene=="macreload";
@@ -62,6 +62,9 @@ static const bool registered=add({
    if(f>=40){const Point3 wood=gun.at({0,-.012f,-.38f});float back=0;if(f>=72&&f<84)back=.0075f*float(std::min(f-71,12));if(f>=84)back=.0075f*float(std::max(0,12-(f-83)));
     pose.joints[0]=VrRuntime::scriptHand(wood+gun.back*back,muzzle,{0,1,0},true);pose.grip[0]=true;pose.velocity[0]=f>=72&&f<84?gun.back*.45f:f>=84&&f<96?gun.back*-.45f:Point3{};}
    pose.trigger[1]=f==60;}
+  else if(scene=="photo"){   // the frame up in the other hand (VrPhoto.cpp has the rules)
+   pose.headForward=unit(Point3{-.05f,-.05f,-1});pose.joints[1]=gunHand(Head+Point3{.24f,-.5f,-.25f},unit(Point3{0,-.4f,-1}),{0,1,0},false);
+   pose.joints[0]=VrRuntime::scriptHand(Head+Point3{-.06f,-.2f,-.42f},{0,0,-1},{0,1,0},true);if(f==12)LabAccess::openPhoto(g);}
   else if(scene=="magazine"){
    // Muzzle up and the gun canted over to the left so the well faces the eye, as a magazine is put in.
    const Point3 hold=Head+Point3{.01f,-.32f,-.26f},muzzle=unit(Point3{-.2f,.75f,-1}),top=spin(Point3{0,1,0},muzzle,1.05f);pose.headForward=unit(Point3{0,-.75f,-1});
@@ -122,6 +125,7 @@ static const bool registered=add({
   if(scene=="machip"&&f==25)rig.v["hip"]=r.avatar(g).hip;
   if(scene=="shell"){if(f==50)rig.v["took"]=view.held==2;if(f==80){rig.v["seat"]=view.seat;rig.v["held"]=view.held;}if(f==s.frames-1)rig.v["loaded"]=g.player().pool(WeaponId::Shotgun).loaded;}},
  .capture=[](Scene& s,const Frame&){const std::string scene=s.fixture->value("scene");const int f=s.frame;
+  if(scene=="photo"&&f==30&&s.renderer){s.renderer->renderVrScripted(s.g());s.shoot("vr-photo-frame");}
   const bool take=(scene=="shotgun"&&(f==55||f==83))||((scene=="magazine"||scene=="shell"||scene=="macreload")&&f==80)||(scene=="mac"&&(f==45||f==62))||(scene=="macreload"&&f==112);
   if(take&&s.renderer){const std::string label=scene+(scene=="shotgun"?(f==55?"-two-hands":"-pumped"):scene=="mac"?(f==45?"-hand":"-burst"):scene=="macreload"&&f==112?"-knob":"-mid");s.renderer->renderVrScripted(s.g());s.shoot("vr-eye-"+label);
    // An onlooker a metre off her gun side and ahead, at chest height, looking back at her hands.

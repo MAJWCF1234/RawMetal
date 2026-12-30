@@ -314,7 +314,7 @@ const ParticleMemory::Path& flight(ParticleMemory& memory,const World& w,std::ui
  if(auto found=memory.paths.find(key);found!=memory.paths.end())return found->second;
  if(memory.paths.size()>60000)memory.paths.clear();
  ParticleMemory::Path path;path.from[0]=p0;path.velocity[0]=v0;path.start[0]=0;path.arcs=1;
- auto blocked=[&](Point3 q){if(!Particles::open(w,q))return true;const float water=w.waterSurface(q.x,q.y);return water>-100&&q.z<water;};
+ auto blocked=[&](Point3 q){if(!Particles::open(w,q))return true;const float water=w.waterSurface(q.x,q.y,q.z);return water>-100&&q.z<water;};
  float t=0;int arc=0;
  while(arc<3){const Point3 from=path.from[size_t(arc)],v=path.velocity[size_t(arc)];const float begin=path.start[size_t(arc)];
   float hit=-1;float last=0;constexpr float Step=.04f;

@@ -115,10 +115,12 @@ struct EntityTraits {
  // Operations (Operations.cpp). group: what a CLUTTER prop counts as (ore, cells). worth: what it pays at a drop-off.
  // charge: seconds of power in it, which makes it a cell.
  StateId group=0;int worth=0;float charge=0;
+ // dig: it is in the rock, and this is how much hitting gets it out (a fist does 1). No hand will. digs: a pick, and what a swing of it does (ShiftWork.cpp).
+ int dig=0,digs=0;
  bool looks()const{return tinted||emissive>0||texture>=0;}
  bool physical()const{return mass>0||health>=0||density>0||friction>=0||restitution>=0||volume>=0||breakable>=0||floats>=0||frozen>=0||soft>=0||anchored>=0||material>=0||impact>=0||burns>=0||conducts>=0||alight>=0;}
  bool body()const{return faction>=0||order>=0||aiMode>=0||weapon>=0||role>=0||hp>0||!display.empty()||!parts.empty()||model>=0||eyeshine!=-1||throws>=0||armor>=0||bends>=0||battered>0||talk||orders||wrecked||!keeps.empty()||scrapped;}
- bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty()||group||worth||charge>0||attached>=0;}
+ bool any()const{return looks()||physical()||body()||scale!=1||solid>=0||!properties.empty()||!name.empty()||!part.empty()||group||worth||charge>0||attached>=0||dig>0||digs>0;}
 };
 using EntityTraitsRef=std::shared_ptr<const EntityTraits>;
 // The known keys of `fields` for a record of `tag`. Throws std::runtime_error

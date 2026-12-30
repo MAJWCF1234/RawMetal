@@ -157,6 +157,8 @@
   }
 
   // ---- The page ----
+  // The page in three parts. In one it ran off the bottom of the window, and what had run off could not be reached at all.
+  int mpPart = 0;
   template <class Choices> void makeMultiplayerControls(Choices &&choices) {
     spawnTeamList = choices(SpawnTeamList, {L"Anyone", L"Team 1", L"Team 2", L"Team 3", L"Team 4"});
     mpMapList = choices(MpMapList, {});
@@ -165,13 +167,14 @@
     mpTimeList = choices(MpTimeList, {});
     for (auto [id, text] : {std::pair{int(MultiplayerTab), L"Multiplayer"}, std::pair{int(MpDeathmatch), L"Deathmatch: on"},
                             std::pair{int(MpCoop), L"Co-op: on"}, std::pair{int(MpFriendlyFire), L"Friendly fire: off"},
-                            std::pair{int(MpPlaceSpawns), L"Place spawns"}})
+                            std::pair{int(MpPlaceSpawns), L"Place spawns"}, std::pair{int(MpPartMatch), L"Match"},
+                            std::pair{int(MpPartCrew), L"Crew"}, std::pair{int(MpPartJobs), L"Jobs"}})
       button(text, id);
   }
   std::vector<HWND> multiplayerControls() const {
     std::vector<HWND> out{mpMapList, mpPlayersList, mpFragList, mpTimeList};
     if (window)
-      for (int id : {MpDeathmatch, MpCoop, MpFriendlyFire, MpPlaceSpawns})
+      for (int id : {MpDeathmatch, MpCoop, MpFriendlyFire, MpPlaceSpawns, MpPartMatch, MpPartCrew, MpPartJobs})
         out.push_back(GetDlgItem(window, id));
     return out;
   }
@@ -256,14 +259,26 @@
     y += 26;
     caption(x, y, width, L"How this campaign plays with others.");
     y += 26;
+    const int third = (width - 12) / 3;
+    for (int i = 0; i < 3; ++i) placeControl(GetDlgItem(window, MpPartMatch + i), x + i * (third + 6), y, i == 2 ? width - 2 * (third + 6) : third, 32, TRUE);
+    y += 44;
+    std::vector<HWND> here{GetDlgItem(window, MpPartMatch), GetDlgItem(window, MpPartCrew), GetDlgItem(window, MpPartJobs)};
+    auto put = [&](HWND h, int x0, int y0, int w0, int h0) { placeControl(h, x0, y0, w0, h0, TRUE), here.push_back(h); };
+    auto row = [&](HWND list, const wchar_t *text) {
+      caption(x, y + 5, 96, text);
+      put(list, x + 100, y, width - 100, 300);
+      y += 34;
+    };
+    auto typed = [&](HWND box, const wchar_t *text) {
+      caption(x, y + 5, 96, text);
+      put(box, x + 100, y, width - 100, 26);
+      y += 34;
+    };
+    if (mpPart == 0) {
     placeControl(GetDlgItem(window, MpDeathmatch), x, y, (width - 6) / 2, 32, TRUE);
     placeControl(GetDlgItem(window, MpCoop), x + (width + 6) / 2, y, width - (width + 6) / 2, 32, TRUE);
     y += 40;
-    auto row = [&](HWND list, const wchar_t *text) {
-      caption(x, y + 5, 96, text);
-      placeControl(list, x + 100, y, width - 100, 300, TRUE);
-      y += 34;
-    };
+    for (int id : {MpDeathmatch, MpCoop, MpFriendlyFire, MpPlaceSpawns}) here.push_back(GetDlgItem(window, id));
     row(mpMapList, L"Map");
     row(mpPlayersList, L"Players");
     row(mpFragList, L"Win at");
@@ -274,22 +289,34 @@
     y += 36;
     caption(x, y, width, L"Co-op players' shots hurt each other.");
     y += 28;
-    caption(x, y, width, L"⚒  Crew and shift");
-    y += 24;
+    }
+    if (mpPart == 1) {
     row(mpDownedList, L"When hurt");
     row(mpBleedList, L"Bleeds for");
     row(mpTireList, L"Can run");
     row(shiftLengthList, L"A shift is");
     row(shiftQuotaList, L"Quota");
-    row(shiftWarningList, L"Game over after");
-    row(shiftChaseList, L"The last hunt lasts");
+    row(shiftWarningList, L"Fired after");
+    row(shiftChaseList, L"Last hunt");
     row(shiftSayList, L"Supervisor");
     row(shiftWhenList, L"Says it when");
     if (sayAboutItem()) row(shiftItemList, L"Which one");
-    caption(x, y + 5, 96, L"Words");
-    placeControl(shiftWordsBox, x + 100, y, width - 100, 26, TRUE);
-    y += 34;
+    typed(shiftWordsBox, L"Words");
     row(shiftVoiceList, L"Heard as");
+    }
+    if (mpPart == 2) {
+    caption(x, y, width, L"Things the supervisor asks for in a shift.");
+    y += 26;
+    row(jobCountList, L"Extra jobs");
+    row(jobList, L"The job");
+    typed(jobGoalBox, L"On screen");
+    typed(jobWordsBox, L"Asks for it");
+    row(jobVoiceList, L"Heard as");
+    row(jobDoneList, L"Done when");
+    row(jobPaysList, L"Pays");
+    row(jobTimeList, L"Waits for");
+    }
+    if (mpPart == 0) {
     const int dm = deathmatchMapIndex();
     caption(x, y, width, std::to_wstring(spawnCount(dm)) + L" spawns on that map, " + std::to_wstring(spawnCount()) + L" in all.");
     y += 24;
@@ -310,12 +337,12 @@
     }
     placeControl(GetDlgItem(window, MpPlaceSpawns), x, y, width, 32, TRUE);
     y += 40;
-    for (HWND h : multiplayerControls())
-      if (h)
-        ShowWindow(h, SW_SHOW);
-    for (HWND h : shiftControls())
-      if (h)
-        ShowWindow(h, h == shiftItemList && !sayAboutItem() ? SW_HIDE : SW_SHOW);
+    }
+    auto show = [&](const std::vector<HWND> &all) {
+      for (HWND h : all)
+        if (h) ShowWindow(h, std::find(here.begin(), here.end(), h) != here.end() ? SW_SHOW : SW_HIDE);
+    };
+    show(multiplayerControls()), show(shiftControls());
     (void)c;
   }
   void multiplayerCommand(int id, int notification) {
@@ -326,6 +353,12 @@
       syncMultiplayerPage();
       relayout();
       message(L"Multiplayer: which modes, the deathmatch map, players and limits. The Spawn tool places where players start.");
+      return;
+    }
+    if (id >= MpPartMatch && id <= MpPartJobs) {
+      mpPart = id - MpPartMatch;
+      relayout();
+      message(mpPart == 0 ? L"Match: who plays, how it is won, and where they start." : mpPart == 1 ? L"Crew: what happens to people who get hurt, how long a shift is, and what the supervisor says." : L"Jobs: what the supervisor asks for on top of the quota, and what he pays.");
       return;
     }
     if (id == MpDeathmatch || id == MpCoop || id == MpFriendlyFire) {
@@ -342,6 +375,8 @@
       SendMessageW(window, WM_COMMAND, ToolBase + SpawnTool, 0);
       return;
     }
+    if (jobCommand(id, notification))
+      return;
     if (sayCommand(id, notification))
       return;
     if (notification != CBN_SELCHANGE)

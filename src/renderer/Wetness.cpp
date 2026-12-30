@@ -213,10 +213,13 @@ WeatherMasks bakeWeather(const World& w,float originZ,float span){
    out.floor[i]=byte(on[0][i]*(.72f+.28f*std::max(edge,door)))|(byte(on[1][i]*(.62f+.38f*edge))<<8)|(byte(on[2][i])<<16)|(byte(on[3][i])<<24);}
   out.flags|=1;}
  if(raised){
-  const float step=span/float(L-1);std::array<std::vector<float>,6> on;
-  auto channel=[](int kind){return kind==WearMark::Polish?4:kind==WearMark::Oil?5:kind-WearMark::Crack;};
-  for(const auto& s:marks){if(!s.raised())continue;const int c=channel(s.kind);if(c<0||c>5)continue;auto& to=on[size_t(c)];if(to.empty()){if(s.amount<=0)continue;to.assign(size_t(N*N*L),0.f);}
-   const float r=s.width*.5f,dx=s.x2-s.x1,dy=s.y2-s.y1,dz=s.z2-s.z1,l2=dx*dx+dy*dy+dz*dz,tall=std::min(1.f,r/(step*.8f));
+  float low=1e9f,high=-1e9f;for(const auto& s:marks)if(s.raised()){const float r=s.width*.5f;low=std::min(low,std::min(s.z1,s.z2)-(s.kind==WearMark::Damp?r/.15f:s.kind==WearMark::Rust?std::max(r/.45f,r+2.f):s.kind==WearMark::Oil?r/.45f:r));high=std::max(high,std::max(s.z1,s.z2)+r);}
+  // Damp and rust run to the floor under them: leave them somewhere to run.
+  originZ=std::floor(std::clamp(low-.3f,originZ,originZ+span-1));span=std::max(1.f,std::ceil(std::clamp(high+.3f,originZ+1,originZ+1+span))-originZ);out.low=originZ;out.high=originZ+span;
+  const float step=span/float(L-1);std::array<std::vector<float>,8> on;
+  auto channel=[](int kind){return kind==WearMark::Polish?4:kind==WearMark::Oil?5:kind==WearMark::Dust?6:kind==WearMark::Decay?7:kind-WearMark::Crack;};
+  for(const auto& s:marks){if(!s.raised())continue;const int c=channel(s.kind);if(c<0||c>7)continue;auto& to=on[size_t(c)];if(to.empty()){if(s.amount<=0)continue;to.assign(size_t(N*N*L),0.f);}
+   const float r=s.width*.5f,dx=s.x2-s.x1,dy=s.y2-s.y1,dz=s.z2-s.z1,l2=dx*dx+dy*dy+dz*dz,tall=c>5?std::min(2.5f,r/(step*.8f)):std::min(1.f,r/(step*.8f));   // dust lies; it does not hang in the air a metre up
    const bool runs=s.amount>0&&(s.kind==WearMark::Rust||s.kind==WearMark::Damp||s.kind==WearMark::Oil);
    const int x0=std::max(0,int((std::min(s.x1,s.x2)-r)/T)),x1=std::min(N-1,int((std::max(s.x1,s.x2)+r)/T)),y0=std::max(0,int((std::min(s.y1,s.y2)-r)/T)),y1=std::min(N-1,int((std::max(s.y1,s.y2)+r)/T));
    for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const float px=(x+.5f)*T,py=(y+.5f)*T,foot=w.floorHeight(px,py);int seen=-1;
@@ -236,12 +239,18 @@ WeatherMasks bakeWeather(const World& w,float originZ,float span){
     for(int y=std::max(0,int((f.position.y-half)/T));y<=std::min(N-1,int((f.position.y+half)/T));++y)for(int x=std::max(0,int((f.position.x-half)/T));x<=std::min(N-1,int((f.position.x+half)/T));++x)
      for(int k=0;k<L;++k){const float under=low-(originZ+k*step);if(under<-step||under>drop)continue;auto& v=to[size_t((k*N+y)*N+x)];v=std::max(v,std::min(1.f,s.amount*1.15f)*smooth(1.15f*(1.f-std::max(0.f,under)/std::max(.1f,drop))));}}
   }
-  const bool more=!on[4].empty()||!on[5].empty(),any=more||!on[0].empty()||!on[1].empty()||!on[2].empty()||!on[3].empty();
+  const bool more=!on[4].empty()||!on[5].empty()||!on[6].empty()||!on[7].empty(),any=more||!on[0].empty()||!on[1].empty()||!on[2].empty()||!on[3].empty();
   if(any){const size_t bank=size_t(N*N*L);out.walls.assign(bank*(more?2:1),0u);
-   for(int c=0;c<6;++c)if(!on[size_t(c)].empty())for(size_t i=0;i<bank;++i)out.walls[(c>3?bank:0)+i]|=byte(on[size_t(c)][i])<<(c%4*8);
+   for(int c=0;c<8;++c)if(!on[size_t(c)].empty())for(size_t i=0;i<bank;++i)out.walls[(c>3?bank:0)+i]|=byte(on[size_t(c)][i])<<(c%4*8);
    out.flags|=more?6:2;}}
  return out;
 }
+void WeatherMasks::refit(float lo,float hi){
+ if(walls.empty()||(lo==low&&hi==high)){low=lo;high=hi;return;}
+ constexpr size_t Bank=size_t(WetnessMask::Size)*WetnessMask::Size;constexpr int L=WeatherLevels;std::vector<std::uint32_t> out(walls.size(),0u);
+ for(size_t bank=0;bank<walls.size()/(Bank*L);++bank)for(int k=0;k<L;++k){const float z=lo+(hi-lo)*float(k)/(L-1),at=(z-low)/(high-low)*(L-1);if(at<-.5f||at>L-.5f)continue;
+  const size_t from=(bank*L+size_t(std::clamp(int(at+.5f),0,L-1)))*Bank,to=(bank*L+size_t(k))*Bank;std::copy_n(walls.begin()+std::ptrdiff_t(from),Bank,out.begin()+std::ptrdiff_t(to));}
+ walls=std::move(out);low=lo;high=hi;}
 double& livePaintTime(){static double v=-1;return v;}
 double livePaintClock(){if(livePaintTime()>=0)return livePaintTime();return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 bool growToward(std::vector<std::uint32_t>& shown,const std::vector<std::uint32_t>& target,float dt){

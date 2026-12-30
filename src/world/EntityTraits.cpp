@@ -134,17 +134,19 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // The AI and Entity Manager (the Builder): the AI a SCRIPT_EVENT is a rule of, and the rule a wait step belongs to.
   "graph","step","learns",
   // A MAP's own sun, what its sky brings and how much grade it takes, and what a TERMINAL says using it does (CustomCampaign.cpp).
-  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","music","grade","prompt","desk","info",
+  "sun_turn","sun_height","sun_strength","sun_colour","clouds","wildlife","land","music","grade","prompt","desk","info",
   // How far the player's eyes take over in the dark, on a MAP or in one DARK box; and what a CREATURE's throw back at a torch.
   "dark_vision","eyeshine","throws",
   // Bent metal: a CLUTTER prop's and a DOOR's.
-  "bends","battered",
+  "bends","battered","height",
   // On its hook until taken or knocked off it: CLUTTER, a FIXTURE that should be, a CLOTH's ends.
   "attached",
   // WATER: how it looks (CustomCampaign.cpp).
   "clarity","colour","waves","foam","current","heading",
   // ZONE: is there anything to breathe in it.
   "air","airwhen",
+  // Kept dry in the middle of a WATER, what lets the water in, and how long it takes to come up (seconds).
+  "dry","flood","floodtime","full",
   // A film camera the player is shown (SHOT).
   "when","zoom","zoomto","bars",
   // LIFT (Elevator.cpp).
@@ -154,9 +156,16 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // Operations (Operations.cpp): a prop's group, worth and charge; what a STATION takes, sets and needs; the SHIFT and the crew rule.
   "group","worth","charge","sets","takes","seconds","radius","begins","again","character","counts","quota","warnings","lost","called",
   // The company store (Store.cpp): what a shelf sells and asks, what an item does, and where running wears you out.
+  "dig","digs","jobs","does","count","pays","goal",
   "sells","price","credit","item","verb","numb","mends","quiet","boards","stamina","climb",
   // DECISION and CHOICE (Decisions.cpp).
   "who","chance","only",
+  // Signals (Signals.cpp): a SIGNAL's own, and what obeys one: a LIGHT, a DOOR, a JOINT's motor, a LEAD. And the sea's light in a dry ZONE.
+  "in","out","reset","reads","rest","level","notches",
+  "dims","opens","drive","lit","ripples",
+  // Machinery (Machinery.h): at an angle, on a MOVER, copied in rows; and what MOVER, CONVEYOR, TRACK, CHUTE, MACHINE and STORAGE say.
+  "angle","mover","repeat","step","glass","art",
+  "dx","dy","dz","spin","loop","ease","follows","legs","side","via","gives","wants","every","holds","room","open","size",
   "respawn"}; // PICKUP: seconds until it is back (CustomCampaign.cpp)
  return keys;
 }
@@ -212,6 +221,8 @@ EntityTraits parseEntityTraits(std::string_view tag,const NamedFields& fields){
   else if(k=="group"&&tag=="CLUTTER"){const auto v=decodeValue(f.value);if(!validEntityName(v))bad(f,"a group is a letter, then letters, digits, _ or -");t.group=stateId(v);}
   else if(k=="worth"&&tag=="CLUTTER"){t.worth=int(number(f,1,100000));}
   else if(k=="charge"&&tag=="CLUTTER"){t.charge=number(f,1,36000);}
+  else if(k=="dig"&&tag=="CLUTTER"){t.dig=int(number(f,1,1000));}
+  else if(k=="digs"&&tag=="CLUTTER"){t.digs=int(number(f,1,60));}
   else if(k=="battered"){const auto v=decodeValue(f.value);if(v!="0"&&v!="1"&&v!="2")bad(f,"use 0 as new, 1 knocked about or 2 a wreck");t.battered=v[0]-'0';}
   else if(k=="attached"&&(tag=="CLUTTER"||tag=="FIXTURE")){if(!parseAttachedWord(lower(decodeValue(f.value)),t.attached))bad(f,"use no, loose, yes or firm");}
   else if(k=="throws"){if(!creature)bad(f,"only a CREATURE throws things");const auto v=lower(decodeValue(f.value));if(v=="no")t.throws=0;else if(v=="yes")t.throws=1;else if(v=="often")t.throws=2;else bad(f,"use no, yes or often");}

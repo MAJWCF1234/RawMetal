@@ -34,7 +34,7 @@ void Game::updateWater(float dt,bool bodies){
  // Any step (the player's, a creature's, a man's) with water over its foot slaps it: spray and a ring.
  const size_t end=m_sounds.size();
  for(size_t i=bodies?m_waterSoundsSeen:0;i<end;++i){const auto e=m_sounds[i];if(!footstepSound(e.sound)||!std::isfinite(e.z))continue;
-  Vec2 local=e.position;const World& w=worldAt(local);const float surface=w.waterSurface(local.x,local.y),feet=e.z-.04f;
+  Vec2 local=e.position;const World& w=worldAt(local);const float feet=e.z-.04f,surface=w.waterSurface(local.x,local.y,e.z);
   if(surface<-999.f||surface-feet<.02f||surface-feet>1.6f)continue;
   // Shallow, a slap thrown up; deep, a push of water (the wake carries it).
   const float depth=surface-feet,power=std::clamp(.12f+e.gain*.55f,.12f,.55f)*(depth>.5f?.7f:1.f);
@@ -43,7 +43,7 @@ void Game::updateWater(float dt,bool bodies){
  if(!bodies){
   // The player: a jump or a fall into the water, and the wake waded through it.
   const auto wades=[&](Vec2 local,float feet,Vec2 velocity,float falling,float& lastFeet,float& way){
-   const World& w=worldAt(local);const float surface=w.waterSurface(local.x,local.y),drop=lastFeet-feet;
+   const World& w=worldAt(local);const float surface=w.waterSurface(local.x,local.y,feet),drop=lastFeet-feet;
    if(surface>-999.f){
     if(lastFeet>=surface&&feet<surface&&drop>.005f&&drop<.6f){const float speed=std::max(falling,drop/std::max(dt,1e-3f));
      if(speed>1.2f)raiseWaterSplash(w.level(),{local.x,local.y,surface},{velocity.x,velocity.y,-speed},buoyancy::splashPower(70.f,speed),WaterSplashKind::Entry);}
@@ -62,21 +62,35 @@ void Game::updateWater(float dt,bool bodies){
  // lands a moment later). Each death counts on the creature (deathSerial); a new count is a new body.
  if(m_waterDeaths.size()!=m_enemies.size()){m_waterDeaths.resize(m_enemies.size());for(size_t i=0;i<m_enemies.size();++i)m_waterDeaths[i]=m_enemies[i].deathSerial;}
  for(size_t i=0;i<m_enemies.size();++i){auto&e=m_enemies[i];const bool fell=m_waterDeaths[i]!=e.deathSerial;m_waterDeaths[i]=e.deathSerial;
-  const float surface=m_world.waterSurface(e.pos.x,e.pos.y);if(surface<-999.f)continue;
+  const float surface=m_world.waterSurface(e.pos.x,e.pos.y,e.z);if(surface<-999.f)continue;
   const float size=e.scale*e.scale*e.scale;
   if(fell&&!e.alive&&!e.gone()&&e.deathTime<.5f&&surface>e.z+.04f)raiseWaterSplash(m_level,{e.pos.x,e.pos.y,surface},{0,0,-1},std::clamp(1.5f*std::sqrt(size)+.4f,.8f,3.f),WaterSplashKind::Body,.35f);
   if(e.verticalVelocity<-1.5f&&e.z<surface&&e.z-e.verticalVelocity*dt>=surface)raiseWaterSplash(m_level,{e.pos.x,e.pos.y,surface},{0,0,e.verticalVelocity},buoyancy::splashPower(70.f*size,-e.verticalVelocity),WaterSplashKind::Entry);}
  // People: a man going down (his body's fall, pose clip 4) in water.
  if(m_waterNpcDown.size()!=m_friendlyActors.size()){m_waterNpcDown.assign(m_friendlyActors.size(),0);for(size_t a=0;a<m_friendlyActors.size();++a)m_waterNpcDown[a]=m_friendlyActors[a].pose.clip==4;}
  for(size_t a=0;a<m_friendlyActors.size();++a){const auto&npc=m_friendlyActors[a];const bool down=npc.pose.clip==4;
-  if(down&&!m_waterNpcDown[a]&&chunkResident(npc.level)){const World& w=chunkWorld(npc.level);const float surface=w.waterSurface(npc.pose.position.x,npc.pose.position.y);
+  if(down&&!m_waterNpcDown[a]&&chunkResident(npc.level)){const World& w=chunkWorld(npc.level);const float surface=w.waterSurface(npc.pose.position.x,npc.pose.position.y,npc.pose.z);
    if(surface>npc.pose.z+.04f)raiseWaterSplash(npc.level,{npc.pose.position.x,npc.pose.position.y,surface},{0,0,-1},2.f,WaterSplashKind::Body,.4f);}
   m_waterNpcDown[a]=down;}
 }
-float Game::waterLevel(const World& w,float x,float y)const{
- const float surface=w.waterSurface(x,y);if(surface<-999.f||!m_waterField.awake())return surface;
+float Game::waterLevel(const World& w,float x,float y,float z)const{
+ const float surface=w.waterSurface(x,y,z);if(surface<-999.f||!m_waterField.awake())return surface;
  const float h=m_waterField.height(Vec2{x,y}+chunkOffset(w.level()));constexpr float Dead=.004f;
  return surface+(h>Dead?h-Dead:h<-Dead?h+Dead:0.f)*tune("water.ride",1.f);}
+// Lets it in and pumps it out. Everybody works it out for himself from the state: the host sends that, and a second's
+// difference in how deep it is by now is nobody's quarrel. A map just come in, or a save, is where it was going.
+void Game::updateDry(float dt){
+ for(int level=0;level<chunkCount();++level){if(!chunkResident(level))continue;World& w=level==m_level?m_world:m_chunks[size_t(level)].world;auto& rooms=w.dryRooms();
+  for(int i=0;i<int(rooms.size());++i){auto& r=rooms[size_t(i)];if(!r.flood)continue;const float want=state(r.flood)!=0?1.f:0.f;
+   // (A loaded game: a room that says how full it is comes back that full. One that does not has had time to settle.)
+   const int kept=r.full?std::clamp(state(r.full),0,100):0;const auto [it,fresh]=m_dryFill.try_emplace({level,i},kept?kept*.01f:want);float& now=it->second;
+   if(!fresh&&now!=want){const float step=r.seconds>0?dt/r.seconds:1.f,before=now;now=want>now?std::min(want,now+step):std::max(want,now-step);
+    // The first of it is the loudest.
+    if(before==0&&want>0)raiseWaterSplash(level,{(r.x1+r.x2)*.5f,(r.y1+r.y2)*.5f,r.bottom+.05f},{0,0,-1},2.4f,WaterSplashKind::Body);}
+   r.fill=now;r.moving=now!=want;
+   // Whole percent, and 100 means full: a door that waits for it is not going to be told 99.6.
+   if(r.full&&!m_netPropsRemote)if(const int level=now>=1?100:now<=0?0:std::clamp(int(now*100),2,99);state(r.full)!=level)setState(r.full,level);}}
+}
 // Everything that disturbs the water, once a frame, then the water itself (WaterField.cpp). Nothing here makes a sound or
 // wakes a guard: that is all done by the splash that started it.
 void Game::updateWaves(float dt){
@@ -93,7 +107,7 @@ void Game::updateWaves(float dt){
    case WaterSplashKind::Body:m_waterField.strike(p,.42f,.06f*big,.8f);break;
    default:m_waterField.strike(p,.16f+.06f*std::min(s.power,3.f),.07f*big,.75f);}}
  // Whoever is wading. Height and width of the body do not matter much; that it is moving does.
- auto wade=[&](const World& w,Vec2 at,float feet,float tall,float radius,Vec2 velocity){const float surface=w.waterSurface(at.x,at.y);
+ auto wade=[&](const World& w,Vec2 at,float feet,float tall,float radius,Vec2 velocity){const float surface=w.waterSurface(at.x,at.y,feet);
   if(surface<-999.f||surface-feet<.06f||surface-feet>tall||lengthSq(velocity)<.02f||lengthSq(velocity)>150.f)return;const Vec2 p=at+chunkOffset(w.level());if(ready(p))m_waterField.shoulder(p,radius,velocity,dt);};
  {Vec2 at=m_player.pos;const World& w=worldAt(at);if(!m_noclip)wade(w,at,m_player.z,1.9f,.27f,m_velocity);}
  for(const auto& p:m_remotePlayers)if(p.alive){Vec2 at{p.position.x,p.position.y};const World& w=worldAt(at);wade(w,at,p.position.z,1.9f,.27f,p.velocity);}
@@ -102,7 +116,7 @@ void Game::updateWaves(float dt){
  for(const auto&n:m_friendlyActors){const Vec2 at=n.pose.position,was=m_waveBodies[k];m_waveBodies[k++]=at;if(known&&n.pose.clip!=4&&n.level>=0&&n.level<chunkCount()&&chunkResident(n.level)&&!chunkWorld(n.level).waterVolumes().empty())wade(chunkWorld(n.level),at,n.pose.z,1.9f,.27f,(at-was)*(1/dt));}
  // Props in the water: the ones on this map, because that is where you are looking.
  if(!m_world.waterVolumes().empty())for(const auto&c:m_clutter){if(c.broken||c.sleeping||(lengthSq(c.velocity)<.02f&&std::fabs(c.vz)<.08f))continue;
-  const float surface=m_world.waterSurface(c.pos.x,c.pos.y);if(surface<-999.f||c.z>=surface||c.z+c.height()<=surface)continue;const auto e=c.extent();const float radius=std::clamp(std::max(e[0],e[1]),.08f,.6f);const Vec2 p=c.pos+origin;if(!ready(p))continue;
+  const float surface=m_world.waterSurface(c.pos.x,c.pos.y,c.z);if(surface<-999.f||c.z>=surface||c.z+c.height()<=surface)continue;const auto e=c.extent();const float radius=std::clamp(std::max(e[0],e[1]),.08f,.6f);const Vec2 p=c.pos+origin;if(!ready(p))continue;
   m_waterField.shoulder(p,radius,c.velocity,dt*.7f);if(std::fabs(c.vz)>.08f)m_waterField.strike(p,radius,std::clamp(-c.vz,-1.5f,1.5f)*dt*.22f);}
  if(!m_waterField.awake()){m_waterFieldTime=0;return;}
  const auto open=[&](float x,float y){Vec2 at=Vec2{x,y}-origin;const World& w=worldAt(at);if(w.waterVolumes().empty())return false;const float surface=w.waterSurface(at.x,at.y);

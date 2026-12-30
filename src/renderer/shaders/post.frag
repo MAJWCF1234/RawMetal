@@ -13,7 +13,7 @@ layout(set=0,binding=4) uniform sampler2D materialImage;
 layout(set=0,binding=5) uniform sampler2D bloomImage;
 // The room reflection probes (GpuRenderer captureReflections), the off-screen fallback for SSR.
 layout(set=0,binding=6) uniform samplerCubeArray reflectionAtlas;
-layout(std430,set=0,binding=7) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[68];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];} lampGrid;
+layout(std430,set=0,binding=7) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[164];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];} lampGrid;
 // The look's values (LookTuning.h, GpuRenderer writeLook): the screen reflections' strength (LookA.x),
 // the screen march's roughest finish (LookB.x), a debug switch (LookC.y: 2 no screen march).
 #define LookA lampGrid.reflections[141]
@@ -212,11 +212,13 @@ float sunShafts(vec2 sunUV){
 float steamAmount(vec3 dir,float rayLength){
  const float base=4.2,height=1.4,density=0.006;
  vec3 eye=lampGrid.eye.xyz;float time=lampGrid.eye.w;
- float L=min(rayLength,140.0),dz=dir.z*L;
+ float L=min(rayLength,140.0);
+ // It lies in the valley at sea level, and a valley below that is no thicker with it: an exponential does not know when to stop.
+ float low=max(eye.z,0.0),dz=max(dir.z*L,-low);
  float column=abs(dz)>0.001?height*(1.0-exp(-dz/height))/dz:1.0;
  vec2 mid=(eye+dir*min(L,18.0)).xy;
  float wisp=cloudNoise(mid*0.09+vec2(time*0.05,time*0.02))*0.7+cloudNoise(mid*0.27-vec2(time*0.03,0.0))*0.5;
- float optical=density*exp(-(eye.z-base)/height)*column*L*(0.45+wisp);
+ float optical=density*exp(-(low-base)/height)*column*L*(0.45+wisp);
  return 1.0-exp(-max(optical,0.0));
 }
 float postHash(vec2 v){uvec2 q=uvec2(ivec2(v)+ivec2(65536));uint h=q.x*1664525u+q.y*1013904223u+uint(lampGrid.eye.w*60.0)*2654435761u;h^=h>>16;h*=0x7feb352du;h^=h>>15;return float(h&0xffffffu)/16777216.0;}
@@ -272,6 +274,19 @@ vec4 screenReflection(vec3 center,vec3 normal,float roughness){
 }
 
 // The eye in the water (setWater row 2: which basin). What the water glows with, by the light in the room over it.
+// How much water there is along a ray from the eye, in metres: everything under the surface that is not inside a dry room
+// (SoftwareRenderer sendWater). The rooms touch and overlap, so it walks from one to the next instead of adding them up.
+float waterAlong(vec3 way,float far){
+ float over=lampGrid.water[0].z;if(way.z>0.0001)far=min(far,over/way.z);
+ int rooms=int(lampGrid.water[2].y);if(rooms==0)return far;
+ vec3 eye=lampGrid.eye.xyz,inv=1.0/(way+vec3(lessThan(abs(way),vec3(1e-5)))*2e-5);float at=0.0,wet=0.0;
+ for(int pass=0;pass<12&&at<far-0.001;++pass){float next=far;bool inside=false;
+  for(int i=0;i<rooms;++i){vec4 a=lampGrid.water[68+2*i],b=lampGrid.water[69+2*i];
+   vec3 t0=(vec3(a.xy,b.x)-eye)*inv,t1=(vec3(a.zw,b.y)-eye)*inv,lo=min(t0,t1),hi=max(t0,t1);float in_=max(max(lo.x,lo.y),lo.z),out_=min(min(hi.x,hi.y),hi.z);
+   if(out_<=in_||out_<=at+0.002)continue;
+   if(in_<=at+0.002){at=out_;inside=true;}else next=min(next,in_);}
+  if(!inside){wet+=next-at;at=next;}}
+ return wet;}
 vec3 submergedGlow(){int in0=int(lampGrid.water[2].x);if(in0<0)return vec3(0.0);
  float sky;vec4 room=probeReflection(lampGrid.eye.xyz+vec3(0.0,0.0,lampGrid.water[0].z),vec3(0.0,0.0,1.0),0.9,sky);
  float lit=lampGrid.sun.w>0.0?dot(lampGrid.sunColor.rgb,vec3(0.2126,0.7152,0.0722))*min(lampGrid.sun.w,1.5)*0.8+0.25:room.a>0.0?dot(room.rgb,vec3(0.2126,0.7152,0.0722))*1.7:0.15;return lampGrid.water[4+4*in0+3].rgb*clamp(lit+0.05,0.0,1.6);}
@@ -371,14 +386,14 @@ void main(){
   }
   }
  }
- // Eye in the water: it dims and colours everything by how much of it there is on the way, up to the surface and no
- // further, and has a glow of its own. This is the fog down here; the haze is switched off (SoftwareRenderer::render).
+ // Eye in the water, or behind glass in the middle of it: the water dims and colours everything by how much of it there is
+ // on the way, and has a glow of its own. This is the fog down here; the haze is switched off (SoftwareRenderer::render).
+ vec3 waterKeep=vec3(1.0),waterGlow=vec3(0.0);
  if(lampGrid.water[0].z>0.0&&lampGrid.water[2].x>=0.0){
   int in0=int(lampGrid.water[2].x);vec2 at2=uv*2.0-1.0;vec3 along=vec3(at2.x/p.camera.z,-at2.y/(p.camera.z*p.camera.y),1.0);
-  float run=(viewModel?0.45:surface?depth:40.0)*length(along),rise=worldVector(normalize(along)).z;
-  if(rise>0.001)run=min(run,lampGrid.water[0].z/rise);
+  vec3 way=worldVector(normalize(along));float run=waterAlong(way,(viewModel?0.45:surface?depth:300.0)*length(along));
   // (Two thirds of the honest absorption: at the honest figure you cannot see your own feet, and somebody has to fight in this.)
-  vec3 keep=exp(-lampGrid.water[4+4*in0+2].rgb*run*0.65);color=color*keep+submergedGlow()*(0.75+0.55*rise)*(1.0-keep);}
+  if(run>0.02){waterKeep=exp(-lampGrid.water[4+4*in0+2].rgb*run*0.65);waterGlow=submergedGlow()*(0.75+0.55*way.z)*(1.0-waterKeep);color=color*waterKeep+waterGlow;}}
  // Auto exposure scales scene light; haze and shafts below are added in
  // display terms so a dark room is not filled with brightened fog.
  float exposure=texture(exposureImage,vec2(0.5)).r;
@@ -387,8 +402,9 @@ void main(){
  vec3 rayView=vec3(ndc.x/p.camera.z,-ndc.y/(p.camera.z*p.camera.y),1.0);
  vec3 ray=normalize(rayView);
  float rayLength=surface?depth*length(rayView):viewModel?0.5:40.0;
- if(!surface&&!viewModel&&lampGrid.sun.w>0.0)color=proceduralSky(worldDirection(rayView));
- if(surface&&p.haze.w>0.0){
+ if(!surface&&!viewModel&&lampGrid.sun.w>0.0)color=proceduralSky(worldDirection(rayView))*waterKeep+waterGlow*exposure;
+ bool dryView=waterKeep.g>0.98;
+ if(surface&&dryView&&p.haze.w>0.0){
   // Aerial perspective: distance lifts toward the atmosphere colour.
   // Continuous from the eye: a 2 m dead zone made the look jump when walking up to walls.
   float amount=1.0-exp(-depth*p.haze.w*0.8);
@@ -396,7 +412,7 @@ void main(){
  }
  // A long view distance (Game::viewDistance over 70 m): surfaces melt into the horizon's colour before
  // the draw range ends, so the far edge is haze, never a cut. Off (end 0) at the intended 70 m.
- if(surface&&lampGrid.viewFade.y>0.0){
+ if(surface&&dryView&&lampGrid.viewFade.y>0.0){
   vec3 dir=worldDirection(rayView);
   vec3 horizon=lampGrid.sun.w>0.0?proceduralSky(normalize(vec3(dir.xy,0.03))):p.haze.rgb;
   // Lit things (lamps, resonance glow, lit windows) stay visible past the fade: a far light in the dark
@@ -406,7 +422,8 @@ void main(){
  }
  // No sky to show (underground, a map edge with nothing past it): the void is the air's own tone, never black.
  if(!surface&&!viewModel&&lampGrid.viewFade.z>0.5&&lampGrid.sun.w<=0.0)color=p.haze.rgb;
- if(zoneSky()&&!viewModel&&lampGrid.sun.w>0.0){
+ bool undersea=lampGrid.water[0].z>0.0&&lampGrid.water[2].x>=0.0;   // in it, or in a dry room in it
+ if(zoneSky()&&!viewModel&&!undersea&&lampGrid.sun.w>0.0){
   vec3 dir=worldDirection(rayView),sunDir=lampGrid.sun.xyz,sunCol=lampGrid.sunColor.rgb;
   float cosSun=max(dot(dir,sunDir),0.0);
   float steam=steamAmount(dir,surface?depth*length(rayView):400.0);

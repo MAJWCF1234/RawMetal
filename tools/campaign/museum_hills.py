@@ -349,7 +349,7 @@ def arena(s):
     ground = lambda x, y: land(x, y) + .5
     start = s.at(303, 102)['index']
     s.world.append('MULTIPLAYER|deathmatch=1|coop=1|dmmap=%d|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0' % start + waterworks.MULTIPLAYER)
-    s.world += [waterworks.SHIFT] + waterworks.shift_says()
+    s.world += [waterworks.SHIFT] + waterworks.shift_says() + waterworks.JOBS
     for x, y, z, yaw in ((303, 103, .6, 90), (327, 102.6, .6, 90), (315, 108, .7, 90), (270, 117, .5, 0), (268.6, 117.6, TOP, -90),
                          (242.2, 121, .5, 0), (245, 137, .5, 60), (280, 135, None, 0), (296.5, 110.5, None, 45), (326, 127, None, 135),
                          (246, 101, None, 45), (292, 140, None, -60)):

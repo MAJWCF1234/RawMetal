@@ -4,6 +4,26 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.12 - Please keep your hands inside the cart (2026-12-30)
+
+This one is mostly for people who build things. Everybody else gets to stand on what they built.
+
+- Things move now. Pick a wall, a floor or a whole group in the Campaign Builder and tell it to slide, rise, swing or go round and round. It carries whoever is standing on it and stops for whoever is in the way. It has manners. That was a decision.
+- Conveyor belts, belts that sort, pipes that swallow things and spit them out, machines that hand things out, and one that takes three bottles and gives you a box. Nobody has asked it why.
+- Mine carts. They roll downhill, get thrown along on powered rails and stop where the brakes are. You can get in. You can also be pushed.
+- Crates, chests, lockers and shelves that open and keep what you put in them, and can tell a lamp how full they are.
+- Signals: buttons, switches, dials, things that listen and things that watch the light, wired together with a cable you drag. A dial can dim a lamp, open a door part of the way or slow a belt down.
+- Six new lifts, none of which look like each other. One of them grew there.
+- Walls at any angle, coloured glass, bars, wire mesh, your own pictures as wall and floor, and a whole grid of the same thing from one click.
+- Dry rooms under the sea, with the light of the water moving on the walls. Fathom House is a map about that. Bring a torch and leave the airlock the way you found it.
+- Bigger maps: more of them in a campaign, taller doors, higher and deeper land.
+- The Works is a new room in the Starter Map, behind Cage Repair. The bottle line is on. Please do not feed it anything but bottles.
+- Shifts have more to do in them: more kinds of job, and ore that has to come out of the wall first.
+- The Starter Map's Workshop Wing is a repair shop, with the exhibits still working on the benches.
+- VR has photo mode and can read and answer chat.
+- Around sixty things in Chapters 1 and 2 that stood in a wall, or a little above the floor, no longer do.
+- Everyone in the crew needs v1.10.12 to play together.
+
 ## v1.10.11 - Let the dead lie (2026-12-30)
 
 - Fixed a save that would not open again. Kill a guard with a thrown crate and the game wrote him down as dead and also knocked out, then refused to believe a word of it afterwards. Dead is enough. If a save of yours stopped opening for this, try it again.

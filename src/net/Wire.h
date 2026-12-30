@@ -13,6 +13,8 @@ struct Writer{
  std::vector<std::uint8_t> b;
  Writer& u8(unsigned v){b.push_back(std::uint8_t(v&255u));return *this;}
  Writer& u16(unsigned v){u8(v);u8(v>>8);return *this;}
+ // Which map. It was one byte until somebody built a quarry with 200 of them.
+ Writer& level(int v){return u16(unsigned(v<0?0:v>65535?65535:v));}
  Writer& u32(std::uint32_t v){u16(v&0xFFFFu);u16(v>>16);return *this;}
  Writer& i8(int v){return u8(unsigned(std::uint8_t(std::int8_t(std::clamp(v,-127,127)))));}
  Writer& i16(int v){return u16(unsigned(std::uint16_t(std::int16_t(std::clamp(v,-32767,32767)))));}
@@ -35,6 +37,7 @@ struct Reader{
  std::size_t left()const{return bad?0:n-i;}
  unsigned u8(){if(!need(1))return 0;return p[i++];}
  unsigned u16(){const unsigned a=u8();const unsigned b=u8();return a|(b<<8);}
+ int level(){return int(u16());}
  std::uint32_t u32(){const std::uint32_t a=u16();const std::uint32_t b=u16();return a|(b<<16);}
  int i8(){return int(std::int8_t(std::uint8_t(u8())));}
  int i16(){return int(std::int16_t(std::uint16_t(u16())));}

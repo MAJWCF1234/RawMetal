@@ -147,6 +147,9 @@ static const Icon icons[] = {
     {L"Spawn", L"M6 21 L6 3 L19 6 L14 10 L19 14 L6 12"},
     {L"Lift", L"R5 3 14 18 M12 3 L12 21 M7.5 11 L8.5 9 L9.5 11 M14.5 11 L15.5 13 L16.5 11"},
     {L"Weathering", L"M12 3 L17 10 L17 14 L14 17 L10 17 L7 14 L7 10 Z M5 21 L8 20 M11 21 L13 20 M16 21 L19 20"},
+    {L"Make it move", L"R3 13 8 6 M13 16 L20 16 M17 13 L20 16 L17 19 M7 10 L7 4 M4.5 6.5 L7 4 L9.5 6.5"},
+    {L"Machines", L"C6 16 2.6 C18 16 2.6 M6 13.4 L18 13.4 M6 18.6 L18 18.6 R9 6 6 7"},
+    {L"Storage", L"R4 10 16 10 M4 10 L7 4 L23 4 L20 10 M11 13 L13 13"},
     // The top bar.
     {L"Undo", L"M8 6 L4 10 L8 14 M4 10 L15 10 L19 13 L19 17 L16 19 L11 19"},
     {L"Redo", L"M16 6 L20 10 L16 14 M20 10 L9 10 L5 13 L5 17 L8 19 L13 19"},

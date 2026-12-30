@@ -17,6 +17,7 @@
 #include "Horizon.h"
 #include "Footing.h"
 #include "EntityTraits.h"
+#include "Machinery.h"
 #include <map>
 #include <functional>
 
@@ -41,6 +42,8 @@ struct Door {
  // in its prompt ("GATE": E / OPEN GATE); locked is the prompt while it is locked.
  int leaf=0;
  std::string label,locked;
+ bool measured=false;   // opens=STATE: as far open as that signal is strong, and nobody opens it by hand
+ float called=1;        // (how far that is just now)
  bool seeThrough()const{return leaf==1;}
  // The pane (leaf 4), in metres from the sill and in from each edge, and what has become of it. glassOut is play state.
  static constexpr float GlassFoot=.98f,GlassHead=2.16f,GlassStile=.13f;
@@ -52,7 +55,7 @@ struct Door {
  int boards=0;bool boarded=false;float boardHurt=0;
  static float boardHeight(int i){constexpr float at[BoardsMost]={1.22f,1.78f,.62f,2.10f};return at[i<0?0:i>=BoardsMost?BoardsMost-1:i];}
  int boardAt(float z,float slack=0)const{for(int i=0;i<boards;++i)if(std::fabs(z-boardHeight(i))<BoardHalf+slack)return i;return -1;}
- bool paneAt(float z)const{return glazed()&&z>GlassFoot&&z<GlassHead;}
+ bool paneAt(float z)const{return glazed()&&z>GlassFoot&&z<glassHead();}
  // With the pane out a hand goes through to the bolt or the key. A reader or a dead power release is another matter.
  bool reachThrough()const{return glassOut&&glazed()&&(lock==0||lock==2)&&!requireControl&&!follow;}
  // Whether something between two heights over the sill has only the pane to deal with.
@@ -90,7 +93,7 @@ struct Door {
  bool follow=false;
  // Something else is holding it open, so there is nothing for a hand to do. It used to say E / CLOSE GRILLE under a grille
  // hanging off the wall by one screw.
- bool heldOpen()const{return follow&&opening;}
+ bool heldOpen()const{return measured||(follow&&opening);}
  std::vector<Dent> dents;   // battered= (Dents.h): how it hangs before anyone touches it. What play adds is Game::doorDents
  int battered=0;   // as the record said it, for writing it back
  bool dentable()const{return leaf==0||leaf==2;}
@@ -122,11 +125,19 @@ struct Door {
  // slab stands SlabHeight, its outer faces (the hazard band) SlabFace off the wall line, and it
  // rises LiftHeight fully open.
  static constexpr float SwingHeight=2.35f,SwingFace=.046f,SlabHeight=2.48f,SlabFace=.116f,LiftHeight=2.65f;
+ // height=: a leaf of another size (0: the two above). Everything that used to say 2.35 asks one of these.
+ float tall=0;static constexpr float LeastTall=1.f,MostTall=12.f;
+ float swingHeight()const{return tall>0?tall:SwingHeight;}
+ float slabHeight()const{return tall>0?tall:SlabHeight;}
+ float leafHeight()const{return swinging?swingHeight():slabHeight();}
+ float liftHeight()const{return slabHeight()+(LiftHeight-SlabHeight);}
+ float headFoot()const{return tall>0?leafHeight()+(swinging?.15f:.02f):2.5f;}   // the underside of what is over it
+ float glassHead()const{return swingHeight()-(SwingHeight-GlassHead);}
  // The one transform of the leaf: a point on it at `from` open, carried to where it is at `to`
  // open (a swinging leaf turns about its hinge, a lifting one rises). Whatever rides the leaf (a
  // bullet hole, blood, their facing) is carried by this and nothing else.
  Point3 carry(Point3 p,float from,float to)const{
-  if(!swinging)return {p.x,p.y,p.z+(to-from)*LiftHeight};
+  if(!swinging)return {p.x,p.y,p.z+(to-from)*liftHeight()};
   const Vec2 h=hinge(),d=carryDirection(Vec2{p.x-h.x,p.y-h.y},from,to);return {h.x+d.x,h.y+d.y,p.z};}
  Vec2 carryDirection(Vec2 v,float from,float to)const{
   if(!swinging)return v;
@@ -136,9 +147,9 @@ struct Door {
  // edges, foot and head.
  bool onLeaf(Point3 p,float base,float opened,float slack=.02f)const{
   if(swinging){const Vec2 h=hinge(),axis=leafAxis(opened),d{p.x-h.x,p.y-h.y};const float a=d.x*axis.x+d.y*axis.y,off=d.y*axis.x-d.x*axis.y;
-   return a>-slack&&a<width()+slack&&std::fabs(off)<SwingFace+slack&&p.z>base-slack&&p.z<base+SwingHeight+slack;}
-  const float bottom=base+opened*LiftHeight,a=along({p.x,p.y});
-  return a>left-slack&&a<right+slack&&std::fabs(across({p.x,p.y})-y)<SlabFace+slack&&p.z>bottom-slack&&p.z<bottom+SlabHeight+slack;}
+   return a>-slack&&a<width()+slack&&std::fabs(off)<SwingFace+slack&&p.z>base-slack&&p.z<base+swingHeight()+slack;}
+  const float bottom=base+opened*liftHeight(),a=along({p.x,p.y});
+  return a>left-slack&&a<right+slack&&std::fabs(across({p.x,p.y})-y)<SlabFace+slack&&p.z>bottom-slack&&p.z<bottom+slabHeight()+slack;}
  // The world box spanning along [a0,a1] and across [c0,c1] (either order).
  void box(float a0,float a1,float c0,float c1,Vec2& lo,Vec2& hi)const{Vec2 p=world(a0,c0),q=world(a1,c1);lo={std::min(p.x,q.x),std::min(p.y,q.y)};hi={std::max(p.x,q.x),std::max(p.y,q.y)};}
 };
@@ -187,6 +198,7 @@ struct WorldLight {
  // enabledValue) xor invert, and, with a period, inside the on-window. flicker
  // (0..1) adds irregular dropouts: a failing tube or a browned-out circuit.
  StateId enabledState=0;int enabledValue=1;bool invert=false;
+ StateId dims=0;   // dims=: burns as bright as this signal is strong (signalStrength), on top of all that
  float period=0,onTime=0,phase=0,flicker=0;
  // A ceiling lamp's housing: -1 is the original square facility lamp; any
  // other fixture model is drawn flush under its mounting surface at this
@@ -204,7 +216,7 @@ struct WorldLight {
  int directed=-1,directedLevel=-1;
  // Power can change while the map runs (Game::lampPower), so renderers keep
  // this lamp out of their baked caches and apply its power every frame.
-  bool switchable()const{return enabledState||invert||period>0||flicker>0||prop>=0||cargoLift||directed>=0||!rides.empty();}
+  bool switchable()const{return enabledState||dims||invert||period>0||flicker>0||prop>=0||cargoLift||directed>=0||!rides.empty();}
  Point3 emitter()const{
   if(mount==WorldLightMount::Wall)return {position.x+std::cos(yaw)*.16f,position.y+std::sin(yaw)*.16f,z};
   return {position.x,position.y,z};
@@ -279,7 +291,7 @@ struct PipeRun {Vec2 start,end;float z,radius,endZ=-999;int material=0;};
 // is a CREATURE spawn index (>=0) from that creature's live body at `offset` in
 // its facing frame (x right, y forward, z up from its feet) — the same axes the
 // enemy mesh uses. `loose` is always true for a chain.
-struct Lead {Point3 anchor{},end{},offset{};int prop=-1;bool loose=false;float length=1,radius=.006f;int material=7;bool live=false;StateId state=0;
+struct Lead {Point3 anchor{},end{},offset{};int prop=-1;bool loose=false;float length=1,radius=.006f;int material=7;bool live=false;StateId state=0,lit=0;   // lit=: it glows along its length while this is on
  Point3 socket{},terminal{};int panel=-1,socketPort=-1,terminalPort=-1,lamp=-1;int creature=-1;bool chain=false,bareEnds=false; // bareEnds (ends=bare): no clamp block is drawn where it is tied off
  bool socketed()const{return socket.x!=0||socket.y!=0||socket.z!=0;}bool plugged()const{return terminal.x!=0||terminal.y!=0||terminal.z!=0;}
  static constexpr float TearMargin=.3f,PlugHead=.018f;};
@@ -301,6 +313,7 @@ struct PropJoint {
  float cone=-1,cone2=-1,twist=-1;    // ball: the cone either way and the twist either way (degrees; < 0 free)
  float hertz=0,damping=.5f;          // spring: stiffness (Hz) and damping ratio; a hinge or slider: a spring to its rest
  int motor=0;float speed=0,force=0,target=0;   // 0 none, 1 speed, 2 servo
+StateId drive=0;   // drive=: it turns as fast as this signal is strong
  StateId motorState=0;               // switch=: the motor runs only while this state is set (0: always)
  StateId snapState=0;                // state=: set to 1 when it snaps (or is shot through)
  float breakForce=0,ratio=1,radius=0;
@@ -402,10 +415,10 @@ struct PickupSpawn {Vec2 position;PickupKind kind;float z=-999;float respawn=0;S
 // glaze: how a glass pane looks; cracks: star cracks it already carries when the map loads (a
 // pre-cracked pane, World::loadAuthoredMap). BREAKABLE named fields glaze= and cracked=.
 enum class Glaze:std::uint8_t {Clear,Dirty,Tinted,Frosted,Wired,Count};
-struct Breakable {float x1=0,y1=0,x2=0,y2=0,bottom=0,top=0;int material=17;float health=0;bool holds=false;StateId state=0,trigger=0;int fixture=-1;unsigned part=0;Glaze glaze=Glaze::Clear;std::uint8_t cracks=0;};
+struct Breakable {float x1=0,y1=0,x2=0,y2=0,bottom=0,top=0;int material=17;float health=0;bool holds=false;StateId state=0,trigger=0;int fixture=-1;unsigned part=0;Glaze glaze=Glaze::Clear;std::uint8_t cracks=0;int glass=-1;};
 struct ShotTrace {int blocking=-1;std::array<int,2> passed{-1,-1};std::array<float,2> passedAt{1,1};std::array<Point3,2> passedNormal{};};
 inline constexpr int ClutterModelKind=7;
-struct ClutterSpawn {int kind;Vec2 position;float z=-999,yaw=0;int model=-1;float width=0,depth=0,height=0,pitch=0,roll=0;StateId breakState=0;EntityTraitsRef traits;};
+struct ClutterSpawn {int kind;Vec2 position;float z=-999,yaw=0;int model=-1;float width=0,depth=0,height=0,pitch=0,roll=0;StateId breakState=0;EntityTraitsRef traits;bool stock=false;};   // stock: a MACHINE's, and not out of it yet
 // One authored liquid basin controls the bed, physics surface and drawn mesh.
 // murk: 0 the plant's clear coolant, up to 1 for standing water in the dark (a
 // pool in a cold store reads as still and black, not as a lit swimming bath).
@@ -414,6 +427,16 @@ struct ClutterSpawn {int kind;Vec2 position;float z=-999,yaw=0;int model=-1;floa
 // current, heading: metres a second it runs at and which way (radians, 0 east, a quarter turn south). It takes you with it.
 struct WaterVolume {float x1,y1,x2,y2,bed,surface;float murk=0;float clarity=0;int colour=-1;float waves=1,foam=1;float current=0,heading=0;
  float sight()const{return clarity>0?clarity:9.f*std::pow(.039f,murk);}};   // 9 m clear, 35 cm at murk 1
+// A room with air in it, down where there should be none (ZONE dry=yes). Everything about the water asks where it is, and in
+// here the answer is nowhere, until somebody lets it in: `fill` 0 dry, 1 gone, driven by the state `flood` (Game::updateDry).
+// Straight under an open one the air holds the water down: a hole in the floor is a moon pool, and you climb out of it.
+struct DryRoom {
+ static constexpr float Lip=.15f;   // the pool stands this far under the floor
+ float x1,y1,x2,y2,bottom,top;StateId flood=0;float seconds=20;float fill=0;bool moving=false;StateId full=0;float ripples=1;
+ bool over(float x,float y)const{return x>=x1&&x<x2&&y>=y1&&y<y2;}
+ bool holds(float x,float y,float z)const{return over(x,y)&&z>=bottom-.05f&&z<top;}
+ bool gone()const{return fill>=1;}
+ float level()const{return fill<=0?bottom-Lip:bottom-Lip+(top-bottom+Lip)*std::min(fill,1.f);}};
 // A film of water lying on the floor (5 cm deep or less, its surface at or above `ground`, the map's ground floor): no
 // basin to give it an edge, so the renderers draw it as a puddle in the floor's wetness, never as a flat sheet.
 inline bool waterFilm(const WaterVolume& v,float ground){return v.surface>ground-.02f&&v.surface-v.bed<=.05f;}
@@ -474,12 +497,19 @@ struct CargoLift {
 // stops, sides and words; the rest is found when the map is built. Any number to a map.
 struct ElevatorBox {float x1=0,y1=0,x2=0,y2=0,bottom=0,top=0;bool mesh=false;};
 struct Elevator {
- enum Look {Cage,Mine,Freight,Passenger,Platform,LookCount};
+ // The first five are one square car in different clothes. The rest share nothing but the buttons: each has its own frame,
+ // its own gate and its own way up the building (renderer/SceneLiftLooks.inc).
+ enum Look {Cage,Mine,Freight,Passenger,Platform,Scissor,Slab,Birdcage,Lantern,Screw,Grown,LookCount};
+ bool fine()const{return look>=Scissor;}
+ bool roofless()const{return look==Platform||look==Scissor||look==Slab;}
+ bool round()const{return look==Birdcage||look==Lantern;}      // the car's corners are cut off, and nobody stands in them
+ bool openwork()const{return look!=Passenger&&look!=Lantern&&look!=Grown;}   // you can see, and shoot, out of it
  float x1=0,y1=0,x2=0,y2=0;
  std::string name,locked;            // its states are <name>_go (set it to a stop, 1 up, to send the car), <name>_at, <name>_mm
  int look=Cage,shaft=-1,wall=-1;     // shaft: 0 posts, 1 mesh, 2 walls; -1 the look's own. wall: the finish of a walled one
  int sides=0,start=1;                // sides: which may open (1 north, 2 east, 4 south, 8 west); 0 works it out
- float speed=1.6f,wait=0,tall=2.4f;  // wait: above 0 it runs by itself, standing this many seconds at each floor
+ int weight=-1;                      // the side its counterweight hangs on (Slab), found with the doors
+ float speed=0,wait=0,tall=2.4f;     // speed: 0 is what the look does by itself. wait: above 0 it runs by itself, standing this many seconds at each floor
  bool gates=true,lamp=true;
  StateId need=0;                     // dead until this state is set
  std::vector<float> stops;std::vector<std::string> floors;
@@ -516,7 +546,11 @@ struct Structure {float x1,y1,x2,y2,bottom,top;bool rail=false;int material=0;bo
  float skew=0;
  // turn: degrees the material's texture is turned on every face (STRUCT and PRIM turn=, a stair's
  // treadturn=, a deck's deckturn=); topTurn: the turn of the walking face split off as topFinish.
- float turn=0,topTurn=0;};
+ float turn=0,topTurn=0;
+ // placed: part of something at an angle or on a mover (Machinery.h): its own box is where it was drawn, not where it is.
+ bool placed=false;
+ // glass= on a STRUCT of glass, and a pane's own: 0xRRGGBB it is coloured, -1 clear.
+ int glass=-1;};
 // A structure that only collides: the solid core of something drawn in finer
 // pieces (a steel column's flanges and web), never rendered.
 inline constexpr int CollisionProxyMaterial=30;
@@ -634,6 +668,10 @@ struct AuthoredZone {
     Haze haze=EnvironmentHaze;
     // Nothing to breathe in here (ZONE air=none), unless airState is set by then (airwhen=: the pumps are on).
     bool airless=false;StateId airState=0;
+    // Kept dry inside a WATER (dry=yes), until the state `flood` is set; then it takes floodSeconds to fill, and as long to pump out.
+    bool dry=false;StateId flood=0;float floodSeconds=20;float ripples=1;   // ripples=: how much of the sea's light plays on the walls
+   
+    StateId full=0;   // full=STATE: how full it is, 0 to 100, kept there for doors and events to read
 };
 struct AuthoredNavHint {
     Vec2 position{};
@@ -701,18 +739,41 @@ struct StationLook{int model;float width,depth,height;};
 StationLook stationLook(const Station& station);
 // Where a cell stands in a socket or a charger, map space.
 Point3 stationSeat(const Station& station);
+// How strong a signal is, 0 to 1. A state that is plain on (1) is all the way on; anything over that is a percentage. That way
+// a switch can work a dimmer and a dial can work a switch, and nobody has to know which one they were given.
+inline float signalStrength(int v){return v<=0?0.f:v==1?1.f:v>=100?1.f:float(v)*.01f;}
+// A part of a signal (SIGNAL|map|kind|x|y|z|yaw and named fields; Signals.cpp): a small box on a wall that reads some states
+// and writes another. The ones with a handle are worked by hand; the two with ears and eyes work themselves.
+struct SignalPart {
+ enum class Kind {And,Or,Not,Delay,Latch,Counter,Clock,Fade,Level,Button,Switch,Dial,Sound,Light};
+ static constexpr int Limit=64,Inputs=4;
+ Kind kind=Kind::And;Vec2 position{};float z=1.3f,yaw=0;std::string name;
+ std::vector<StateId> in;StateId reset=0,out=0,reads=0;   // reads: the number behind it (a count, how light it is), for whoever wants that
+ float seconds=1,rest=1,radius=8;   // rest: a clock's time off. radius: how far a sound sensor listens
+ int count=3,level=50,steps=5,start=0;
+ int look=-2;                       // its model: -2 its kind's own, -1 none
+ std::string prompt;                // what the hand is told, for the ones worked by hand
+ bool byHand()const{return kind==Kind::Button||kind==Kind::Switch||kind==Kind::Dial;}
+ bool graded()const{return kind==Kind::Dial||kind==Kind::Fade;}
+};
+inline constexpr std::array<const char*,14> signalWords{"and","or","not","delay","latch","counter","clock","fade","level","button","switch","dial","sound","light"};
+struct SignalLook{int model;float width,depth,height;};
+SignalLook signalLook(const SignalPart& part);
 // The campaign's working day (SHIFT and named fields): a state starts it, a clock runs, and what was brought in is held
 // against the quota. Miss it too often and the lost state is set, which is when whatever sleeps on that state wakes up.
 struct ShiftRules {
- bool on=false;float seconds=600,chase=150;int quota=100,warnings=3;StateId start=0,counts=0,lost=0,credit=0;std::string called="ORE";   // credit: a shift that makes its quota pays what it brought in, here
+ bool on=false;float seconds=600,chase=150;int quota=100,warnings=3,jobs=2;StateId start=0,counts=0,lost=0,credit=0;std::string called="ORE";   // credit: a shift that makes its quota pays what it brought in, here
 };
 // What whoever runs the place has to say about it (SHIFT_SAY|when=met|words=...|voice=LINE). Several for one moment take turns.
 struct ShiftSay {
- enum class When:unsigned char{Start,Quota,Minute,Met,Missed,Down,Fetch,Lost,Outlast,Over,Spend,Store,Bought,Short,Closed};   // from Spend on: the company store
+ enum class When:unsigned char{Start,Quota,Minute,Met,Missed,Down,Fetch,Lost,Outlast,Over,Spend,Store,Bought,Short,Closed,Done,Late};   // Spend to Closed: the company store. Done, Late: a job
  When when=When::Start;std::string words,voice,sells;   // voice: a recorded take (NpcVoiceClip::line), or nothing and it is only written up. sells: Bought, and only for this item
  static constexpr size_t Limit=64;
 };
-inline constexpr std::array<const char*,15> shiftSayWords{"start","quota","minute","met","missed","down","fetch","lost","outlast","over","spend","store","bought","short","closed"};
+inline constexpr std::array<const char*,17> shiftSayWords{"start","quota","minute","met","missed","down","fetch","lost","outlast","over","spend","store","bought","short","closed","done","late"};
+// Something the supervisor asks for in the middle of a shift (TASK|goal=...|words=...|does=STATE|count=1|pays=15|seconds=75|when=STATE|again=1|voice=LINE).
+// It is done when the state reaches count. again: the state is put back to 0 first, for a thing that can be done twice.
+struct ShiftJob {std::string goal,words,voice;StateId does=0,when=0;int count=1,pays=10;float seconds=75;bool again=false;static constexpr size_t Limit=32;};
 // Somewhere a computer player, a guard or a creature makes up its mind (DECISION|map|id|x|y|z), and the things it can do
 // from there (CHOICE|map|id|do|x|y|z|yaw), joined by the id. Decisions.cpp picks; whoever picked does the walking.
 struct Decision {
@@ -821,6 +882,10 @@ struct AuthoredMapData {
     std::vector<AmbientEmitter> ambients;
     std::vector<ShotCamera> shotCameras;
     std::vector<Station> stations;
+    std::vector<SignalPart> signals;
+    // Machinery.h: what is not square to the map, what moves, and what keeps things in it.
+    std::vector<AngledPart> angledParts;std::vector<Mover> movers;std::vector<Conveyor> conveyors;std::vector<TrackPiece> tracks;std::vector<MineCart> carts;
+    std::vector<ItemChute> chutes;std::vector<ItemMachine> machines;std::vector<Storage> storages;
     // The room's reverb (REVERB record): how much of it and how long it rings; below 0 the game measures the space.
     float reverbWet=-1,reverbSeconds=-1;
     CargoLift cargoLift;
@@ -879,7 +944,7 @@ struct AuthoredMapData {
     // PRIM records (Primitives.h addPrimitive): each expands into structures[first, first+count)
     // when it is read, and the exporter writes it back as the PRIM it was, so its named fields
     // (name=, tint=, hand=...) ride on it. Options are its named fields: hand, rails, thick.
-    struct PrimitiveRecord {std::string kind;float x=0,y=0,z=0,w=0,d=0,h=0;int facing=0,material=40;bool solid=true,solidWritten=false;int hand=1,rails=3;float thick=0;size_t first=0,count=0;float turn=0;};
+    struct PrimitiveRecord {std::string kind;float x=0,y=0,z=0,w=0,d=0,h=0;int facing=0,material=40;bool solid=true,solidWritten=false;int hand=1,rails=3;float thick=0;size_t first=0,count=0;float turn=0,gap=0;};
     std::vector<PrimitiveRecord> primitives;
 };
 // The map as it plays: `map` itself, or a copy with its records' overrides
@@ -926,6 +991,7 @@ struct CustomCampaign {
     MultiplayerSettings multiplayer;
     ShiftRules shift;
     std::vector<ShiftSay> shiftSays;
+    std::vector<ShiftJob> jobs;
 };
 
 class World {
@@ -934,8 +1000,8 @@ public:
     static constexpr int Height = 24;
     // The toy Ashfall world proves the same volumetric terrain representation
     // intended for the later Dark Below cavern chapter.
-    static constexpr int TerrainMinZ = -12;
-    static constexpr int TerrainMaxZ = 20;
+    static constexpr int TerrainMinZ = -30;   // TerrainColumn keeps a bit a layer in 64: there is room for one more, not two
+    static constexpr int TerrainMaxZ = 30;
 
     explicit World(int level=0,WorldId id=WorldId::Campaign);
     World(int level,std::shared_ptr<const AuthoredMapData> customMap);
@@ -1034,6 +1100,7 @@ public:
     int decisionNear(Vec2 at,float feet,int who)const;   // the point somebody standing here would think at, or -1
     int decide(int decision,bool hurt,bool hunting,float dice,const std::function<int(StateId)>& state)const;   // one of the choices, or -1: nothing here for them
     const std::vector<Station>& stations()const{static const std::vector<Station> none;return m_mapData?m_mapData->stations:none;}
+    const std::vector<SignalPart>& signals()const{static const std::vector<SignalPart> none;return m_mapData?m_mapData->signals:none;}
     const std::vector<ShotCamera>& shotCameras()const{static const std::vector<ShotCamera> empty;return m_mapData?m_mapData->shotCameras:empty;}
     const std::vector<AmbientEmitter>& ambients()const{static const std::vector<AmbientEmitter> empty;return m_mapData?m_mapData->ambients:empty;}
     float reverbWet()const{return m_mapData?m_mapData->reverbWet:-1.f;}
@@ -1048,6 +1115,10 @@ public:
     const std::vector<ClutterSpawn>& clutterSpawns()const{return m_clutterSpawns;}
     const std::vector<WaterVolume>& waterVolumes()const{return m_waterVolumes;}
     float shoreOf(const WaterVolume& water,float x,float y)const;   // metres to the nearest bank, past any box this one runs into
+    // MAP land=0: under the sky with nothing underneath. floorHeight is still what heights are measured from, and holds up nobody.
+    // Far enough under everything somebody built that there is nothing left to land on.
+    bool fellOut(float z)const{if(z>-25||!noLand())return false;float low=0;for(const auto& s:m_structures)low=std::min(low,s.bottom);return z<low-25;}
+    bool noLand()const{return outdoors()&&!hasTerrain()&&m_mapData&&!m_mapData->definition.land;}
     const WaterVolume* waterAt(float x,float y)const{for(const auto& v:m_waterVolumes)if(x>=v.x1&&x<v.x2&&y>=v.y1&&y<v.y2)return &v;return nullptr;}
     // A PRIM ladder as the climber sees it: `out` is the side you hang off, half its half width, depth how thick it is.
     struct Ladder {Vec2 at,out;float half=0,depth=0,bottom=0,top=0;};
@@ -1185,6 +1256,33 @@ public:
     float elevatorSupport(float x,float y,float feet)const;
     float elevatorCeiling(float x,float y,float feet)const;
     bool elevatorBlocks(float x,float y,float radius,float feet,float height)const;
+    // ---- Machinery.cpp ----
+    const std::vector<Placement>& placements()const{return m_placements;}
+    const std::vector<Mover>& movers()const{return m_movers;}
+    const std::vector<Conveyor>& conveyors()const{return m_belts;}
+    std::vector<Conveyor>& conveyors(){return m_belts;}
+    const std::vector<TrackPiece>& tracks()const{return m_tracks;}
+    const std::vector<MineCart>& carts()const{return m_carts;}
+    std::vector<MineCart>& carts(){return m_carts;}
+    const std::vector<ItemChute>& chutes()const{return m_chutes;}
+    const std::vector<ItemMachine>& itemMachines()const{return m_machines;}
+    const std::vector<Storage>& storages()const{return m_storages;}
+    std::vector<Storage>& storages(){return m_storages;}
+    float placedSupport(float x,float y,float radius,float feet)const;
+    float placedCeiling(float x,float y,float feet)const;
+    bool placedBlocks(float x,float y,float radius,float feet,float height,bool moving=true)const;
+    bool placedOver(float x1,float y1,float z1,float x2,float y2,float z2)const;
+    float placedRay(Point3 from,Point3 delta,float nearest,Point3& normal,int* which=nullptr)const;
+    bool placedSegmentClear(Vec2 a,float feet,Vec2 b,float height,float radius)const;
+    bool movingClear(Point3 from,Point3 delta)const;
+    bool placedShut(const PlacedBox& box)const;
+    bool anyPlacedMoves()const{return !m_placedMoving.empty()||!m_storages.empty();}
+    const std::vector<size_t>& placedMoving()const{return m_placedMoving;}
+    Vec2 beltAt(float x,float y,float z,int* which=nullptr)const;   // metres a second a belt carries what stands there
+    int storageAt(Point3 p)const;
+    void setMover(size_t index,float at);
+    void setCart(size_t index);
+    void placeCart(MineCart& cart,bool snap,float turnBy=0)const;
     // For the audits: every car stands at every floor at once, doors open.
     void elevatorsEverywhere(bool on){m_elevatorsEverywhere=on;}
     bool insideCargoLift(float x,float y)const{return m_cargoLift.x2>m_cargoLift.x1&&x>=m_cargoLift.x1&&x<m_cargoLift.x2&&y>=m_cargoLift.y1&&y<m_cargoLift.y2;}
@@ -1202,7 +1300,10 @@ public:
     static constexpr float LiftRideComplete=48.f;
     LiftPhase liftPhase()const{return m_liftPhase;}
     float liftHeight()const{return m_liftHeight;}
-    float waterSurface(float x,float y)const;
+    float waterSurface(float x,float y)const;            // of the water that belongs here, dry rooms or no
+    float waterSurface(float x,float y,float z)const;    // for something at height z: what a dry room has left of it
+    const std::vector<DryRoom>& dryRooms()const{return m_dryRooms;}
+    std::vector<DryRoom>& dryRooms(){return m_dryRooms;}
     float liftPhaseTime()const{return m_liftTimer;}
     bool insideLift(float x,float y)const{return hasLift()&&x>=10&&x<14&&y>=10&&y<14;}
     bool liftMoving()const{return m_liftPhase!=LiftPhase::Ready&&m_liftPhase!=LiftPhase::Crashed;}
@@ -1332,6 +1433,11 @@ public:
 private:
     CargoLift m_cargoLift{};
     std::vector<Elevator> m_elevators;bool m_elevatorsEverywhere=false;
+    std::vector<Placement> m_placements;std::vector<std::vector<std::uint16_t>> m_placedCells;std::vector<size_t> m_placedMoving;
+    struct MovedLight {int mover;size_t light;Point3 rest;};std::vector<MovedLight> m_movedLights;
+    std::vector<Mover> m_movers;std::vector<Conveyor> m_belts;std::vector<TrackPiece> m_tracks;std::vector<MineCart> m_carts;
+    std::vector<ItemChute> m_chutes;std::vector<ItemMachine> m_machines;std::vector<Storage> m_storages;
+    void stockMachinery();void raiseMachinery();template<class F> void nearPlaced(float x,float y,float radius,F&& visit)const;
     void raiseElevators();bool elevatorEdge(float x,float y,float height)const;
     float m_cargoLiftHeight=0;
     friend class net::Match; // Puts a guest's crates and panes where the host has them.
@@ -1364,7 +1470,7 @@ private:
     std::vector<CreatureSpawn> m_creatureSpawns;
     std::vector<PickupSpawn> m_pickupSpawns;
     std::vector<ClutterSpawn> m_clutterSpawns;
-    std::vector<WaterVolume> m_waterVolumes;
+    std::vector<WaterVolume> m_waterVolumes;std::vector<DryRoom> m_dryRooms;
     std::vector<Ladder> m_ladders;
     void buildPopulation();
     std::vector<ParticleEmitter> m_particleEmitters;

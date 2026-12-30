@@ -367,6 +367,20 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 `Showcase Atrium` (map 149; south of Predator, tools/campaign/make_starter_map.py `atrium`) and `Showcase Shapes` (map 60, built last on the forest's map in its cell, as the Hillside is, so no other map's number moves: every shape, the ten new ones at full size, a building of overlapping prims) are found by name in lab fixtures (`map-name`). A pane's cracks are drawn from its map's number and its own (GlassFracture.h `paneSeed`), so renumbering a map with glass changes how it breaks.
 `Showcase Atrium` (south of Predator; south of Predator, tools/campaign/make_starter_map.py `atrium`) shows all three: a storefront of mixed panes with a doorway bay, a ragged breach with the light court's light through it, and the Growth brush's pieces. The Starter Map starts with `FORMAT|2` for them. The lab tube `atrium` checks it as shipped.
 
+## Room to build (MAP land=, DOOR height=, the limits)
+
+- `MAP land=0`: a daylight sky with nothing under it. Floors and basements go as deep as you like; anybody who drops 25 m past the lowest floor is dead.
+- The start height is obeyed. Over land it counts from the ground, as every other height on such a map does.
+- Land runs from -28 to 26 m. A campaign holds up to 512 maps and a file up to 8 MB.
+- `DOOR height=` in metres. 0 or left out is the standard leaf. The frame, the dents, bullets and people all follow it.
+- `WEAR` heights span 32 levels between the lowest and highest mark on the map, not the whole building. Dust and moss with heights lie on floors upstairs.
+
+## Dry rooms under water (ZONE dry= flood= floodtime= full=)
+
+`ZONE dry=yes` takes its box out of the water. `flood=STATE` lets the sea in while that is on, over `floodtime=` seconds, and pumps it out again after.
+`full=STATE` says how full it is, 0 to 100, for events to read. A hole in the floor of one is a moon pool. Plain glass between it and the sea comes down whole; laminated holds.
+At most 24 are drawn at once, nearest first. More in `water.md`. The demo is `custom maps/Fathom House.rmc`, made by `tools/campaign/make_fathom_house.py`.
+
 ## Water (WATER)
 `WATER|map|x1|y1|x2|y2|bed|surface[|murk]` takes six named fields: `current=` (0-4 metres a second), `heading=` (degrees: 0 east, 90 south), `clarity=` (metres you see through it, .1-60), `colour=#RRGGBB`, `waves=` (0-3) and `foam=` (0-2). Without them it is as it was. See [[Systems/water|Water]].
 
@@ -467,6 +481,30 @@ Write what she wants or what she notices. Never write how it is done, which key 
 ## The crew: STATION, SHIFT, downed= (Operations)
 `STATION|map|kind|x|y[|z][|yaw]` (`yaw` in radians, as a FIXTURE's) with kind `medbay`, `socket`, `charger`, `dropoff`, `teammate` or `store` (`sells=ITEM`, `price=`); `SHIFT|start=|seconds=|quota=|counts=|warnings=|lost=|chase=|called=` once per campaign; `SHIFT_SAY|when=|words=|voice=[|sells=ITEM]` for what the supervisor says at one moment of it (at most 64; `sells=` only with `when=bought`); `MULTIPLAYER|...|downed=bleed|bleed=60|stamina=0|bots=0|botskill=1`. `ITEM_TEXT` takes `verb=`, `health=`, `speed=`, `stamina=`, `numb=`, `mends=`, `quiet=`, `seconds=`, `price=` and `look=`, and an item with any of them can be used from the pack; `PICKUP` kind 10 with `item=` leaves one lying about. `AI` takes `learns=`. `CLUTTER` takes `group=`, `worth=` and `charge=`; `PICKUP` kind 9 is a medkit. What they do and which states they use: [operations.md](operations.md). The guide lists every field. `SCRIPT_REQUIRE` counts things and people with `@props`, `@worth`, `@players`, `@players_here`, `@crew_up`, `@crew_hurt`, `@crew_down`.
 
+## Signals: SIGNAL, dims=, opens=, drive=, lit= (`game/Signals.cpp`)
+`SIGNAL|map|kind|x|y|z|yaw` is a small box on a wall that reads states (`in=a,b`, four at most) and writes one (`out=`). `z` is metres off the floor, `yaw` radians as a FIXTURE's. A map holds 64.
+
+| kind | on when | its own fields |
+| --- | --- | --- |
+| `button` | for a while after a hand presses it | `seconds=` (1) |
+| `switch` | until somebody turns it off | `start=1` |
+| `dial` | 0 to 100, a notch a press | `notches=` (5), `start=` |
+| `sound` | for a while after a noise in reach | `radius=` (8, half through a wall), `seconds=` |
+| `light` | the light on it (0 to 100, torches count) is at least | `level=` (50), `reads=` the number |
+| `and`, `or`, `not` | all, any, the opposite of `in`; `and` passes the weakest on and `or` the strongest | |
+| `delay` | what `in` was, this long ago | `seconds=` |
+| `latch` | from when `in` comes on until `reset=` does; no reset: until `in` comes on again | `reset=`, `start=1` |
+| `counter` | `in` has come on this many times | `count=` (3), `reset=`, `reads=` how many |
+| `clock` | on, off, on, while `in` is (or always) | `seconds=`, `rest=` |
+| `fade` | creeps to what `in` is, 0 to 100 | `seconds=` from nothing to full (3) |
+| `level` | `in` is at least | `level=` (50) |
+
+**Strength** (`signalStrength`): 0 or less is off, 1 is all the way on, 2 to 100 is a percentage. `LIGHT dims=STATE` burns that bright, `DOOR opens=STATE` (sliding only) stands that far open, `JOINT drive=STATE` turns its motor that fast, and `LEAD lit=STATE` is a cable that glows, with a pulse running from its first end to its second. Everything else that waits on a state waits on these the same way. A dial or a fade never says 1.
+
+`out` is an ordinary state, so saves keep it and guests hear about it. A box's clock is in RAM (`m_signalRuns`), copied to hidden `signal/MAP/N/...` states twice a second: a save puts it back within half a second. The host runs every box on every map; a light sensor only looks while somebody is on its map. A guest's hand on a button is a `NetHand` (`Kind::Work`). There is no time of day in the engine, so there is no sensor for it: a `clock` or a `light` box is as near as it gets.
+
+In the Builder: the Signals tool hangs them, and a Cable dragged from one to the next is the wiring (`NativeSignalTool.inc`). Test: `--each-test=signals`, or `engine.signals` in the lab.
+
 ## Making up their own minds: DECISION and CHOICE (`world/Decisions.cpp`)
 `DECISION|map|id|x|y|z|who=|radius=|again=` is a place to think. Whoever comes within `radius` (1.5 m) picks one `CHOICE|map|id|do|x|y|z|yaw|chance=|seconds=|only=|when=|sets=` with the same id, and does it.
 - `who`: `everybody`, `players` (computer players), `guards`, `creatures`. `again` (20): seconds before the same one stops there again.
@@ -520,3 +558,27 @@ open and cages riding, and writes `walk-campaign.txt`: the cells walked in each 
 map (`ISLAND`) or a named area (`LOST`) cannot be got to on foot; within a metre of an area counts as at it. Locks and
 scripts are ignored, so it finds sealed geometry, not unsolved puzzles. An area behind glass is reported too: the Starter
 Map's one `LOST` is the hide inside the predator's pen, on purpose. Remember that `ZONE` bottom and top are world heights.
+
+## Machines and storage (`world/Machinery.h`, `game/Machinery.cpp`, `renderer/SceneMachinery.inc`)
+Everything here is FORMAT|2, stands relative to the ground, works for guests, and is in saves: the host decides, and what he decides is a state.
+
+| record | what it is | named fields | a map holds |
+| --- | --- | --- | --- |
+| `MOVER\|map\|x\|y` | what moves every STRUCT, PRIM, FIXTURE and LIGHT with `mover=` its `name=` | `dx dy dz` metres, `turn` degrees about x,y, `seconds wait loop ease`; or `spin` degrees a second and nothing else; `when` goes there while on, `follows` goes 0 to 100 percent of the way | 64 |
+| `CONVEYOR\|map\|x\|y\|z\|length\|width\|yaw` | a belt that runs the way yaw faces | `speed when follows legs`; a sorter: `takes side sets` | 96 |
+| `TRACK\|map\|x1\|y1\|z1\|x2\|y2\|z2\|kind` | rails: `plain`, `powered`, `brake`. Ends that meet join | `speed when sets` | 256 |
+| `CART\|map\|x\|y` | a cart on the nearest rails | `name` | 16 |
+| `CHUTE\|map\|x1\|y1\|z1\|x2\|y2\|z2` | a pipe for loose props | `over` or `via=x,y,z;...` (from the first end), `speed radius takes when sets look` | 64 |
+| `MACHINE\|map\|kind\|x\|y\|z\|yaw` | `dispenser`, `maker` | `gives count again speed group worth sets when`; dispenser `every`; maker `wants seconds` | 32 |
+| `STORAGE\|map\|kind\|x\|y\|z\|yaw` | `crate`, `chest`, `locker`, `shelf` | `holds start needs locked size room full count open` | 64 |
+
+- A mover sets `NAME_at` to 1 at home and 2 at the far end. It takes whoever stands on it along, puts aside whoever it can, and waits for whoever it cannot.
+- What a machine hands out is made when the map loads and kept behind the wall, `count=` of them. That is why it has a count, and why nothing appears on one screen and not on another.
+- A box keeps no list. What is inside its walls is in it, which is also what a save writes down.
+
+## Parts at an angle, in rows, in colour
+- `angle=` on a STRUCT or PRIM turns it about its own middle, clockwise on the plan, for walking, bullets, light, navigation and the picture. It and `mover=` go through `World::placements()`: the part is kept square in its own frame and asked there.
+- `repeat=3x4x2` with `step=x,y,z` makes copies at load, 1024 at most a record. Named ones become `NAME_2`, `NAME_3`.
+- `glass=RRGGBB` on a STRUCT or PRIM of material 17, or a glass BREAKABLE. GLAZING does not take it.
+- PRIM `bars` (`gap=`) and `mesh` are see-through and stop people, not light.
+- MATERIAL `art=NAME` paints a SIGN_ART on it, `size` metres wide. The base material still says how it shines.

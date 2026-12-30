@@ -105,7 +105,8 @@
   static bool groundRelativeKind(const std::string &k) {
     static const std::set<std::string> kinds = {"STRUCT", "PRIM", "STAIR", "BREAKABLE", "FIXTURE", "CLUTTER", "HAZARD", "EMITTER",
                                                 "CREATURE", "PICKUP", "SIGN", "LEAD", "LIGHT", "TERMINAL", "DOOR", "PROP",
-                                                "ACTOR_KEY", "ACTOR_IDLE_KEY", "SHELTER", "HUNG_SUIT", "NAV_HINT", "TIMED_SEQUENCE", "DECISION", "CHOICE", "CHASE_POINT"};
+                                                "ACTOR_KEY", "ACTOR_IDLE_KEY", "SHELTER", "HUNG_SUIT", "NAV_HINT", "TIMED_SEQUENCE", "DECISION", "CHOICE", "CHASE_POINT",
+                                                "CONVEYOR", "TRACK", "CART", "CHUTE", "MACHINE", "STORAGE"};
     return kinds.count(k) != 0;
   }
   std::optional<creation::Box> worldBox(const std::vector<std::string> &f) const {

@@ -8,6 +8,18 @@
 namespace retro {
 namespace {
 constexpr float Arrived=.004f;
+// How each kind of lift says it is leaving, that it is on its way, that it is there, and that its doors are at it.
+struct LiftVoice {Sound start,run,stop,door;float startGain,startPitch,runGain,runPitch,stopGain,stopPitch,doorGain,doorPitch;};
+LiftVoice voiceOf(const Elevator& e){
+ switch(e.look){
+  case Elevator::Passenger:return {Sound::LiftCreak,Sound::LiftMotor,Sound::JunkMetal,Sound::Door,.35f,1.4f,.18f,1.15f,.22f,.6f,.28f,1.1f};
+  case Elevator::Scissor:return {Sound::OneMetalCreak,Sound::LiftMotor,Sound::JunkMetal,Sound::LockerLatch,.3f,1.5f,.34f,1.5f,.3f,.8f,.4f,.7f};
+  case Elevator::Slab:return {Sound::OneMetalBang,Sound::OneMetalDrag,Sound::OneMetalFall,Sound::OneMetalDrag,.5f,.5f,.4f,.55f,.45f,.45f,.25f,1.3f};
+  case Elevator::Birdcage:return {Sound::LockerCreak,Sound::LiftCreak,Sound::LockerLatch,Sound::LockerCreak,.35f,1.3f,.22f,1.35f,.5f,1.1f,.4f,1.5f};
+  case Elevator::Lantern:return {Sound::UiMove1,Sound::LiftMotor,Sound::UiSelect,Sound::Door,.3f,.6f,.1f,1.9f,.3f,.7f,.2f,1.7f};
+  case Elevator::Screw:return {Sound::LiftCreak,Sound::LiftMotor,Sound::JunkMetal,Sound::OneMetalDrag,.4f,1.1f,.5f,1.25f,.35f,.5f,.35f,1.7f};
+  case Elevator::Grown:return {Sound::OneMonsterGroan,Sound::OneMonsterBreath,Sound::JunkSoft,Sound::JunkSoft,.35f,.7f,.4f,.65f,.6f,.6f,.5f,.8f};
+  default:return {Sound::LiftCreak,Sound::LiftMotor,Sound::JunkMetal,Sound::Door,.35f,.9f,.4f,.8f,.22f,.6f,.28f,1.1f};}}
 std::string floorName(const Elevator& e,int stop){
  if(stop>=0&&stop<int(e.floors.size())&&!e.floors[size_t(stop)].empty())return e.floors[size_t(stop)];
  return "FLOOR "+std::to_string(stop+1);}
@@ -61,6 +73,7 @@ void Game::updateElevators(float dt){
    const int wanted=std::clamp(state(e.going)>0?state(e.going):e.start,1,count)-1;
    int here=-1;for(int i=0;i<count;++i)if(std::fabs(e.stops[size_t(i)]-old)<Arrived)here=i;
    const auto offset=chunkOffset(level)-chunkOffset(m_level);const Vec2 middle=Vec2{(e.x1+e.x2)*.5f,(e.y1+e.y2)*.5f}+offset;
+   const LiftVoice voice=voiceOf(e);
    auto noise=[&](Sound sound,float gain,float pitch,float z){m_sounds.push_back({sound,middle,gain,pitch,true,15,z});};
    // Standing in the doorway holds the doors, as it always has.
    bool doorway=false,under=false;
@@ -72,25 +85,27 @@ void Game::updateElevators(float dt){
    float doors=e.doors,z=old;
    if(dt>0){
     if(here>=0&&here==wanted){
-     if(doors<1&&doors+dt/.7f>=1)noise(Sound::Door,.25f,1.25f,old+1.f);
+     if(doors<1&&doors+dt/.7f>=1)noise(voice.door,voice.doorGain*.9f,voice.doorPitch*1.12f,old+1.f);
      doors=std::min(1.f,doors+dt/.7f);e.moving=0;e.stood+=dt;
      // Left to itself it goes up and down its floors all day.
      if(e.wait>0&&live&&!m_netScriptsOff&&e.stood>=e.wait&&!doorway){int next=here+e.heading;if(next<0||next>=count){e.heading=-e.heading;next=here+e.heading;}if(next>=0&&next<count)setState(e.going,next+1);}
     }else if(live){
      e.stood=0;
-     if(here>=0&&doors>.02f){if(!doorway){if(doors>=1)noise(Sound::Door,.3f,.95f,old+1.f);doors=std::max(0.f,doors-dt/.7f);}}
+     if(here>=0&&doors>.02f){if(!doorway){if(doors>=1)noise(voice.door,voice.doorGain,voice.doorPitch*.88f,old+1.f);doors=std::max(0.f,doors-dt/.7f);}}
      else{doors=0;const float target=e.stops[size_t(wanted)],left=target-old;e.heading=left>0?1:-1;
-      if(e.moving==0)noise(Sound::LiftCreak,.35f,e.look==Elevator::Passenger?1.4f:.9f,old+1.f);
+      if(e.moving==0)noise(voice.start,voice.startGain,voice.startPitch,old+1.f);
       // Pull away, run, and ease in: nobody's knees buckle.
       const float before=e.moving;e.moving=std::min({e.speed,e.moving+1.4f*dt,.12f+std::sqrt(2.f*.9f*std::fabs(left))});
+      // The grown one does not run, it heaves: a pull, a rest, a pull.
+      float heave=1;if(e.look==Elevator::Grown){const float p=std::sin(float(m_elapsed)*2.6f);heave=.35f+.9f*p*p;}
       if(under&&left<0)e.moving=0;                                              // somebody is under it: it waits
-      z=old+std::clamp(left,-e.moving*dt,e.moving*dt);
-      if(std::fabs(target-z)<Arrived){z=target;noise(Sound::JunkMetal,.22f,.6f,z);}
+      z=old+std::clamp(left,-e.moving*heave*dt,e.moving*heave*dt);
+      if(std::fabs(target-z)<Arrived){z=target;noise(voice.stop,voice.stopGain,voice.stopPitch,z);}
       // The motor, a breath at a time.
-      const float clock=float(m_elapsed);if(e.moving>0&&(before==0||std::floor(clock/1.6f)!=std::floor((clock-dt)/1.6f)))noise(Sound::LiftMotor,e.look==Elevator::Passenger?.18f:.4f,e.look==Elevator::Passenger?1.15f:.8f,z+e.tall);
+      const float clock=float(m_elapsed);if(e.moving>0&&(before==0||std::floor(clock/1.6f)!=std::floor((clock-dt)/1.6f)))noise(voice.run,voice.runGain,voice.runPitch,z+(e.look==Elevator::Scissor?0.f:e.tall));
      }}
    }
-   const float roof=e.look==Elevator::Platform?1e6f:e.tall+.12f,delta=z-old;
+   const float roof=e.roofless()?1e6f:e.tall+.12f,delta=z-old;
    auto aboard=[&](Vec2 at,float feet){return e.over(at.x,at.y)&&(std::fabs(feet-old)<.1f||std::fabs(feet-old-roof)<.1f);};
    const bool rider=level==m_level&&aboard(m_player.pos,m_player.z);
    // On the roof of it, going up, with the ceiling coming down: it stops first.

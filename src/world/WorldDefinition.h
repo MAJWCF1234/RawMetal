@@ -176,12 +176,14 @@ struct ChunkDefinition {
     float darkVision=-1;
     // Seconds anybody can run flat out in here before they have to walk. Below zero: whatever the campaign says (MULTIPLAYER stamina=, normally for ever).
     float stamina=-1;
+    // MAP land=0: a sky like any other and no ground under it. Whatever stands here, somebody built, however far down.
+    bool land=true;
     // How high anybody can pull themselves up in here, metres (game/Vault.cpp): 0 is not at all. Below zero: 2 m, what a tuck jump always got them.
     float climb=-1;
 };
 inline constexpr int CampaignChunkCount=205;
 inline constexpr int AshfallChunkCount=15;
-inline constexpr int WorldChunkCapacity=205;
+inline constexpr int WorldChunkCapacity=512;
 // Chunks 34 on are the descent chapters (power plant to the Dark Below),
 // generated from tools/campaign/plan.py; their builders live in the
 // CampaignChapter*.cpp files.

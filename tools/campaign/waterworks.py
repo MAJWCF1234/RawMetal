@@ -342,7 +342,14 @@ def map_fields(name):
     return '|stamina=15' if 'Claim' in name else ''
 
 
-SHIFT = 'SHIFT|start=claim_start|seconds=240|quota=100|counts=claim_ore|warnings=3|lost=claim_lost|chase=90|called=ORE'
+SHIFT = 'SHIFT|start=claim_start|seconds=240|quota=100|counts=claim_ore|warnings=3|lost=claim_lost|chase=90|called=ORE|jobs=2'
+# What he thinks of while they are busy (TASK). The captions are the takes, word for word: tools/voice/extra.txt shift_job_*.
+JOBS = [
+    'TASK|goal=LIGHT THE GALLERY|words=SUPERVISOR: THE GALLERY IS DARK. PLEASE PUT A CELL IN THE GENERATOR. I DO NOT LIKE IT EITHER.|voice=shift_job_power|does=claim_power|pays=15|seconds=60',
+    'TASK|goal=THREE CRATES ON THE PAD|words=SUPERVISOR: THREE CRATES ON THE PAD, PLEASE. IT IS FOR MORALE. MINE.|voice=shift_job_pad|does=claim_pad|pays=20|seconds=70',
+    'TASK|goal=READ HIM THE GAUGE|words=SUPERVISOR: SOMEBODY READ ME THE GAUGE BY THE SICK BAY. I KNOW WHAT IT SAYS. I WANT TO HEAR IT FROM YOU.|voice=shift_job_gauge|does=claim_gauge|pays=10|seconds=40|again=1',
+    'TASK|goal=FIFTY ORE, QUICKLY|words=SUPERVISOR: FIFTY ORE, QUICKLY. I HAVE A BET ON WITH HEAD OFFICE. THEY BET ON ME.|voice=shift_job_rush|does=claim_ore|count=50|pays=20|seconds=60',
+]
 
 
 def shift_says():
@@ -361,7 +368,7 @@ def claim_walls():
 def claim(r):
     """The Claim: a small working mine. A face to dig at, a cart to fill, a gallery that is dark and airless until a cell
     is in the generator, a sick bay with two people who need it, and something asleep in the corner that hears the last
-    warning. A shift here can be won, but only with what is in the gallery."""
+    warning. What is lying about is not enough: it is the pick, or the gallery, or both."""
     r.tiled(1, 1, 1, 4, E)
     r.tiled(1, 6, 1, 23, E)
     r.tiled(1, 1, 12.6, 1, S)
@@ -378,10 +385,15 @@ def claim(r):
     for x, y in ((15.4, 4.0), (18.6, 3.9), (21.0, 5.0)):
         r.light(x, y, 1.4, 1.5, 6.5, 6500, (.45, .75, 1), mount=2)
     ore = ('group=ore', 'mass=9', 'breakable=0')
-    for n, (x, y) in enumerate(((14.3, 4.4), (15.6, 4.9), (16.7, 4.3), (17.7, 5.3), (18.9, 4.7), (19.8, 5.6), (20.6, 6.3), (16.3, 6.0))):
+    # Four lumps have come down by themselves. The rest are still in it, and have to be persuaded.
+    for n, (x, y) in enumerate(((14.3, 4.4), (16.3, 6.0), (18.9, 4.9), (20.6, 6.3))):
         r.prop('res_crystal_s', x, y, 0, n * .9, .62, 'worth=10', *ore)
+    for n, (x, y, z) in enumerate(((13.9, 3.15, .75), (15.25, 3.6, 1.25), (16.7, 3.45, .95), (18.3, 3.87, .45), (20.1, 3.97, 1.1), (21.0, 4.5, .55))):
+        r.prop('res_crystal_s', x, y, z, n * 1.1, .7, 'worth=15', 'dig=12', *ore)
+    for n, (x, y) in enumerate(((12.9, 5.9), (13.3, 6.5))):
+        r.prop('mine_pick', x, y, 0, n * .7, 1, 'digs=4', 'mass=3', 'breakable=0')
     r.fix('mine_muck_pile', 13.4, 4.0, 0, .3)
-    r.zone(12.6, 1, 23, 7.4, 'THE FACE / ten a lump. pick it up, or throw it', 'THE FACE')
+    r.zone(12.6, 1, 23, 7.4, 'THE FACE / the rest is still in the rock', 'THE FACE')
 
     # ---- the cart on its rails, and the lever ---------------------------------------------------------------------------------
     for x in (6.2, 14.4):
@@ -458,6 +470,7 @@ def claim(r):
     r.rec('STATION', 'teammate', 10.8, 21.4, 0, -HALF, 'display=SAM', 'begins=down', 'again=40')
     r.light(3.0, 20.4, 3.4, 1.3, 5.5, 5200)
     r.light(8.8, 20.6, 3.8, 1.2, 6, 4200)
+    r.terminal(4.6, 17.3, S, 'PRESSURE', 'NOTHING HAS EVER BEEN CONNECTED TO THIS.', 'IT READS FORTY.', 'claim_gauge', 0)
     r.terminal(7.4, 18.2, N, 'THE SICK BAY', 'PAT IS BLEEDING: A MEDKIT, FROM THE FLOOR BY THE BED.', 'SAM IS PAST THAT: E TAKES HOLD, DRAG THEM TO THE BED.')
     r.zone(1, 17.9, 13.4, 23, 'THE SICK BAY / patch one up, drag the other', 'THE SICK BAY')
 

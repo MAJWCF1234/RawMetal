@@ -31,7 +31,11 @@ inline const std::vector<ShiftSay>& stockSays(){
   {W::Bought,"SUPERVISOR: BANDAGES. YOU KNOW SOMETHING I DO NOT.","shift_bought_bandage","bandage"},
   {W::Bought,"SUPERVISOR: A VOLT MINE! PLEASE STAND WELL BACK. FURTHER THAN THAT.","shift_bought_mine","volt_mine"},
   {W::Short,"SUPERVISOR: THAT COSTS MORE THAN YOU HAVE. DIG FASTER.","shift_short_1"},
-  {W::Closed,"SUPERVISOR: THE STORE IS CLOSED. YOU ARE AT WORK. SO AM I.","shift_closed_1"}};
+  {W::Closed,"SUPERVISOR: THE STORE IS CLOSED. YOU ARE AT WORK. SO AM I.","shift_closed_1"},
+  {W::Done,"SUPERVISOR: THANK YOU. I HAVE PUT A GOLD STAR NEXT TO YOUR NAME. IT IS THE ONLY ONE.","shift_done_1"},
+  {W::Done,"SUPERVISOR: YOU DID IT. I WATCHED THE WHOLE TIME. IN SUPPORT.","shift_done_2"},
+  {W::Late,"SUPERVISOR: NEVER MIND. I WILL DO IT MYSELF. I WILL THINK ABOUT YOU WHILE I DO IT.","shift_late_1"},
+  {W::Late,"SUPERVISOR: YOU WERE BUSY. I UNDERSTAND. THE LAST CREW WAS ALSO BUSY.","shift_late_2"}};
  return all;
 }
 }

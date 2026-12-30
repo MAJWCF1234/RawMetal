@@ -26,7 +26,7 @@ const char* weaponWord(int weapon){return weapon==1?"SHOTGUN":weapon==2?"9MM":we
 std::string upper(std::string s){for(auto& c:s)c=char(std::toupper(static_cast<unsigned char>(c)));return s;}
 }
 
-const char* SoftwareRenderer::titleBuild(){return "V1.10.11  CHAPTERS 1-2";}   // the build line on the title and every menu
+const char* SoftwareRenderer::titleBuild(){return "V1.10.12  CHAPTERS 1-2";}   // the build line on the title and every menu
 void SoftwareRenderer::drawTitle(const Game& game){
  static unsigned tick=0;++tick;const bool blink=(tick/30)%2==0;
  if(!hardwarePresentsWindow()){const float exposure=titleExposure(game);for(auto&p:m_pixels)p=shade(p,exposure);}
@@ -336,22 +336,23 @@ void SoftwareRenderer::drawPauseMenu(const Game& game){
  const std::vector<std::pair<std::string,std::string>> keys{{"ESC","Back"},{"ARROWS","Navigate"},{"ENTER","Select"}};
  if(match)studyPlate(net::modeName(game.matchView().mode),"Multiplayer","Clock running","Match options",keys);
  else studyPlate(place.c_str(),"Single player","On hold","Paused",keys);
- const int rows=PauseMenuLayout::rows(match);
+  // SAY SOMETHING has the same plate and its own rows.
+ const bool say=game.menuPage()==Game::MenuPage::Say;const int rows=say?game.menuRows():game.pauseCount();
  static const char* labels[]={"RESUME","SETTINGS","SAVE GAME","LOAD GAME","PHOTO MODE","RESTART","QUIT TO TITLE"};
  const int armed=game.menuArmed();
- for(int row=0;row<rows;++row){
-  std::string label=match?(row==0?"RESUME":row==1?"SETTINGS":row==PauseMatchPhoto?"PHOTO MODE":row==PauseMatchCode?"JOIN CODE":"LEAVE MATCH"):labels[row];
+ for(int at=0;at<rows;++at){const int row=say?-1:game.pauseRow(at);
+  std::string label=say?(at<Game::SayCount?Game::SayLines[at]:at==Game::SayType?"TYPE IT":"BACK"):match?(row==PauseMatchSay?"SAY SOMETHING":row==0?"RESUME":row==1?"SETTINGS":row==PauseMatchPhoto?"PHOTO MODE":row==PauseMatchCode?"JOIN CODE":"LEAVE MATCH"):labels[row];
   if(armed==row)label=row==PauseRestart?"RESTART: AGAIN":"QUIT: AGAIN";
-  char index[4];std::snprintf(index,sizeof index,"%02d",row+1);
+  char index[4];std::snprintf(index,sizeof index,"%02d",at+1);
   std::string code;if(match&&row==PauseMatchCode)code=game.matchView().joinCode.empty()?"------":game.matchView().joinCode;
-  const int y=PauseMenuLayout::rowY(row,match);
-  studyChoice(PauseMenuLayout::X,y,PauseMenuLayout::Width,index,label.c_str(),row==game.menuSelection(),code.empty()?nullptr:code.c_str());
+  const int y=PauseMenuLayout::rowOf(at,rows);
+  studyChoice(PauseMenuLayout::X,y,PauseMenuLayout::Width,index,label.c_str(),at==game.menuSelection(),code.empty()?nullptr:code.c_str());
   if(armed==row)fill(PauseMenuLayout::X,y,6,PauseMenuLayout::RowHeight,red,1);
  }
  // Only when there is something to say: a row asking again, or what the last deed came to.
- const int pick=std::clamp(game.menuSelection(),0,rows-1),noteY=PauseMenuLayout::rowY(rows-1,match)+PauseMenuLayout::RowHeight+22;
+ const int pick=std::clamp(game.menuSelection(),0,rows-1),noteY=PauseMenuLayout::rowOf(rows-1,rows)+PauseMenuLayout::RowHeight+22;
  if(armed==pick&&!match){fill(PauseMenuLayout::X,noteY+9,14,2,red,1);uiTextIn(PauseMenuLayout::X+24,noteY,20,pick==PauseRestart?"PRESS AGAIN TO START OVER. UNSAVED PROGRESS IS LOST.":"PRESS AGAIN FOR THE TITLE. UNSAVED PROGRESS IS LOST.",red,Mono,15,1,2);}
- else if(match&&pick==PauseMatchCode)uiTextIn(PauseMenuLayout::X,noteY,20,"ENTER COPIES THE CODE.",dim,Mono,15,1,2);
+ else if(!say&&match&&game.pauseRow(pick)==PauseMatchCode)uiTextIn(PauseMenuLayout::X,noteY,20,"ENTER COPIES THE CODE.",dim,Mono,15,1,2);
  if(!game.menuMessage().empty())uiTextIn(PauseMenuLayout::X,noteY+28,20,upper(game.menuMessage()).c_str(),amber,Mono,15,1,2);
  // The right of the plate.
  constexpr int rx=731,rw=784;studyBracket(rx,251,rw);

@@ -84,7 +84,7 @@ std::vector<MapHealthIssue> inspectMapHealth(const Game& game){
  }
  const auto& spawn=world.definition();
  const Vec2 player=spawn.playerStart;
- const float foot=world.hasTerrain()?world.supportBelow(player.x,player.y,float(World::TerrainMaxZ+1)):spawn.spawnHeight;
+ const float foot=world.hasTerrain()?world.supportBelow(player.x,player.y,spawn.spawnHeight+.35f):spawn.spawnHeight;   // (Game::startHeight)
  if(!finite(player)||!std::isfinite(foot)||!world.fits(player.x,player.y,foot+.02f,Player::ProneHeight,false)||
     world.structureBlocksHull(player.x,player.y,.2f,foot+.02f,Player::ProneHeight))
   flag("collision","player start","initial player hull is blocked",player,foot,true);

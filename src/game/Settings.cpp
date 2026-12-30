@@ -104,6 +104,7 @@ void Game::updateTitle(const InputState& input){
 void Game::updateMenu(const InputState& input){
  if(m_menuPage==MenuPage::Pause){updatePauseMenu(input);return;}
  if(m_menuPage==MenuPage::Options){updateSettingsMenu(input);return;}
+ if(m_menuPage==MenuPage::Say){updateSayPage(input);return;}
  auto pressed=[](bool now,bool previous){return now&&!previous;};
  int rows=menuRows();
  if(pressed(input.menuUp,m_menuPrevious.menuUp))m_menuSelection=(m_menuSelection+rows-1)%rows;

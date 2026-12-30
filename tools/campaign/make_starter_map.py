@@ -1983,7 +1983,7 @@ def outdoors(s, slot, catalogue):
     # Multiplayer: deathmatch plays in this level yard. Eight spawns ring its middle (12, 12.5), 6.5 m
     # out between the ground squares, each facing the middle, on the pad (terrain walks 0.5 m over its level 0);
     # co-op starts where the campaign does.
-    s.multiplayer += ['MULTIPLAYER|deathmatch=1|coop=1|dmmap=%d|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0' % m['index'] + waterworks.MULTIPLAYER, waterworks.SHIFT] + waterworks.shift_says()
+    s.multiplayer += ['MULTIPLAYER|deathmatch=1|coop=1|dmmap=%d|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0' % m['index'] + waterworks.MULTIPLAYER, waterworks.SHIFT] + waterworks.shift_says() + waterworks.JOBS
     for k in range(8):
         a = math.radians(45 * k)
         x, y = 12 - 6.5 * math.cos(a), 12.5 - 6.5 * math.sin(a)

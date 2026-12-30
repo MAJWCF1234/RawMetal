@@ -225,8 +225,14 @@ void Game::effectLines(std::vector<OpsLine>& out)const{
 // ----- Running out of breath -----
 // Off unless a map asks for it (MULTIPLAYER stamina=, or one MAP on its own): everywhere else she can run for ever, and people have planned
 // around that. False: she has to walk for a bit.
+float Game::breathHere()const{const auto* map=m_world.mapData();const float own=map?map->definition.stamina:-1;return own>=0?own:m_customCampaign&&m_worldId==WorldId::Custom?m_customCampaign->multiplayer.stamina:0;}
+// A swing of a pick costs about what a second and a half of running does. How fast the arm goes: a drink helps it, having no breath left does not.
+float Game::swingCost(){
+ if(const float base=breathHere();base>0&&!m_god){m_staminaRest=.6f;if(!m_winded&&(m_stamina=std::max(0.f,m_stamina-1.5f/(base*effectBy(m_netSlot,Effect::Fed))))<=0){m_winded=true;sound(Sound::VoxGasp2,.45f,1);}}
+ return effectBy(m_netSlot,Effect::Fast)*(m_winded?.65f:1.f);
+}
 bool Game::spendStamina(bool running,float dt){
- const auto* map=m_world.mapData();const float own=map?map->definition.stamina:-1,base=own>=0?own:m_customCampaign&&m_worldId==WorldId::Custom?m_customCampaign->multiplayer.stamina:0;if(base<=0||m_god){m_stamina=1;m_winded=false;return true;}
+ const float base=breathHere();if(base<=0||m_god){m_stamina=1;m_winded=false;return true;}
  const float fed=effectBy(m_netSlot,Effect::Fed);const bool spending=running&&!m_winded&&length(m_velocity)>3.8f;
  if(spending){m_stamina=std::max(0.f,m_stamina-dt/(base*fed));m_staminaRest=.6f;if(m_stamina<=0){m_winded=true;sound(Sound::VoxGasp2,.45f,1);}}
  else if((m_staminaRest-=dt)<=0)m_stamina=std::min(1.f,m_stamina+dt*fed/6);

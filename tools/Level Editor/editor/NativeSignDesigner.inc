@@ -91,6 +91,7 @@
       auto f = NativeDocument::fields(doc.lines[i]);
       if (f.size() > 14 && !f[14].empty()) used.insert(decoded(f[14]));
     }
+    for (auto i : doc.records("MATERIAL")) if (const auto own = namedValue(doc.lines[i], "art"); !own.empty()) used.insert(decoded(own));
     auto art = doc.records("SIGN_ART");
     for (auto it = art.rbegin(); it != art.rend(); ++it) {
       auto f = NativeDocument::fields(doc.lines[*it]);

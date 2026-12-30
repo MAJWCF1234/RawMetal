@@ -275,6 +275,10 @@ inline COLORREF kindColor(const std::string &k) {
     return Wall;
   if (k == "STATION" || k == "DECISION" || k == "CHOICE" || k == "CHASE" || k == "CHASE_POINT")
     return People;
+  if (k == "SIGNAL" || k == "MOVER" || k == "CONVEYOR" || k == "TRACK" || k == "CART" || k == "CHUTE" || k == "MACHINE")
+    return Logic;
+  if (k == "STORAGE")
+    return Prop;
   if (k == "DARK")
     return Darkness;
   if (k == "GROUND")
@@ -569,7 +573,7 @@ inline void play(Clip clip, float gain = 1.f, float spread = .07f) {
 }
 // What a thing is made of decides how it lands.
 inline int material(const std::string &kind) {
-  if (kind == "PIPE" || kind == "LEAD" || kind == "LIGHT" || kind == "TERMINAL" || kind == "COMPACTOR" || kind == "LIFT" ||
+  if (kind == "PIPE" || kind == "LEAD" || kind == "LIGHT" || kind == "TERMINAL" || kind == "COMPACTOR" || kind == "LIFT" || kind == "MOVER" || kind == "CONVEYOR" || kind == "TRACK" || kind == "CART" || kind == "CHUTE" || kind == "MACHINE" || kind == "STORAGE" ||
       kind == "HAZARD" || kind == "EMITTER" || kind == "BREAKABLE")
     return 2;
   if (kind == "FIXTURE" || kind == "SIGN" || kind == "CLUTTER" || kind == "DOOR" || kind.starts_with("ACTOR") ||
@@ -654,12 +658,21 @@ static std::wstring plainKind(const std::string &kind) {
                              {"COMPACTOR", L"Crusher"},
                              {"LIFT", L"Lift"},
                              {"STATION", L"Crew kit"},
+                             {"SIGNAL", L"Signal"},
+                             {"MOVER", L"What moves it"},
+                             {"CONVEYOR", L"Conveyor belt"},
+                             {"TRACK", L"Rails"},
+                             {"CART", L"Mine cart"},
+                             {"CHUTE", L"Pipe for things"},
+                             {"MACHINE", L"Machine"},
+                             {"STORAGE", L"Storage"},
                              {"DECISION", L"Place to decide"},
                              {"CHOICE", L"Something to do"},
                              {"CHASE", L"Chase"},
                              {"CHASE_POINT", L"Bend in a chase"},
                              {"SHIFT", L"Shift"},
                              {"SHIFT_SAY", L"Supervisor's line"},
+                             {"TASK", L"Supervisor's job"},
                              {"BREAKABLE", L"Glass"},
                              {"PICKUP", L"Something to pick up"},
                              {"ACTOR_KEY", L"Person"},
@@ -882,9 +895,11 @@ enum {
   MultiplayerTab=2670,SpawnTeamList,MpDeathmatch,MpCoop,MpMapList,MpPlayersList,MpFragList,MpTimeList,MpFriendlyFire,MpPlaceSpawns,
   // The Crew kit tool (NativeCrewTool.inc).
   CrewKindList=2910,CrewHowList,MpDownedList,MpBleedList,ShiftLengthList,ShiftQuotaList,ShiftWarningList,ShiftChaseList,MpTireList,MpBotList,MpAimList,
-  ShiftSayList,ShiftWhenList,ShiftWordsBox,ShiftItemList,ShiftVoiceList, // (the last one: the window sends everything from MpDownedList to here to the page)
+  ShiftSayList,ShiftWhenList,ShiftWordsBox,ShiftItemList,ShiftVoiceList,
+  JobCountList,JobList,JobGoalBox,JobWordsBox,JobDoneList,JobPaysList,JobTimeList,JobVoiceList,
+  MpPartMatch,MpPartCrew,MpPartJobs, // (the last one: the window sends everything from MpDownedList to here to the page)
   // The What next tool (NativeDecisionTool.inc).
-  DecisionDoList=2696,DecisionHowList,ChaseDoList,ChaseHowList,
+  DecisionDoList=2696,DecisionHowList,ChaseDoList,ChaseHowList,SignalKindList=2970,SignalHowList,MoveKindList,MoveHowList,MoveWhenList,MachineKindList,MachineHowList,StorageKindList,StorageHowList,LiftLookList, // (NativeSignalTool.inc)
   PastTheEdge=2690, // ... +4: woods, cavern, towers, another world, nothing (applyHorizon)
   TriggerAllPlayers=2680, AiManager, AnimatorButton=2899, HangModeList=2890,
   ToolCard=2900, PickedCard // the inspector's two cards (NativeCozy.inc)
@@ -930,7 +945,7 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Place name", L"⊞", L"Drag an area. Its name shows when you walk in.", 3, "ZONE", 'r'},
     {L"Trigger", L"✚", L"Drag an area. Something happens when you step in.", 3, "SCRIPT_EVENT", 'r'},
     {L"Health & ammo", L"✚", L"Click to leave health, ammo, or something to eat or drink. Pick which on the right.", 2, "PICKUP", 'p'},
-    {L"Cable", L"∿", L"Drag from one end of the cable to the other. From a cell socket to a lamp, a door or a lift, and it is wired.", 1, "LEAD", 'l'},
+    {L"Cable", L"∿", L"Drag from one end of the cable to the other. From a button, a signal box, a lever or a cell socket to a lamp, a door, a lift, a motor or another box, and it is wired: the cable lights up while it is on.", 1, "LEAD", 'l'},
     {L"Emitter", L"♨", L"Pick a preset on the right, then click where it comes from: steam, smoke, sparks, dust, drips, spray, fire, gas or the glow round live current. R points a picked one.", 1, "EMITTER", 'p'},
     {L"Darkness", L"●", L"Drag an area of true darkness.", 1, "DARK", 'r'},
     {L"Crusher", L"⊡", L"Drag an area under a crushing ceiling.", 3, "COMPACTOR", 'r'},
@@ -953,18 +968,22 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Cave", L"◗", L"Dig the underground: brush tunnels and click caverns into the land at the depth picked, drag a cave mouth in from the hillside, fill back, pull a wall, smooth it, level a floor. Ctrl+Z takes a stroke back.", 4, "CAVE", 'T'},
     {L"Hang cloth", L"≋", L"Hang a curtain, a strap or a cable (pick on the right). Curtain: drag along where its top hangs. Strap: click where it hangs from. Cable: drag from one end to the other; a loose cable from the wall to where its end lies. It sways when walked through and drapes over things.", 1, "CLOTH", 'l'},
     {L"Spawn", L"⚑", L"Click where a player starts in a multiplayer match. R turns the way they face. Pick one to turn it, give it a team or nudge it. The Multiplayer page has the rest.", 2, "SPAWN", 'p'},
-    {L"Lift", L"⇅", L"Drag out a lift on the lowest floor it serves. It finds the floors beside it and opens its own gates and shaft. Look (cage, mine, freight, passenger, platform), speed, stops and floor names on the right.", 0, "LIFT", 'r'},
+    {L"Lift", L"⇅", L"Drag out a lift on the lowest floor it serves. It finds the floors beside it and opens its own gates and shaft. Eleven looks, its speed, stops and floor names on the right.", 0, "LIFT", 'r'},
     {L"Weathering", L"☔", L"Paint dirt, cracks, damp, rust, worn paths and oil on floors, walls and ceilings, in the 3D view or on the plan. Pick a picture on the right, then brush. Clean (or Alt) wipes it off. Ctrl+Z takes a stroke back.", 1, "", 'W'},
     {L"Crew kit", L"⚒", L"Pick what on the right, then click: a med bay, medkits, power cells and sockets, a drop-off cart, ore, the shift lever. R turns a picked one. The Multiplayer page has the shift itself.", 2, "STATION", 'p'},
     {L"What next", L"⑂", L"Let them make up their own minds. Click where a computer player, a guard or a creature stops to think, then click the things it can do from there.", 2, "DECISION", 'p'},
     {L"Chase", L"➿", L"Something comes after you. Click where it waits, then each bend of the way out. It sets off when somebody reaches the first one.", 2, "CHASE_POINT", 'p'},
+    {L"Signals", L"⏻", L"Buttons, dials, sensors, and little boxes that put two and two together. Click at a wall to hang one, then drag a Cable from it to what it should work: another box, a lamp, a door, a lift, a motor.", 3, "SIGNAL", 'p'},
+    {L"Make it move", L"\u21C4", L"Click something you built, or drag a box round several things, and it moves: slides, goes up and down, swings, goes round and round. Click bare floor for a platform that does it. Shift and click adds to the picked one. A Cable to it says when.", 3, "MOVER", 'r'},
+    {L"Machines", L"\u2699", L"Conveyor belts, belts that sort, rails and mine carts, pipes, dispensers and makers. Drag the long ones the way they run; click the rest at a wall. A Cable runs them.", 3, "CONVEYOR", 'l'},
+    {L"Storage", L"\u25A4", L"Crates, chests, lockers and shelves that open and keep what is put in them. Click; at a wall they stand against it. A Cable from one says how full it is.", 1, "STORAGE", 'p'},
 };
 static constexpr int ToolCount = int(std::size(toolInfo)), LampTool = 6, WindowTool = 27,
                      CrateTool = 36, CreatureTool = 37, PaintTool = 38, ShapeDrawTool = 39, CorridorTool = 40,
                      HeightTool = 41, SoundTool = 42, DoorTool = 21, EmitterTool = 32, FilmTool = 43,
                      TerrainTool = 44, NatureTool = 45, WaterTool = 11, FlooringTool = 46,
                                           GlassTool = 35, GlazingTool = 47, BreachTool = 48, GrowthTool = 49, ConnectTool = 50, CaveTool = 51, ClothTool = 52,
-                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55, CrewTool = 56, DecisionTool = 57, ChaseTool = 58;
+                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55, CrewTool = 56, DecisionTool = 57, ChaseTool = 58, SignalTool = 59, MoverTool = 60, MachineTool = 61, StorageTool = 62;
 static constexpr const wchar_t *groupNames[] = {L"Build", L"Decor", L"People", L"Logic", L"World"};
 // The few fields a person ever needs, in plain words. Everything else waits behind Advanced.
 struct Friendly {
@@ -1094,6 +1113,22 @@ static constexpr Friendly friendlyFields[] = {
     {"LIFT", "y1", L"North side (m)"},
     {"LIFT", "x2", L"East side (m)"},
     {"LIFT", "y2", L"South side (m)"},
+    {"LIFT", "look", L"Looks like"},
+    {"MOVER", "x", L"Hinge: left to right (m)"}, {"MOVER", "y", L"Hinge: up and down the plan (m)"},
+    {"MOVER", "dx", L"Goes right (m; - left)"}, {"MOVER", "dy", L"Goes down the plan (m; - up)"}, {"MOVER", "dz", L"Goes up (m; - down)"}, {"MOVER", "turn", L"Swings round (degrees)"}, {"MOVER", "spin", L"Goes round (degrees a second)"},
+    {"MOVER", "seconds", L"Takes (s)"}, {"MOVER", "wait", L"Waits at each end (s)"}, {"MOVER", "loop", L"Goes"}, {"MOVER", "ease", L"Starts and stops gently"}, {"MOVER", "when", L"Goes there while this is on"}, {"MOVER", "follows", L"As far as this says (0 to 100)"},
+    {"CONVEYOR", "z", L"Height of the belt (m)"}, {"CONVEYOR", "length", L"Length (m)"}, {"CONVEYOR", "width", L"Width (m)"}, {"CONVEYOR", "speed", L"Runs (metres a second; - backwards)"}, {"CONVEYOR", "takes", L"Looks for (a group, or a model's number)"}, {"CONVEYOR", "side", L"Puts it"},
+    {"CONVEYOR", "sets", L"Counts them in"}, {"CONVEYOR", "legs", L"Stands on legs"}, {"CONVEYOR", "when", L"Runs only while this is on"}, {"CONVEYOR", "follows", L"As fast as this says (0 to 100)"},
+    {"TRACK", "z1", L"Height at the start (m)"}, {"TRACK", "z2", L"Height at the end (m)"}, {"TRACK", "kind", L"Rails: plain / powered / brake"}, {"TRACK", "speed", L"Throws a cart (metres a second; - back)"}, {"TRACK", "sets", L"On while a cart is on it"}, {"TRACK", "when", L"Works only while this is on"},
+    {"CHUTE", "z1", L"Height where they go in (m)"}, {"CHUTE", "z2", L"Height where they come out (m)"}, {"CHUTE", "over", L"Goes up and over by (m)"}, {"CHUTE", "look", L"Made of"}, {"CHUTE", "radius", L"Half as wide as (m)"}, {"CHUTE", "speed", L"They go (metres a second)"}, {"CHUTE", "takes", L"Takes only (a group, or a model's number)"},
+    {"CHUTE", "sets", L"Counts them in"}, {"CHUTE", "when", L"Works only while this is on"},
+    {"MACHINE", "kind", L"Machine: dispenser / maker"}, {"MACHINE", "z", L"Stands at (m)"}, {"MACHINE", "gives", L"Gives (a model's number)"}, {"MACHINE", "wants", L"Wants (ore*3,358 is 3 ore and a power cell)"}, {"MACHINE", "count", L"How many it has"}, {"MACHINE", "again", L"When they are all out"},
+    {"MACHINE", "every", L"One every (s)"}, {"MACHINE", "seconds", L"Works for (s)"}, {"MACHINE", "speed", L"Throws them out (metres a second)"}, {"MACHINE", "group", L"What it gives is called (group)"}, {"MACHINE", "worth", L"What it gives is worth"}, {"MACHINE", "when", L"Works when this is on"}, {"MACHINE", "sets", L"Counts them in"},
+    {"STORAGE", "kind", L"Kind: crate / chest / locker / shelf"}, {"STORAGE", "z", L"Stands at (m)"}, {"STORAGE", "size", L"Size (1 as made)"}, {"STORAGE", "holds", L"Has in it (358*2,57 is two power cells and a 57)"}, {"STORAGE", "start", L"Starts out"}, {"STORAGE", "locked", L"Says, when locked"}, {"STORAGE", "needs", L"Locked until this is on"},
+    {"STORAGE", "room", L"Is full at (things)"}, {"STORAGE", "count", L"Counts them in"}, {"STORAGE", "full", L"How full it is, in (0 to 100)"}, {"STORAGE", "open", L"On while it is open"},
+    {"STRUCT", "angle", L"Turned"}, {"STRUCT", "glass", L"Glass colour"}, {"STRUCT", "repeat", L"Copies"}, {"STRUCT", "step", L"Each copy further by (right,down,up in metres)"}, {"STRUCT", "mover", L"Moved by"},
+    {"PRIM", "angle", L"Turned"}, {"PRIM", "gap", L"Between bars (m)"}, {"PRIM", "repeat", L"Copies"}, {"PRIM", "step", L"Each copy further by (right,down,up in metres)"}, {"PRIM", "mover", L"Moved by"},
+    {"BREAKABLE", "glass", L"Glass colour"}, {"FIXTURE", "mover", L"Moved by"}, {"LIGHT", "mover", L"Moved by"},
     {"PRIM", "kind", L"Shape"},
     {"PRIM", "w", L"Width (m; 0 = usual)"},
     {"PRIM", "d", L"Depth (m; 0 = usual)"},
@@ -1268,8 +1303,29 @@ struct Editor {
     if (!f.empty() && f[0] == "LIFT") offered = {"look", "floors", "stops", "sides", "speed", "wait", "start", "shaft", "wall", "tall", "gates", "lamp", "needs", "locked", "name"};
     if (!f.empty() && f[0] == "SURFACE") offered = {"skirting", "skirtheight"};
     if (!f.empty() && f[0] == "WATER") offered = {"clarity", "colour", "waves", "foam", "current", "heading"};
-    if (!f.empty() && f[0] == "ZONE") offered = {"air", "airwhen"};
+    if (!f.empty() && f[0] == "ZONE") offered = {"dry", "flood", "floodtime", "full", "ripples", "air", "airwhen"};
+    if (!f.empty() && f[0] == "LIGHT") offered = {"dims"};
+    if (!f.empty() && f[0] == "LEAD") offered = {"lit"};
+    if (!f.empty() && f[0] == "JOINT" && std::any_of(rows.begin(), rows.end(), [](const auto &r) { return r.first == "motor"; })) offered = {"drive"};
+    if (f.size() > 2 && f[0] == "SIGNAL") {
+      static const std::map<std::string, std::vector<const char *>> asks{{"button", {"out", "seconds", "prompt"}}, {"switch", {"out", "start", "prompt"}}, {"dial", {"out", "notches", "start", "prompt"}}, {"sound", {"out", "radius", "seconds"}}, {"light", {"out", "level", "reads"}},
+        {"delay", {"in", "out", "seconds"}}, {"latch", {"in", "out", "reset", "start"}}, {"counter", {"in", "out", "count", "reset", "reads"}}, {"clock", {"in", "out", "seconds", "rest"}}, {"fade", {"in", "out", "seconds"}}, {"level", {"in", "out", "level"}}};
+      if (const auto it = asks.find(f[2]); it != asks.end()) for (const char *k : it->second) offered.push_back(k);
+      else offered = {"in", "out"};
+      offered.push_back("look"), offered.push_back("name");
+    }
     if (f.size() > 2 && f[0] == "PRIM" && (f[2] == "ladder" || f[2] == "catwalk")) offered = {"rails"};
+    if (!f.empty() && (f[0] == "STRUCT" || f[0] == "PRIM")) for (const char *key : {"angle", "repeat", "step"}) offered.push_back(key);
+    if (f.size() > 2 && f[0] == "PRIM" && f[2] == "bars") offered.insert(offered.begin(), "gap");
+    if ((f.size() > 9 && f[0] == "STRUCT" && f[9] == "17") || (!f.empty() && f[0] == "BREAKABLE")) offered.push_back("glass");
+    if (!f.empty() && f[0] == "MOVER") { const bool spins = std::any_of(rows.begin(), rows.end(), [](const auto &r) { return r.first == "spin"; }); offered = spins ? std::vector<const char *>{"spin", "when", "follows"} : std::vector<const char *>{"dx", "dy", "dz", "turn", "seconds", "loop", "wait", "ease", "when", "follows"}; }
+    if (!f.empty() && f[0] == "CONVEYOR") offered = {"speed", "takes", "side", "sets", "legs", "when", "follows"};
+    if (f.size() > 8 && f[0] == "TRACK" && f[8] == "powered") offered = {"speed", "when", "sets"};
+    if (f.size() > 8 && f[0] == "TRACK" && f[8] == "brake") offered = {"when", "sets"};
+    if (!f.empty() && f[0] == "CHUTE") offered = {"look", "over", "radius", "speed", "takes", "when", "sets"};
+    if (f.size() > 2 && f[0] == "MACHINE" && f[2] == "dispenser") offered = {"gives", "count", "again", "every", "when", "speed", "group", "worth", "sets"};
+    if (f.size() > 2 && f[0] == "MACHINE" && f[2] == "maker") offered = {"wants", "gives", "seconds", "count", "group", "worth", "when", "sets"};
+    if (!f.empty() && f[0] == "STORAGE") offered = {"holds", "start", "locked", "needs", "size", "room", "full", "count", "open"};
     if (f.size() > 6 && f[0] == "CLUTTER") offered = {"attached", "battered", "alight", "burns", "conducts", "worth", "group", "charge"};
     if (f.size() > 7 && f[0] == "CLUTTER" && f[7] == std::to_string(retro::model::glass_bottle)) offered.insert(offered.begin(), {"p.liquid", "p.fill"});
     if (f.size() > 7 && ((f[0] == "CLUTTER" && f[7] == std::to_string(retro::model::med_extinguisher)) || (f[0] == "FIXTURE" && f[2] == std::to_string(retro::model::med_extinguisher))))
@@ -1288,12 +1344,12 @@ struct Editor {
     if (!f.empty() && f[0] == "CLOTH") offered = {"alight", "burns"};
     if (f.size() > 2 && f[0] == "CLOTH" && f[2] == "curtain") offered.push_back("folds");
     else if (!f.empty() && f[0] == "CLOTH") offered.push_back("attached");
-    if (f.size() > 8 && f[0] == "DOOR" && f[8] == "1") offered = {"battered", "boards", "alight", "burns"};
-    else if (!f.empty() && f[0] == "DOOR") offered = {"battered"};
+    if (f.size() > 8 && f[0] == "DOOR" && f[8] == "1") offered = {"height", "battered", "boards", "alight", "burns"};
+    else if (!f.empty() && f[0] == "DOOR") offered = {"height", "battered", "opens"};
     // A film camera with a state is also something the player is shown (Photo.cpp).
     if (!f.empty() && f[0] == "# EDITOR_FILM") offered = {"when", "zoom", "zoomto", "bars"};
     if (f.size() > 8 && f[0] == "MAP") {
-      if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife"};
+      if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife", "land"};
       offered.push_back("music");
       offered.push_back("grade");
       offered.push_back("dark_vision");
@@ -1437,6 +1493,8 @@ struct Editor {
 #include "NativeBreachTool.inc"
 #include "NativeClothTool.inc"
 #include "NativeCrewTool.inc"
+#include "NativeSignalTool.inc"
+#include "NativeMachineTool.inc"
 #include "NativeDecisionTool.inc"
 #include "NativeChaseTool.inc"
 #include "NativePeoplePages.inc"
@@ -4719,6 +4777,10 @@ struct Editor {
   // corners, line kinds the two ends, point kinds the release point.
   int authorKind(const std::string &kindName, float ax, float ay, float bx, float by) {
     if (kindName == "STATION") return authorCrew(bx, by); // NativeCrewTool.inc
+    if (kindName == "SIGNAL") return authorSignal(bx, by); // NativeSignalTool.inc
+    if (kindName == "MOVER") return authorMove(ax, ay, bx, by); // NativeMachineTool.inc, and the next two
+    if (kindName == "CONVEYOR") return authorMachine(ax, ay, bx, by);
+    if (kindName == "STORAGE") return authorStorage(bx, by);
     if (kindName == "DECISION") return authorDecision(bx, by); // NativeDecisionTool.inc
     if (kindName == "CHASE_POINT") return authorChase(bx, by); // NativeChaseTool.inc
     // Glass dragged along a solid wall is a window cut into it (NativeGlazingTool.inc).
@@ -4891,7 +4953,7 @@ struct Editor {
     normalize(f);
     if (k == "LIFT") {
       doc.ensureFormat2();
-      f.push_back("look=cage");
+      f.push_back("look=" + liftLook());
     }
     if (k == "PICKUP" && listIndex(pickupList) >= 10) {
       doc.ensureFormat2();
@@ -5144,7 +5206,7 @@ struct Editor {
       int added = authorKind(info.kind, ax, ay, bx, by);
       if (smartSnap && added >= 0 && std::string(info.kind) == "FIXTURE")
         added=snapToWall(added);
-      const auto wired = added >= 0 && std::string(info.kind) == "LEAD" ? runCable(ax, ay, bx, by) : tool == DecisionTool ? decisionPlaced(added) : tool == ChaseTool ? chasePlaced(added) : std::wstring(); // NativeCrewTool.inc, NativeDecisionTool.inc
+      const auto wired = added >= 0 && std::string(info.kind) == "LEAD" ? runCable(ax, ay, bx, by, added) : tool == DecisionTool ? decisionPlaced(added) : tool == ChaseTool ? chasePlaced(added) : std::wstring(); // NativeCrewTool.inc, NativeDecisionTool.inc
       record = added;
       publish();
       selectRecord(record);
@@ -6297,6 +6359,12 @@ struct Editor {
     for (HWND list : clothControls())
       if (list)
         ShowWindow(list, SW_HIDE);
+    for (HWND list : signalControls())
+      if (list)
+        ShowWindow(list, SW_HIDE);
+    for (HWND list : machineControls())
+      if (list)
+        ShowWindow(list, SW_HIDE);
     for (HWND list : crewControls())
       if (list)
         ShowWindow(list, SW_HIDE);
@@ -6498,6 +6566,16 @@ struct Editor {
       clothRows(row);
     if (tool == CrewTool)
       crewRows(row);
+    if (tool == SignalTool)
+      signalRows(row);
+    if (tool == MoverTool)
+      moveRows(row);
+    if (tool == MachineTool)
+      machineRows(row);
+    if (tool == StorageTool)
+      storageRows(row);
+    if (tool == LiftTool)
+      row(liftLookList, L"Looks like");
     if (tool == DecisionTool)
       decisionRows(row);
     if (tool == ChaseTool)
@@ -7935,7 +8013,7 @@ struct Editor {
             {"LIGHT", 6}, {"SIGN", 7}, {"FIXTURE", 8}, {"PRIM", 9}, {"PIPE", 10}, {"WATER", 11}, {"STAIR", 12},
             {"CLUTTER", 14}, {"TERMINAL", 15}, {"STRUCT", 20}, {"DOOR", 21}, {"HAZARD", 22}, {"ZONE", 28},
             {"SCRIPT_EVENT", 29}, {"PICKUP", 30}, {"LEAD", 31}, {"EMITTER", 32}, {"DARK", 33}, {"COMPACTOR", 34},
-            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}, {"LIFT", LiftTool}, {"STATION", CrewTool}, {"DECISION", DecisionTool}, {"CHOICE", DecisionTool}, {"CHASE", ChaseTool}, {"CHASE_POINT", ChaseTool}};
+            {"BREAKABLE", 35}, {"CREATURE", CreatureTool}, {"SURFACE", 26}, {"SPAWN", SpawnTool}, {"LIFT", LiftTool}, {"STATION", CrewTool}, {"SIGNAL", SignalTool}, {"MOVER", MoverTool}, {"CONVEYOR", MachineTool}, {"TRACK", MachineTool}, {"CART", MachineTool}, {"CHUTE", MachineTool}, {"MACHINE", MachineTool}, {"STORAGE", StorageTool}, {"DECISION", DecisionTool}, {"CHOICE", DecisionTool}, {"CHASE", ChaseTool}, {"CHASE_POINT", ChaseTool}};
         if (auto it = tools.find(k); it != tools.end())
           t = it->second;
         if (k == "ACTOR") {
@@ -8190,7 +8268,7 @@ struct Editor {
     }
     // FORMAT is the file's own header. The rest are made by windows and tools that have a test each, with more in it than a copy of
     // the Starter Map would show: --cave-test, --breach-test, --glazing-test, --kit-test, --connect-test, --multiplayer-test, --audit-test, --ai-manager-test.
-    static const std::set<std::string> elsewhere{"FORMAT", "CAVE", "BREACH", "GLAZING", "PREFAB", "PREFAB_PLACE", "JOINT", "AMBIENT", "MULTIPLAYER", "SHIFT", "SHIFT_SAY", "STATION", "SPAWN", "DECISION", "CHOICE", "CHASE", "CHASE_POINT", "AI"};
+    static const std::set<std::string> elsewhere{"FORMAT", "CAVE", "BREACH", "GLAZING", "PREFAB", "PREFAB_PLACE", "JOINT", "AMBIENT", "MULTIPLAYER", "SHIFT", "SHIFT_SAY", "TASK", "STATION", "SIGNAL", "MOVER", "CONVEYOR", "TRACK", "CART", "CHUTE", "MACHINE", "STORAGE", "SPAWN", "DECISION", "CHOICE", "CHASE", "CHASE_POINT", "AI"};
     auto output = root / L".build" / L"remake";
     fs::create_directories(output);
     doc.save(output / L"Starter remade with tools.rmc");
@@ -10178,6 +10256,7 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
   e->drawFilmCameras(dc, ox, oy, cell);
   e->drawDecisionMarkers(dc, ox, oy, cell); // where they think, and what they can do from there (NativeDecisionTool.inc)
   e->drawChases(dc, ox, oy, cell);
+  e->drawMachines(dc, ox, oy, cell); // NativeMachineTool.inc
   e->drawSpawnMarkers(dc, ox, oy, cell); // match spawns: a figure and its facing (NativeMultiplayer.inc)
   for (auto index : e->doc.records("DOOR", e->map)) {
     if(!e->visibleFloorRecord(index))continue;
@@ -11023,6 +11102,8 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if ((id == InspectorTab && !e->layersDock && !e->multiplayerDock) || (id == LayerTab && e->layersDock && !e->multiplayerDock) ||
           (id == MultiplayerTab && e->multiplayerDock))
         active = true;
+      if (id >= MpPartMatch && id <= MpPartJobs)
+        active = id - MpPartMatch == e->mpPart;
       if (id == MpDeathmatch || id == MpCoop || id == MpFriendlyFire) {
         const auto c = e->multiplayerChoice();
         active = id == MpDeathmatch ? c.deathmatch : id == MpCoop ? c.coop : c.friendlyFire;
@@ -11384,7 +11465,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
       }
       if(id>=InspectorTab&&id<=LayerFootprint){e->handleLayerCommand(id,notification);return 0;}
-      if((id>=MultiplayerTab&&id<=MpPlaceSpawns)||(id>=MpDownedList&&id<=ShiftVoiceList)){e->multiplayerCommand(id,notification);return 0;} // NativeMultiplayer.inc
+      if((id>=MultiplayerTab&&id<=MpPlaceSpawns)||(id>=MpDownedList&&id<=MpPartJobs)){e->multiplayerCommand(id,notification);return 0;} // NativeMultiplayer.inc
       if (id == LayerList && notification == CBN_SELCHANGE) {
         e->cancelPlacement();
         auto n = SendMessageW(e->layerList, CB_GETCURSEL, 0, 0);
@@ -11513,6 +11594,14 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       }
       if (id == DecisionDoList || id == DecisionHowList) {
         e->decisionControlChanged(id, notification);
+        return 0;
+      }
+      if (id >= MoveKindList && id <= LiftLookList) {
+        e->machineControlChanged(id, notification);
+        return 0;
+      }
+      if (id == SignalKindList || id == SignalHowList) {
+        e->signalControlChanged(id, notification);
         return 0;
       }
       if (id == CrewKindList || id == CrewHowList) {
@@ -12498,6 +12587,8 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.makeBreachControls(choices);
     e.makeClothControls(choices);
     e.makeCrewControls(choices);
+    e.makeSignalControls(choices);
+    e.makeMachineControls(choices);
     e.makeDecisionControls(choices);
     e.makeChaseControls(choices);
     e.makeConnectControls(choices);

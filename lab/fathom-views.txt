@@ -1,0 +1,24 @@
+# name|x|y|z over the seabed|degrees|pitch[|STATE=value][|run=seconds]
+hall|36|44.5|4|-90|8
+hall-window|38|39|4|60|8
+hall-east|42|43.6|4.5|-12|12
+hall-stair|40.4|41|4|-140|10
+balcony|44|28|9|140|-14
+garden|21.5|40.5|4|-150|2
+glassway|36|47.4|4|90|0
+pool|30|57.5|4|45|-16
+lock|48|36.1|4|0|-4|fathom_lock=1|run=4
+outside-east|55.5|47|2.5|-128|14
+bell-under|56.5|41|1.4|-45|16
+bell-in|59|37.9|4|-40|-14
+house-south|50|68|5|-125|14
+house-west|4|52|4|-40|12
+well-low|36|21|4|-90|24|fathom_breaker=1|run=2
+well-half|36|11.4|10|80|-8|fathom_well=1|run=13
+gallery|31|21|13|-50|-10|run=16
+stair|33.2|8.6|13|-90|20
+deck|37|14.5|26|-150|2
+rock|40|14|26|-35|-6
+lock-out|48|36.1|4.4|0|-4|run=6
+garden-half|21.5|40.5|5.6|-150|2|fathom_garden=1|run=7
+garden-flood|21.5|40.5|5|-150|4|run=12

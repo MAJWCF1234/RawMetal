@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REPO = 'MAJWCF1234/RawMetal'
 # The starter kit shipped in "custom maps/" (other packs there are built into the exe).
 CUSTOM_MAPS = ROOT / 'custom maps'
-STARTER_KIT = ['Starter Map.rmc', 'Starter Map (old).rmc', 'Brutalist City.rmc', 'IndustryDeathmatch.rmc', 'Prototype Arena.rmc', 'GUIDE.html']
+STARTER_KIT = ['Starter Map.rmc', 'Starter Map (old).rmc', 'Brutalist City.rmc', 'IndustryDeathmatch.rmc', 'Prototype Arena.rmc', 'Fathom House.rmc', 'GUIDE.html']
 
 
 def starter_kit():
@@ -42,6 +42,7 @@ def starter_kit():
 
 
 CREDITS = ROOT / 'docs' / 'Assets' / 'CREDITS.txt'
+NOTICES = ROOT / 'docs' / 'Assets' / 'THIRD-PARTY-NOTICES.txt'   # tools/release/notices.py writes it
 
 
 def section(tag):
@@ -110,6 +111,7 @@ def package_editor(out, name, tag, game):
         z.writestr('README-EDITOR.txt', readme)
         if CREDITS.is_file():
             z.write(CREDITS, 'CREDITS.txt')
+        z.write(NOTICES, NOTICES.name)
         if (EDITOR / 'EDITOR.md').is_file():
             z.write(EDITOR / 'EDITOR.md', 'EDITOR.md')
         z.writestr(*PUBLIC_MARKER)
@@ -165,6 +167,7 @@ def main():
         z.write(out / ('RELEASE_NOTES_%s.md' % tag), 'RELEASE_NOTES_%s.md' % tag)
         if CREDITS.is_file():
             z.write(CREDITS, 'CREDITS.txt')   # CC BY material (Leon): the credit travels with every download
+        z.write(NOTICES, NOTICES.name)
         guide = ROOT / 'docs' / 'windows-compatibility.md'
         if guide.is_file():
             z.write(guide, 'windows-compatibility.md')

@@ -205,7 +205,7 @@ void Match::handleControl(const Packet& p){
    auto& s=m_slots[size_t(slot)];s.name=name.empty()?"Player "+std::to_string(slot+1):name;s.character=std::clamp(character,0,3);
    if(!playing){s.ready=false;s.spawned=false;}
    wire::Writer w;w.u8(Welcome).u8(unsigned(slot)).u8(unsigned(m_mode)).u16(unsigned(m_fragLimit)).u16(unsigned(std::lround(m_timeLimit))).u8(m_friendlyFire?1:0).u8(unsigned(m_maxPlayers))
-    .str(m_mapFile).str(m_mapHash).u8(unsigned(m_mapLevel)).u8(unsigned(m_round)).u32(std::uint32_t(m_clock*1000));
+    .str(m_mapFile).str(m_mapHash).level(m_mapLevel).u8(unsigned(m_round)).u32(std::uint32_t(m_clock*1000));
    send(p.from,Control,w,true);m_rosterDirty=true;
   }else if(type==MapRequest){
    if(slotOf(p.from)<0)return;
@@ -219,7 +219,7 @@ void Match::handleControl(const Packet& p){
     // The pickups already taken, on every map (a deathmatch's guns too).
     wire::Writer w;w.u8(PickupsInit);std::vector<std::pair<int,int>> taken;
     for(int level=0;level<m_game.chunkCount();++level){const auto& list=m_game.chunkPickups(level);for(size_t i=0;i<list.size();++i)if(!list[i].active)taken.push_back({level,int(i)});}
-    w.u16(unsigned(taken.size()));for(auto [level,i]:taken)w.u8(unsigned(level)).u16(unsigned(i));send(p.from,Events,w,true);
+    w.u16(unsigned(taken.size()));for(auto [level,i]:taken)w.level(level).u16(unsigned(i));send(p.from,Events,w,true);
     if(m_mode==Mode::Coop){sendStateSync(true,&p.from);sendKept(&p.from);if(!already)sendKit(p.from);}   // the whole state store, as it stands (MatchCoop.cpp)
     sendSpawned(p.from);
    }
@@ -232,7 +232,7 @@ void Match::handleControl(const Packet& p){
  if(p.from!=m_hostId)return;
  if(type==Welcome){
   const int slot=int(r.u8());const Mode mode=Mode(r.u8());const int frags=int(r.u16());const float limit=float(r.u16());const bool ff=r.u8()!=0;const int maxPlayers=int(r.u8());
-  std::string file=r.str(),hash=r.str();const int level=int(r.u8());const int round=int(r.u8());const std::uint32_t hostMs=r.u32();
+  std::string file=r.str(),hash=r.str();const int level=r.level();const int round=int(r.u8());const std::uint32_t hostMs=r.u32();
   if(r.bad||slot>=MaxSlots)return;
   m_helloTimer=-1;m_selfSlot=slot;m_mode=mode==Mode::Coop?Mode::Coop:Mode::Deathmatch;m_fragLimit=frags;m_timeLimit=limit;m_friendlyFire=ff;m_maxPlayers=maxPlayers;m_round=round;
   if(!m_haveOffset){m_hostOffset=float(hostMs)/1000.f-m_clock;m_haveOffset=true;}

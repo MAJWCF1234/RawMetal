@@ -58,7 +58,7 @@ const char* Game::questItemName(StateId id){
 }
 
 void Game::seedScripts(){
- m_scriptEvents.clear();
+ m_scriptEvents.clear();m_signalRuns.clear();m_moverBusy.clear();m_sorting.clear();m_chuteRides.clear();m_machineRuns.clear();m_stockSeen.clear();
  for(int chunk=0;chunk<chunkCount();++chunk)for(auto event:m_chunks[chunk].world.scriptEvents()){
   // The Great Door checkpoint must include the release-dependent seal.
   if constexpr(Chapter2Released){
@@ -242,7 +242,7 @@ bool Game::scriptEventReady(const ScriptEvent& event,int* who)const{
 void Game::updateScripts(float dt){
  if(!m_foreignFrame)m_scriptFx.clear();   // (another map's frame adds to what the host's own frame queued)
  if(m_netScriptsOff)return;   // a multiplayer guest: scripted sequences run on the host alone
- if(!m_foreignFrame){updateAiAgents(dt);updateSkinbotRoam(dt);}updateSkinbot(dt);
+ updateSignals(dt);if(!m_foreignFrame){updateAiAgents(dt);updateSkinbotRoam(dt);}updateSkinbot(dt);
  for(const auto&event:m_scriptEvents){
   if(!event.id)continue;
   // A co-op host with players on several maps: a map's events run in that map's frame (ForeignChunks.cpp).

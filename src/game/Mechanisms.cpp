@@ -36,8 +36,9 @@ float Game::lampPowerAuthored(const WorldLight& lamp)const{
    for(size_t i=0;i<w.leads().size()&&i<w.leadRopes().size();++i){const auto&l=w.leads()[i];const auto&r=w.leadRopes()[i];if(l.lamp!=index||!l.live||!r.torn)continue;
     if(const float arc=leadArc(m_elapsed-r.tornAt);arc>0)return lightNoise(timeSlot(m_elapsed,24.0)*0x9e3779b9u^std::uint32_t(i))<.55f?arc:0.f;}}
   return 0.f;}
+ const float full=lamp.dims?signalStrength(state(lamp.dims)):1.f;if(full<=0)return 0;
  if(lamp.period>0){double t=std::fmod(double(m_elapsed)+lamp.phase,double(lamp.period));if(t<0)t+=lamp.period;if(t>=lamp.onTime)return 0.f;}
- if(lamp.flicker<=0)return 1.f;
+ if(lamp.flicker<=0)return full;
  // A failing tube: mostly on, with stretches of rapid off-blinks between dark,
  // a buzzing dim and full, brownout holds, and at high flicker whole drop-outs.
  // The lamp's own position seeds it, so neighbours never fail in step.
@@ -46,10 +47,10 @@ float Game::lampPowerAuthored(const WorldLight& lamp)const{
  double t=double(m_elapsed)+lamp.phase;
  std::uint32_t stretch=timeSlot(t,2.5);float chance=lightNoise(seed^stretch*0x9e3779b9u);
  if(chance<f*.45f){std::uint32_t blink=timeSlot(t,20.0);float b=lightNoise(seed*0x85ebca6bu^blink);
-  return b<.4f?0.f:b<.7f?.18f+.3f*lightNoise(blink^seed^0x27d4eb2fu):1.f;}
- if(chance<f*.6f)return .4f+.25f*lightNoise(seed^stretch*0x165667b1u);
+  return full*(b<.4f?0.f:b<.7f?.18f+.3f*lightNoise(blink^seed^0x27d4eb2fu):1.f);}
+ if(chance<f*.6f)return full*(.4f+.25f*lightNoise(seed^stretch*0x165667b1u));
  if(chance>1.f-f*f*.12f)return 0.f;
- return 1.f;
+ return full;
 }
 bool Game::darkZoneActive(const DarkZone& zone)const{bool active=!zone.state||state(zone.state)==zone.value;return zone.invert?!active:active;}
 float Game::darknessTarget(bool* jamming)const{
@@ -199,7 +200,7 @@ float Game::alarmPulse()const{
 }
 void Game::updateMechanisms(float dt){
  if(dt>0)m_npcNavBudget=4;
- updateElevators(dt);
+ updateElevators(dt);updateMachinery(dt);
  const auto& lift=m_world.cargoLift();
  if(lift.upper>lift.lower){
   float old=m_world.cargoLiftHeight();

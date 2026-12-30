@@ -97,10 +97,10 @@
       // Scene3D draws the shutter casing 12 cm proud of a tile, and only
       // builds a flush infill if the ceiling is taller. A swinging frame has
       // a 2.35-2.625 m rail and no imaginary wall up to the ceiling.
-      const float cap = std::min(doorZ + 3.f, top);
+      const float cap = std::min(doorZ + d->headFoot() + .5f, top);
       const bool infill = !d->swinging && top - cap >= .25f;
-      const float z0 = d->swinging ? doorZ + 2.35f : infill ? cap : std::min(doorZ + 2.5f, cap - .44f);
-      const float z1 = d->swinging ? std::min(top, doorZ + 2.625f) : infill ? top : cap;
+      const float z0 = d->swinging ? doorZ + d->leafHeight() : infill ? cap : std::min(doorZ + d->headFoot(), cap - .44f);
+      const float z1 = d->swinging ? std::min(top, doorZ + d->leafHeight() + .275f) : infill ? top : cap;
       if (z1 - z0 < .18f || d->right - d->left < .35f)
         continue;
       const float mid = (d->left + d->right) * .5f;

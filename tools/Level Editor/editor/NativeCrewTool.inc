@@ -4,7 +4,7 @@
   // The second box asks the one thing worth asking about whichever is picked. Everything they need wired to each other
   // is wired by the click: a cart counts for the shift, a lever starts it, a socket gets a switch of its own.
   HWND crewKindList = nullptr, crewHowList = nullptr;
-  enum CrewThing { CrewBed, CrewMedkit, CrewCell, CrewSocket, CrewCharger, CrewCart, CrewOre, CrewLever, CrewHunter, CrewMate, CrewSale, CrewThings };
+  enum CrewThing { CrewBed, CrewMedkit, CrewCell, CrewSocket, CrewCharger, CrewCart, CrewOre, CrewLever, CrewHunter, CrewMate, CrewSale, CrewRock, CrewPick, CrewThings };
   struct CrewChoice { const wchar_t *text, *value; };
   // The things every map already has (the engine's src/world/Goods.h): what the store sells, and what lies about to be found.
   static const std::vector<CrewChoice> &stockGoods() {
@@ -23,11 +23,13 @@
         {{L"The shift", L""}},
         {{L"The shift is lost", L""}},
         {{L"On their feet", L""}, {L"Bleeding", L"hurt"}, {L"Down", L"down"}, {L"Bleeding, again and again", L"again"}},
-        stockGoods()};
+        stockGoods(),
+        {{L"A few swings", L"12"}, {L"One good swing", L"4"}, {L"A lot of swings", L"32"}},
+        {{L"Four fists' worth", L"4"}, {L"Eight fists' worth", L"8"}}};
     return all[std::clamp(thing, 0, int(CrewThings) - 1)];
   }
   static const wchar_t *crewAsks(int thing) {
-    static const wchar_t *const asks[CrewThings] = {L"Gets you up", L"Leaves", L"Lasts", L"Runs", L"Fills one", L"Takes", L"Worth", L"Starts", L"Wakes when", L"Starts out", L"Sells"};
+    static const wchar_t *const asks[CrewThings] = {L"Gets you up", L"Leaves", L"Lasts", L"Runs", L"Fills one", L"Takes", L"Worth", L"Starts", L"Wakes when", L"Starts out", L"Sells", L"Comes out after", L"Bites like"};
     return asks[std::clamp(thing, 0, int(CrewThings) - 1)];
   }
   static const wchar_t *crewHelp(int thing) {
@@ -42,7 +44,9 @@
         L"Shift lever: pull it and the clock starts. The Multiplayer page says how long, how much, and how many warnings.",
         L"Hunter: a mining robot that sleeps until the last warning is spent.",
         L"Practice teammate: somebody to patch up and drag about when you play alone. In a match they are not there.",
-        L"For sale: stands on a shelf or a counter with a price on it. The crew buys it between shifts, with what its last quota brought in."};
+        L"For sale: stands on a shelf or a counter with a price on it. The crew buys it between shifts, with what its last quota brought in.",
+        L"Ore in the rock: no hand gets it out. A pick does, a swing at a time, and everything on the map can hear it. Lift it onto a wall with Page Up.",
+        L"Pick: pick it up and Fire swings it. It goes back to being a thing on the floor when you let go."};
     return help[std::clamp(thing, 0, int(CrewThings) - 1)];
   }
   // A SHIFT value (named fields only), or what it is when nobody said.
@@ -90,6 +94,8 @@
     case CrewHunter: f = {"CREATURE", on, "9", n(x), n(y), n(layerElevation()), "1", "600", shiftValue("lost", "shift_lost"), "", "", "faction=enemy", "texture=631"}; break;
     case CrewMate: station("teammate"); if (how == "again") f.push_back("begins=hurt"), f.push_back("again=20"); else if (!how.empty()) f.push_back("begins=" + how); break;
     case CrewSale: station("store"); f.push_back("sells=" + how); break;
+    case CrewRock: f = {"CLUTTER", on, "7", n(x), n(y), n(lift), "0", "376", "0.42", "0.42", "0.48", "0", "0", "", "group=ore", "worth=15", "dig=" + how, "mass=9", "breakable=0"}; break;
+    case CrewPick: f = {"CLUTTER", on, "7", n(x), n(y), n(lift), "0", "256", "0.1", "0.66", "1.16", "0", "0", "", "digs=" + how, "mass=3", "breakable=0"}; break;
     }
     if (!ghosting) doc.ensureFormat2();
     addAuthored(f);
@@ -120,7 +126,7 @@
   }
   std::vector<HWND> crewControls() const { return {crewKindList, crewHowList}; }
   template <class Choices> void makeCrewControls(Choices &&choices) {
-    crewKindList = choices(CrewKindList, {L"Med bay", L"Medkit", L"Power cell", L"Cell socket", L"Charger", L"Drop-off cart", L"Ore", L"Shift lever", L"Hunter", L"Practice teammate", L"Something for sale"});
+    crewKindList = choices(CrewKindList, {L"Med bay", L"Medkit", L"Power cell", L"Cell socket", L"Charger", L"Drop-off cart", L"Ore", L"Shift lever", L"Hunter", L"Practice teammate", L"Something for sale", L"Ore in the rock", L"Pick"});
     crewHowList = choices(CrewHowList, {});
     fillCrewHow();
     mpDownedList = choices(MpDownedList, {});
@@ -143,6 +149,7 @@
     std::vector<std::pair<int, std::wstring>> when;
     for (int i = 0; i < int(std::size(sayMoments)); ++i) when.push_back({i, sayMoments[i]});
     fillValues(shiftWhenList, when);
+    makeJobControls(choices);
   }
 
   // ---- The shift, on the Multiplayer page ----
@@ -155,7 +162,7 @@
   void storeShift(const ShiftChoice &c, bool undoable = true) {
     const std::string text = "SHIFT|start=" + shiftValue("start", "shift_start") + "|seconds=" + std::to_string(c.seconds) + "|quota=" + std::to_string(c.quota) +
                              "|counts=" + shiftValue("counts", "ore_in") + "|credit=" + shiftValue("credit", "company_credit") + "|warnings=" + std::to_string(c.warnings) + "|lost=" + shiftValue("lost", "shift_lost") + "|chase=" + std::to_string(c.chase) +
-                             "|called=" + shiftValue("called", "ORE");
+                             "|called=" + shiftValue("called", "ORE") + (shiftValue("jobs", "").empty() ? "" : "|jobs=" + shiftValue("jobs", ""));
     if (undoable) remember();
     const auto have = shiftRecords();
     if (c.seconds <= 0) {
@@ -178,7 +185,7 @@
     syncMultiplayerPage();
     relayout();
   }
-  std::vector<HWND> shiftControls() const { return {mpBotList, mpAimList, mpDownedList, mpBleedList, mpTireList, shiftLengthList, shiftQuotaList, shiftWarningList, shiftChaseList, shiftSayList, shiftWhenList, shiftWordsBox, shiftItemList, shiftVoiceList}; }
+  std::vector<HWND> shiftControls() const { return {mpBotList, mpAimList, mpDownedList, mpBleedList, mpTireList, shiftLengthList, shiftQuotaList, shiftWarningList, shiftChaseList, shiftSayList, shiftWhenList, shiftWordsBox, shiftItemList, shiftVoiceList, jobCountList, jobList, jobGoalBox, jobWordsBox, jobVoiceList, jobDoneList, jobPaysList, jobTimeList}; }
 
   // ---- What the supervisor says (SHIFT_SAY) ----
   // One box lists his lines; the three under it are the line that is picked: when, the words, and which recorded take is
@@ -188,7 +195,7 @@
   enum SayChoice { SayAnother = -1, SayStock = -2, SayNothing = -3 };
   static constexpr const wchar_t *sayMoments[] = {L"A shift starts", L"The quota is reached", L"One minute is left", L"A shift ends, quota met", L"A shift ends, quota missed",
                                                   L"Somebody is down", L"Everybody is down", L"The last warning", L"Somebody outlives the hunt", L"Game over",
-                                                  L"There is credit nobody spends", L"Somebody comes to the store", L"Somebody buys something", L"They cannot afford it", L"The store is closed"};
+                                                  L"There is credit nobody spends", L"Somebody comes to the store", L"Somebody buys something", L"They cannot afford it", L"The store is closed", L"An extra job is done", L"An extra job was left too long"};
   static constexpr int SayBought = int(retro::ShiftSay::When::Bought);
   static_assert(std::size(sayMoments) == retro::shiftSayWords.size());
   static std::string sayRecord(int when, const std::string &words, const std::string &voice, const std::string &sells = {}) {
@@ -392,53 +399,7 @@
     chooseValue(shiftChaseList, c.chase, std::to_wstring(c.chase) + L" seconds");
     EnableWindow(shiftQuotaList, on), EnableWindow(shiftWarningList, on), EnableWindow(shiftChaseList, on);
     syncSayRows();
+    syncJobRows();
   }
 
-  // ---- A cable that means something ----
-  // Drag a Cable from a socket to a lamp, a door, a lift or anything in the Crew kit and that thing runs off the socket:
-  // the cable is the wiring, there is no second step. Which end is which does not matter. Empty: just a cable.
-  std::wstring runCable(float ax, float ay, float bx, float by) {
-    if (ghosting) return {};
-    std::string power;
-    float tx = 0, ty = 0;
-    for (auto i : doc.records("STATION", map)) {
-      const auto f = NativeDocument::fields(doc.lines[i]);
-      if (f.size() < 5 || f[2] != "socket") continue;
-      const float x = number(f[3], 0), y = number(f[4], 0), a = std::hypot(ax - x, ay - y), b = std::hypot(bx - x, by - y);
-      if (std::min(a, b) > 1.3f) continue;
-      power = namedValue(doc.lines[i], "sets");
-      tx = a < b ? bx : ax, ty = a < b ? by : ay;
-      break;
-    }
-    if (power.empty()) return {};
-    int best = -1;
-    float nearest = 1.4f;
-    for (auto i : doc.onMap(map)) {
-      const auto f = NativeDocument::fields(doc.lines[i]);
-      float d = 99;
-      if (f[0] == "LIGHT" && f.size() > 3) d = std::hypot(number(f[2], 0) - tx, number(f[3], 0) - ty);
-      else if (f[0] == "STATION" && f.size() > 4 && f[2] != "socket" && f[2] != "teammate") d = std::hypot(number(f[3], 0) - tx, number(f[4], 0) - ty);
-      else if (f[0] == "DOOR" && f.size() > 5) {
-        const auto b = nativeDoorBox(*nativeDoor(f), 0, .3f);
-        d = std::hypot(b[0] - tx, b[1] - ty) - .5f;
-      } else if (f[0] == "LIFT" && f.size() > 5)
-        d = std::hypot(std::max({number(f[2], 0) - tx, 0.f, tx - number(f[4], 0)}), std::max({number(f[3], 0) - ty, 0.f, ty - number(f[5], 0)}));
-      if (d < nearest) nearest = d, best = int(i);
-    }
-    if (best < 0) return L"The cable starts at the socket, but there is nothing at its other end to run: end it at a lamp, a door, a lift or something from the Crew kit.";
-    const std::string kind = NativeDocument::fields(doc.lines[size_t(best)])[0];
-    if (kind == "STATION" || kind == "LIFT") setNamedValue(size_t(best), kind == "LIFT" ? "needs" : "when", power);
-    else {
-      // LIGHT and DOOR both keep state|value at 11 and 12; a lamp's 13 turns it round, and a wired one is never that.
-      auto f = NativeDocument::fields(doc.lines[size_t(best)]);
-      const size_t at = 11;
-      if (f.size() < at + 2) f.resize(at + 2);
-      f[at] = power, f[at + 1] = "1";
-      if (kind == "LIGHT" && f.size() > at + 2 && !f[at + 2].empty()) f[at + 2] = "0";
-      doc.replace(size_t(best), f);
-    }
-    return kind == "LIGHT" ? L"Wired: the lamp is on while there is a charged cell in the socket. Ctrl+Z takes it back."
-         : kind == "DOOR"  ? L"Wired: the door opens only while there is a charged cell in the socket. Ctrl+Z takes it back."
-         : kind == "LIFT"  ? L"Wired: the lift runs only while there is a charged cell in the socket. Ctrl+Z takes it back."
-                           : L"Wired: it works only while there is a charged cell in the socket. Ctrl+Z takes it back.";
-  }
+#include "NativeJobRows.inc"

@@ -58,8 +58,13 @@ ShotHit Game::traceShot(Point3 origin,Point3 direction,float range,int ignoredNp
     for(const auto&water:world.waterVolumes()){if(origin.z<=water.surface+.002f)continue;const float distance=(water.surface-origin.z)/ray.z;if(distance<=.002f||distance>=nearest-.001f)continue;
      const auto point=origin+ray*distance;const float x=point.x+shift.x,y=point.y+shift.y;
      if(x<water.x1||x>=water.x2||y<water.y1||y>=water.y2||world.floorHeight(x,y)>=water.surface-.02f)continue;
+     if(!world.dryRooms().empty()&&std::fabs(world.waterSurface(x,y,water.surface-.05f)-water.surface)>.01f)continue;   // a dry room has its roof through it
      nearest=distance;hit.waterLevel=level;hit.waterPoint={point.x,point.y,water.surface};hit.waterDistance=distance;
     }
+    // A moon pool, or what is in a room by now.
+    for(const auto& r:world.dryRooms()){const float z=r.level();if(r.gone()||origin.z<=z+.002f)continue;const float distance=(z-origin.z)/ray.z;if(distance<=.002f||distance>=nearest-.001f)continue;
+     const auto point=origin+ray*distance;const float x=point.x+shift.x,y=point.y+shift.y;if(!r.over(x,y)||std::fabs(world.waterSurface(x,y,z-.05f)-z)>.01f)continue;
+     nearest=distance;hit.waterLevel=level;hit.waterPoint={point.x,point.y,z};hit.waterDistance=distance;}
    }
   }
   return hit;

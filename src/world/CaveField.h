@@ -43,9 +43,9 @@ struct CaveStroke {
 };
 inline constexpr int CaveMaxStrokes=4096;
 inline constexpr float CaveMinRadius=.5f,CaveMaxRadius=8.f;
-// The samples a cave may change: never the bottom two rows (-13 and -12), so the
+// The samples a cave may change: never the bottom two rows (-31 and -30), so the
 // field always closes under the deepest floor, and nothing over the terrain's top.
-inline constexpr int CaveLowestZ=-11,CaveHighestZ=20,CaveFieldBottom=-13;
+inline constexpr int CaveLowestZ=-29,CaveHighestZ=30,CaveFieldBottom=-31;
 
 // The field after every stroke, over the box the strokes reach (world metres,
 // one sample a metre, like the engine's terrain samples). `touched` marks the
@@ -102,7 +102,7 @@ inline std::shared_ptr<const CaveVolume> buildCaveVolume(const std::vector<CaveS
  CaveBounds all=caveStrokeBounds(strokes.front());
  for(const auto& s:strokes){const auto b=caveStrokeBounds(s);all={std::min(all.x0,b.x0),std::min(all.y0,b.y0),std::min(all.z0,b.z0),std::max(all.x1,b.x1),std::max(all.y1,b.y1),std::max(all.z1,b.z1)};}
  auto v=std::make_shared<CaveVolume>();
- v->x0=all.x0-1;v->y0=all.y0-1;v->z0=CaveFieldBottom;v->nx=all.x1-all.x0+3;v->ny=all.y1-all.y0+3;v->nz=std::max(1,std::min(CaveHighestZ,all.z1+1)-CaveFieldBottom+1);
+ v->x0=all.x0-1;v->y0=all.y0-1;v->z0=std::max(CaveFieldBottom,all.z0-1);v->nx=all.x1-all.x0+3;v->ny=all.y1-all.y0+3;v->nz=std::max(1,std::min(CaveHighestZ,all.z1+1)-v->z0+1);   // from just under the lowest stroke: the rock below it is only rock
  if(std::size_t(v->nx)*std::size_t(v->ny)*std::size_t(v->nz)>24u*1024u*1024u)return nullptr; // far too big: leave the land as it is
  const std::size_t count=std::size_t(v->nx)*v->ny*v->nz;
  std::vector<float> field(count);v->touched.assign(count,0);

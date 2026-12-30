@@ -50,8 +50,10 @@ RULES = [
     (r'^src/game/(Ragdoll|Streaming|MapAudit|EngineRegression|GameplayRegression|CampaignMapTest|ServiceMapTest|PrologueTest|Exclusion)',
      ['engine-regression', 'gameplay-fixes', 'campaign-maps', 'service-maps', 'streaming', 'progression', 'chapter-route', 'chapter-sequence'],
      [EXTRA_CAMPAIGN], False, True),
-    (r'^src/game/(Operations|OperationsTest|Store|Habits)\.cpp$|^src/world/Goods\.h$',
-     ['operations', 'ai-director', 'saves', 'pickups', 'inventory'], [], False, False),
+    (r'^src/game/(Operations|OperationsTest|Signals|SignalsTest|Store|Habits)\.cpp$|^src/world/Goods\.h$',
+     ['operations', 'signals', 'ai-director', 'saves', 'pickups', 'inventory'], [], False, False),
+    (r'^src/(game/Machinery(Test)?\.cpp|world/(Machinery\.(h|cpp)|CustomCampaignMachinery\.inc|PrimitiveKinds\.h))$',
+     ['machinery', 'lifts', 'signals', 'map-format', 'props', 'saves'], [], False, False),
     (r'^src/game/Game\.(h|cpp)$',
      ['systems', 'gameplay-fixes', 'saves', 'props', 'clutter'], [], False, False),  # shared header: the save version and the prop struct live here
     (r'^src/game/',

@@ -28,6 +28,7 @@ import museum_collection as halls
 import museum_galleries as galleries
 import museum_city as city
 import museum_annex as annex
+import museum_repair
 import museum_hills as hills
 import waterworks
 
@@ -1072,6 +1073,7 @@ def main():
     out = os.path.join(ROOT, 'custom maps', 'Starter Map.rmc')
     doorsteps(s)
     text = s.text(start, (47.6, 138.0))
+    text = museum_repair.repair(text)[0]
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
     print('%s: %d maps, %d records' % (out, len(s.maps), text.count('\n')))

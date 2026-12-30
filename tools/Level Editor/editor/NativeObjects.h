@@ -40,6 +40,9 @@ struct NativeDoor {
   float left = 0, right = 1, line = .5f, swing = 1, maxOpen = 1, open = 0, strength = 0;
   int lock = 0, leaf = 0;   // leaf (18): what it is made of; 0 enamel or the bulkhead, 1 grille, 2 panel, 3 wood
   bool alongY = false, hingeRight = false, swinging = false, seam = false, opening = false;
+  float tall = 0;   // height=: 0 the standard leaf. The engine's own sums (World.h Door), because the ivy has to miss the same lintel
+  float leafHeight() const { return tall > 0 ? tall : swinging ? 2.35f : 2.48f; }
+  float headFoot() const { return tall > 0 ? tall + (swinging ? .15f : .02f) : 2.5f; }
   bool breakable() const { return swinging && strength > 0 && !seam; }
   std::pair<float, float> world(float along, float across) const {
     return alongY ? std::pair{across, along} : std::pair{along, across};
@@ -73,6 +76,9 @@ inline std::optional<NativeDoor> nativeDoor(const std::vector<std::string> &f) {
   d.alongY = nativeFlag(f, 21), d.hingeRight = nativeFlag(f, 22);
   d.swinging = nativeFlag(f, 8), d.seam = nativeFlag(f, 6) || nativeFlag(f, 7);
   d.open = num(16, 0), d.opening = nativeFlag(f, 17), d.strength = num(23, 0), d.lock = int(num(24, 0)), d.leaf = int(num(18, 0));
+  for (const auto &field : f)
+    if (field.starts_with("height="))
+      d.tall = std::clamp(float(std::atof(field.c_str() + 7)), 0.f, 12.f);
   return d;
 }
 inline std::string nativeNumber(float value);
@@ -157,6 +163,14 @@ inline std::array<float, 4> nativeDoorBox(const NativeDoor &d, float extra, floa
   float span = std::abs(d.right - d.left) + extra;
   return d.alongY ? std::array<float, 4>{x, y, depth, span} : std::array<float, 4>{x, y, span, depth};
 }
+// As big as the engine's own machines and boxes (world/Machinery.h, SceneMachinery.inc): width, depth, height.
+inline std::array<float, 3> nativeMachineSize(const std::string &kind, const std::string &word) {
+  if (kind == "MACHINE") return word == "maker" ? std::array<float, 3>{2.46f, 1.32f, 2.16f} : std::array<float, 3>{1.f, .82f, 2.04f};
+  if (word == "crate") return {1.4f, 1.4f, .92f};
+  if (word == "chest") return {1.f, .7f, .62f};
+  if (word == "locker") return {.9f, .64f, 2.3f};
+  return {1.6f, .55f, 1.8f};
+}
 inline std::optional<NativeHandle>
 nativeHandle(const std::vector<std::string> &names,
              const std::vector<std::string> &fields) {
@@ -212,6 +226,8 @@ nativeHandle(const std::vector<std::string> &names,
       const float minimum = nativeSizedModel(fields) ? .0001f : .35f;
       handle.width = std::max(minimum, number("width", number("w", .5f)));
       handle.depth = std::max(minimum, number("depth", number("d", .5f)));
+      if (fields[0] == "CONVEYOR") handle.depth = std::max(.3f, number("length", 1));
+      if ((fields[0] == "MACHINE" || fields[0] == "STORAGE") && fields.size() > 2) { const auto s = nativeMachineSize(fields[0], fields[2]); handle.width = s[0], handle.depth = s[1]; }
       // A shape's 0 sizes are its kind's usual ones (PrimitiveKinds.h), not a stub.
       if (fields[0] == "PRIM" && fields.size() > 8) {
         auto s = retro::prim::resolve(fields[2], number("w", 0), number("d", 0), number("h", 0));

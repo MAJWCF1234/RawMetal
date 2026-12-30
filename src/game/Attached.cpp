@@ -8,7 +8,8 @@ namespace retro {
 // The speed a blow would give it, had it been loose, that takes it off (m/s).
 static float holdOf(const Clutter& c){const int a=c.traits&&c.traits->attached>0?c.traits->attached:2;return a==1?.4f:a==2?1.4f:5.f;}
 bool Game::jarAttached(int level,Clutter& c,float speed){
- if(!c.hung||!std::isfinite(speed))return false;const float hold=holdOf(c);
+ if(!c.hung||c.inRock()||!std::isfinite(speed))return false;   // (the rock has its own ideas: digAt)
+ const float hold=holdOf(c);
  // A guest's own solver has no say in what falls off the host's wall. It may rattle.
  const bool off=speed>=hold&&!(m_netPropsRemote&&!m_netPropApply);
  c.roll-=c.rattleRoll;c.rattleRoll=0;

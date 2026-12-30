@@ -79,7 +79,7 @@ void Game::addPropJoints(int level,std::vector<Clutter>& list,const std::vector<
   if(spec.friction>0&&(spec.kind==PropJointKind::Hinge||spec.kind==PropJointKind::Slider||spec.kind==PropJointKind::Ball))j.frictionTorque=spec.friction;
   if(spec.detentCount>0&&(spec.kind==PropJointKind::Hinge||spec.kind==PropJointKind::Slider)){j.detents=spec.detents;j.detentCount=spec.detentCount;
    j.detentRange=spec.catchRange>0?spec.catchRange:spec.kind==PropJointKind::Hinge?8*kPi/180:.025f;j.detentForce=spec.latch;j.detentHertz=tune("joints.detent_hertz",6.f);}
-  if(spec.motor&&s.motorOn&&(!spec.motorState||state(spec.motorState))){j.motor=spec.motor==1?JointMotor::Speed:JointMotor::Servo;j.motorSpeed=s.speed;j.motorTarget=s.target;j.motorMaxForce=spec.force>0?spec.force:1000;}
+  if(spec.motor&&s.motorOn&&(!spec.motorState||state(spec.motorState))){j.motor=spec.motor==1?JointMotor::Speed:JointMotor::Servo;j.motorSpeed=s.speed*(spec.drive?signalStrength(state(spec.drive)):1.f);j.motorTarget=s.target;j.motorMaxForce=spec.force>0?spec.force:1000;}
   out.push_back(j);which.push_back(int(i));space.constraints.push_back(&out.back());jointed[size_t(ba)]=1;if(bb>=0)jointed[size_t(bb)]=1;
   // A kinematic body (the prop in the hand) holds no joint: what hangs from it follows, and it is never pulled.
  }

@@ -40,6 +40,8 @@ void findClocks(const Game& g,std::vector<std::uint32_t>& out){
  for(int level=0;level<g.chunkCount();++level){const World& w=g.chunkWorld(level);
   for(const auto& s:w.timedSequences())out.push_back(s.timerState);
   for(const auto& e:w.elevators())out.push_back(e.position);
+  for(const auto& m:w.movers())out.push_back(m.place);
+  for(const auto& c:w.carts()){out.push_back(c.place);out.push_back(c.pace);}
   for(size_t i=0;i<w.actorTracks().size();++i)for(const char* f:{"idle_ms","step_mm","step_take","flinch_ms"})out.push_back(actorTrackState(w.actorTracks()[i].timerState,i,f));}
  out.push_back(g.chunkWorld(g.level()).cargoLift().positionState);out.push_back(stateId("storm_clock"));out.push_back(0);
  std::sort(out.begin(),out.end());out.erase(std::unique(out.begin(),out.end()),out.end());
@@ -251,7 +253,7 @@ void Match::sendActors(){
  while(at<who.size()){
   wire::Writer w;w.u8(Actors).u32(millis(m_clock));const size_t countAt=w.b.size();w.u8(0);unsigned n=0;
   while(at<who.size()&&w.b.size()<1000&&n<255){const size_t i=who[at++];const auto& npc=list[i];const auto& p=npc.pose;
-   w.u16(unsigned(i)).u8(unsigned(std::clamp(npc.homeLevel,0,255))).u8(unsigned(std::clamp(npc.level,0,255))).q16(p.position.x,256).q16(p.position.y,256).q16(p.z,256)
+   w.u16(unsigned(i)).level(npc.homeLevel).level(npc.level).q16(p.position.x,256).q16(p.position.y,256).q16(p.z,256)
     .u8(unsigned(std::lround((p.yaw/kTwoPi-std::floor(p.yaw/kTwoPi))*256))&255u).u8(unsigned(std::clamp(p.clip,0,255))).unit8(p.phase-std::floor(p.phase));
    const size_t fieldsAt=w.b.size();w.u8(0);unsigned k=0;
    for(int f=0;f<ActorFieldCount;++f){const int v=g.state(g.friendlyKey(i,ActorFields[f]));if(!v)continue;w.u8(unsigned(f));varint(w,v);++k;}
@@ -265,7 +267,7 @@ void Match::coopGuestFrame(float dt){
  Game& g=m_game;
  if(m_clocks.empty())findClocks(g,m_clocks);
  // The guest's hands on terminals: the host works them.
- for(const auto& u:g.m_netUses){wire::Writer w;w.u8(Use).u8(unsigned(std::clamp(u.level,0,255))).u16(unsigned(u.terminal));send(m_hostId,Events,w,true);}
+ for(const auto& u:g.m_netUses){wire::Writer w;w.u8(Use).level(u.level).u16(unsigned(u.terminal));send(m_hostId,Events,w,true);}
  g.m_netUses.clear();
  smoothActors(dt);
 }
@@ -281,7 +283,7 @@ bool Match::handleCoopEvent(int slot,unsigned type,wire::Reader& r){
  Game& g=m_game;
  if(m_host){
   if(type!=Use||m_mode!=Mode::Coop)return false;
-  const int level=int(r.u8());const int terminal=int(r.u16());
+  const int level=r.level();const int terminal=int(r.u16());
   if(!r.bad&&level==g.m_level)g.operateTerminal(terminal,slot);   // worked for them, as their own hand would
   else if(!r.bad&&level>=0&&level<g.chunkCount()&&g.chunkResident(level)){Game::ChunkFrame frame(g,level);g.operateTerminal(terminal,slot);}   // on another map: in its frame
   return true;
@@ -328,7 +330,7 @@ bool Match::handleCoopState(unsigned type,wire::Reader& r){
  if(m_lastActorsMs&&std::int32_t(ms-m_lastActorsMs)<0)return true;m_lastActorsMs=ms;
  const int held=g.heldNpc(),choked=g.m_takedownActor,dragged=g.m_draggedNpc;
  for(int k=0;k<count;++k){
-  const size_t i=r.u16();const int home=int(r.u8()),level=int(r.u8());Vec2 pos;pos.x=r.q16(256);pos.y=r.q16(256);const float z=r.q16(256);
+  const size_t i=r.u16();const int home=r.level(),level=r.level();Vec2 pos;pos.x=r.q16(256);pos.y=r.q16(256);const float z=r.q16(256);
   const float yaw=float(r.u8())/256.f*kTwoPi;const int clip=int(r.u8());const float phase=r.unit8();
   const int fields=int(r.u8());int values[ActorFieldCount]={};
   for(int f=0;f<fields&&!r.bad;++f){const int field=int(r.u8());const int v=readVarint(r);if(field<ActorFieldCount)values[field]=v;}

@@ -54,7 +54,7 @@ void advance(const World& w,const Burst& b,Bead& s,float age){
  if(s.sliding){if(floor<to.z-.03f)s.sliding=false;else to.z=floor+.0015f;}
  else if(to.z<floor+.0015f){to.z=floor+.0015f;reflect(s,{0,0,1},bounce,keep);if(s.v.z<.45f){s.v.z=0;s.sliding=true;}}
  // Into water it goes out.
- if(to.z<w.waterSurface(to.x,to.y)){s.dead=true;return;}
+ if(to.z<w.waterSurface(to.x,to.y,to.z)){s.dead=true;return;}
  // Off the prop it came from, out through the nearest face.
  if(b.bodied){const float depth=leadBodyDepth(b.body,to);if(depth>0){const auto d=to-b.body.centre;int face=0;float least=1e9f,side=1;
   for(int j=0;j<3;++j){const float v=dot3(d,b.body.axis[j]),room=b.body.half[j]-std::fabs(v);if(room<least){least=room;face=j;side=v<0?-1.f:1.f;}}
@@ -124,7 +124,7 @@ bool conductor(const World& w,Point3 from,float reach,unsigned seed,Point3& to){
  for(int i=0;i<14;++i){const float yaw=turn+float(i%8)*kTwoPi/8,lift=i<8?r.signed1()*.35f:i<11?.85f:-.85f;const float flat=std::sqrt(1-lift*lift);
   const Point3 dir{std::cos(yaw+float(i/8)*.7f)*flat,std::sin(yaw+float(i/8)*.7f)*flat,lift};Point3 n;const float f=w.shotFraction(from,from+dir*reach,n);
   const float d=f*reach*(1+.25f*r.next());if(f<1&&f*reach>.012f&&d<best){best=d;to=from+dir*(f*reach);found=true;}}
- float below=w.supportBelow(from.x,from.y,from.z);const float water=w.waterSurface(from.x,from.y);if(water>below&&water<=from.z)below=water;
+ float below=w.supportBelow(from.x,from.y,from.z);const float water=w.waterSurface(from.x,from.y,from.z);if(water>below&&water<=from.z)below=water;
  const float drop=from.z-below;if(drop>.012f&&drop<best){best=drop;to={from.x+r.signed1()*drop*.25f,from.y+r.signed1()*drop*.25f,below+.002f};found=true;}
  return found;
 }
@@ -157,7 +157,7 @@ void hazardArcs(const World& w,const Hazard& h,int index,float now,std::vector<A
   const std::uint64_t key=(std::uint64_t(ls)<<32)^unsigned(epoch);Arc a;
   {std::lock_guard lock(cacheMutex);auto found=lanes.find(key);if(found!=lanes.end()){if(found->second.strength>0){out.push_back(found->second);spit(found->second);}continue;}}
   Rng r(e);a.seed=e;a.level=w.level();a.strength=0;
-  auto surface=[&](float x,float y){float z=w.supportBelow(x,y,h.top);const float water=w.waterSurface(x,y);if(water>z&&water<h.top)z=water;return std::max(z,h.bottom)+.004f;};
+  auto surface=[&](float x,float y){float z=w.supportBelow(x,y,h.top);const float water=w.waterSurface(x,y,z);if(water>z&&water<h.top)z=water;return std::max(z,h.bottom)+.004f;};
   const float x=h.x1+(h.x2-h.x1)*(.1f+.8f*r.next()),y=h.y1+(h.y2-h.y1)*(.1f+.8f*r.next());a.from={x,y,surface(x,y)};bool metal=false;
   // Up to the metal beside it when there is some in reach...
   if(r.next()<.5f){float best=1.1f;const float turn=r.next()*kTwoPi;const Point3 start=a.from+Point3{0,0,.06f};

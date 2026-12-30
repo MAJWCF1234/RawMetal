@@ -210,7 +210,9 @@ void Game::updateStations(float dt){
   for(auto& c:list)if(c.traits&&(c.traits->charge>0||c.traits->worth>0)&&c.netId!=Clutter::NetDebris){
    if(c.traits->worth>0){const bool paid=state(numbered("paid/",c.netId))!=0;   // in the cart, on every machine; back where it was when the next shift opens (home is the campaign's metres, not the map's: all the ore of shift two used to be in a field)
     if(paid&&!c.broken){c.broken=true;c.velocity={};c.vz=0;c.sleeping=true;}
-    else if(!paid&&c.broken&&c.traits->breakable<=0){c.broken=false;c.pos=c.home-chunkOffset(level);c.z=c.homeZ;c.velocity={};c.vz=0;c.sleeping=false;}}
+    else if(!paid&&c.broken&&c.traits->breakable<=0){c.broken=false;c.pos=c.home-chunkOffset(level);c.z=c.homeZ;c.velocity={};c.vz=0;c.sleeping=false;
+     if(c.traits->dig>0||c.traits->attached>0){for(const auto& spawn:(level==m_level?m_world:m_chunks[size_t(level)].world).clutterSpawns())if(spawn.model==c.model&&length(spawn.position-c.pos)<.01f){c.yaw=spawn.yaw;c.pitch=spawn.pitch;c.roll=spawn.roll;break;}
+      c.orientEuler={1e9f,1e9f,1e9f};c.hung=c.pinned=c.sleeping=true;c.dug=0;}}}   // and back in the rock, if it came out of the rock
    if(c.traits->charge>0&&(c.model==model::anl_cell_charged||c.model==model::anl_cell_spent)){const int left=state(numbered("cell/",c.netId));c.model=left==1?model::anl_cell_spent:model::anl_cell_charged;}
   }
   const World& w=level==m_level?m_world:m_chunks[size_t(level)].world;const auto* map=w.mapData();if(!map)continue;
@@ -251,6 +253,7 @@ void Game::updateStations(float dt){
 
 // ----- The shift -----
 void Game::updateShift(float dt){
+ updateJobs(dt);
  if(!m_customCampaign||!m_customCampaign->shift.on||!opsHost())return;const auto& s=m_customCampaign->shift;
  // The run is lost, and whatever is awake on somebody's map knows where they are. No losing it round a corner, no
  // sitting it out in a locker: being woken only tells a creature where you were six seconds ago, and it went home.
@@ -308,7 +311,7 @@ Game::OpsView Game::opsView()const{
   if(state(ShiftOn)){v.clock=clockText(left);v.hurry=left<=60;v.count=s.called+" "+std::to_string(have)+" / "+std::to_string(s.quota);v.part=std::clamp(float(have)/float(std::max(1,s.quota)),0.f,1.f);}
   else v.clock=v.lost?"RUN":"OFF SHIFT";}
  if(s.on&&!state(ShiftOn)&&!state(s.lost)&&state(s.credit)>0){if(!v.shift){v.shift=true;v.warnings=s.warnings;v.title="COMPANY STORE OPEN";v.clock="OFF SHIFT";}v.count="CREDIT "+std::to_string(state(s.credit));}
- effectLines(v.crew);
+ effectLines(v.crew);jobView(v);
  runView(v);if(!crewRule())return v;
  const auto all=crew();const Vec2 me=m_player.pos+chunkOffset(m_level);
  for(const auto& m:all){const bool self=m.id==m_netSlot;if(m.state==CrewState::Fit)continue;

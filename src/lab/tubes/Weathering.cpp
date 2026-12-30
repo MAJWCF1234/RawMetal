@@ -31,7 +31,7 @@ void paint(AuthoredMapData& m){walls(m);
 WeatherMasks bake(const std::vector<WearMark>& marks,void(*more)(AuthoredMapData&)=nullptr){auto m=regression::room();walls(*m);m->wearMarks=marks;if(more)more(*m);
  const auto g=std::make_unique<Game>(regression::campaign(m));return bakeWeather(g->world(),0.f,Ceiling);}
 int floorAt(const WeatherMasks& m,int channel,float x,float y){return m.floor.empty()?0:int(m.floor[size_t(int(y*4)*N+int(x*4))]>>(8*channel)&255u);}
-int wallAt(const WeatherMasks& m,int channel,float x,float y,float z){const size_t k=size_t(std::clamp(int(z/Ceiling*(WeatherLevels-1)+.5f),0,WeatherLevels-1)+(channel>3?WeatherLevels:0)),i=(k*N+size_t(y*4))*N+size_t(x*4);
+int wallAt(const WeatherMasks& m,int channel,float x,float y,float z){if(z<m.low-.1f||z>m.high+.1f)return 0;const size_t k=size_t(std::clamp(int((z-m.low)/std::max(.01f,m.high-m.low)*(WeatherLevels-1)+.5f),0,WeatherLevels-1)+(channel>3?WeatherLevels:0)),i=(k*N+size_t(y*4))*N+size_t(x*4);
  return i<m.walls.size()?int(m.walls[i]>>(8*(channel%4))&255u):0;}
 const bool tube=add({
  .name="weathering",.summary="the Weathering brush's marks: cracks, dirt, rust, damp, worn and oil on floors and up walls, each on its own side and at its own height, quick enough to brush by",
@@ -59,9 +59,13 @@ const bool tube=add({
   const auto oil=bake({up(mark(WearMark::Oil,12,9.85f,12,9.85f,1.4f,.8f),1.8f,1.8f)});rep.check("oil and worn have their own bank",oil.flags==6&&wallAt(oil,5,12,9.8f,1.8f)>170,std::to_string(oil.flags));
   const auto wiped=bake({mark(WearMark::Dirt,12,6,12,6,4.f,.8f),mark(WearMark::Dirt,12,6,12,6,2.f,0.f)});
   rep.check("a pass of nothing wipes",floorAt(wiped,1,12,6)<8&&floorAt(wiped,1,12,7.4f)>0,std::to_string(floorAt(wiped,1,12,6)));
-  // Two storeys share the 12 heights, so they lie 0.65 m apart: a mark on the upper slab must not fall between two.
+  // Two storeys share the heights: a mark on the upper slab must not fall between two, and dust and moss lie up there as well.
   {auto two=regression::room();walls(*two);two->wearMarks={up(mark(WearMark::Dirt,12,6,12,6,1.5f,.8f),3.85f,3.85f)};const auto g=std::make_unique<Game>(regression::campaign(two));const auto m=bakeWeather(g->world(),0.f,7.2f);
-   const int k=int(3.85f/7.2f*(WeatherLevels-1)+.5f),there=m.walls.empty()?0:int(m.walls[size_t((k*N+24)*N+48)]>>8&255u);rep.check("a mark on the floor upstairs is upstairs",m.flags==2&&there>100&&(int(m.walls[size_t((1*N+24)*N+48)]>>8&255u)==0),std::to_string(there));}
+   const int k=std::clamp(int((3.85f-m.low)/std::max(.01f,m.high-m.low)*(WeatherLevels-1)+.5f),0,WeatherLevels-1),there=m.walls.empty()?0:int(m.walls[size_t((k*N+24)*N+48)]>>8&255u);rep.check("a mark on the floor upstairs is upstairs",m.flags==2&&there>100&&(int(m.walls[size_t((1*N+24)*N+48)]>>8&255u)==0),std::to_string(there));}
+  {auto two=regression::room();two->wearMarks={up(mark(WearMark::Dust,8,6,8,6,2.f,.9f),3.6f,3.6f),up(mark(WearMark::Decay,16,6,16,6,2.f,.9f),3.6f,3.6f)};const auto g=std::make_unique<Game>(regression::campaign(two));const auto m=bakeWeather(g->world(),0.f,9.f);const auto wear=bakeWear(g->world());
+   rep.check("dust and moss lie on the floor they were given",m.flags==6&&wallAt(m,6,8,6,3.6f)>170&&wallAt(m,7,16,6,3.6f)>170&&wallAt(m,6,8,6,2.6f)==0,std::to_string(wallAt(m,6,8,6,3.6f))+", "+std::to_string(wallAt(m,7,16,6,3.6f)));
+   rep.check("and not on the one under it",(wear[size_t(24*N+64)]>>24)==0,std::to_string(wear[size_t(24*N+64)]>>24));}
+  {const auto low=bake({up(mark(WearMark::Dirt,11,9.85f,13,9.85f,.4f,.9f),1.f,1.f)});rep.check("a hand's width of dirt stays a hand's width",wallAt(low,1,12,9.8f,1.f)>150&&wallAt(low,1,12,9.8f,1.35f)==0,std::to_string(wallAt(low,1,12,9.8f,1.f))+", "+std::to_string(wallAt(low,1,12,9.8f,1.35f)));}
   auto busy=regression::room();walls(*busy);for(int i=0;i<200;++i){const float x=2.f+float(i%20),y=2.f+float(i/20)*.7f;busy->wearMarks.push_back(i%2?mark(WearMark::Crack+i%4,x,y,x+1,y,2,.7f):up(mark(WearMark::Crack+i%4,x,9.85f,x+1,9.85f,2,.7f),1.8f,1.8f));}
   const auto g=std::make_unique<Game>(regression::campaign(busy));const auto from=std::chrono::steady_clock::now();for(int k=0;k<5;++k)bakeGround(g->world(),0.f,Ceiling);
   const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count()/5;rep.check("200 marks still bake while you brush",ms<80,fixed(ms)+" ms");},

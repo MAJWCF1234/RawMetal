@@ -47,7 +47,7 @@ void Game::guardFlameClock(size_t i,int ms,bool keep){auto get=[&](const char* f
  const bool lit=keep&&was<FlameOffMs&&(was<FlameOnMs||get("flame_lit"));int now=was+(lit?ms:ms*3);
  if(now>=FlameBurstMs){put("flame_ms",0);put("flame_lit",0);put("weapon_recovery",std::clamp(npc.track().ai.recoveryMs,300,5000));return;}
  // It does not work under water. The leaflet says it does.
- const Vec2 at=npc.pose.position;const bool wet=waterLevel(friendlyWorld(npc.level),at.x,at.y)>npc.pose.z+.95f*npc.track().scale/1.6f;
+ const Vec2 at=npc.pose.position;const bool wet=waterLevel(friendlyWorld(npc.level),at.x,at.y,npc.pose.z)>npc.pose.z+.95f*npc.track().scale/1.6f;
  put("flame_ms",now);put("flame_lit",lit&&now>=FlameOnMs&&now<FlameOffMs&&!wet?1:0);}
 bool Game::startGuardFlame(size_t i,bool chore){auto get=[&](const char* f){return state(friendlyKey(i,f));};auto put=[&](const char* f,int v){setState(friendlyKey(i,f),v);};
  if(get("flame_ms")||get("weapon_recovery"))return false;const auto& npc=m_friendlyActors[i];

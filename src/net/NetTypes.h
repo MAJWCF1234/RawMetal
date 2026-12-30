@@ -194,7 +194,7 @@ struct MatchView{
 // Something a guest's hands (or mouth) did to somebody, for the host to do (MatchWorld.cpp). Up to Stow the host's word on
 // that man is held off for a moment, so a grab does not come undone while the news of it is still in the post.
 struct NetHand{
- enum class Kind:std::uint8_t{Choke,Hold,LetGo,KnockOut,Kill,Stow,Order,Talk,Reply,Mend,Drag,Buy,Use,Owe,Shoulder,Give};   // Give: actor the slot, level what sort of thing, node which, reply how many
+ enum class Kind:std::uint8_t{Choke,Hold,LetGo,KnockOut,Kill,Stow,Order,Talk,Reply,Mend,Drag,Buy,Use,Owe,Shoulder,Give,Work};   // Give: actor the slot, level what sort of thing, node which, reply how many. Work: a SIGNAL with a handle, actor which
  Kind kind=Kind::Talk;int actor=-1,level=0;bool creature=false;   // creature: actor is its place in that map's list
  std::uint32_t node=0;int reply=0;                                // Reply: which line, which answer. Order: held or following. Stow: the locker
 };

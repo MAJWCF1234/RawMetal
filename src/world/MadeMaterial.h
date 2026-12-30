@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace retro {
 
+struct SignPicture;
 struct MadeMaterial {
  int slot=200;std::string name;int base=15;
  int red=255,green=255,blue=255;
@@ -16,6 +18,8 @@ struct MadeMaterial {
  float weather=0,dirt=0,wet=0;
  int red2=60,green2=60,blue2=60;float two=0;
  int world=0,seamless=0,stretch=0;
+ // art=: somebody's own picture (a SIGN_ART) laid over the base's shine and wear, in place of its colours.
+ std::string art;std::shared_ptr<const SignPicture> picture;std::uint64_t pictureKey=0;
  bool plain()const{return weather==0&&dirt==0&&wet==0&&red2==60&&green2==60&&blue2==60&&two==0&&world==0&&seamless==0&&stretch==0;}
 };
 

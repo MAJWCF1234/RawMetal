@@ -36,16 +36,31 @@ bool Game::lensFits(Point3 p)const{
 }
 Player Game::cameraBody(const CameraKey& k)const{Player v=m_player;v.pos={k.at.x,k.at.y};v.eye=v.stanceEye();v.z=k.at.z-v.eye;v.angle=k.angle;v.pitch=k.pitch*140;return v;}
 bool Game::openPhoto(){
- if(m_vrInputActive){m_menuMessage="NOT IN THE HEADSET.";return false;}
  if(m_matchView.active&&m_matchView.mode!=net::Mode::Coop){m_menuMessage="NOT IN A FIGHT. IT WOULD SEE ROUND CORNERS.";return false;}
  if(dead()||hiddenLocker()>=0||lockerViewLocked()||m_grabbed>0||m_shot.on){m_menuMessage="NOT FROM IN HERE.";return false;}
  m_photo={};m_photo.on=true;m_photo.settle=true;
+ if(m_vrInputActive){m_photo.hand=true;holdFrame();m_photo.said="HOLD THE FRAME UP. TRIGGER TAKES IT, MENU PUTS IT AWAY";m_photo.saidFor=7;return true;}
  // Off her shoulder and turned back on her a little, wherever there is room for that; else out of her own eyes.
  const Point3 head{m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye};m_photo.now={head,m_player.angle,m_player.pitch/140,1};
  const Vec2 out{std::cos(m_player.angle),std::sin(m_player.angle)},side{-out.y,out.x};
  for(float reach=2.2f;reach>.7f;reach-=.3f){const Vec2 at=m_player.pos+out*(reach*.85f)+side*(reach*.5f);const Point3 p{at.x,at.y,head.z+.05f};
   if(!lensFits(p)||!m_world.rayClear(m_player.pos,head.z,at,p.z))continue;const Vec2 back=m_player.pos-at;m_photo.now={p,std::atan2(back.y,back.x),-.1f,1};break;}
  return true;
+}
+// The frame stands on the fist of the hand without the gun and turns to face you: what is inside it is the picture.
+void Game::holdFrame(){
+ auto& p=m_photo;const int side=m_vrHandValid[0]?0:1;if(!m_vrHandValid[size_t(side)])return;
+ constexpr float Wide=.30f,High=Wide*9/16;
+ auto unit=[](Point3 v,Point3 instead){const float l=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);return l>1e-4f?v*(1/l):instead;};
+ const auto dot=[](Point3 a,Point3 b){return a.x*b.x+a.y*b.y+a.z*b.z;};
+ const Point3 hand=m_vrHandPosition[size_t(side)],eye{m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye};Point3 up=unit(m_vrHandUp[size_t(side)],{0,0,1});
+ if(up.z<.35f)up=unit(up+Point3{0,0,1},{0,0,1});   // on its side is a choice, upside down is an accident
+ const Point3 centre=hand+up*(.095f+High*.5f),away=unit(centre-eye,{1,0,0});up=unit(up-away*dot(up,away),{0,0,1});
+ // Nearly level is meant to be level.
+ {const Point3 level=unit(Point3{0,0,1}-away*away.z,up);if(dot(level,up)>.978f)up=level;}
+ const Point3 right{up.y*away.z-up.z*away.y,up.z*away.x-up.x*away.z,up.x*away.y-up.y*away.x};
+ p.frame={centre-right*(Wide*.5f)+up*(High*.5f),centre+right*(Wide*.5f)+up*(High*.5f),centre+right*(Wide*.5f)-up*(High*.5f),centre-right*(Wide*.5f)-up*(High*.5f)};
+ p.now={eye,std::atan2(away.y,away.x),std::asin(std::clamp(away.z,-1.f,1.f)),1};
 }
 void Game::closePhoto(){m_photo={};m_suppressFire=true;}
 void Game::updatePhoto(const InputState& input,float dt){
@@ -54,6 +69,7 @@ void Game::updatePhoto(const InputState& input,float dt){
  if(p.settle){p.settle=false;p.last=input;return;}   // the click that opened it is not a picture
  if(dead()){closePhoto();return;}
  if(pressed(&InputState::fire)){p.shoot=true;}
+ if(p.hand){p.last=input;holdFrame();return;}   // the rest of the keys are for a keyboard
  if(pressed(&InputState::guard)||pressed(&InputState::subdue))p.help=!p.help;
  if(pressed(&InputState::use))p.her=!p.her;
  if(pressed(&InputState::flashlight))p.soft=(p.soft+1)%3;
@@ -98,6 +114,6 @@ void Game::updateShots(float dt){
  if(!m_shot.on)return;m_shot.time+=dt;if(m_shot.time>=m_shot.length||m_shot.level!=m_level||dead()){m_shot={};m_suppressFire=true;}
 }
 bool Game::shotShields(int level)const{const auto s=m_shotShield.find(level);return s!=m_shotShield.end()&&s->second>0;}
-float Game::lensZoom()const{return m_photo.on?m_photo.now.zoom:m_shot.on?cameraAt(m_shot.keys,m_shot.time).zoom:1.f;}
-bool Game::cameraAway()const{return m_photo.on||m_shot.on;}
+float Game::lensZoom()const{return m_photo.on&&!m_photo.hand?m_photo.now.zoom:m_shot.on?cameraAt(m_shot.keys,m_shot.time).zoom:1.f;}
+bool Game::cameraAway()const{return (m_photo.on&&!m_photo.hand)||m_shot.on;}
 }

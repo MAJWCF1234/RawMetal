@@ -782,8 +782,9 @@ struct GpuRenderer::Impl {
  // its world origin and height cell, then its atlas band and layer count. Each reflection probe: its
  // world position and atlas probe index, then its room box (lo, hi).
  static constexpr int ProbeCellsPerVolume=IrradianceVolume::Width*IrradianceVolume::Width;
- // The water near the eye (setWater; scene.frag waterAt): four rows of the frame's own, then four a basin.
- static constexpr int WaterRows=4+4*GpuRenderer::MaxBasins;std::array<float,WaterRows*4> waterRows{};
+ // The water near the eye (setWater; scene.frag waterAt): four rows of the frame's own, then four a basin, then two a dry room,
+ // then two for each place the sea looks into one (SeaWindows.h).
+ static constexpr int WaterRows=4+4*GpuRenderer::MaxBasins+2*GpuRenderer::MaxDry+2*GpuRenderer::MaxSeaWindows;std::array<float,WaterRows*4> waterRows{};
  // The patch of waves on it, copied in at the head of the frame that has a new one.
  Image waveImage;std::array<Buffer,FrameCount> waveUploads{};std::vector<std::int16_t> waveTexels;std::uint64_t waveSerial=0;bool wavesReady=false,wavesDue=false;
  struct LampHeader {float origin[4];int32_t size[4];int32_t flags[4];float eye[4];float basis[4];float sun[4];float sunColor[4];float cascades[48];float flashes[16];float flashTones[16];float scatter[4];float skyAmbient[4];float viewFade[4];float water[WaterRows*4];
@@ -792,7 +793,7 @@ struct GpuRenderer::Impl {
   // cell reads, resolved here once per probe set so a pixel does one lookup (scene.frag probeAt).
   uint32_t probeCells[ProbeSlots*ProbeCellsPerVolume/4];};
  Image irradianceAtlas,reflectionAtlas,envBrdfImage,wetAtlas;std::array<Image,2> weatherMasks{};VkSampler probeSampler=VK_NULL_HANDLE,reflectionSampler=VK_NULL_HANDLE;bool reflectionsReady=false;
- struct ProbeSlot {int level=-1;uint64_t key=0,used=0,ground=0;float origin[3]{};float cellZ=1,away=1e9f;int layers=0,weather=0;};
+ struct ProbeSlot {int level=-1;uint64_t key=0,used=0,ground=0;float origin[3]{};float cellZ=1,away=1e9f;int layers=0,weather=0;float weatherSpan=0;};
  std::array<ProbeSlot,ProbeSlots> probeSlots{};std::vector<int> activeProbes;
  // bounces: 0 not captured, 1 captured with no reflections of its own (its metals black), 2 captured
  // again reading the first round (the room's metals and glazes reflect it).
@@ -1017,7 +1018,7 @@ struct GpuRenderer::Impl {
   // went without, which now and then was the one for the room you were in. Let it be the farthest.
   std::sort(activeReflections.begin(),activeReflections.end(),[&](int a,int b){const auto&p=reflectionSlots[size_t(a)];const auto&q=reflectionSlots[size_t(b)];return p.away!=q.away?p.away<q.away:p.key<q.key;});
   for(int slot:activeProbes){if(volumes>=ProbeSlots)break;const auto&s=probeSlots[size_t(slot)];float* v=h.probeVolumes+volumes*8;
-   v[0]=s.origin[0];v[1]=s.origin[1];v[2]=s.origin[2];v[3]=s.cellZ;v[4]=float(slot);v[5]=float(s.layers);v[6]=float(s.weather);++volumes;}
+   v[0]=s.origin[0];v[1]=s.origin[1];v[2]=s.origin[2];v[3]=s.cellZ;v[4]=float(slot);v[5]=float(s.layers);v[6]=float(s.weather);v[7]=s.weatherSpan;++volumes;}
   for(int index:activeReflections){const auto&r=reflectionSlots[size_t(index)];if(!r.captured||reflections>=MaxReflections-1)continue;float* v=h.reflections+reflections*12;
    v[0]=r.probe[0];v[1]=r.probe[1];v[2]=r.probe[2];v[3]=float(index);for(int k=0;k<3;++k){v[4+k]=r.probe[3+k];v[8+k]=r.probe[6+k];}++reflections;}
   h.probeInfo[0]=float(volumes);h.probeInfo[1]=float(reflections);h.probeInfo[2]=float(ReflectionLevels);
@@ -2343,9 +2344,11 @@ void GpuRenderer::setSkyStyle(int style){m->skyStyle=style;}
 void GpuRenderer::setStorm(float storm){m->storm=int(std::clamp(storm,0.f,1.f)*1000.f);}
 void GpuRenderer::setLodTag(const LodTag* tag){m->lodTag=tag;}
 void GpuRenderer::setPlantTag(int slot){m->plantSlot=slot;}
-void GpuRenderer::setWater(const std::vector<std::array<float,16>>& basins,float over,int in){
+void GpuRenderer::setWater(const std::vector<std::array<float,16>>& basins,float over,int in,const std::vector<std::array<float,8>>& dry,const std::vector<std::array<float,8>>& windows){
  auto&w=m->waterRows;for(size_t i=0;i<w.size();++i)if(i!=1&&(i<4||i>7))w[i]=0;const size_t n=std::min(basins.size(),size_t(MaxBasins));w[0]=float(n);w[2]=over;w[8]=float(in);
- for(size_t i=0;i<n;++i)std::copy(basins[i].begin(),basins[i].end(),w.begin()+16+i*16);}
+ for(size_t i=0;i<n;++i)std::copy(basins[i].begin(),basins[i].end(),w.begin()+16+i*16);
+ const size_t rooms=std::min(dry.size(),size_t(MaxDry));w[9]=float(rooms);for(size_t i=0;i<rooms;++i)std::copy(dry[i].begin(),dry[i].end(),w.begin()+16+MaxBasins*16+i*8);
+ const size_t panes=std::min(windows.size(),size_t(MaxSeaWindows));w[10]=float(panes);for(size_t i=0;i<panes;++i)std::copy(windows[i].begin(),windows[i].end(),w.begin()+16+MaxBasins*16+MaxDry*8+i*8);}
 void GpuRenderer::setWaves(const std::int16_t* rgba,std::uint64_t serial,int n,float cell,float x,float y){
  auto&w=m->waterRows;w[1]=rgba&&m->wavesReady?1.f:0.f;w[4]=x;w[5]=y;w[6]=cell;w[7]=float(n);
  if(w[1]>0&&serial!=m->waveSerial){m->waveSerial=serial;m->waveTexels.assign(rgba,rgba+size_t(n)*n*4);m->wavesDue=true;}}
@@ -2381,12 +2384,12 @@ void GpuRenderer::useProbes(int level,const ProbeBake* bake,std::uint64_t key,Ve
  if(s.ground!=bake->ground.stamp){const auto& g=bake->ground;m->uploadWetness(slot,g.wet.texels);s.ground=g.stamp;
   // Somebody is painting this map and we have seen it before: start from what is on the screen.
   if(m->livePaint&&paint.level==level){paint.target=g;paint.moving=true;paint.at=std::max(paint.at,livePaintClock()-.1);}
-  else{m->uploadGround(slot,g,31);s.weather=g.weather.flags;paint=Impl::LivePaint{};if(m->livePaint){paint.level=level;paint.shown=g;}}}
+  else{m->uploadGround(slot,g,31);s.weather=g.weather.flags;s.weatherSpan=g.weather.packed();paint=Impl::LivePaint{};if(m->livePaint){paint.level=level;paint.shown=g;}}}
  if(paint.moving&&paint.level==level){const double now=livePaintClock();const float dt=float(std::clamp(now-paint.at,0.,.1));
-  if(dt>0){paint.at=now;auto& a=paint.shown;const auto& b=paint.target;const int flags=a.weather.flags|b.weather.flags;int what=0;
+  if(dt>0){paint.at=now;auto& a=paint.shown;const auto& b=paint.target;const int flags=a.weather.flags|b.weather.flags;int what=0;if(b.weather.flags&2&&(a.weather.low!=b.weather.low||a.weather.high!=b.weather.high)){a.weather.refit(b.weather.low,b.weather.high);what=16;}
    what|=growToward(a.wear,b.wear,dt)?1:0;what|=growToward(a.wallGrowth,b.wallGrowth,dt)?2:0;what|=growToward(a.roots,b.roots,dt)?4:0;
    what|=growToward(a.weather.floor,b.weather.floor,dt)?8:0;what|=growToward(a.weather.walls,b.weather.walls,dt)?16:0;
-   a.weather.flags=what?flags:b.weather.flags;s.weather=a.weather.flags;if(what)m->uploadGround(slot,a,what);else{a=b;paint.moving=false;}}}
+   a.weather.flags=what?flags:b.weather.flags;s.weather=a.weather.flags;s.weatherSpan=a.weather.packed();if(what)m->uploadGround(slot,a,what);else{a=b;paint.moving=false;}}}
  s.origin[0]=v.origin.x+offset.x;s.origin[1]=v.origin.y+offset.y;s.origin[2]=v.origin.z;s.cellZ=v.cellZ;s.layers=std::clamp(v.nz,1,Impl::ProbeAtlasDepth);
  if(s.used!=m->probeFrame){s.used=m->probeFrame;m->activeProbes.push_back(slot);}
  for(size_t i=0;i<bake->reflections.size();++i){

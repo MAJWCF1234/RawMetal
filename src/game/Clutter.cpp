@@ -51,6 +51,7 @@ void Game::knockClutter(int level,size_t index,Point3 at,Point3 impulse){
  auto&list=level==m_level?m_clutter:m_chunks[level].clutter;auto&c=list.at(index);if(c.broken||(c.pinned&&!c.hung))return;
  // A match guest: the host's prop is struck there (MatchProps.cpp); the solver's own blows here stay here.
  if(m_netPropsRemote&&!m_netPropApply&&!m_propSimulating&&c.netId&&c.netId!=Clutter::NetDebris){m_netPropIntents.push_back({0,level,c.netId,at,impulse,0});return;}
+ if(c.inRock()){if(!digAt(level,c,at,impulse))return;const float j=std::min(c.mass()*1.6f,std::sqrt(impulse.x*impulse.x+impulse.y*impulse.y+impulse.z*impulse.z));impulse=Point3{-impulse.x,-impulse.y,0};const float l=std::max(.01f,std::hypot(impulse.x,impulse.y));impulse=impulse*(j/l);impulse.z=j*.6f;}   // out toward whoever was at it, not further in
  if(c.hung&&!jarAttached(level,c,std::sqrt(impulse.x*impulse.x+impulse.y*impulse.y+impulse.z*impulse.z)/c.mass()))return;
  c.soundOwner=-1;
  auto wake=[&](Clutter&v){v.sleeping=false;v.restTime=0;};wake(c);
@@ -154,12 +155,13 @@ void Game::seedClutter(){
   if(c.model>=0){c.authored=true;c.home=c.pos+chunkOffset(m_level);c.homeZ=spawn.z==-999?c.z:spawn.z;auto e=c.extent();float support=-100;
    for(auto offset:c.footprintOffsets()){float x=offset.x,y=offset.y;float z=m_world.supportBelow(c.pos.x+x,c.pos.y+y,c.z+.05f,true);for(const auto&other:m_clutter){auto oe=other.extent();if(other.broken)continue;if(other.model>=0){if(other.footprintContains(c.pos+Vec2{x,y}))z=std::max(z,containers::supportAt(other,c.pos+Vec2{x,y},c.z+.005f));}else if(std::fabs(c.pos.x+x-other.pos.x)<=oe[0]&&std::fabs(c.pos.y+y-other.pos.y)<=oe[1]&&other.z+other.supportHeight()<=c.z+.03f)z=std::max(z,other.z+other.supportHeight());}support=std::max(support,z);}
    const int attached=c.traits?c.traits->attached:-1;const float gap=c.z-support;
-   if(attached>0||(attached<0&&c.model==model::med_extinguisher&&gap>.2f))c.hung=c.sleeping=true;
+   if(attached>0||(c.traits&&c.traits->dig>0)||(attached<0&&c.model==model::med_extinguisher&&gap>.2f))c.hung=c.sleeping=true;
    else if(gap>=-.025f&&gap<=.03f){c.z=support;c.sleeping=true;}
    // Somebody sank it a little into the floor, or into what it leans on, and liked it there. It used to wake up as the map
    // opened and climb out, with nobody in the room. Now it waits to be touched.
    else if(gap<0)c.sleeping=true;
   }
+  if(spawn.stock){c.broken=c.sleeping=true;c.homeZ+=.06f*float(m_clutter.size()%128);}   // (a save tells them apart by where they started)
   seedLiquid(c);seedHeat(c);c.netId=(std::uint32_t(m_level+1)<<16)|std::uint32_t(m_clutter.size()+1);m_clutter.push_back(c);
  }
  containers::settleAuthored(m_clutter);m_softPads.clear();refreshPinnedClutter();
@@ -180,7 +182,7 @@ int Game::lookedAtClutter()const{
  if(m_vrInputActive||holdingClutter())return -1;
  const float pitch=m_player.pitch/140.f,flat=std::cos(pitch);const Point3 eye{m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye},way{std::cos(m_player.angle)*flat,std::sin(m_player.angle)*flat,std::sin(pitch)};
  int best=-1;float nearest=2.3f;const float tall=std::max(1.2f,m_player.hullHeight()+.3f);
- for(int i=0;i<int(m_clutter.size());++i){const auto& c=m_clutter[i];if(c.broken||(c.pinned&&!c.seated&&!c.hung)||length(c.pos-m_player.pos)>=1.5f||std::fabs(c.z-m_player.z)>=tall||c.mass()>25)continue;
+ for(int i=0;i<int(m_clutter.size());++i){const auto& c=m_clutter[i];if(c.broken||c.inRock()||(c.pinned&&!c.seated&&!c.hung)||length(c.pos-m_player.pos)>=1.5f||std::fabs(c.z-m_player.z)>=tall||c.mass()>25)continue;
   const auto e=c.extent();const float lo[3]{c.pos.x-e[0]-.04f,c.pos.y-e[1]-.04f,c.z-.04f},hi[3]{c.pos.x+e[0]+.04f,c.pos.y+e[1]+.04f,c.z+c.height()+.04f},from[3]{eye.x,eye.y,eye.z},to[3]{way.x,way.y,way.z};
   float in=0,out=nearest;for(int k=0;k<3&&in<=out;++k){if(std::fabs(to[k])<1e-5f){if(from[k]<lo[k]||from[k]>hi[k])out=-1;continue;}float t0=(lo[k]-from[k])/to[k],t1=(hi[k]-from[k])/to[k];if(t0>t1)std::swap(t0,t1);in=std::max(in,t0);out=std::min(out,t1);}
   if(in>out)continue;bool boxed=false;for(const auto& box:m_clutter)if(containers::holds(box,c)||containers::holds(c,box)){boxed=true;break;}
@@ -199,11 +201,11 @@ bool Game::clutterComesFirst()const{
 }
 int Game::nearbyClutter(int grabHand)const{
  auto visible=[&](const Clutter&c){Point3 n;return clutterPathFraction({m_player.pos.x,m_player.pos.y,m_player.z+m_player.eye},{c.pos.x,c.pos.y,c.z+c.height()*.5f},n)>=.999f;};
- if(m_vrInputActive){int best=-1;float reach=.6f*.6f;for(int i=0;i<int(m_clutter.size());++i)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){const auto&c=m_clutter[i];auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(!c.broken&&(!c.pinned||c.seated||c.hung)&&distance<reach&&visible(c)){best=i;reach=distance;}}return best;}   // (a bolted-down prop is no more taken by a VR hand than by the desktop's)
+ if(m_vrInputActive){int best=-1;float reach=.6f*.6f;for(int i=0;i<int(m_clutter.size());++i)for(int hand=0;hand<2;++hand)if(m_vrHandValid[hand]&&(grabHand<0||grabHand==hand)){const auto&c=m_clutter[i];auto d=Point3{c.pos.x,c.pos.y,c.z+c.height()*.5f}-m_vrHandPosition[hand];float distance=d.x*d.x+d.y*d.y+d.z*d.z;if(!c.broken&&!c.inRock()&&(!c.pinned||c.seated||c.hung)&&distance<reach&&visible(c)){best=i;reach=distance;}}return best;}   // (a bolted-down prop is no more taken by a VR hand than by the desktop's)
  if(grabHand<0)if(const int look=lookedAtClutter();look>=0)return look;
  int best=-1;float distance=1.5f,verticalReach=std::max(1.2f,m_player.hullHeight()+.3f);Vec2 forward{std::cos(m_player.angle),std::sin(m_player.angle)};
  for(int i=0;i<int(m_clutter.size());++i){auto&c=m_clutter[i];auto delta=c.pos-m_player.pos;float d=length(delta);
-  if(!c.broken&&(!c.pinned||c.seated||c.hung)&&d<distance&&dot(delta,forward)>d*.5f&&std::fabs(c.z-m_player.z)<verticalReach){
+  if(!c.broken&&!c.inRock()&&(!c.pinned||c.seated||c.hung)&&d<distance&&dot(delta,forward)>d*.5f&&std::fabs(c.z-m_player.z)<verticalReach){
    // What lies in a container is taken out when the look goes into its opening; otherwise the hand finds the container.
    for(const auto&box:m_clutter)if(containers::holds(box,c)){const float rim=box.z+containers::inner(box).rim,eye=m_player.z+m_player.eye,down=-std::sin(m_player.pitch/140.f);
     const Vec2 aim=m_player.pos+forward*(down>.05f?std::max(0.f,eye-rim)/down*std::cos(m_player.pitch/140.f):99.f);if(!containers::overInner(box,aim))d+=.35f;break;}
@@ -374,6 +376,8 @@ void Game::updateClutter(const InputState&input,float dt){
   if(!m_vrInputActive){
    m_carryDistance=std::clamp(m_carryDistance+input.weaponScroll*.2f,std::max(.6f,.35f+c.footprint()*.5f),2.5f);
    if(input.rotateProp){m_carryYawOffset=wrapAngle(m_carryYawOffset+input.mouseDx*.008f*m_settings.sensitivity);c.pitch=std::remainder(c.pitch+input.mouseDy*.008f*m_settings.sensitivity,2*kPi);}
+   // The head points where you look and the swing is a turn about your right hand, which on a prop is its roll.
+   if(const float tilt=pickTilt();holdingPick()){if(!heldBefore){m_carryYawOffset=-kPi*.5f;c.pitch=c.roll=0;}c.roll=tilt;}
    c.yaw=wrapAngle(m_player.angle+m_carryYawOffset);
   }
   // Aim at the object's centre from the current camera, including crouching.
@@ -381,6 +385,7 @@ void Game::updateClutter(const InputState&input,float dt){
   float holdDistance=m_carryDistance;
   Vec2 target=m_player.pos+forward*(holdDistance*std::cos(pitch));
   float height=m_player.z+m_player.eye+holdDistance*std::sin(pitch)-c.height()*.5f;
+  if(!m_vrInputActive&&holdingPick()){target+=Vec2{-forward.y,forward.x}*.3f;const float t=pickTilt(),down=std::max(0.f,-t);height-=.42f+.58f*(1-std::cos(t))+down*.34f;target+=forward*(-(t<0?.3f:.25f)*std::sin(t));target+=Vec2{forward.y,-forward.x}*(down*.2f);}   // low and to one side: it is a tool, not a signpost
   // VR, one hand: the prop keeps the place and the turn it had in the hand as the hand closed on it, and turns exactly
   // as the hand turns (vrHandTurn: built in game space, so the tracking mirror never reaches it). Where the hand took
   // it from further than its own size off, it comes in to the hand along the same line.
@@ -423,6 +428,7 @@ void Game::updateClutter(const InputState&input,float dt){
   // Desktop: fire tosses it along the look (with a little lift). VR punts below.
   // (An extinguisher does what it is for. Empty, it does what everything else does.)
   if(holdingClutter()&&!input.vrTracked&&input.fire&&!m_suppressFire&&sprays(m_clutter[size_t(m_heldClutter)])){auto& e=m_clutter[size_t(m_heldClutter)];e.spraying=.12f;e.sprayWay={forward.x*std::cos(pitch),forward.y*std::cos(pitch),std::sin(pitch)};}
+  else if(!input.vrTracked&&input.fire&&!m_suppressFire&&holdingPick())swingPick();
   else if(holdingClutter()&&!input.vrTracked&&input.fire&&!m_previousFire&&!m_suppressFire)puntHeld({forward.x*std::cos(pitch),forward.y*std::cos(pitch),std::sin(pitch)},2.f);
  }
  // VR: a trigger pulled on a hand that holds the prop, or on the gun hand with no gun drawn, punts it along the
@@ -626,14 +632,15 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
   if(c.model>=0){const auto&w=level==m_level?m_world:m_chunks[level].world;auto e=c.extent();
    for(const auto&door:w.doors()){if(door.burntOut||(!door.opening&&door.open<=0))continue;
     if(door.swinging&&!door.entry&&!door.transfer&&c.mass()>=Door::StopsAt)continue;   // that stops the leaf, not the other way about (jamDoors)
-    const Vec2 centre=door.centre();float base=w.floorHeight(centre.x,centre.y)+door.z;if(c.z>=base+2.5f||c.z+c.height()<=base)continue;
+    const Vec2 centre=door.centre();float base=w.floorHeight(centre.x,centre.y)+door.z;if(c.z>=base+door.headFoot()||c.z+c.height()<=base)continue;
     Vec2 axis=door.swinging?door.leafAxis(door.open):door.tangent(),hinge=door.swinging?door.hinge():door.world(door.left,door.y),nearest=hinge+axis*std::clamp(dot(c.pos-hinge,axis),0.f,door.width());auto d=c.pos-nearest;float radius=std::max(e[0],e[1])+.16f;
     if(lengthSq(d)>=radius*radius||!w.doorBlocks(nearest.x,nearest.y,c.z,c.height()))continue;Vec2 normal=lengthSq(d)>.00001f?d*(1/length(d)):Vec2{-axis.y,axis.x};auto next=nearest+normal*(radius+.02f);
     const bool clear=sweepFits(c,c.pos,next,c.z,c.height(),false);
     if(clear)shove(c,next);c.velocity+=normal*.8f;c.sleeping=false;c.restTime=0;
    }
   }
-  if(c.sleeping&&c.model>=0&&!c.broken&&buoyancy::floats(c)){auto q=c.pos+shift;const auto&w=physicalWorld(q);if(w.waterSurface(q.x,q.y)>c.z+.02f){c.sleeping=false;c.restTime=0;}}
+  if(c.z<-25&&!c.broken&&m_world.fellOut(c.z)){c.broken=true;c.sleeping=true;continue;}   // gone, and nobody will hear it land
+  if(c.sleeping&&c.model>=0&&!c.broken&&buoyancy::floats(c)){auto q=c.pos+shift;const auto&w=physicalWorld(q);if(w.waterSurface(q.x,q.y,c.z)>c.z+.02f){c.sleeping=false;c.restTime=0;}}
   if(c.sleeping)continue;
   if(rigidCore&&c.model>=0)continue;   // Vectra steps model props (simulateRigidProps, below)
   if(slow[index]&&m_propHalfStep)continue;float itemDt=dt*(slow[index]?2:1);int steps=c.model>=0&&lengthSq(c.velocity)+c.vz*c.vz<1?1:std::max(1,int(std::ceil(itemDt*(slow[index]?90:180))));float step=itemDt/steps;
@@ -701,7 +708,7 @@ void Game::simulateClutter(std::vector<Clutter>&list,int level,float dt,int held
    if(c.model>=0&&c.material()==PropMaterial::Paper){float drag=std::exp(-3.f*step);c.velocity=c.velocity*drag;c.vz*=std::exp(-5.f*step);c.pitchSpeed*=drag;c.rollSpeed*=drag;}
    c.vz-=14.f*step;
    // In water it floats or sinks by its density, and a fall into it splashes (Buoyancy.cpp).
-   const float water=waterLevel(supportWorld,local.x,local.y);const auto wet=buoyancy::step(c,water,floor,m_elapsed,index,step,water>-999.f&&m_waterField.awake()?m_waterField.slope(local+chunkOffset(supportWorld.level())):Vec2{});const float immersed=wet.immersed;
+   const float water=waterLevel(supportWorld,local.x,local.y,c.z);const auto wet=buoyancy::step(c,water,floor,m_elapsed,index,step,water>-999.f&&m_waterField.awake()?m_waterField.slope(local+chunkOffset(supportWorld.level())):Vec2{});const float immersed=wet.immersed;
    if(wet.entered&&c.impactCooldown<=0){raiseWaterSplash(supportWorld.level(),{local.x,local.y,water},{c.velocity.x,c.velocity.y,c.vz},buoyancy::splashPower(c.mass(),wet.speed),WaterSplashKind::Entry);c.impactCooldown=.2f;}
    if(c.model>=0){auto delta=Point3{c.velocity.x*step,c.velocity.y*step,c.vz*step};float distance=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);if(distance>.02f){auto q=c.pos+shift;const auto&readWorld=physicalWorld(q);int targetLevel=readWorld.level();auto&w=targetLevel==m_level?m_world:m_chunks[targetLevel].world;Point3 from{q.x,q.y,c.z+extent[2]},n;ShotTrace trace;auto travel=delta*(1+std::max({extent[0],extent[1],extent[2]})/distance);float t=w.shotFraction(from,from+travel,n,&trace);
     for(int j=0;j<2;++j)if(trace.passed[j]>=0&&trace.passedAt[j]<t){const auto pn=trace.passedNormal[j];const float keep=strike(targetLevel,trace.passed[j],std::fabs(c.velocity.x*pn.x+c.velocity.y*pn.y+c.vz*pn.z),from+travel*trace.passedAt[j],delta*(1/distance));if(keep>0){c.velocity=c.velocity*keep;c.vz*=keep;}else{t=trace.passedAt[j];n=pn;break;}}
@@ -1047,7 +1054,12 @@ namespace retro {
 bool Game::damagePane(int level,int index,float amount,Point3 at,Point3 direction,PaneBlow blow){
  auto&w=level==m_level?m_world:m_chunks[level].world;if(!w.breakableIntact(index))return false;const auto b=w.breakables().at(index);
  // Glass breaks a piece at a time while it stands (GlassPanes.cpp: true when the blow holed it there); what comes down whole goes on below.
- if(b.material==17){const int outcome=glassBlow(level,index,amount,at,direction,blow);if(outcome<2)return outcome==1;}
+ if(b.material==17){int outcome=glassBlow(level,index,amount,at,direction,blow);
+  // The sea on one side and a room on the other: nobody gets to have a small hole. (Laminated is for that. It webs, and holds.)
+  if(outcome==1&&!b.holds&&!w.dryRooms().empty()){const bool thinX=b.x2-b.x1<b.y2-b.y1;const float z=(b.bottom+b.top)*.5f,x=(b.x1+b.x2)*.5f,y=(b.y1+b.y2)*.5f,s=.35f;
+   const float one=w.waterSurface(thinX?b.x1-s:x,thinX?y:b.y1-s,z),two=w.waterSurface(thinX?b.x2+s:x,thinX?y:b.y2+s,z);
+   if((one>z+1)!=(two>z+1))outcome=glassBlow(level,index,1000000,at,direction,blow);}
+  if(outcome<2)return outcome==1;}
  bool broken=b.material==17||w.damageBreakable(index,amount);auto shift=chunkOffset(level)-chunkOffset(m_level);Vec2 center{(b.x1+b.x2)*.5f,(b.y1+b.y2)*.5f};
  if(!broken){m_bulletImpacts.push_back({{at.x,at.y},at.z,{-direction.x,-direction.y},m_elapsed,level,false,-3});if(m_bulletImpacts.size()>96)m_bulletImpacts.erase(m_bulletImpacts.begin());m_sounds.push_back({Sound::JunkGlass,center+shift,.4f,.6f,true,17,at.z});return false;}
  m_bulletImpacts.erase(std::remove_if(m_bulletImpacts.begin(),m_bulletImpacts.end(),[&](const BulletImpact&p){return p.level==level&&p.pos.x>=b.x1-.03f&&p.pos.x<=b.x2+.03f&&p.pos.y>=b.y1-.03f&&p.pos.y<=b.y2+.03f&&p.z>=b.bottom-.03f&&p.z<=b.top+.03f;}),m_bulletImpacts.end());

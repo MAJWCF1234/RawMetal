@@ -38,3 +38,11 @@ d4_crank_hold|14|YMMNvweRQDxdO49d23hj|[strained, polite] I am holding it. Please
 d4_crank_slip|14|YMMNvweRQDxdO49d23hj|[calm, managerial] It slipped. That is in the report as your mistake. [short pause] [encouraging] Again.
 d4_crank_ran|14|YMMNvweRQDxdO49d23hj|[bright, proud] It is running! Our performance was satisfactory. [sinister] Everyone down here heard our performance.
 eng_loop_hey|10|bIHbv24MWmeRgasZH58o|[casual, calling out across a room] Hey, you there? [pause] I'm on the catwalk. [short pause] [friendly] Hey.
+shift_done_1|14|YMMNvweRQDxdO49d23hj|[bright, managerial] Thank you. I have put a gold star next to your name. [short pause] [softly] It is the only one.
+shift_done_2|14|YMMNvweRQDxdO49d23hj|[proud, warm] You did it. I watched the whole time. [short pause] [sinister] In support.
+shift_late_1|14|YMMNvweRQDxdO49d23hj|[light, managerial] Never mind. I will do it myself. [sinister] I will think about you while I do it.
+shift_late_2|14|YMMNvweRQDxdO49d23hj|[calm, disappointed] You were busy. I understand. [sinister] The last crew was also busy.
+shift_job_power|14|YMMNvweRQDxdO49d23hj|[pleasant, measured, corporate] The gallery is dark. Please put a cell in the generator. [short pause] [quiet] I do not like it either.
+shift_job_pad|14|YMMNvweRQDxdO49d23hj|[cheerful, managerial] Three crates on the pad, please. It is for morale. [short pause] [sinister] Mine.
+shift_job_gauge|14|YMMNvweRQDxdO49d23hj|[calm, curious] Somebody read me the gauge by the sick bay. I know what it says. [warm] I want to hear it from you.
+shift_job_rush|14|YMMNvweRQDxdO49d23hj|[brisk, delighted] Fifty ore, quickly. I have a bet on with head office. [sinister] They bet on me.

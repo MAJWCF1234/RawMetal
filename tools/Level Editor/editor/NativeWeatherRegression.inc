@@ -88,7 +88,7 @@
     require(hoverGuides().empty(), "the ring stays after the pointer leaves");
     require(validateDocument(), "the engine does not take the marks");
     // ---- Clean: half of the dirt, then all of a small mark ----
-    pickWeather(6);
+    pickWeather(int(std::size(weatherLooks)) - 1);
     const auto before = marks().size();
     mouse(WM_LBUTTONDOWN, 15, 8), mouse(WM_LBUTTONUP, 15, 8);
     m = marks();
@@ -96,7 +96,7 @@
     pickWeather(5), slide(weatherSizeSlider, 5);
     mouse(WM_LBUTTONDOWN, 20, 20), mouse(WM_LBUTTONUP, 20, 20);
     require(marks().size() == before + 2, "a dab of oil");
-    pickWeather(6), slide(weatherSizeSlider, 30);
+    pickWeather(int(std::size(weatherLooks)) - 1), slide(weatherSizeSlider, 30);
     mouse(WM_LBUTTONDOWN, 20, 20), mouse(WM_LBUTTONUP, 20, 20);
     require(marks().size() == before + 1, "Clean does not take a whole mark off");
     require(validateDocument(), "the engine does not take the cleaned map");

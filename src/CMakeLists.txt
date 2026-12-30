@@ -251,13 +251,18 @@ add_executable(RawMetal WIN32
     game/LockerCapture.cpp
     game/Operations.cpp
     game/CrewRun.cpp
+    game/Machinery.cpp
+    game/MachineryTest.cpp
+    game/Signals.cpp
     game/Store.cpp
     game/OperationsTest.cpp
+    game/SignalsTest.cpp
     game/Ambience.cpp
     game/Crates.cpp
     game/ServiceMapTest.cpp
     game/Clutter.cpp
     game/Attached.cpp
+    game/ShiftWork.cpp
     game/EntityProperties.cpp
     game/MapFormatTest.cpp
     game/GlassPanes.cpp
@@ -280,6 +285,7 @@ add_executable(RawMetal WIN32
     world/Gait.cpp
     world/Chases.cpp
     world/CampaignExport.cpp
+    world/Machinery.cpp
     world/Primitives.cpp
     renderer/SoftwareRenderer.cpp
     renderer/SurfaceSetTest.cpp

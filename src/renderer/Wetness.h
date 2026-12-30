@@ -53,14 +53,19 @@ std::vector<std::uint32_t> bakeWallGrowth(const World&,const std::vector<std::ui
 // or every potted fern in the campaign would be in a crater.
 std::vector<std::uint32_t> bakeRoots(const World&,const std::vector<std::uint32_t>& wear);
 // What has been painted on by hand (WEAR kinds 4-7, and any with heights). floor: r cracks, g dirt, b rust, a damp, one
-// layer. walls: the same at WeatherLevels heights over the probes' span, then r worn and g oil at the same heights; read
-// just off the face, so the two sides of a wall keep their own dirt. Empty where nobody painted, and the shader skips it.
-inline constexpr int WeatherLevels=12;
-struct WeatherMasks {std::vector<std::uint32_t> floor,walls;int flags=0;}; // flags: 1 floor, 2 walls, 4 worn or oil on them
+// layer. walls: the same at WeatherLevels heights, then r worn, g oil and (on floors upstairs) b dust and a moss at the same
+// heights; read just off the face, so the two sides of a wall keep their own dirt. Empty where nobody painted, and the
+// shader skips it. The heights run from `low` to `high`, whole metres round what was painted: they used to run from the
+// bottom of the room to the top of it, which in a tall one put the brush's strokes two thirds of a metre apart.
+inline constexpr int WeatherLevels=32;
+struct WeatherMasks {std::vector<std::uint32_t> floor,walls;int flags=0;float low=0,high=0; // flags: 1 floor, 2 walls, 4 the second set of heights
+ // Both ends in one float: a probe volume has one to spare. Whole metres, so 12 bits each go a long way.
+ float packed()const{return float((int(low)+2048)*4096+(int(high)+2048));}
+ void refit(float lo,float hi);};   // the same marks at other heights, for the Builder's live painting
 WeatherMasks bakeWeather(const World&,float originZ,float span);
-// Layers of the wet atlas a map takes: wet, wear, its wall growth, its roots, its weather. scene.frag counts on the 32.
+// Layers of the wet atlas a map takes: wet, wear, its wall growth, its roots, its weather. scene.frag counts on the 72.
 inline constexpr int GroundLayers=2+GrowthSlices+1+1+2*WeatherLevels;
-static_assert(GroundLayers==32,"scene.frag divides by this");
+static_assert(GroundLayers==72,"scene.frag divides by this");
 // All of it. A few milliseconds, where the light takes the best part of a second.
 struct GroundMasks {WetnessMask wet;std::vector<std::uint32_t> wear,wallGrowth,roots;WeatherMasks weather;std::uint64_t stamp=0;};
 GroundMasks bakeGround(const World&,float originZ,float span);

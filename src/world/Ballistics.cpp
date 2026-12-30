@@ -29,7 +29,7 @@ float World::shotFraction(Point3 from,Point3 to,Point3& normal,ShotTrace* trace)
  // Optical visibility deliberately transmits glass. Ballistics stops at its
  // authored volume, including panes much thinner than a collision sample.
  auto structure=[&](const Structure&s){
-  if(paintSkin(s))return;
+  if(paintSkin(s)||s.placed)return;
   if(!s.rail){box({s.x1,s.y1,s.bottom},{s.x2,s.y2,s.top});return;}
   if(s.top-s.bottom>1.5f){
    if(hasLift()){
@@ -87,17 +87,18 @@ float World::shotFraction(Point3 from,Point3 to,Point3& normal,ShotTrace* trace)
   if(door.swinging){const Vec2 axis=door.leafAxis(door.open),hinge=door.hinge();const float width=door.width(),turn=-std::atan2(axis.y,axis.x);
    auto piece=[&](float a0,float a1,float z0,float z1,float off,float deep){const Vec2 at=hinge+axis*((a0+a1)*.5f)+Vec2{-axis.y,axis.x}*off;oriented(at,a1-a0,deep,base+z0,base+z1,turn);};
    if(door.glazed()&&door.glassOut){// the frame the pane was in
-    piece(0,width,.015f,Door::GlassFoot,0,Door::SwingFace*2);piece(0,width,Door::GlassHead,Door::SwingHeight,0,Door::SwingFace*2);
-    piece(0,Door::GlassStile,Door::GlassFoot,Door::GlassHead,0,Door::SwingFace*2);piece(width-Door::GlassStile,width,Door::GlassFoot,Door::GlassHead,0,Door::SwingFace*2);}
-   else piece(0,width,.015f,Door::SwingHeight,0,Door::SwingFace*2);
+    piece(0,width,.015f,Door::GlassFoot,0,Door::SwingFace*2);piece(0,width,door.glassHead(),door.swingHeight(),0,Door::SwingFace*2);
+    piece(0,Door::GlassStile,Door::GlassFoot,door.glassHead(),0,Door::SwingFace*2);piece(width-Door::GlassStile,width,Door::GlassFoot,door.glassHead(),0,Door::SwingFace*2);}
+   else piece(0,width,.015f,door.swingHeight(),0,Door::SwingFace*2);
    const float face=(dot(Vec2{-axis.y,axis.x},door.leafAxis(std::min(1.f,door.open+.1f))-axis)>=0?1.f:-1.f)*(Door::SwingFace+.02f);
    for(int i=0;i<door.boards;++i)piece(0,width,Door::boardHeight(i)-Door::BoardHalf,Door::boardHeight(i)+Door::BoardHalf,face,.036f);}
-  else{Vec2 lo,hi;door.box(door.left,door.right,door.y-Door::SlabFace,door.y+Door::SlabFace,lo,hi);const float bottom=base+door.open*Door::LiftHeight;box({lo.x,lo.y,bottom+.015f},{hi.x,hi.y,bottom+Door::SlabHeight});}
-  if(shapedGround){Vec2 lo,hi;door.box(door.left,door.right,door.y-.1f,door.y+.1f,lo,hi);box({lo.x,lo.y,base+2.5f},{hi.x,hi.y,doorHeadTop(door)});}
+  else{Vec2 lo,hi;door.box(door.left,door.right,door.y-Door::SlabFace,door.y+Door::SlabFace,lo,hi);const float bottom=base+door.open*door.liftHeight();box({lo.x,lo.y,bottom+.015f},{hi.x,hi.y,bottom+door.slabHeight()});}
+  if(shapedGround){Vec2 lo,hi;door.box(door.left,door.right,door.y-.1f,door.y+.1f,lo,hi);box({lo.x,lo.y,base+door.headFoot()},{hi.x,hi.y,doorHeadTop(door)});}
  }
  for(size_t i=0;i<actorTracks().size();++i)if(actorTracks()[i].platform){const auto&t=actorTracks()[i];const auto&p=m_actorPoses[i];box({p.position.x-t.footprint.x*.5f,p.position.y-t.footprint.y*.5f,p.z-t.thickness},{p.position.x+t.footprint.x*.5f,p.position.y+t.footprint.y*.5f,p.z});}
  {thread_local std::vector<ElevatorBox> cars;cars.clear();for(const auto& e:m_elevators)e.boxes(cars);
-  for(const auto& b:cars)if(!b.mesh)box({b.x1,b.y1,b.bottom},{b.x2,b.y2,b.top});}   // a mesh gate stops nobody's eye and no bullet
+  for(const auto& b:cars)if(!b.mesh)box({b.x1,b.y1,b.bottom},{b.x2,b.y2,b.top});
+  if(!m_placements.empty())nearest=placedRay(from,delta,nearest,normal);}   // a mesh gate stops nobody's eye and no bullet
  if(m_cargoLift.x2>m_cargoLift.x1){box({m_cargoLift.x1,m_cargoLift.y1,m_cargoLiftHeight-.18f},{m_cargoLift.x2,m_cargoLift.y2,m_cargoLiftHeight});box({m_cargoLift.x1,m_cargoLift.y1,m_cargoLiftHeight+2.4f},{m_cargoLift.x2,m_cargoLift.y2,m_cargoLiftHeight+2.52f});}
  if(hasLift()){
   box({10,10,m_liftHeight-.25f},{14,14,m_liftHeight});box({10,10,m_liftHeight+2.6f},{14,14,m_liftHeight+2.8f});
@@ -111,7 +112,7 @@ float World::shotFraction(Point3 from,Point3 to,Point3& normal,ShotTrace* trace)
   float begin=0,finish=nearest;
   auto clip=[&](float p,float v,float lo,float hi){if(std::fabs(v)<1.e-8f)return p>=lo&&p<=hi;float a=(lo-p)/v,b=(hi-p)/v;if(a>b)std::swap(a,b);begin=std::max(begin,a);finish=std::min(finish,b);return finish>=begin;};
   if(clip(from.x,delta.x,0,float(Width))&&clip(from.y,delta.y,0,float(Height))&&finish>=begin){
-   auto occupied=[&](float t){auto p=from+delta*t;return hasTerrain()?terrainDensity(p.x,p.y,p.z)>0:p.z<floorHeight(p.x,p.y)-.025f||p.z>ceilingHeight(p.x,p.y)+.005f;};
+   auto occupied=[&](float t){auto p=from+delta*t;return hasTerrain()?terrainDensity(p.x,p.y,p.z)>0:(!noLand()&&p.z<floorHeight(p.x,p.y)-.025f)||p.z>ceilingHeight(p.x,p.y)+.005f;};
    float length=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);int steps=std::clamp(int(std::ceil((finish-begin)*length/.04f)),1,4096);float previous=begin;
    for(int i=0;i<=steps;++i){float t=begin+(finish-begin)*float(i)/steps;if(!occupied(t)){previous=t;continue;}float air=previous,solid=t;
     for(int iteration=0;iteration<10&&solid>air;++iteration){float middle=(air+solid)*.5f;if(occupied(middle))solid=middle;else air=middle;}

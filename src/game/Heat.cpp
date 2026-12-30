@@ -180,7 +180,7 @@ struct HeatWork {
   auto cool=[&](Skin& s){auto& h=s.heat;h.over=std::max(0.f,h.over-h.over*.8f*Tick-4*Tick);if(h.wet>0&&h.over<=0)h.wet=std::max(0.f,h.wet-Tick/40);};
   auto living=[&](const Whose& who,Vec2 p,float z,float height,float wide,float health,bool down,float panic,const auto& hurt){const bool player=std::get<0>(who)==int(heat::Flesh::Player);const auto it=w.flesh.find(who);if(it==w.flesh.end())return;auto& s=it->second;auto& h=s.heat;
    if(s.dead){w.flesh.erase(it);return;}   // (on his feet again: a map restarted under him)
-   if(g.waterLevel(W,p.x,p.y)>z+.3f*height)quench(level,s,{p.x,p.y,z+height*.5f});
+   if(g.waterLevel(W,p.x,p.y,z)>z+.3f*height)quench(level,s,{p.x,p.y,z+height*.5f});
    // (A player in the flames warms by less than a second would cool him: he cools once he is out of them.)
    if(!h.alight){if(!player||w.tick-s.licked>1)cool(s);return;}
    h.age+=Tick;if(!player)h.burnt=std::min(.55f,h.burnt+Tick/ManBurns);if(h.age>panic){h.alight=false;h.over=0;puff(level,{p.x,p.y,z+height*.6f},.2f,heat::Kind::Smoke,4);return;}
@@ -197,7 +197,7 @@ struct HeatWork {
    living(Whose{int(heat::Flesh::Player),0,id},p,z,height,.2f,100,false,tune("heat.playerPanic",4.f),[&](float){hurtSoul(id,tune("heat.playerBurn",3.f),p+Vec2{.1f,0}+shift(level));});});
   {auto& foes=enemies(level);for(size_t i=0;i<foes.size();++i){auto& e=foes[i];if(!e.alive)continue;const float height=std::max(.3f,e.bodyTop()-e.bodyBottom());living(Whose{int(heat::Flesh::Creature),level,int(i)},e.pos,e.bodyBottom(),height,std::clamp(e.radius()*.8f,.12f,.45f),e.maxHp,false,Panic,[&](float amount){g.applyEnemyDamage(e,amount,false,false,level);});}}
   fallen(level,[&](const Whose& who,const std::array<Point3,3>& at){const auto it=w.flesh.find(who);if(it==w.flesh.end())return;auto& s=it->second;auto& h=s.heat;const bool gone=std::get<0>(who)!=int(heat::Flesh::Person)||!g.m_friendlyActors[size_t(std::get<2>(who))].track().health||g.state(g.m_friendlyActors[size_t(std::get<2>(who))].track().deadState);s.dead=gone;
-   if(g.waterLevel(W,at[1].x,at[1].y)>at[1].z+.05f)quench(level,s,at[1]);
+   if(g.waterLevel(W,at[1].x,at[1].y,at[1].z)>at[1].z+.05f)quench(level,s,at[1]);
    if(!h.alight){cool(s);return;}
    if(gone){h.age+=Tick;h.burnt=std::min(1.f,h.burnt+Tick/ManBurns);}const float grown=std::min(1.f,.4f+h.age*.4f),dying=std::clamp((1-h.burnt)*4,.2f,1.f);
    if(h.burnt>=1){h.alight=false;h.over=0;puff(level,at[1],.25f,heat::Kind::Smoke,9);scorch(level,at[1]);return;}
@@ -226,7 +226,7 @@ struct HeatWork {
    for(int n=0;n<r.beads;++n){auto& t=rag.warm[size_t(n)];if(rag.burnt[size_t(n)]>=1)continue;const V3 x=r.space.bodies[size_t(n)].x;const float odd=.7f+.6f*unitOf(unsigned(n)*7919u+unsigned(where.second)*31u);
     if(was[size_t(n)]<1){// Not yet: it cools, or dries, unless the bead beside it is alight.
      if(t<0)t=std::min(0.f,t+Tick*.03f);else if(was[size_t(n)]==t)t=std::max(0.f,t-Tick*.15f);continue;}
-    if(g.waterLevel(world(level),x.x,x.y)>x.z){t=-1;continue;}
+    if(g.waterLevel(world(level),x.x,x.y,x.z)>x.z){t=-1;continue;}
     rag.burnt[size_t(n)]=std::min(1.f,rag.burnt[size_t(n)]+Tick/(lastsFor*odd));
     const int col=n%r.cols,row=n/r.cols;auto pass=[&](int c,int l){if(c<0||l<0||c>=r.cols||l>=r.rows)return;const int m=l*r.cols+c;if(r.isGone(m)||was[size_t(m)]>=1)return;const V3 d=r.space.bodies[size_t(m)].x-x;const float up=d.z/std::max(.01f,vectra::len(d));
       // Up it runs, across it walks, and down it has to be patient.
@@ -237,9 +237,9 @@ struct HeatWork {
    for(auto& [cell,tongue]:tongues){auto& [f,count]=tongue;f.at=f.at*(1.f/float(count));f.level=level;f.seed=mixed(unsigned(cell+1)*668265263u^unsigned(where.second*131));f.half=std::max(.05f,r.spacing*(sheet?.55f:.8f));f.skirt=sheet?r.spacing*.5f:.05f;f.tall=(sheet?.6f:.26f)*(.5f+.5f*f.strength);lit.push_back({f,f.at.z-f.skirt-.05f,where.second});}}
   for(const auto& [f,base,cloth]:lit){fires.push_back(f);singing=cloth;lick(f,base,-1,nullptr);}singing=-1;}
  // ---- Doors: a wooden leaf that swings (World.h Door::flammable) ----
- struct Leaf {Vec2 a{},b{};float base=0;Point3 mid(float up)const{return {(a.x+b.x)*.5f,(a.y+b.y)*.5f,base+up};}};
+ struct Leaf {Vec2 a{},b{};float base=0,tall=Door::SwingHeight;Point3 mid(float up)const{return {(a.x+b.x)*.5f,(a.y+b.y)*.5f,base+up};}};
  World& ground(int level){return level==g.m_level?g.m_world:g.m_chunks[size_t(level)].world;}
- static Leaf leafOf(const World& W,const Door& d){const Vec2 c=d.centre(),h=d.hinge();return {h,h+d.leafAxis(d.open)*d.width(),W.floorHeight(c.x,c.y)+d.z};}
+ static Leaf leafOf(const World& W,const Door& d){const Vec2 c=d.centre(),h=d.hinge();return {h,h+d.leafAxis(d.open)*d.width(),W.floorHeight(c.x,c.y)+d.z,d.swingHeight()};}
  static float fromLeaf(const Leaf& l,Vec2 p){const Vec2 d=l.b-l.a;const float n=dot(d,d),t=n>0?std::clamp(dot(p-l.a,d)/n,0.f,1.f):0.f;return length(p-(l.a+d*t));}
  static bool hangs(const Door& d){return d.flammable()&&!d.broken;}
  static const PropMaterialTraits& timber(){return propMaterialTraits(PropMaterial::Wood);}
@@ -252,15 +252,15 @@ struct HeatWork {
  bool anyDoor(int level)const{for(const auto& [where,h]:w.doors)if(where.first==level&&(h.alight||h.over>0||h.wet>0))return true;return false;}
  int charring=-1;   // the door whose own flames these are
  void singeDoors(int level,const heat::Fire& f,const Box& b,float base){const World& W=world(level);const float jump=.05f+.6f*f.half*f.strength;for(int i=0;i<int(W.doors().size());++i){const Door& d=W.doors()[size_t(i)];if(i==charring||!hangs(d))continue;
-   const Leaf l=leafOf(W,d);const float tall=over(b.lo.z,b.hi.z,l.base,l.base+Door::SwingHeight),gap=fromLeaf(l,{f.at.x,f.at.y})-f.half-.05f-Door::SwingFace;if(tall<=0||gap>=jump)continue;
+   const Leaf l=leafOf(W,d);const float tall=over(b.lo.z,b.hi.z,l.base,l.base+l.tall),gap=fromLeaf(l,{f.at.x,f.at.y})-f.half-.05f-Door::SwingFace;if(tall<=0||gap>=jump)continue;
    if(const auto it=w.doors.find({level,i});it!=w.doors.end()&&it->second.over>=FlameTop-120)continue;
    const float glare=gap>0?.55f*(1-gap/jump):1.f,up=std::clamp((l.base-base)/std::max(.1f,b.hi.z-base),0.f,1.f);warmDoor(level,i,FlameHeat*std::min(1.2f,std::min(2*f.half,d.width())*tall)*glare*f.strength*(1-.7f*up)*Tick);}}
  // Through: it comes down in splinters and there is a doorway. (loud: the host's; a guest is sent the noise.)
  void doorFalls(int level,int i,bool loud){World& W=ground(level);const Door d=W.doors()[size_t(i)];const Leaf l=leafOf(W,d);const Vec2 way=normalized(l.b-l.a);W.burnDoor(i);
   puff(level,l.mid(1),.4f,heat::Kind::Smoke,7);scorch(level,l.mid(.05f));
-  g.m_breakEvents.push_back({{l.mid(0).x,l.mid(0).y},l.base,{0,0,0},g.m_elapsed,level,PropMaterial::Wood,d.width(),Door::SwingHeight,true,way,-1});if(g.m_breakEvents.size()>24)g.m_breakEvents.erase(g.m_breakEvents.begin());
+  g.m_breakEvents.push_back({{l.mid(0).x,l.mid(0).y},l.base,{0,0,0},g.m_elapsed,level,PropMaterial::Wood,d.width(),l.tall,true,way,-1});if(g.m_breakEvents.size()>24)g.m_breakEvents.erase(g.m_breakEvents.begin());
   for(int n=0;n<6;++n){Clutter c;c.kind=6;c.pos=l.a+(l.b-l.a)*((float(n)+.5f)/6);c.z=l.base+.4f+.3f*float(n%4);c.yaw=float(n);c.velocity=Vec2{-way.y,way.x}*(n%2?.8f:-.8f);c.vz=.4f;list(level).push_back(c);}
-  g.rouseBodies(level,{std::min(l.a.x,l.b.x),std::min(l.a.y,l.b.y),l.base},{std::max(l.a.x,l.b.x),std::max(l.a.y,l.b.y),l.base+Door::SwingHeight});
+  g.rouseBodies(level,{std::min(l.a.x,l.b.x),std::min(l.a.y,l.b.y),l.base},{std::max(l.a.x,l.b.x),std::max(l.a.y,l.b.y),l.base+l.tall});
   if(loud){hear(level,Sound::WoodBreak,l.mid(1),1,.8f);g.m_sounds.back().aiRadius=14;}}
  // What a save, or a map streamed back in, forgot: the leaf that is not there.
  void doorsAsBurnt(){for(const auto& [where,h]:w.doors){if(h.burnt<1||where.first<0||where.first>=g.chunkCount())continue;const auto& all=world(where.first).doors();if(where.second>=0&&size_t(where.second)<all.size()&&all[size_t(where.second)].broken&&!all[size_t(where.second)].burntOut)ground(where.first).burnDoor(where.second);}}
@@ -269,7 +269,7 @@ struct HeatWork {
    // Whole again after it burnt: the map was begun again under it.
    if(i<0||size_t(i)>=W.doors().size()||!W.doors()[size_t(i)].flammable()||(h.burnt>=1&&!W.doors()[size_t(i)].broken)||(h.cold()&&h.wet<=0)){it=w.doors.erase(it);continue;}
    const Door& d=W.doors()[size_t(i)];++it;if(d.broken){h.alight=false;h.over=h.wet=0;continue;}   // ash, or battered down and trodden out
-   const Leaf l=leafOf(W,d);if(g.waterLevel(W,l.mid(0).x,l.mid(0).y)>l.base+.5f)wetDoor(level,l,h,1);
+   const Leaf l=leafOf(W,d);if(g.waterLevel(W,l.mid(0).x,l.mid(0).y,l.base+.1f)>l.base+.5f)wetDoor(level,l,h,1);
    if(!h.alight){h.over=std::max(0.f,h.over-h.over*std::min(.5f,10*Hurry*2/patch()*Tick)-.04f);if(h.over<=0)h.wet=std::max(0.f,h.wet-Tick/90);if(h.over>=timber().ignites-20)catching.push_back(i);continue;}
    h.age+=Tick;h.burnt=std::min(1.f,h.burnt+Tick/std::max(1.f,tune("heat.doorLasts",75.f)));h.over+=(FlameTop-h.over)*.05f;if(h.burnt>=1){h.alight=false;h.over=0;through.push_back(i);continue;}
    // Up the leaf: at the foot, then the middle, then all of it.
@@ -315,7 +315,7 @@ struct HeatWork {
    // Whoever is carrying the torch does not get burnt by it.
    burnAll(level,f,b,self<0?-1:level==g.m_level&&self==g.m_heldClutter?0:props[size_t(self)].netHolder,own);};
   for(int i:hot){auto& c=props[size_t(i)];const auto& m=stuff(c);auto& h=c.heat;
-   const float water=g.waterLevel(W,c.pos.x,c.pos.y);if(water>c.z+.35f*c.height())wet(level,c,1);
+   const float water=g.waterLevel(W,c.pos.x,c.pos.y,c.z);if(water>c.z+.35f*c.height())wet(level,c,1);
    if(h.alight){h.age+=Tick;h.burnt=std::min(1.f,h.burnt+Tick/lasts(c));h.over+=(FlameTop-h.over)*.05f;
     const auto f=flamesOf(c,level,mixed(unsigned(i)*2654435761u^unsigned(level)));fires.push_back(f);lick(f,c.z,i);
     if(h.burnt>=1){h.alight=false;puff(level,{c.pos.x,c.pos.y,c.z+c.height()*.5f},std::max(.06f,c.footprint()*.6f),heat::Kind::Smoke,7);if(c.z-W.supportBelow(c.pos.x,c.pos.y,c.z+.05f)<.05f)scorch(level,{c.pos.x,c.pos.y,c.z});
@@ -334,7 +334,7 @@ struct HeatWork {
      const float ka=m.passes,kb=stuff(o).passes,k=2*ka*kb/std::max(1.f,ka+kb),area=std::min(facing(boxes[size_t(i)],boxes[size_t(j)]),.5f*std::min(skin(c),skin(o)));const float d=h.over-o.heat.over,ca=capacity(c),cb=capacity(o);
      const float q=std::min(k*area*d*Hurry*Press*Tick,.25f*d/(1/ca+1/cb));gain.push_back({j,q});if(!h.alight)gain.push_back({i,-q});}}
   for(size_t k=0;k<puddles.size();){auto& p=puddles[k];if(p.level!=level||p.alight<=0){++k;continue;}
-   if(W.waterSurface(p.at.x,p.at.y)>p.at.z+.02f){p.alight=0;++k;continue;}
+   if(W.waterSurface(p.at.x,p.at.y,p.at.z)>p.at.z+.02f){p.alight=0;++k;continue;}
    const auto f=flamesOf(p,mixed(unsigned(int(p.at.x*64))*73856093u^unsigned(int(p.at.y*64))));fires.push_back(f);p.alight+=Tick;
    lick(f,p.at.z,-1);auto& q=puddles[k];const float area=kPi*q.radius*q.radius;q.volume-=area*.00016f*Tick+1.5e-7f;
    if(q.volume<=4e-6f){puff(level,q.at,.1f,heat::Kind::Smoke,4);puddles.erase(puddles.begin()+long(k));continue;}
@@ -389,7 +389,7 @@ struct HeatWork {
     if(const Cloths* on=gone?nullptr:g.clothsOn(d.level))for(auto& [where,rag]:w.rags){if(where.first!=d.level||size_t(where.second)>=on->size()||!rag.alight())continue;const auto& r=*(*on)[size_t(where.second)];if(int(rag.warm.size())!=r.beads)continue;
      for(int n=0;n<r.beads;++n)if(!r.isGone(n)&&rag.warm[size_t(n)]>0&&vectra::len(r.space.bodies[size_t(n)].x-V3{d.p.x,d.p.y,d.p.z})<r.spacing*.8f){if(rag.warm[size_t(n)]>=1&&w.tick%2==0)puff(d.level,d.p,.1f,heat::Kind::Steam,.8f);rag.warm[size_t(n)]=-1;gone=true;}}}
    if(!gone&&!w.doors.empty()&&g.chunkResident(d.level)){const World& W=world(d.level);for(auto& [where,h]:w.doors){if(where.first!=d.level||(!h.alight&&h.over<60)||where.second<0||size_t(where.second)>=W.doors().size()||!hangs(W.doors()[size_t(where.second)]))continue;
-     const Leaf l=leafOf(W,W.doors()[size_t(where.second)]);if(d.p.z<l.base||d.p.z>l.base+Door::SwingHeight||fromLeaf(l,{d.p.x,d.p.y})>Door::SwingFace+.06f)continue;wetDoor(d.level,l,h,d.volume/(1.2f*.00022f));gone=true;break;}}
+     const Leaf l=leafOf(W,W.doors()[size_t(where.second)]);if(d.p.z<l.base||d.p.z>l.base+l.tall||fromLeaf(l,{d.p.x,d.p.y})>Door::SwingFace+.06f)continue;wetDoor(d.level,l,h,d.volume/(1.2f*.00022f));gone=true;break;}}
    if(!gone)for(auto& p:g.m_puddles)if(p.level==d.level&&p.alight>0&&std::fabs(p.at.z-d.p.z)<.12f&&length(Vec2{p.at.x-d.p.x,p.at.y-d.p.y})<p.radius){
      // Water on burning oil. Nobody ever learns.
      p.radius=std::min(1.2f,p.radius*1.004f);puff(d.level,p.at,p.radius*.5f,heat::Kind::Steam,.6f);gone=true;break;}
@@ -411,7 +411,7 @@ struct HeatWork {
     auto energise=[&](int i){auto& c=props[size_t(i)];if(c.heat.live)return;c.heat.live=true;queue.push_back(i);++w.live;};
   std::function<void(Point3)> flood;
   auto intoPuddle=[&](size_t k){if(puddled[k])return;puddled[k]=1;const auto p=g.m_puddles[k];wets.push_back({p.at,p.radius});};
-  flood=[&](Point3 at){const float s=W.waterSurface(at.x,at.y);if(s>-900&&at.z<s+.02f&&s-W.supportBelow(at.x,at.y,at.z+.05f)>.01f){for(const auto& o:wets)if(o.radius>2&&length(Vec2{o.at.x-at.x,o.at.y-at.y})<1.5f)return;wets.push_back({{at.x,at.y,s},4.f});}
+  flood=[&](Point3 at){const float s=W.waterSurface(at.x,at.y,at.z);if(s>-900&&at.z<s+.02f&&s-W.supportBelow(at.x,at.y,at.z+.05f)>.01f){for(const auto& o:wets)if(o.radius>2&&length(Vec2{o.at.x-at.x,o.at.y-at.y})<1.5f)return;wets.push_back({{at.x,at.y,s},4.f});}
    for(size_t k=0;k<g.m_puddles.size();++k){const auto& p=g.m_puddles[k];if(p.level==level&&p.kind!=liquid::Kind::Oil&&std::fabs(p.at.z-at.z)<.06f&&length(Vec2{p.at.x-at.x,p.at.y-at.y})<p.radius+.02f)intoPuddle(k);}};
   for(const auto& s:sources){
    if(s.lead){flood(s.at);for(int i=0;i<int(props.size());++i){auto& c=props[size_t(i)];if(!real(c)||away(c,s.at)>.05f)continue;
@@ -422,7 +422,7 @@ struct HeatWork {
     for(auto& p:g.m_puddles)if(p.level==level&&std::fabs(p.at.z-s.at.z)<.08f&&length(Vec2{p.at.x-s.at.x,p.at.y-s.at.y})<p.radius)lightOil(p);}
    else{const auto& h=W.hazards()[size_t(s.hazard)];for(int i=0;i<int(props.size());++i){const auto& c=props[size_t(i)];if(!real(c)||!conducts(c)||c.heat.live||c.pos.x<h.x1||c.pos.x>h.x2||c.pos.y<h.y1||c.pos.y>h.y2||c.z>h.top||!moved(c))continue;
      // (In it means standing on it, not flying over it.)
-     if(c.z-W.supportBelow(c.pos.x,c.pos.y,c.z+.05f)<.04f||c.z<W.waterSurface(c.pos.x,c.pos.y))energise(i);}}}
+     if(c.z-W.supportBelow(c.pos.x,c.pos.y,c.z+.05f)<.04f||c.z<W.waterSurface(c.pos.x,c.pos.y,c.z))energise(i);}}}
   if(!queue.empty()||!wets.empty())boxes=boxesOf(props);
   for(size_t q=0,seen=0;q<queue.size()||seen<wets.size();){
    if(q<queue.size()){const int i=queue[q++];for(int j=0;j<int(props.size());++j){auto& o=props[size_t(j)];if(j==i||!real(o)||o.heat.live||!conducts(o)||!meet(boxes[size_t(i)],boxes[size_t(j)],TouchGap)||!touching(props[size_t(i)],o,TouchGap))continue;energise(j);}
@@ -574,7 +574,7 @@ void Game::blastHeat(Point3 origin){if(m_netPropsRemote)return;HeatWork h(*this)
   // Whoever was nearly on top of it goes up with it.
   auto near=[&](const Whose& who,Point3 p){const float d=vectra::len(p-at);if(d<1.5f&&h.takesFire(level,who)){auto& skin=h.w.flesh[who];if(!skin.heat.alight&&skin.heat.burnt<1)h.lightSkin(level,skin);}};
   h.souls(level,[&](int id,Vec2 p,float z,float height){if(h.standsOn(id)==level)near({int(heat::Flesh::Player),0,id},{p.x,p.y,z+height*.4f});});
-  {const World& W=chunkWorld(level);for(int i=0;i<int(W.doors().size());++i){const Door& d=W.doors()[size_t(i)];if(!HeatWork::hangs(d))continue;const auto l=HeatWork::leafOf(W,d);const Point3 q{0,0,at.z-std::clamp(at.z,l.base,l.base+Door::SwingHeight)};const float gap=std::hypot(HeatWork::fromLeaf(l,{at.x,at.y}),q.z);if(gap<2.2f){const float k=1-gap/2.2f;h.warmDoor(level,i,HeatWork::patch()*HeatWork::timber().ignites*k*k*1.15f);}}}
+  {const World& W=chunkWorld(level);for(int i=0;i<int(W.doors().size());++i){const Door& d=W.doors()[size_t(i)];if(!HeatWork::hangs(d))continue;const auto l=HeatWork::leafOf(W,d);const Point3 q{0,0,at.z-std::clamp(at.z,l.base,l.base+l.tall)};const float gap=std::hypot(HeatWork::fromLeaf(l,{at.x,at.y}),q.z);if(gap<2.2f){const float k=1-gap/2.2f;h.warmDoor(level,i,HeatWork::patch()*HeatWork::timber().ignites*k*k*1.15f);}}}
   h.people(level,[&](size_t i,Vec2 p,float z,float height){near({int(heat::Flesh::Person),0,int(i)},{p.x,p.y,z+height*.4f});});h.fallen(level,[&](const Whose& who,const std::array<Point3,3>& lies){near(who,lies[1]);});
   {auto& foes=h.enemies(level);for(size_t i=0;i<foes.size();++i)if(foes[i].alive)near({int(heat::Flesh::Creature),level,int(i)},{foes[i].pos.x,foes[i].pos.y,(foes[i].bodyBottom()+foes[i].bodyTop())*.5f});}
   for(auto& c:h.list(level)){if(!real(c)||!burns(c))continue;

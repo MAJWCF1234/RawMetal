@@ -110,7 +110,7 @@ void Game::updateLiquids(float dt){
  // places that map's own); a drop whose map is no longer kept loaded is gone.
  for(size_t i=0;i<m_liquidDrops.size();){auto& d=m_liquidDrops[i];if(!chunkResident(d.level)){m_liquidDrops.erase(m_liquidDrops.begin()+long(i));continue;}
   const World& world=chunkWorld(d.level);d.v.z-=Gravity*dt;const Point3 next=d.p+d.v*dt;bool gone=false;
-  const float floor=world.supportBelow(next.x,next.y,d.p.z+.02f,true),water=world.waterSurface(next.x,next.y);
+  const float floor=world.supportBelow(next.x,next.y,d.p.z+.02f,true),water=world.waterSurface(next.x,next.y,d.p.z);
   if(water>-999.f&&next.z<=water&&water>floor){if(d.volume>2e-5f)raiseWaterSplash(d.level,{next.x,next.y,water},d.v,.25f,WaterSplashKind::Step);gone=true;}
   else if(next.z<=floor+.002f){
    // Pooled where it fell: into the nearest puddle of its kind within reach, or a new one.
@@ -137,7 +137,7 @@ void Game::registerLiquidSave(){
  // landed by the time anybody loads it.
  registerSaveSection({.name="puddles",.version=1,
   .write=[](Game& g,SaveOut& out){auto all=g.m_puddles;
-   for(const auto& d:g.m_liquidDrops){if(!g.chunkResident(d.level))continue;const World& w=g.chunkWorld(d.level);const float floor=w.supportBelow(d.p.x,d.p.y,d.p.z+.02f,true);if(w.waterSurface(d.p.x,d.p.y)>floor)continue;
+   for(const auto& d:g.m_liquidDrops){if(!g.chunkResident(d.level))continue;const World& w=g.chunkWorld(d.level);const float floor=w.supportBelow(d.p.x,d.p.y,d.p.z+.02f,true);if(w.waterSurface(d.p.x,d.p.y,d.p.z)>floor)continue;
     Puddle* into=nullptr;for(auto& p:all)if(p.level==d.level&&p.kind==d.kind&&std::fabs(p.at.z-floor)<.05f&&length(Vec2{p.at.x-d.p.x,p.at.y-d.p.y})<p.radius+.3f){into=&p;break;}
     if(!into){if(int(all.size())>=MaxPuddles||floor<-50)continue;all.push_back({{d.p.x,d.p.y,floor},d.kind,0,.03f,d.level});into=&all.back();}into->volume+=d.volume;}
    std::erase_if(all,[&](const Puddle& p){return !(p.volume>0)||p.level<0||p.level>=g.chunkCount();});

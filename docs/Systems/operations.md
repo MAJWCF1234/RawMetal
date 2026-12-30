@@ -36,12 +36,24 @@ The host decides, and everything it decides is a **named state**. States already
 A quota that was met pays the crew what they brought in, in `company_credit` (or `SHIFT credit=`). One that was missed pays nothing. A new run starts with none.
 
 ### What the supervisor says (`SHIFT_SAY|when=MOMENT|words=TEXT|voice=TAKE`)
-- He has something to say at fifteen moments. Ten are the shift: `start`, `quota` (just reached), `minute` (one left), `met`, `missed`, `down` (somebody is), `fetch` (everybody is), `lost` (the last warning), `outlast` (somebody lived), `over`. Five are the store: `spend` (credit, and nobody near a shelf for 45 seconds), `store` (somebody comes within 3.6 m of a shelf), `bought` (with `sells=ITEM`, only for that item), `short` (they cannot afford it), `closed` (they try it during a shift).
+- He has something to say at seventeen moments. Ten are the shift: `start`, `quota` (just reached), `minute` (one left), `met`, `missed`, `down` (somebody is), `fetch` (everybody is), `lost` (the last warning), `outlast` (somebody lived), `over`. Five are the store: `spend` (credit, and nobody near a shelf for 45 seconds), `store` (somebody comes within 3.6 m of a shelf), `bought` (with `sells=ITEM`, only for that item), `short` (they cannot afford it), `closed` (they try it during a shift).
 - Store talk is small talk (`Game::storeTalk`): it never interrupts, it waits nine seconds after anything else he says, and each kind is said once between two shifts (`bought` once an item). A guest who is refused asks the host all the same, so he can answer.
-- Every line is a record, so the words, the voice and the moment are the map maker's. The Builder's Multiplayer page writes them: **Supervisor > Speaks up** puts in the stock lines, and each can be changed or taken out. A file with none has a supervisor who says nothing.
+- Every line is a record, so the words, the voice and the moment are the map maker's. The Builder's Multiplayer page (its Crew part) writes them: **Supervisor > Speaks up** puts in the stock lines, and each can be changed or taken out. A file with none has a supervisor who says nothing.
 - Several lines for one moment take turns, one a shift. The game's own notices (the quota, the warning count) go first, and he waits for them.
 - The host picks the line and sends the words and the name of the take. Every screen shows it and every machine plays it, for as long as the recording lasts.
 - The stock lines are in one place, `world/ShiftSays.h` (`waterworks.py` reads them from there), and their takes are the `shift_` lines in `tools/voice/extra.txt`.
+
+### The jobs he thinks of (`TASK`, `ShiftWork.cpp`)
+- `TASK|goal=|words=|voice=|does=STATE|count=1|pays=10|seconds=75|when=STATE|again=1`, at most 32 a file; `SHIFT jobs=N` (2) is how many a shift. The first comes 14 seconds in, the next 12 seconds after the last one ended, one at a time. The goal is under the clock with its own time and pay, and by the blue i for eight seconds.
+- Done is `does` reaching `count`: a switch, a pad, a lever, or the counter itself (`claim_ore`, 50). It pays at once. Late, he takes it back and nothing else happens; a warning is for quotas.
+- All of it is states (`job_now`, `job_left`, `job_done`, `job_late`, `job/N`), so guests, saves and scripts have it for nothing. `SHIFT_SAY` has two moments for it, `done` and `late`.
+
+### Ore in the rock (`dig=`, `digs=`)
+- `dig=12` on a prop: it hangs in the wall until that much hitting has been done to it. A fist does 1, a pick its `digs=` (4 in the Claim: three swings). No hand, no Physgloves and no jolt takes it out sooner. Out, it is thrown at the feet of whoever did it and is a prop like any other.
+- A pick is any prop with `digs=`. Carried, Fire swings it instead of throwing it; in VR you swing it.
+- Where people get out of breath (`stamina=`) a swing costs what a second and a half of running does (`Game::swingCost`). A Volt Mine speeds the arm up as it does the legs; out of breath it goes at two thirds. Alone, that is what a Volt Mine is for.
+- Every blow is heard 16 m away by whatever hunts. That is the price, and the reason the loose lumps are worth less.
+- A guest's blows go to the host as any other knock does. A lump that was paid for is back in the rock next shift.
 
 ## A run for another evening
 In co-op the host saves the run after every shift (`run-FILE.rms` beside the saves). The Host page then offers **Saved run**: go on, or start a new one. States come back (credit, warnings, shifts, what the store sold), pockets find their owners by name whatever seat they take, and the host has their own pack and guns. The maps start as built, and a guest's own guns are not in the file. GAME OVER deletes it. There is no hand-over when the host leaves: the game ends, and the last finished shift is safe.
@@ -83,4 +95,4 @@ In co-op the host saves the run after every shift (`run-FILE.rms` beside the sav
 `SCRIPT_REQUIRE` can count what lies in the event's box (`@props`, `@worth`, or one group: `@props:ore`) and people (`@players`, `@players_here`, `@crew_up`, `@crew_hurt`, `@crew_down`). Things in somebody's hands do not count yet.
 
 ## In the Builder
-The **Crew kit** tool places all of it, the shelf goods too (**Something for sale**). The **Multiplayer** page has the bleeding rule and the shift. A **Cable** dragged from a socket to a lamp, a door, a lift or a station wires it. The trigger's list of steps has the counters.
+The **Crew kit** tool places all of it, the shelf goods too (**Something for sale**), and **Ore in the rock** and the **Pick**. The **Multiplayer** page has the bleeding rule, the shift and its jobs (**Jobs on the side**). A **Cable** dragged from a socket to a lamp, a door, a lift or a station wires it. The trigger's list of steps has the counters.

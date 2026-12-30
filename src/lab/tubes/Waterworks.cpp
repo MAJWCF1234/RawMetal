@@ -110,7 +110,7 @@ bool claim(const char* file){
  // A shift, won with what is in there.
  v.put({8.2f,9.2f},.1f,-90);v.run(.3f);press();v.run(.3f);check(on("shift_on")==1&&g.opsView().shift,"the lever starts the shift");
  int thrown=0;for(auto& q:props)if(q.traits&&q.traits->worth>0){q.pos={11.f+.3f*float(thrown%3-1),10.4f};q.z=2.3f;q.velocity={};q.vz=0;q.sleeping=false;++thrown;v.run(.5f);}
- check(thrown==12&&on("claim_ore")==180,std::to_string(thrown)+" lumps dropped in the cart, "+std::to_string(on("claim_ore"))+" counted of 180");
+ check(thrown==14&&on("claim_ore")==230,std::to_string(thrown)+" lumps dropped in the cart, "+std::to_string(on("claim_ore"))+" counted of 230");
  LabAccess::setState(g,stateId("shift_left"),2);v.run(2.4f);check(on("shift_made")==1&&on("shift_warned")==0,"the clock runs out on a met quota");
  // The pad.
  int put=0;for(auto& q:props)if(q.model==model::wooden_crate&&put<3){q.pos={4.8f+.7f*float(put),2.8f};q.z=.1f;q.velocity={};q.sleeping=false;if(++put==2){v.run(.5f);check(on("claim_pad")==0,"two on the pad is not three");}}

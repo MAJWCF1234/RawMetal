@@ -17,7 +17,7 @@ Edge edgeOf(const Elevator& e,int side){
 }
 // How much of a side is door: a jamb each end for a lift with walls, the whole side for a bare frame.
 float Elevator::jamb(int side)const{
- const float length=edgeOf(*this,side).length;if(shaft==0)return 0;
+ const float length=edgeOf(*this,side).length;if(round())return length*.293f;if(shaft==0)return 0;
  return std::clamp((length-(look==Passenger?1.3f:2.2f))*.5f,std::min(.16f,length*.1f),length*.35f);}
 // A slab standing on one side of the footprint, `from` to `to` metres out from its line (below 0 is inside the car).
 ElevatorBox Elevator::sideBox(int side,float from,float to,float inset,float bottom,float top)const{
@@ -27,7 +27,7 @@ ElevatorBox Elevator::sideBox(int side,float from,float to,float inset,float bot
   case 2:return {x1+inset,y2+a,x2-inset,y2+b,bottom,top};default:return {x1-b,y1+inset,x1-a,y2-inset,bottom,top};}}
 Vec2 Elevator::landing(int side,float out)const{const auto e=edgeOf(*this,side);return e.middle+e.out*out;}
 Vec2 Elevator::outward(int side)const{return edgeOf(*this,side).out;}
-float Elevator::gateHeight()const{return look==Platform?RailTall:std::min(tall-.1f,GateTall);}
+float Elevator::gateHeight()const{return roofless()?RailTall:std::min(tall-.1f,GateTall);}
 int Elevator::stopAt(float height,float slack)const{
  for(size_t i=0;i<stops.size();++i)if(std::fabs(stops[i]-height)<=slack)return int(i);return -1;}
 bool Elevator::gateOpen(size_t stop)const{return !gates||(stop<stops.size()&&std::fabs(stops[stop]-z)<.03f&&doors>.5f);}
@@ -37,20 +37,26 @@ std::uint8_t Elevator::usedSides()const{std::uint8_t all=0;for(auto s:open)all|=
 void Elevator::boxes(std::vector<ElevatorBox>& out)const{
  const int here=stopAt(z,.03f);const auto used=usedSides();
  out.push_back({x1,y1,x2,y2,z-Slab,z});
- if(look!=Platform)out.push_back({x1,y1,x2,y2,z+tall,z+tall+.12f});
- const float high=look==Platform?RailTall:tall;
+ if(!roofless())out.push_back({x1,y1,x2,y2,z+tall,z+tall+.12f});
+ const float high=roofless()?RailTall:tall;
  for(int side=0;side<4;++side){
   const bool doorway=used>>side&1,standing=doorway&&here>=0&&(open[size_t(here)]>>side&1)&&doors>.5f;
-  if(!standing&&(gates||!doorway)){auto wall=sideBox(side,-Wall,0,0,z,z+high);wall.mesh=look!=Passenger;out.push_back(wall);}
+  if(!standing&&(gates||!doorway)){auto wall=sideBox(side,-Wall,0,0,z,z+high);wall.mesh=openwork();out.push_back(wall);}
  }
+ // An eight-sided car in a square hole: the corners outside its walls are filled in three steps apiece.
+ if(round()){const float cx=(x2-x1)*.293f,cy=(y2-y1)*.293f;
+  for(int k=0;k<3;++k){const float in=cx*(2.6f-k)/3,from=cy*k/3,to=cy*(k+1)/3;
+   for(int corner=0;corner<4;++corner){const bool east=corner&1,south=corner&2;
+    out.push_back({east?x2-in:x1,south?y2-to:y1+from,east?x2:x1+in,south?y2-from:y1+to,z,z+high,openwork()});}}}
  if(gates)for(size_t stop=0;stop<stops.size();++stop)for(int side=0;side<4;++side)if((open[stop]>>side&1)&&!gateOpen(stop)){
-  auto gate=sideBox(side,0,Wall,0,stops[stop],stops[stop]+gateHeight());gate.mesh=look!=Passenger;out.push_back(gate);}
+  auto gate=sideBox(side,0,Wall,0,stops[stop],stops[stop]+gateHeight());gate.mesh=openwork();out.push_back(gate);}
 }
 void World::raiseElevators(){
  m_elevators=m_mapData->elevators;if(m_elevators.empty())return;
  const float ceiling=definition().ceiling;const float base=m_layers.empty()?0.f:m_layers.front().elevation;
  const size_t authored=m_structures.size();
  for(size_t index=0;index<m_elevators.size();++index){auto& e=m_elevators[index];
+  if(e.speed<=0){constexpr float own[Elevator::LookCount]{1.6f,1.6f,1.6f,1.6f,1.6f,.9f,.8f,1.4f,2.4f,1.2f,1.3f};e.speed=own[e.look];}
   if(e.shaft<0)e.shaft=e.look==Elevator::Passenger?2:e.look==Elevator::Cage||e.look==Elevator::Mine?1:0;
   // Is there floor to step onto, at this height, on this side? And nothing built across it?
   auto floorAt=[&](Vec2 p,float height){
@@ -92,7 +98,7 @@ void World::raiseElevators(){
   e.position=stateId(key+"_mm");e.going=stateId(key+"_go");e.arrived=stateId(key+"_at");
   e.start=std::clamp(e.start,1,int(e.stops.size()));e.z=e.stops[size_t(e.start-1)];e.doors=1;
   // ---- The shaft: plain structures, so it is baked, lit, collided with and shot at like any wall. ----
-  const float bottom=e.stops.front(),top=std::min(ceiling,e.stops.back()+(e.look==Elevator::Platform?RailTall:e.tall+.3f));
+  const float bottom=e.stops.front(),top=std::min(ceiling,e.stops.back()+(e.roofless()?RailTall:e.tall+.3f));
   auto add=[&](const ElevatorBox& b,int material,bool rail=false){
    if(b.x2-b.x1<.01f||b.y2-b.y1<.01f||b.top-b.bottom<.02f)return;
    Structure s{b.x1,b.y1,b.x2,b.y2,b.bottom,b.top,rail,material};s.fixedHeight=true;m_structures.push_back(s);};
@@ -116,19 +122,26 @@ void World::raiseElevators(){
   }
   // Corner posts and a headframe hold the shaft up and carry the buttons.
   constexpr float P=.09f;const float head=e.look==Elevator::Platform?bottom+RailTall:top;
-  for(float x:{e.x1-P,e.x2})for(float y:{e.y1-P,e.y2})add({x,y,x+P,y+P,bottom,head},steel);
-  if(e.look!=Elevator::Platform&&top<ceiling-.02f){const float t=std::min(ceiling,top+.14f);
+  if(!e.fine())for(float x:{e.x1-P,e.x2})for(float y:{e.y1-P,e.y2})add({x,y,x+P,y+P,bottom,head},steel);
+  if(!e.fine()&&e.look!=Elevator::Platform&&top<ceiling-.02f){const float t=std::min(ceiling,top+.14f);
    for(float y:{e.y1-P,e.y2})add({e.x1-P,y,e.x2+P,y+P,top,t},steel);for(float x:{e.x1-P,e.x2})add({x,e.y1,x+P,e.y2,top,t},steel);}
   // A call button at every landing, on the jamb (or the post) at the right hand.
   for(size_t i=0;i<e.stops.size();++i)for(int side=0;side<4;++side)if(e.open[i]>>side&1){
    const auto out=e.outward(side);const Vec2 along{-out.y,out.x};const float half=((side&1)?e.y2-e.y1:e.x2-e.x1)*.5f,inset=e.jamb(side);
-   const bool jamb=inset>.14f;const Vec2 at=e.landing(side,(jamb?Wall:P)+.02f)-along*(jamb?half-inset*.5f:half+P*.5f);
+   const bool jamb=inset>.14f&&!e.fine();Vec2 at=e.landing(side,(jamb?Wall:P)+.02f)-along*(jamb?half-inset*.5f:half+P*.5f);
+   // The good-looking ones have no plain post to screw a button to, so it gets a stand of its own beside the way in.
+   if(e.fine()){const Vec2 foot=e.landing(side,.05f)-along*(half+.12f);at=foot+out*.075f;add({foot.x-.055f,foot.y-.055f,foot.x+.055f,foot.y+.055f,e.stops[i],e.stops[i]+1.34f},20);}
    Fixture button{model::bld_lift_button,at,e.stops[i]+1.f-floorHeight(at.x,at.y),.12f,.03f,.26f,std::atan2(out.x,-out.y)};m_fixtures.push_back(button);}
   // Lamps set inside the car's path ride with it. A roofed car with none brings its own.
   bool lit=false;for(auto& l:m_lights)if(!l.cargoLift&&e.over(l.position.x,l.position.y)&&l.z>e.stops.front()&&l.z<e.stops.front()+e.tall+.05f){
    l.cargoLift=true;l.cab=int(index);l.mount=WorldLightMount::Bare;l.shadows=false;l.z+=e.z-e.stops.front();lit=true;}
-  if(!lit&&e.look!=Elevator::Platform&&e.lamp){WorldLight l{};l.position={(e.x1+e.x2)*.5f,(e.y1+e.y2)*.5f};l.z=e.z+e.tall-.12f;l.intensity=1.1f;l.range=4.5f;
-   l.kelvin=e.look==Elevator::Passenger?4300.f:3100.f;l.mount=WorldLightMount::Bare;l.shadows=false;l.cargoLift=true;l.cab=int(index);m_lights.push_back(l);}
+  if(e.look==Elevator::Slab){// The weight hangs on a side nobody uses and nothing is built against.
+   for(int side=0;side<4&&e.weight<0;++side)if(!(used>>side&1)){const Vec2 p=e.landing(side,.2f);if(p.x>.1f&&p.y>.1f&&p.x<Width-.1f&&p.y<Height-.1f&&tile(int(p.x),int(p.y))!='#')e.weight=side;}}
+  if(!lit&&!e.roofless()&&e.lamp){WorldLight l{};l.position={(e.x1+e.x2)*.5f,(e.y1+e.y2)*.5f};l.z=e.z+e.tall-.12f;l.intensity=1.1f;l.range=4.5f;
+   l.kelvin=e.look==Elevator::Passenger?4300.f:e.look==Elevator::Birdcage?2300.f:e.look==Elevator::Lantern?5200.f:3100.f;
+   if(e.look==Elevator::Lantern){l.intensity=1.5f;l.range=6.5f;l.gel={.72f,.95f,1.f};}
+   if(e.look==Elevator::Grown){l.z=e.z+1.7f;l.range=4.f;l.gel={1.f,.42f,.26f};}
+   l.mount=WorldLightMount::Bare;l.shadows=false;l.cargoLift=true;l.cab=int(index);m_lights.push_back(l);}
  }
 }
 // A floor laid over a lift's shaft is cut back to it, and no rail is put across its landing.
@@ -144,13 +157,13 @@ float World::elevatorSupport(float x,float y,float feet)const{
  for(const auto& e:m_elevators)if(e.over(x,y)){
   if(m_elevatorsEverywhere){for(float z:e.stops)if(z<=feet+.025f)best=std::max(best,z);continue;}
   if(e.z<=feet+.025f)best=std::max(best,e.z);
-  if(e.look!=Elevator::Platform&&e.z+e.tall+.12f<=feet+.025f)best=std::max(best,e.z+e.tall+.12f);}
+  if(!e.roofless()&&e.z+e.tall+.12f<=feet+.025f)best=std::max(best,e.z+e.tall+.12f);}
  return best;}
 float World::elevatorCeiling(float x,float y,float feet)const{
  float best=1e6f;if(m_elevatorsEverywhere)return best;
  for(const auto& e:m_elevators)if(e.over(x,y)){
   if(e.z-Slab>=feet+.025f)best=std::min(best,e.z-Slab);
-  else if(e.look!=Elevator::Platform&&feet<e.z+e.tall)best=std::min(best,e.z+e.tall);}
+  else if(!e.roofless()&&feet<e.z+e.tall)best=std::min(best,e.z+e.tall);}
  return best;}
 // radius 0 is one point of a body (World::fits); otherwise its whole square, so a 6 cm gate is never stepped through.
 bool World::elevatorBlocks(float x,float y,float radius,float feet,float height)const{

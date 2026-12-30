@@ -19,11 +19,11 @@ def event(name, needs, actions, again=0):
     return e + [f'SCRIPT_ACTION|0|{name}|{a}' for a in actions]
 
 
-def starter(n, cx, cy, tx, ty, yaw):
+def starter(n, cx, cy, tx, ty, yaw, box):
     s = f'eng_start_{n}'
     dx, dy = (tx - cx) * .9, (ty - cy) * .9
     return [
-        f'FIXTURE|0|296|{cx}|{cy}|0|1.5|0.82|2.7|{yaw}|1',
+        f'FIXTURE|0|296|{box}|0|1.275|0.697|2.295|{yaw}|1',   # small enough to stand between the pilasters
         f'FIXTURE|0|276|{round(cx + dx, 3)}|{round(cy + dy, 3)}|1.3|0.318|0.225|0.457|{yaw}|0',
         f'TERMINAL|0|{tx}|{ty}|0|0|STARTER {n}|E: THROW STARTER {n}.|DEAD UNTIL THE CRANK IS TURNING.|{s}|0|eng_d4_crank|{yaw}|desk=1',
         # Amber and beating while he holds it, green once thrown. Dark the rest of the time: nothing to do here yet.
@@ -32,7 +32,7 @@ def starter(n, cx, cy, tx, ty, yaw):
 
 
 def hall():
-    out = starter(1, 1.45, 6.4, 2.0, 6.4, 1.5707964) + starter(2, 22.55, 6.5, 22.0, 6.5, -1.5707964) + starter(3, 21.7, 22.55, 21.7, 22.0, 3.1415927)
+    out = starter(1, 1.45, 6.4, 2.0, 6.4, 1.5707964, '1.5115|6.2') + starter(2, 22.55, 6.5, 22.0, 6.5, -1.5707964, '22.4885|6.2') + starter(3, 21.7, 22.4, 21.7, 21.87, 3.1415927, '21.7|22.34')
     out += ['OBJECTIVE_TEXT|0|eng_obj_start|D4 HAS THE CRANK. THROW THE THREE STARTERS BEFORE IT SLIPS.']
     # Asking puts him on it. If he is not here yet it waits for him; if you call him away, ask again.
     out += event('eng_gen_go', [('eng_generator', 1), ('@follower:D4', 1), ('eng_power_restored', 0)],

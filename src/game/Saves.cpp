@@ -227,7 +227,7 @@ template<class A> void Game::archiveChunk(A& a,int version,int index,unsigned pa
   decltype((c.clutter)) clutterList=[&]()->decltype((c.clutter)){if constexpr(!A::reading){if(version<17){olderClutter=c.clutter;std::erase_if(olderClutter,[](const Clutter&v){return v.kind==ClutterModelKind;});return olderClutter;}}return c.clutter;}();
   // Each read prop starts as a new one: resizing keeps the fresh game's props in place, and a format
   // before 17, which carries no model, would leave one of them a junk kind still holding its model.
-  list(clutterList,[&](Clutter&v){if constexpr(A::reading)v=Clutter{};vec(v.pos);vec(v.velocity);a(v.z,v.vz,v.yaw,v.spin,v.kind,v.projectile,v.impactCooldown,v.pitch,v.roll,v.pitchSpeed,v.rollSpeed,v.restTime,v.sleeping);if(v.kind<0||v.kind>(version>=17?7:6))throw std::runtime_error("invalid clutter");if(version>=17){a(v.model,v.damage,v.authored,v.broken,v.homeZ);vec(v.home);for(auto&d:v.dims)a(d);if((v.kind==7)!=(v.model>=0)||v.model>=FacilityModelCount||v.damage<0||(v.kind==7&&std::any_of(v.dims.begin(),v.dims.end(),[](float d){return d<=0||d>3.f;})))throw std::runtime_error("invalid prop");}
+  list(clutterList,[&](Clutter&v){if constexpr(A::reading)v=Clutter{};vec(v.pos);vec(v.velocity);a(v.z,v.vz,v.yaw,v.spin,v.kind,v.projectile,v.impactCooldown,v.pitch,v.roll,v.pitchSpeed,v.rollSpeed,v.restTime,v.sleeping);if(v.kind<0||v.kind>(version>=17?7:6))throw std::runtime_error("invalid clutter");if(version>=17){a(v.model,v.damage,v.authored,v.broken,v.homeZ);vec(v.home);for(auto&d:v.dims)a(d);if((v.kind==7)!=(v.model>=0)||v.model>=FacilityModelCount||v.damage<0||(v.kind==7&&std::any_of(v.dims.begin(),v.dims.end(),[](float d){return d<=0||d>16.f;})))throw std::runtime_error("invalid prop");}
    // Version 25: what a shard was broken from, so it is drawn as a piece of it (Clutter::shards).
    if(version>=25){a(v.shardOf,v.piece,v.shardModel);for(auto&d:v.from)a(d);
     if(int(v.shardOf)<0||int(v.shardOf)>=int(ShardOf::Count)||v.piece<0||v.piece>7||v.shardModel<-1||v.shardModel>=FacilityModelCount||std::any_of(v.from.begin(),v.from.end(),[](float d){return !(d>=0&&d<=30.f);})||(v.kind==6&&std::any_of(v.dims.begin(),v.dims.end(),[](float d){return !(d>=0&&d<=3.f);})))throw std::runtime_error("invalid shard");}},16384); // a map whose props were all broken holds thousands of pieces
@@ -697,7 +697,7 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
   // A body saved somewhere no body can be (past the map's edge, far above or below it, as a
   // noclip flight or a glitch leaves it) is set back on the map's own start rather than refusing
   // the whole save; the camera's eye and pitch come back into range the same way.
-  if(next.m_level>=0&&next.m_level<next.chunkCount()&&(p.pos.x<-2||p.pos.x>26||p.pos.y<-2||p.pos.y>26||p.z<-100||p.z>100)){
+  if(next.m_level>=0&&next.m_level<next.chunkCount()&&(p.pos.x<-2||p.pos.x>26||p.pos.y<-2||p.pos.y>26||p.z<-1000||p.z>1000)){
    const auto& d=next.m_chunks[next.m_level].world.definition();p.pos=d.playerStart;p.z=d.spawnHeight;p.verticalVelocity=0;p.grounded=true;next.m_velocity={};
    try{std::ofstream log("RawMetal-load.txt",std::ios::app);log<<"load: the player was saved off map "<<next.m_level<<"; set at its start\n";}catch(...){}}
   p.eye=std::clamp(p.eye,.1f,2.6f);p.pitch=std::clamp(p.pitch,-220.f,220.f);p.health=std::min(p.health,100.f);

@@ -47,7 +47,7 @@ struct TerrainShape {
     std::shared_ptr<const CaveVolume> caveVolume;
 };
 // The voxel tops terrain may take (World::TerrainMinZ + 1 to TerrainMaxZ - 2).
-inline constexpr int TerrainFieldLowestTop=-11,TerrainFieldHighestTop=18;
+inline constexpr int TerrainFieldLowestTop=-29,TerrainFieldHighestTop=28;
 inline constexpr int TerrainSculptMaxCells=4096;
 inline constexpr float TerrainSculptMaxOffset=30.f;
 

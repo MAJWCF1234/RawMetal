@@ -42,6 +42,9 @@ bool Game::testElevators(){
   {Game g=hall("LIFT|0|3|4|5|6|name=yard|look=platform|stops=0,4|wait=1|needs=power\n");const auto& e=g.world().elevators().at(0);run(g,4);check(e.z==0,"without its power it stands still");
    g.setState(stateId("power"),1);float high=0;for(int i=0;i<40;++i){run(g,.25f);high=std::max(high,e.z);}check(high>3.9f,"with it, a lift with wait= runs by itself");}
   {Game g=hall("LIFT|0|3|4|5|6|name=shaft|stops=0,8|sides=n,s|look=passenger\n");const auto& e=g.world().elevators().at(0);check(e.open[0]==5&&e.open[1]==5,"sides= is obeyed");g.setState(stateId("shaft_go"),2);run(g,9);check(e.z==8,"a script sends it by <name>_go");}
+  // Every look there is: it carries somebody up, and nothing about it is in his way. (The round ones have corners he cannot stand in.)
+  for(const char* look:{"cage","mine","freight","passenger","platform","scissor","slab","birdcage","lantern","screw","grown"}){Game g=hall(std::string("LIFT|0|3|4|5.4|6.4|stops=0,4|sides=s|name=l|look=")+look+"\n");g.m_enemies.clear();g.m_player.pos={4.2f,5.2f};g.m_player.z=0;run(g,.2f);
+   const bool in=g.hullFits({4.2f,5.2f},0,g.m_player.hullHeight());g.setState(stateId("l_go"),2);run(g,14);check(in&&std::fabs(g.m_player.z-4)<.02f&&g.hullFits({4.2f,6.9f},4,g.m_player.hullHeight()),std::string("look=")+look+" takes somebody up ("+std::to_string(g.m_player.z)+")");}
   for(const char* bad:{"LIFT|0|3|4|5|6|look=escalator\n","LIFT|0|3|4|5|6|stops=4,0\n","LIFT|0|3|4|3.2|6\n","LIFT|0|3|4|5|6|sides=up\n"}){bool refused=false;try{hall(bad);}catch(const std::exception&){refused=true;}check(refused,std::string("refused: ")+std::string(bad,std::string(bad).size()-1));}
  }catch(const std::exception& e){check(false,e.what());}
  return pass;

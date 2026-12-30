@@ -201,7 +201,7 @@ The host's props are the truth.
   - Notices are made on each machine, with no traffic: "X joined the game" and "X left the game" from the roster, "X killed Y" and "The dark took Y" from the kill feed. A newcomer is not told about those already there.
   - What the box shows follows this machine's settings (`MatchView::chat`, newest last): text chat off hides the players' lines and keeps the notices; the chat filter masks a small built-in word list with asterisks (whole words, and stems such as "fuck"; "Scunthorpe" is left alone); a muted player's lines are dropped.
   - The box (FrontEnd.cpp `drawChat`) sits lower left above the HUD: four lines, each full for 8 s and gone by 10 s; while typing, the last six and the line under them with a count of what is left.
-  - VR: there is no typing. The newest line or notice (6 s) rides the VR caption strip when no subtitle, objective or alarm needs it (`Game::vrChatCaption`, read in SoftwareRenderer's VR card stamping).
+  - VR: PAUSE has one row more in a match, SAY SOMETHING (`PauseMatchSay`, `Game::pauseRow`): six things people say anyway, then TYPE IT, which opens SteamVR's own keyboard (`VrRuntime::update`), and what comes back is sent like any line. If SteamVR will not open it the page says so. The newest line or notice (6 s) rides the VR caption strip when no subtitle, objective or alarm needs it (`Game::vrChatCaption`, read in SoftwareRenderer's VR card stamping).
 - **Voice (EOS RTC):**
   - The platform starts with RTC options naming XAudio 2.9.
     - Windows' own `System32\xaudio2_9.dll` does not work: the SDK delay-loads `XAudio2_9Redist.dll` by that name, and the process stops (exception 0xC06D007E) when no module of that name is loaded.

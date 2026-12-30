@@ -25,7 +25,7 @@ Point3 readUnit(wire::Reader& r){Point3 p;p.x=r.q8(127);p.y=r.q8(127);p.z=r.q8(1
 
 // ----- Player state on the wire: 18 bytes (19 with health), plus 60 for a VR avatar -----
 void writePlayerState(wire::Writer& w,const NetPlayerState& s,Vec2 o,bool withHealth){
- w.u8(unsigned(std::clamp(s.level,0,255))).q16(s.world.x-o.x,256).q16(s.world.y-o.y,256).q16(s.world.z,256).angle(s.angle).q16(s.pitch,10000)
+ w.level(s.level).q16(s.world.x-o.x,256).q16(s.world.y-o.y,256).q16(s.world.z,256).angle(s.angle).q16(s.pitch,10000)
   .q8(s.velocity.x,16).q8(s.velocity.y,16)
   .u8((s.crouched?1u:0u)|(s.prone?2u:0u)|(s.grounded?4u:0u)|(s.vr?8u:0u)|(s.alive?16u:0u)|(unsigned(std::clamp(s.weapon,0,4))<<5))
   .u8(s.shots).u8(s.reloadAge>=25?255u:unsigned(std::lround(std::max(0.f,s.reloadAge)*10))).u8(s.life).u8((s.torch?1u:0u)|(s.hidden?2u:0u)|(s.pushing?4u:0u)|(s.suppressed?8u:0u)|(unsigned(s.move&3)<<4)|(s.aiming?64u:0u));
@@ -40,7 +40,7 @@ void writePlayerState(wire::Writer& w,const NetPlayerState& s,Vec2 o,bool withHe
  for(const auto& h:p.hands){w.u8(h.tracked?1:0);writeVec(w,h.wrist,4096);writeUnit(w,h.forward);writeUnit(w,h.palm);for(float c:h.curls)w.unit8(c);}
 }
 bool readPlayerState(wire::Reader& r,NetPlayerState& s,bool withHealth){
- s.level=int(r.u8());s.world.x=r.q16(256);s.world.y=r.q16(256);s.world.z=r.q16(256);s.angle=r.angle();s.pitch=r.q16(10000);
+ s.level=r.level();s.world.x=r.q16(256);s.world.y=r.q16(256);s.world.z=r.q16(256);s.angle=r.angle();s.pitch=r.q16(10000);
  s.velocity.x=r.q8(16);s.velocity.y=r.q8(16);
  const unsigned flags=r.u8();s.crouched=flags&1;s.prone=flags&2;s.grounded=flags&4;s.vr=flags&8;s.alive=flags&16;s.weapon=int(flags>>5&7);
  s.shots=std::uint8_t(r.u8());const unsigned reload=r.u8();s.reloadAge=reload==255?99.f:float(reload)/10.f;s.life=std::uint8_t(r.u8());
@@ -156,7 +156,7 @@ void Match::hostFrame(float dt){
   // runs, so nobody is left on a frozen map; only with follow on (console COOPFOLLOW) do the guests on the map it
   // left come along.
   if(g.m_level!=m_lastLevel){const int left=m_lastLevel;m_lastLevel=g.m_level;const Vec2 o=origin(g.m_level);
-   wire::Writer w;w.u8(Travel).u8(unsigned(g.m_level)).f32(own.world.x-o.x).f32(own.world.y-o.y).f32(own.world.z).angle(own.angle).u8(unsigned(std::clamp(left,0,255))).u8(m_followHost?1:0);broadcast(Events,w,true);
+   wire::Writer w;w.u8(Travel).level(g.m_level).f32(own.world.x-o.x).f32(own.world.y-o.y).f32(own.world.z).angle(own.angle).u8(unsigned(std::clamp(left,0,255))).u8(m_followHost?1:0);broadcast(Events,w,true);
    if(m_followHost&&left>=0)for(int i=0;i<MaxSlots;++i){const auto& s=m_slots[size_t(i)];if(i==m_selfSlot||!s.used||!s.ready||!s.spawned||!s.haveState||!s.alive||s.latest.level!=left)continue;
     const Spawn sp=besideHost(i);placePlayer(i,sp.level,sp.world);}}
  }
@@ -216,7 +216,7 @@ void Match::acceptGuestState(int slot,NetPlayerState s){
     if(bad&&std::fabs(dz)>.05f&&std::fabs(dz)<2.4f){const float hi=std::max(az,bz);bad=!((dz>0?w->rayClear(a,az,a,hi,false,false)&&w->rayClear(a,hi,b,hi,false,false):w->rayClear(a,hi,b,hi,false,false)&&w->rayClear(b,hi,b,bz,false,false)));}}}
   if(bad){
    if(sl.correctCooldown<=0){sl.correctCooldown=.5f;++sl.life;const Vec2 o=origin(prev.level);
-    wire::Writer w;w.u8(Correct).u8(sl.life).u8(unsigned(prev.level)).f32(prev.world.x-o.x).f32(prev.world.y-o.y).f32(prev.world.z);send(sl.peer,Events,w,true);}
+    wire::Writer w;w.u8(Correct).u8(sl.life).level(prev.level).f32(prev.world.x-o.x).f32(prev.world.y-o.y).f32(prev.world.z);send(sl.peer,Events,w,true);}
    return;
   }
  }
@@ -268,7 +268,7 @@ void Match::resolveRay(int shooter,int weapon,int level,Point3 at,Point3 directi
  const bool flesh=player||hit.kind==ShotKind::Enemy||hit.kind==ShotKind::Npc||hit.kind==ShotKind::Actor;
  const Point3 end=hit.kind==ShotKind::None?o+direction*range:hit.point;
  const bool quiet=weapon==int(WeaponId::Handgun)&&g.suppressorLeft(shooter)>0;const float quietFar=g.suppressorLeft(shooter)>10?5.f:8.f;if(quiet)g.spendSuppressor(shooter);
- {wire::Writer w;w.u8(ShotFx).u8(unsigned(shooter)).u8(unsigned(weapon)|(quiet?0x80u:0u)).u8(unsigned(g.m_level)).f32(o.x).f32(o.y).f32(o.z).f32(end.x).f32(end.y).f32(end.z)
+ {wire::Writer w;w.u8(ShotFx).u8(unsigned(shooter)).u8(unsigned(weapon)|(quiet?0x80u:0u)).level(g.m_level).f32(o.x).f32(o.y).f32(o.z).f32(end.x).f32(end.y).f32(end.z)
    .u8(hit.kind==ShotKind::Npc&&g.shieldStops(size_t(hit.index),hit.point,direction)?3:flesh?1:hit.kind==ShotKind::None?2:0);writeUnit(w,hit.normal);broadcast(Events,w,true);}
  if(shooter!=m_selfSlot&&!melee&&pellet<=0){SoundEvent bang{quiet?Sound::PistolQuiet:gun.cycle.fireSound,{o.x,o.y},.9f,1,true,quiet?9.f:17.f,o.z};if(quiet)bang.aiRadius=quietFar;bang.told=true;g.m_sounds.push_back(bang);}   // (told: ShotFx)
  if(player){
@@ -331,7 +331,7 @@ void Match::respawn(int slot){
  s.latest=st;s.haveState=true;s.acceptedAt=m_clock;s.history.clear();s.history.push_back({m_clock,st});
  if(slot==m_selfSlot){m_lifeLocal=s.life;applySpawn(sp.level,sp.world,sp.yaw);}
  const Vec2 o=origin(sp.level);
- wire::Writer w;w.u8(Respawn).u8(unsigned(slot)).u8(s.life).u8(unsigned(sp.level)).f32(sp.world.x-o.x).f32(sp.world.y-o.y).f32(sp.world.z).angle(sp.yaw).u8(0);
+ wire::Writer w;w.u8(Respawn).u8(unsigned(slot)).u8(s.life).level(sp.level).f32(sp.world.x-o.x).f32(sp.world.y-o.y).f32(sp.world.z).angle(sp.yaw).u8(0);
  broadcast(Events,w,true);m_rosterDirty=true;m_game.crewClear(slot);
 }
 // Health from the host's hand: a meal, a medkit. They hear about it when they hear about it.
@@ -343,7 +343,7 @@ void Match::raise(int slot,float health){
  auto& s=m_slots[size_t(slot)];if(!s.used||s.alive)return;++s.life;s.alive=true;s.health=health;s.respawnIn=-1;s.spawnGrace=1.f;s.deathAt=-1;s.correctCooldown=0;
  auto& st=s.latest;st.alive=true;st.health=health;st.life=s.life;st.velocity={};st.crouched=st.prone=false;s.haveState=true;s.acceptedAt=m_clock;s.history.clear();s.history.push_back({m_clock,st});
  if(slot==m_selfSlot){m_lifeLocal=s.life;standUp(st.level,st.world,st.angle,health);}
- const Vec2 o=origin(st.level);wire::Writer w;w.u8(Respawn).u8(unsigned(slot)).u8(s.life).u8(unsigned(st.level)).f32(st.world.x-o.x).f32(st.world.y-o.y).f32(st.world.z).angle(st.angle).u8(unsigned(std::clamp(health,1.f,255.f)));
+ const Vec2 o=origin(st.level);wire::Writer w;w.u8(Respawn).u8(unsigned(slot)).u8(s.life).level(st.level).f32(st.world.x-o.x).f32(st.world.y-o.y).f32(st.world.z).angle(st.angle).u8(unsigned(std::clamp(health,1.f,255.f)));
  broadcast(Events,w,true);m_rosterDirty=true;
 }
 void Match::crewMoved(int slot,int level,Point3 world){auto& s=m_slots[size_t(slot)];if(!s.used||s.alive)return;s.latest.world=world;s.latest.level=level;if(slot!=m_selfSlot)s.history.push_back({m_clock,s.latest});}
@@ -374,7 +374,7 @@ void Match::placePlayer(int slot,int level,Point3 world){
  if(slot<0||slot>=MaxSlots||!m_host)return;auto& s=m_slots[size_t(slot)];if(!s.used)return;
  if(slot==m_selfSlot){teleportLocal(level,world);return;}
  ++s.life;s.latest.world=world;s.latest.level=level;s.latest.life=s.life;s.acceptedAt=m_clock;s.correctCooldown=0;s.skinbotCarryUntil=-1;s.history.clear();s.history.push_back({m_clock,s.latest});
- const Vec2 o=origin(level);wire::Writer w;w.u8(Correct).u8(s.life).u8(unsigned(level)).f32(world.x-o.x).f32(world.y-o.y).f32(world.z);send(s.peer,Events,w,true);
+ const Vec2 o=origin(level);wire::Writer w;w.u8(Correct).u8(s.life).level(level).f32(world.x-o.x).f32(world.y-o.y).f32(world.z);send(s.peer,Events,w,true);
 }
 // Full health, standing, at the spawn. The loadout: a fresh map's shotgun in co-op; in a deathmatch nothing at all
 // (fists, no gun, no rounds): every gun is found lying on the map.
@@ -528,7 +528,7 @@ void Match::sendCreatures(){
    const unsigned flags=(pose.going?1u:0u)|(pose.curse.freeze>0?2u:0u)|(pose.catching()?4u:0u)
        |(pose.curse.rush>0?8u:0u)|(pose.charging()?16u:0u)|(pose.hooking?32u:0u);
    wire::Writer w;
-   w.u8(SkinbotPose).u32(millis(m_clock)).u8(unsigned(level)).u8(flags)
+   w.u8(SkinbotPose).u32(millis(m_clock)).level(level).u8(flags)
     .f32(pose.x).f32(pose.y).f32(pose.z).angle(pose.yaw).q16(pose.pitch,4096).q16(pose.roll,4096)
     .q16(pose.velocityX,256).q16(pose.velocityY,256).q16(pose.turning,4096)
     .q16(pose.curse.headYaw,4096).q16(pose.curse.headPitch,4096).q16(pose.curse.headRoll,4096)
@@ -553,7 +553,7 @@ void Match::sendCreatures(){
   const auto& list=g.chunkEnemies(level);std::vector<int> alive;
   for(size_t i=0;i<list.size()&&i<1024;++i)if(list[i].alive||list[i].deathTime<Enemy::CorpseLifetime+1)alive.push_back(int(i));
   size_t at=0;
-  do{wire::Writer w;w.u8(Creatures).u32(millis(m_clock)).u8(unsigned(level)).u16(unsigned(std::min<size_t>(list.size(),1024)));const size_t countAt=w.b.size();w.u16(0);unsigned n=0;
+  do{wire::Writer w;w.u8(Creatures).u32(millis(m_clock)).level(level).u16(unsigned(std::min<size_t>(list.size(),1024)));const size_t countAt=w.b.size();w.u16(0);unsigned n=0;
   for(;at<alive.size()&&n<50;++at,++n){const auto& e=list[size_t(alive[at])];const auto& t=creatureTraits(e.kind);
    w.u16(unsigned(alive[at])).u8(unsigned(e.kind)).q16(e.pos.x,256).q16(e.pos.y,256).q16(e.z,256).u8(unsigned(std::lround((e.heading/kTwoPi-std::floor(e.heading/kTwoPi))*256))&255u)
     .u8((e.alive?1u:0u)|(e.moving?2u:0u)|(unsigned(std::clamp(e.surfaceMode,0,3))<<2)|(e.rise>=HollowedRise?16u:0u)|(e.originLevel>=0&&e.originLevel!=level?32u:0u)).u8(unsigned(std::lround(std::fmod(std::fabs(e.gait),kTwoPi)/kTwoPi*255)))
@@ -566,7 +566,7 @@ void Match::sendCreatures(){
 }
 void Match::readSkinbotPose(wire::Reader& r){
  const auto ms=r.u32();
- const int level=int(r.u8());
+ const int level=r.level();
  const unsigned flags=r.u8();
  Game& g=m_game;
  if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;
@@ -646,7 +646,7 @@ void Match::smoothSkinbots(float dt){
 void Match::sendSkinbotSound(int level,const SoundEvent& event){
  if(!m_host||m_mode!=Mode::Coop||m_phase!=Phase::Playing)return;
  wire::Writer w;
- w.u8(SkinbotSound).u8(unsigned(level)).u8(unsigned(event.sound))
+ w.u8(SkinbotSound).level(level).u8(unsigned(event.sound))
   .f32(event.position.x).f32(event.position.y).f32(event.z).unit8(event.gain).q16(event.pitch,1024).unit8(event.radius/32.f);
  const bool important=event.sound==Sound::SkinbotHit||event.sound==Sound::SkinbotSurge;
  for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))
@@ -654,7 +654,7 @@ void Match::sendSkinbotSound(int level,const SoundEvent& event){
 }
 
 void Match::readSkinbotSound(wire::Reader& r){
- const int level=int(r.u8()), sound=int(r.u8());
+ const int level=r.level(), sound=int(r.u8());
  const Vec2 at{r.f32(),r.f32()};
  const float z=r.f32(),gain=r.unit8(),pitch=r.q16(1024),radius=r.unit8()*32.f;
  Game& g=m_game;
@@ -668,13 +668,13 @@ void Match::readSkinbotSound(wire::Reader& r){
 void Match::sendSkinbotSquib(int level,Point3 at,Point3 direction,float power){
  if(!m_host||m_mode!=Mode::Coop||m_phase!=Phase::Playing)return;
  wire::Writer w;
- w.u8(SkinbotSquib).u8(unsigned(level)).q16(at.x,512).q16(at.y,512).q16(at.z,64)
+ w.u8(SkinbotSquib).level(level).q16(at.x,512).q16(at.y,512).q16(at.z,64)
   .q16(direction.x,1024).q16(direction.y,1024).q16(direction.z,1024).unit8(power);
  for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))send(m_slots[size_t(i)].peer,Events,w,true);
 }
 
 void Match::readSkinbotSquib(wire::Reader& r){
- const int level=int(r.u8());
+ const int level=r.level();
  const Point3 at{r.q16(512),r.q16(512),r.q16(64)};
  const Point3 direction{r.q16(1024),r.q16(1024),r.q16(1024)};
  const float power=r.unit8();
@@ -687,16 +687,16 @@ void Match::sendDoors(){
  for(int level=0;level<g.chunkCount();++level){
   if(!g.chunkResident(level))continue;const auto& doors=g.chunkWorld(level).doors();if(doors.empty())continue;
   std::vector<int> to;for(int i=0;i<MaxSlots;++i)if(i!=m_selfSlot&&seesLevel(i,level))to.push_back(i);if(to.empty())continue;
-  wire::Writer w;w.u8(Doors).u8(unsigned(level));const unsigned n=unsigned(std::min<size_t>(doors.size(),255));w.u8(n);
+  wire::Writer w;w.u8(Doors).level(level);const unsigned n=unsigned(std::min<size_t>(doors.size(),255));w.u8(n);
   for(unsigned i=0;i<n;++i)w.unit8(doors[i].open).u8((doors[i].opening?1u:0u)|(doors[i].broken?2u:0u)|(doors[i].glassOut?4u:0u)|(unsigned(doors[i].boards)<<3));
   for(int i:to)send(m_slots[size_t(i)].peer,State,w,false);
  }
 }
 // Wait for one reliable reply before spending another inventory slot.
 void Match::requestPickup(int level,int index){
- if(m_host||m_phase!=Phase::Playing||m_claimLevel>=0||level<0||level>255||index<0||index>65535)return;
+ if(m_host||m_phase!=Phase::Playing||m_claimLevel>=0||level<0||level>65535||index<0||index>65535)return;
  const bool store=m_game.m_player.health>=100&&m_game.m_medkits<5&&!m_game.crewRule();
- wire::Writer w;w.u8(PickupClaim).u8(unsigned(m_round)).u8(m_lifeLocal).u8(unsigned(level)).u16(unsigned(index)).u8(store?1:0);
+ wire::Writer w;w.u8(PickupClaim).u8(unsigned(m_round)).u8(m_lifeLocal).level(level).u16(unsigned(index)).u8(store?1:0);
  if(send(m_hostId,Events,w,true)){m_claimLevel=level;m_claimIndex=index;}
 }
 
@@ -707,8 +707,8 @@ void Match::trackPickups(){
  for(int level=0;level<g.chunkCount();++level){
   const auto& list=g.chunkPickups(level);auto& seen=m_pickupSeen[size_t(level)];
   if(seen.size()!=list.size()){seen.resize(list.size());for(size_t i=0;i<list.size();++i)seen[i]=list[i].active;continue;}
-  for(size_t i=0;i<list.size();++i){if(m_host&&seen[i]&&!list[i].active){wire::Writer w;w.u8(PickupTaken).u8(unsigned(level)).u16(unsigned(i));broadcast(Events,w,true);}
-   else if(m_host&&!seen[i]&&list[i].active){wire::Writer w;w.u8(PickupBack).u8(unsigned(level)).u16(unsigned(i));broadcast(Events,w,true);}
+  for(size_t i=0;i<list.size();++i){if(m_host&&seen[i]&&!list[i].active){wire::Writer w;w.u8(PickupTaken).level(level).u16(unsigned(i));broadcast(Events,w,true);}
+   else if(m_host&&!seen[i]&&list[i].active){wire::Writer w;w.u8(PickupBack).level(level).u16(unsigned(i));broadcast(Events,w,true);}
    seen[i]=list[i].active;}
  }
 }
@@ -718,7 +718,7 @@ void Match::trackDoors(float){
  if(m_doorLevel!=m_game.m_level||m_doorSeen.size()!=doors.size()){m_doorLevel=m_game.m_level;m_doorSeen.resize(doors.size());m_doorTouched.assign(doors.size(),-99.f);for(size_t i=0;i<doors.size();++i)m_doorSeen[i]=doors[i].opening;return;}
  for(size_t i=0;i<doors.size();++i)if(bool(m_doorSeen[i])!=doors[i].opening){
   m_doorSeen[i]=doors[i].opening;m_doorTouched[i]=m_clock;
-  wire::Writer w;w.u8(DoorUse).u8(unsigned(m_game.m_level)).u16(unsigned(i)).u8(doors[i].opening?1:0);send(m_hostId,Events,w,true);}
+  wire::Writer w;w.u8(DoorUse).level(m_game.m_level).u16(unsigned(i)).u8(doors[i].opening?1:0);send(m_hostId,Events,w,true);}
 }
 void Match::smoothCreatures(float dt){
  smoothSkinbots(dt);
@@ -749,7 +749,7 @@ bool Match::localShot(Point3 o,Point3 direction,int weapon){
  ++m_shotCounter;
  const std::uint32_t seed=(std::uint32_t(m_stateSeq)<<16)^m_shotCounter;
  if(m_host){resolveShot(m_selfSlot,weapon,g.m_level,o,direction,m_clock,seed);return true;}
- wire::Writer w;w.u8(Shot).u8(unsigned(std::clamp(weapon,0,255))).u8(unsigned(g.m_level)).f32(o.x).f32(o.y).f32(o.z).q16(direction.x,32767).q16(direction.y,32767).q16(direction.z,32767)
+ wire::Writer w;w.u8(Shot).u8(unsigned(std::clamp(weapon,0,255))).level(g.m_level).f32(o.x).f32(o.y).f32(o.z).q16(direction.x,32767).q16(direction.y,32767).q16(direction.z,32767)
   .u32(seed).u32(millis(renderTime()));
  send(m_hostId,Events,w,true);
  // Guns: the tracer at once; the mark it leaves comes back from the host. Fists: no tracer.
@@ -763,9 +763,9 @@ bool Match::localShot(Point3 o,Point3 direction,int weapon){
 }
 
 void Match::sendBodyPose(const NetBodyPose& pose,int except){
- if(pose.level<0||pose.level>255||pose.sections.empty()||pose.sections.size()>64)return;
+ if(pose.level<0||pose.level>65535||pose.sections.empty()||pose.sections.size()>64)return;
  wire::Writer w;
- w.u8(BodyPose).u8(unsigned(pose.level)).u8((pose.creature?1u:0u)|(pose.asleep?2u:0u)).u32(std::uint32_t(pose.slot>>32)).u32(std::uint32_t(pose.slot))
+ w.u8(BodyPose).level(pose.level).u8((pose.creature?1u:0u)|(pose.asleep?2u:0u)).u32(std::uint32_t(pose.slot>>32)).u32(std::uint32_t(pose.slot))
   .q16(pose.centre.x,512).q16(pose.centre.y,512).q16(pose.centre.z,512).u8(unsigned(pose.sections.size()));
  for(const auto& n:pose.sections){for(int k=0;k<4;++k)w.q16(n[size_t(k)],32000);for(int k=4;k<7;++k)w.q16(n[size_t(k)],512);for(int k=7;k<10;++k)w.q16(n[size_t(k)],1024);}
  const std::uint8_t channel=pose.asleep?Events:State;
@@ -776,7 +776,7 @@ void Match::sendBodyPoses(){
  auto& out=m_game.bodyPosesOut();for(const auto& pose:out)sendBodyPose(pose,-1);out.clear();
 }
 void Match::readBodyPose(wire::Reader& r,int sender){
- Game::BodyPoseNet pose;pose.level=int(r.u8());const unsigned flags=r.u8();pose.creature=flags&1;pose.asleep=(flags&2)!=0;
+ Game::BodyPoseNet pose;pose.level=r.level();const unsigned flags=r.u8();pose.creature=flags&1;pose.asleep=(flags&2)!=0;
  const std::uint64_t high=r.u32(),low=r.u32();pose.slot=(high<<32)|low;
  pose.centre={r.q16(512),r.q16(512),r.q16(512)};const int count=int(r.u8());if(count<1||count>64)return;
  for(int s=0;s<count&&!r.bad;++s){std::array<float,10> n{};for(int k=0;k<4;++k)n[size_t(k)]=r.q16(32000);for(int k=4;k<7;++k)n[size_t(k)]=r.q16(512);for(int k=7;k<10;++k)n[size_t(k)]=r.q16(1024);pose.sections.push_back(n);}
@@ -824,7 +824,7 @@ void Match::handleState(const Packet& p){
    if(sl.history.empty()||sl.history.back().t<t)sl.history.push_back({t,s});
    while(sl.history.size()>2&&sl.history.front().t<t-HistorySeconds)sl.history.pop_front();}
  }else if(type==Creatures&&m_mode==Mode::Coop){
-  const std::uint32_t ms=r.u32();const int level=int(r.u8());const int total=int(r.u16());const int count=int(r.u16());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;
+  const std::uint32_t ms=r.u32();const int level=r.level();const int total=int(r.u16());const int count=int(r.u16());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;
   if(std::int32_t(ms-m_lastCreaturesMs)<0)return;m_lastCreaturesMs=ms;
   auto& list=level==g.m_level?g.m_enemies:g.m_chunks[size_t(level)].enemies;
   if(list.size()>size_t(total))list.resize(size_t(total));   // none here the host has not (one this guest's crossing carried along)
@@ -849,7 +849,7 @@ void Match::handleState(const Packet& p){
    if(!e.alive){if(wasAlive){++e.deathSerial;e.deathSurface=e.surfaceMode;e.deathTime=deathTime;}else if(std::fabs(e.deathTime-deathTime)>.5f&&deathTime<25.f)e.deathTime=deathTime;}
   }
  }else if(type==Doors&&m_mode==Mode::Coop){
-  const int level=int(r.u8());const int count=int(r.u8());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;
+  const int level=r.level();const int count=int(r.u8());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;
   World& w=level==g.m_level?g.m_world:g.m_chunks[size_t(level)].world;
   for(int i=0;i<count;++i){const float open=r.unit8();const unsigned flags=r.u8();const bool opening=flags&1,broken=flags&2;if(r.bad||size_t(i)>=w.doors().size())break;
    // Off its hinges there, off its hinges here: he used to walk into a door his friends had walked through.
@@ -879,10 +879,10 @@ void Match::handleEvent(const Packet& p){
   if(handlePropEvent(slot,type,r))return;   // a guest's hand, fist or throw on a prop (MatchProps.cpp)
   if(m_slots[size_t(slot)].ready&&handleWorldEvent(slot,type,r))return;
   if(type==Shot){
-   const int weapon=int(r.u8());const int level=int(r.u8());Point3 o;o.x=r.f32();o.y=r.f32();o.z=r.f32();const Point3 d=readVec(r,32767);const std::uint32_t seed=r.u32();const std::uint32_t view=r.u32();
+   const int weapon=int(r.u8());const int level=r.level();Point3 o;o.x=r.f32();o.y=r.f32();o.z=r.f32();const Point3 d=readVec(r,32767);const std::uint32_t seed=r.u32();const std::uint32_t view=r.u32();
    if(r.bad||level>=g.chunkCount())return;resolveShot(slot,weapon,level,o,d,float(view)/1000.f,seed);
   }else if(type==PickupClaim){
-   const unsigned round=r.u8(),life=r.u8();const int level=int(r.u8()),index=int(r.u16());const bool store=r.u8()!=0;
+   const unsigned round=r.u8(),life=r.u8();const int level=r.level(),index=int(r.u16());const bool store=r.u8()!=0;
    if(r.bad)return;
    auto& s=m_slots[size_t(slot)];float result=-1.f;
    if(round==std::uint8_t(m_round)&&life==s.life&&s.ready&&s.spawned&&s.alive&&s.haveState&&
@@ -899,15 +899,15 @@ void Match::handleEvent(const Packet& p){
       else if(store&&!g.crewRule())result=0;
       if(result>=0){
        takePickup(level,index);
-       wire::Writer w;w.u8(PickupTaken).u8(unsigned(level)).u16(unsigned(index));broadcast(Events,w,true,slot);
+       wire::Writer w;w.u8(PickupTaken).level(level).u16(unsigned(index));broadcast(Events,w,true,slot);
       }
      }
     }
    }
-   wire::Writer reply;reply.u8(PickupResult).u8(round).u8(life).u8(unsigned(level)).u16(unsigned(index)).f32(result);
+   wire::Writer reply;reply.u8(PickupResult).u8(round).u8(life).level(level).u16(unsigned(index)).f32(result);
    send(p.from,Events,reply,true);
   }else if(type==DoorUse&&m_mode==Mode::Coop){
-   const int level=int(r.u8());const int index=int(r.u16());const bool opening=r.u8()!=0;
+   const int level=r.level();const int index=int(r.u16());const bool opening=r.u8()!=0;
    if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return;World& w=level==g.m_level?g.m_world:g.m_chunks[size_t(level)].world;
    if(size_t(index)<w.doors().size()&&w.doors()[size_t(index)].opening!=opening)w.toggleDoor(index);
   }
@@ -919,7 +919,7 @@ void Match::handleEvent(const Packet& p){
  case SkinbotSquib:if(m_mode==Mode::Coop)readSkinbotSquib(r);break;
  case BodyPose:readBodyPose(r,-1);break;
  case ShotFx:{
-  const int shooter=int(r.u8());const int fired=int(r.u8()),weapon=fired&127;const bool quiet=fired&128;const int level=int(r.u8());Point3 o,e;o.x=r.f32();o.y=r.f32();o.z=r.f32();e.x=r.f32();e.y=r.f32();e.z=r.f32();
+  const int shooter=int(r.u8());const int fired=int(r.u8()),weapon=fired&127;const bool quiet=fired&128;const int level=r.level();Point3 o,e;o.x=r.f32();o.y=r.f32();o.z=r.f32();e.x=r.f32();e.y=r.f32();e.z=r.f32();
   const int kind=int(r.u8());const Point3 n=readUnit(r);if(r.bad||level>=g.chunkCount()||!g.inPlayerFrame(level))return;   // (a shot on another map is not seen here)
   const Vec2 shift=origin(level)-origin(g.m_level);o.x+=shift.x;o.y+=shift.y;e.x+=shift.x;e.y+=shift.y;
   Point3 d=e-o;const float range=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);if(range<.001f)return;d=d*(1/range);
@@ -950,17 +950,17 @@ void Match::handleEvent(const Packet& p){
   if(victim==m_selfSlot){g.m_player.health=0;m_selfRespawnIn=respawnIn;}
   break;}
  case Respawn:{
-  const int slot=int(r.u8());const std::uint8_t life=std::uint8_t(r.u8());const int level=int(r.u8());Point3 at;at.x=r.f32();at.y=r.f32();at.z=r.f32();const float yaw=r.angle();const float kept=float(r.u8());   // 0 a fresh start; else up again with what they had, at this much health
+  const int slot=int(r.u8());const std::uint8_t life=std::uint8_t(r.u8());const int level=r.level();Point3 at;at.x=r.f32();at.y=r.f32();at.z=r.f32();const float yaw=r.angle();const float kept=float(r.u8());   // 0 a fresh start; else up again with what they had, at this much health
   if(r.bad||slot>=MaxSlots||level>=g.chunkCount())return;const Vec2 o=origin(level);const Point3 world{at.x+o.x,at.y+o.y,at.z};
   auto& s=m_slots[size_t(slot)];s.alive=true;s.health=kept>0?kept:100;s.deathAt=-1;
   if(slot==m_selfSlot){m_lifeLocal=life;if(kept>0)standUp(level,world,yaw,kept);else applySpawn(level,world,yaw);}
   else{s.history.clear();s.latest.world=world;s.latest.level=level;s.latest.alive=true;}
   break;}
  case Correct:{
-  const std::uint8_t life=std::uint8_t(r.u8());const int level=int(r.u8());Point3 at;at.x=r.f32();at.y=r.f32();at.z=r.f32();if(r.bad||level>=g.chunkCount())return;
+  const std::uint8_t life=std::uint8_t(r.u8());const int level=r.level();Point3 at;at.x=r.f32();at.y=r.f32();at.z=r.f32();if(r.bad||level>=g.chunkCount())return;
   const Vec2 o=origin(level);m_lifeLocal=life;teleportLocal(level,{at.x+o.x,at.y+o.y,at.z});break;}
  case PickupResult:{
-  const unsigned round=r.u8(),life=r.u8();const int level=int(r.u8()),index=int(r.u16());const float result=r.f32();
+  const unsigned round=r.u8(),life=r.u8();const int level=r.level(),index=int(r.u16());const float result=r.f32();
   if(r.bad||round!=std::uint8_t(m_round)||level!=m_claimLevel||index!=m_claimIndex)break;
   m_claimLevel=-1;
   if(!(result>=0&&result<=100)||level>=g.chunkCount())break;
@@ -970,14 +970,14 @@ void Match::handleEvent(const Packet& p){
   if(box.active&&life==m_lifeLocal&&!g.dead())g.collectPickup(box,result);
   takePickup(level,index);
   break;}
- case PickupTaken:{const int level=int(r.u8());const int index=int(r.u16());if(!r.bad)takePickup(level,index);break;}
- case PickupBack:{const int level=int(r.u8());const int index=int(r.u16());   // a taken pickup is lying there again
+ case PickupTaken:{const int level=r.level();const int index=int(r.u16());if(!r.bad)takePickup(level,index);break;}
+ case PickupBack:{const int level=r.level();const int index=int(r.u16());   // a taken pickup is lying there again
   if(!r.bad&&level>=0&&level<g.chunkCount()){auto& list=level==g.m_level?g.m_pickups:g.m_chunks[size_t(level)].pickups;
    if(index>=0&&size_t(index)<list.size()){list[size_t(index)].active=true;list[size_t(index)].away=0;m_pickupSeen.resize(size_t(g.chunkCount()));auto& seen=m_pickupSeen[size_t(level)];if(size_t(index)<seen.size())seen[size_t(index)]=1;}}
   break;}
- case PickupsInit:{const int count=int(r.u16());for(int k=0;k<count&&!r.bad;++k){const int level=int(r.u8());const int index=int(r.u16());if(!r.bad)takePickup(level,index);}break;}
+ case PickupsInit:{const int count=int(r.u16());for(int k=0;k<count&&!r.bad;++k){const int level=r.level();const int index=int(r.u16());if(!r.bad)takePickup(level,index);}break;}
  case Travel:{
-  const int level=int(r.u8());Point3 at;at.x=r.f32();at.y=r.f32();at.z=r.f32();const float angle=r.angle();const int left=int(r.u8());const bool follow=r.u8()!=0;
+  const int level=r.level();Point3 at;at.x=r.f32();at.y=r.f32();at.z=r.f32();const float angle=r.angle();const int left=int(r.u8());const bool follow=r.u8()!=0;
   if(r.bad||level>=g.chunkCount()||m_mode!=Mode::Coop)return;
   // Every map a player is on runs, so a guest stays where it is. With follow on the host itself places the guests
   // who were on the map it left beside it (a correction: a guest that moved itself would be sent back as too fast).

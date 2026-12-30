@@ -117,6 +117,14 @@ void expandPrimitive(const Primitive& p,std::vector<Structure>& out){
   const int nu=std::max(1,int(std::round(w))),nv=std::max(1,int(std::round(d)));
   for(int i=0;i<=nu;++i){const float u=-hw+w*i/nu;part(std::max(-hw,u-.075f),std::min(hw,u+.075f),-hd,hd,z,z+h-deck);}
   for(int j=0;j<=nv;++j){const float v=-hd+d*j/nv;part(-hw,hw,std::max(-hd,v-.075f),std::min(hd,v+.075f),z,z+h-deck);}
+ }else if(k=="bars"){
+  // Uprights between two rails, and a rail across the middle of a tall one. Every bar is a box, so a round goes between them or it does not.
+  const float gap=p.gap>0?p.gap:.12f,t=std::min(hd,.06f),rail=std::max(.03f,t);const int n=std::clamp(int(std::ceil(w/(gap+2*t)-.001f)),1,200);
+  part(-hw,hw,-rail,rail,z,z+.05f);part(-hw,hw,-rail,rail,z+h-.05f,z+h);if(h>1.5f)part(-hw,hw,-rail*.9f,rail*.9f,z+h*.5f-.02f,z+h*.5f+.02f);
+  for(int i=0;i<=n;++i){const float u=-hw+t+(w-2*t)*float(i)/float(n);part(u-t,u+t,-t,t,z+.05f,z+h-.05f);}
+ }else if(k=="mesh"){
+  const float t=std::max(.02f,hd);part(-hw,-hw+2*t,-t,t,z,z+h);part(hw-2*t,hw,-t,t,z,z+h);part(-hw+2*t,hw-2*t,-t,t,z,z+2*t);part(-hw+2*t,hw-2*t,-t,t,z+h-2*t,z+h);
+  box(-hw+2*t,hw-2*t,-.01f,.01f,z+2*t,z+h-2*t,ChainLinkMaterial,p.solid);
  }else if(k=="pilotis"){
   // A round column lifting the floor above, under a stepped square capital.
   const float r=std::min(hw,hd),cap=std::min(.4f,h*.2f);
@@ -239,7 +247,7 @@ void expandPrimitive(const Primitive& p,std::vector<Structure>& out){
 
 void addPrimitive(AuthoredMapData& map,const Primitive& p,bool solidWritten){
  const size_t first=map.structures.size();expandPrimitive(p,map.structures);
- map.primitives.push_back({std::string(p.kind),p.x,p.y,p.z,p.w,p.d,p.h,p.facing,p.material,p.solid,solidWritten,p.hand,p.rails,p.thick,first,map.structures.size()-first,p.turn});
+ map.primitives.push_back({std::string(p.kind),p.x,p.y,p.z,p.w,p.d,p.h,p.facing,p.material,p.solid,solidWritten,p.hand,p.rails,p.thick,first,map.structures.size()-first,p.turn,p.gap});
 }
 
 bool testPrimitives(){

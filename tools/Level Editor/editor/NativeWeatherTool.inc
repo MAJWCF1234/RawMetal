@@ -1,7 +1,7 @@
   // ---- Weathering brush: what time and other people have done to the place ----
   // Dirt, cracks, damp, rust, worn paths and oil, painted on whatever is under the pointer: floors, walls, blocks and
-  // ceilings in the 3D view, floors (and the wall you press on) on the plan. Each stroke is WEAR records: kinds 1, 2 and
-  // 4-7, with heights when it is up a wall. The engine works the rest out (renderer/Wetness.cpp bakeWeather): dirt keeps
+  // ceilings in the 3D view, floors (and the wall you press on) on the plan. Each stroke is WEAR records: any of the eight
+  // kinds, with heights when it is up a wall or on a floor upstairs. The engine works the rest out (renderer/Wetness.cpp bakeWeather): dirt keeps
   // to the corners, cracks to the edges and doorways, damp and rust run down. Clean is a pass with an amount of 0.
   parts::Grid weatherGrid;
   HWND weatherSizeSlider = nullptr, weatherAmountSlider = nullptr;
@@ -19,6 +19,8 @@
       {"wear-rust", L"Rust", 6, L"Rust: eats metal, streaks down anything else, and bleeds from whatever is bolted to the wall."},
       {"wear-worn", L"Worn", 1, L"Worn: a path polished by feet, or a wall rubbed by shoulders and trolleys."},
       {"wear-oil", L"Oil", 2, L"Oil: dark and shiny. It runs down a wall."},
+      {"wear-dust", L"Dust", 0, L"Dust: pale and dull, on anything flat, upstairs too. Nobody has been here."},
+      {"wear-moss", L"Moss", 3, L"Moss: green in the finish of whatever it is on. Upstairs, on decks and up walls."},
       {"wear-clean", L"Clean", -1, L"Clean: wipes off any of these. Holding Alt does the same with the others."}};
   int weatherSlider(HWND slider, int otherwise) const { return slider ? int(SendMessageW(slider, TBM_GETPOS, 0, 0)) : otherwise; }
   float weatherRadius() const { return weatherSlider(weatherSizeSlider, 15) * .1f * .5f; } // the slider is decimetres across
@@ -204,7 +206,7 @@
     std::set<int> over;
     for (auto i : doc.records("WEAR", map)) {
       auto m = weatherRead(i, p);
-      if (!m || m->raised != raised || m->kind == 3 || m->away >= m->width * .5f + r * .8f)
+      if (!m || m->raised != raised || (m->kind == 3 && !raised) || m->away >= m->width * .5f + r * .8f)
         continue;
       auto reach = [&](const std::array<float, 3> &e) { return std::hypot(e[0] - p[0], e[1] - p[1], e[2] - p[2]) + m->width * .5f; };
       if (std::max(reach(m->a), reach(m->b)) <= r * 1.05f)
@@ -320,6 +322,11 @@
       // On the room's own wall, in office plaster: pale, and with nothing on it to mistake for the mark.
       d.add({"SURFACE", "0", "7", "7", "7"});
       d.add({"LIGHT", "0", "11.2", "20.6", "2.8", "0", "0", "2.6", "9", "4800"});
+      if (look.kind == 0) { // dust lies down: a drift on the floor, looked down at
+        d.add({"WEAR", "0", "0", "11.5", "21.9", "12.6", "22.1", "1.1", "1"});
+        shot(look.key, d, 12, 20.7f, 1.5f, 90, .1f, 1.4f);
+        continue;
+      }
       if (look.kind >= 0)
         d.add({"WEAR", "0", std::to_string(look.kind), "11.8", "22.85", "12.2", "22.85", "1.7", "0.9", "1.6", "1.6"});
       shot(look.key, d, 12, 21.3f, 1.5f, 90, 1.5f, 1.7f);

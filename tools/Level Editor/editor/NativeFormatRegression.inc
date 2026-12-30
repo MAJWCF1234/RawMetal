@@ -158,6 +158,8 @@
      const std::vector<Ask> asks{{{"CREATURE","0","0","6","6","0"},"throws",L"Throws things","often",true},{{"ACTOR","0","guard_clock","4","1.7","0","0","0"},"armor",L"Armor","yes",true},{{"CLUTTER","0","0","6","7","-999","0"},"battered",L"Battered","2",true},
       {{"CLUTTER","0","0","6","7","-999","0"},"attached",L"Attached","firm",true},{{"FIXTURE","0","7","6","7","0","1","1","1","0","1"},"attached",L"Attached","yes",true},
       {{"DOOR","0","6","7","6.5","0","0","0","1","0","0"},"boards",L"Boarded up","3",true},
+      {{"DOOR","0","6","7","6.5","0","0","0","0","0","0"},"height",L"Leaf height","5",true},
+      {{"ZONE","0","2","2","6","6","DOCK","0","3"},"dry",L"Dry room","yes",true},{{"ZONE","0","2","2","6","6","DOCK","0","3"},"flood",L"Floods when","sea_in",false},{{"ZONE","0","2","2","6","6","DOCK","0","3"},"floodtime",L"Takes this long","45",false},
       {{"WATER","0","2","2","6","6","-1","-0.05"},"current",L"Current","1.4",true},{{"WATER","0","2","2","6","6","-1","-0.05"},"heading",L"Runs toward","90",true},
       {{"PRIM","0","ladder","7","7","0","0.5","0.3","3","0","8"},"rails",L"","both",true},
       {{"# EDITOR_FILM","0","look_here","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"when",L"Only when this is on","lever",false},

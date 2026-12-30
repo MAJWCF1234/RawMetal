@@ -40,7 +40,7 @@ void Game::dentDoor(int level,Point3 at,Point3 way,float joules,float radius){
   if(m_netPropsRemote){m_netPropIntents.push_back({2,level,(std::uint32_t(level+1)<<16)|std::uint32_t(i),at,way,joules});return;}
   Point3 p;float side;
   if(d.swinging){const Vec2 h=d.hinge(),axis=d.leafAxis(d.open),v{at.x-h.x,at.y-h.y};p={v.x*axis.x+v.y*axis.y,0,at.z-base};side=-way.x*axis.y+way.y*axis.x;}
-  else{p={d.along({at.x,at.y})-d.left,0,at.z-base-d.open*Door::LiftHeight};side=d.across({way.x,way.y});}
+  else{p={d.along({at.x,at.y})-d.left,0,at.z-base-d.open*d.liftHeight()};side=d.across({way.x,way.y});}
   auto [it,fresh]=m_doorDents.try_emplace({level,i});if(fresh)it->second=d.dents;
   dents::strike(it->second,{p,{0,side<0?-1.f:1.f,0},depth,radius>0?radius:std::clamp(.14f+depth*4,.15f,.45f)},dents::DoorDeepest);return;}
 }
@@ -49,8 +49,8 @@ void Game::blastDoors(Point3 origin){
  blastDoorPlay(origin);
  for(int level=0;level<chunkCount();++level){if(!chunkResident(level))continue;const Vec2 shift=chunkOffset(level)-chunkOffset(m_level);auto& w=friendlyWorld(level);const Point3 from{origin.x-shift.x,origin.y-shift.y,origin.z};
   for(const auto& d:w.doors()){if(!d.dentable()||d.broken||d.burntOut)continue;const Vec2 mid=d.centre();const float base=w.floorHeight(mid.x,mid.y)+d.z;Vec2 near1;float z=from.z;
-   if(d.swinging){const Vec2 h=d.hinge(),axis=d.leafAxis(d.open),v{from.x-h.x,from.y-h.y};near1=h+axis*std::clamp(v.x*axis.x+v.y*axis.y,.12f,d.width()-.12f);z=std::clamp(z,base+.2f,base+Door::SwingHeight-.2f);}
-   else{near1=d.nearestOnLine({from.x,from.y},.12f);const float foot=base+d.open*Door::LiftHeight;z=std::clamp(z,foot+.2f,foot+Door::SlabHeight-.2f);}
+   if(d.swinging){const Vec2 h=d.hinge(),axis=d.leafAxis(d.open),v{from.x-h.x,from.y-h.y};near1=h+axis*std::clamp(v.x*axis.x+v.y*axis.y,.12f,d.width()-.12f);z=std::clamp(z,base+.2f,base+d.swingHeight()-.2f);}
+   else{near1=d.nearestOnLine({from.x,from.y},.12f);const float foot=base+d.open*d.liftHeight();z=std::clamp(z,foot+.2f,foot+d.slabHeight()-.2f);}
    const Point3 at{near1.x,near1.y,z},way=at-from;const float away=dents::size(way);if(away>3.5f||away<.01f)continue;const Vec2 back=normalized(Vec2{from.x-at.x,from.y-at.y});
    if(!w.rayClear({from.x,from.y},from.z,near1+back*.2f,z,true,false))continue;dentDoor(level,at,way,3200*(1-away/3.5f),.5f);}}
 }

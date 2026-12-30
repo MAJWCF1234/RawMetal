@@ -23,7 +23,7 @@
     for (int k = 0; k < CrewThings; ++k)
       for (int how = 0; how < int(crewChoices(k).size()); ++how) {
         chooseRow(crewKindList, CrewKindList, k), chooseRow(crewHowList, CrewHowList, how);
-        const float x = 3.f + float(k) * 1.8f, y = 4.f + float(how) * 3.5f;
+        const float x = 3.f + float(k) * 1.5f, y = 4.f + float(how) * 3.5f;
         const auto before = doc.text();
         remember();
         const int made = authorCrew(x, y);
@@ -55,7 +55,7 @@
     SendMessageW(window, WM_COMMAND, MultiplayerTab, 0);
     for (HWND box : shiftControls()) {
       const int id = GetDlgCtrlID(box);
-      if (id == ShiftWordsBox || id == ShiftSayList || id == ShiftWhenList || id == ShiftItemList || id == ShiftVoiceList) continue;
+      if (id == ShiftWordsBox || id == ShiftSayList || id == ShiftWhenList || id == ShiftItemList || id == ShiftVoiceList || id > JobCountList) continue;
       require(GetDlgItem(window, id) == box, "two boxes answer to the number " + std::to_string(id));
       const auto was = doc.text();
       const int now = int(SendMessageW(box, CB_GETCURSEL, 0, 0)), last = int(SendMessageW(box, CB_GETCOUNT, 0, 0)) - 1;
@@ -68,6 +68,7 @@
     const auto quiet = doc.text();
     chooseRow(shiftSayList, ShiftSayList, 1);
     require(shiftRecords("SHIFT_SAY").size() == retro::stockSays().size() && validateDocument(), "the supervisor's stock lines did not go in, or the engine does not like them");
+    mpPart = 1; // what he says lives on the Crew part
     chooseRow(shiftSayList, ShiftSayList, 3);
     chooseRow(shiftWhenList, ShiftWhenList, 9), chooseRow(shiftVoiceList, ShiftVoiceList, 0);
     layout(); // the window is hidden, so relayout() does not bother
@@ -89,6 +90,24 @@
     require(doc.text() == quiet, "Ctrl+Z did not take the supervisor back, a step for each change");
     chooseRow(shiftSayList, ShiftSayList, 1); // and he stays, for the engine to read with the rest
     pass("the crew's boxes all write what they say, and the supervisor's lines go in, change, and come out, a Ctrl+Z each");
+    // His extra jobs.
+    const auto idle = doc.text();
+    SendMessageW(jobList, CB_SETCURSEL, 1, 0), SendMessageW(window, WM_COMMAND, MAKEWPARAM(JobList, CBN_SELCHANGE), reinterpret_cast<LPARAM>(jobList));
+    require(shiftRecords("TASK").size() == 1 && validateDocument(), "a job did not go in, or the engine does not like it");
+    SetWindowTextW(jobGoalBox, L"PUT THE LIGHTS ON"), SendMessageW(window, WM_COMMAND, MAKEWPARAM(JobGoalBox, EN_KILLFOCUS), reinterpret_cast<LPARAM>(jobGoalBox));
+    SetWindowTextW(jobWordsBox, L"SUPERVISOR: IT IS DARK | DO SOMETHING"), SendMessageW(window, WM_COMMAND, MAKEWPARAM(JobWordsBox, EN_KILLFOCUS), reinterpret_cast<LPARAM>(jobWordsBox));
+    int socketRow = -1;
+    const auto proofs = jobProofs();
+    for (size_t i = 0; i < proofs.size(); ++i)
+      if (proofs[i].text.starts_with(L"A cell is in its socket")) socketRow = int(i);
+    require(socketRow >= 0, "a socket is not offered as a way to know a job is done");
+    chooseRow(jobDoneList, JobDoneList, socketRow), chooseRow(jobPaysList, JobPaysList, 5), chooseRow(jobTimeList, JobTimeList, 0);
+    const auto job = doc.lines[shiftRecords("TASK")[0]];
+    require(decoded(namedValue(job, "goal")) == "PUT THE LIGHTS ON" && decoded(namedValue(job, "words")) == "SUPERVISOR: IT IS DARK | DO SOMETHING" && namedValue(job, "does") == proofs[size_t(socketRow)].does && namedValue(job, "pays") == "30" && namedValue(job, "seconds") == "30" && validateDocument(), "a job is not what the page said: " + job);
+    for (int i = 0; i < 6; ++i) SendMessageW(window, WM_COMMAND, Undo, 0);
+    require(doc.text() == idle, "Ctrl+Z did not take the job back, a step for each change");
+    chooseRow(jobList, JobList, 1);
+    pass("the supervisor's extra jobs go in, read back and come out, a Ctrl+Z each");
     require(doc.records("STATION", 0).size() == 14 + stockGoods().size() && validateDocument(), "the engine refused what the Crew kit wrote");
     pass("the Crew kit: all " + std::to_string(int(CrewThings)) + " things in every way they come, one click and one Ctrl+Z each, and the engine reads them, the shift and the bleeding rule");
   }
@@ -129,6 +148,8 @@
     {
       const auto keep = doc.text();
       verifyCrew(pass, require);
+      verifySignals(pass, require);
+      verifyMachines(pass, require);
       verifyDecisions(pass, require);
       verifyChases(pass, require);
       NativeDocument again;
@@ -144,6 +165,7 @@
     const auto empty = doc.text();
     press(MultiplayerTab);
     layout();
+    mpPart = 0, layout();
     require(multiplayerDock && shown(mpMapList) && shown(mpTimeList) && shown(GetDlgItem(window, MpDeathmatch)) && !shown(form),
             "the Multiplayer tab did not show the page in place of the inspector");
     require(multiplayerLine() < 0 && multiplayerChoice() == MultiplayerChoice{}, "a new map already has a MULTIPLAYER record");
@@ -360,6 +382,12 @@
   // ---- Pictures (.build/interaction, --multiplayer-test): the whole Builder at 2300 x 1000 with the
   // engine's 3D picture in its pane: the Multiplayer page, then the Spawn tool with a ghost.
   void multiplayerPictures(std::ofstream &report) {
+    auto pass = [&](const std::string &line) { report << "PASS: " << line << "\n" << std::flush; };
+    auto require = [](bool okay, const std::string &message) {
+      if (!okay)
+        throw std::runtime_error("Multiplayer regression: " + message);
+    };
+    auto shown = [](HWND h) { return h && (GetWindowLongW(h, GWL_STYLE) & WS_VISIBLE) != 0; };
     const auto folder = root / L".build" / L"interaction";
     fs::create_directories(folder);
     auto capture = [&](const std::wstring &name, const std::string &film) {
@@ -458,6 +486,26 @@
     }
     selectRecord(-1);
     press(MultiplayerTab);
+    // Every part fits its panel, at the smallest window anybody has complained from.
+    for (int part : {2, 1, 0}) {
+      press(MpPartMatch + part), layout(); // hidden, so relayout() does not bother
+      RECT all{};
+      GetClientRect(window, &all);
+      int shownHere = 0;
+      auto fits = [&](const std::vector<HWND> &list) {
+        for (HWND h : list) {
+          if (!h || !shown(h)) continue;
+          RECT r{};
+          GetWindowRect(h, &r), MapWindowPoints(nullptr, window, reinterpret_cast<POINT *>(&r), 2);
+          ++shownHere;
+          require(r.top + 26 < all.bottom - 40, "a box on the Multiplayer page is off the bottom of the window (" + std::to_string(GetDlgCtrlID(h)) + ")");
+        }
+      };
+      fits(multiplayerControls()), fits(shiftControls());
+      require(shownHere >= 8, "a part of the Multiplayer page is empty");
+      if (part) capture(part == 2 ? L"multiplayer-jobs" : L"multiplayer-crew", film);
+    }
+    pass("the Multiplayer page is three parts, Match, Crew and Jobs, and all of each can be reached");
     capture(L"multiplayer-page", film);
     report << "multiplayer-page.bmp: the Builder with the Multiplayer page open (modes, deathmatch map, players, frags, minutes, friendly fire, spawn count), the hall's spawns as figures on the plan and in the 3D pane\n";
     // The Spawn tool in hand, a ghost at the pointer turned by R, a placed spawn picked.

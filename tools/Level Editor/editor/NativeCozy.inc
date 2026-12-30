@@ -113,7 +113,7 @@
       d.choices.clear(); // a time of their own: an ordinary bar, in seconds
     }
     // Water going somewhere: how hard, and which way on the plan. A strength of their own is an ordinary bar.
-    if (key == "current" || (key == "heading" && kindName == "WATER") || key == "air" || key == "rails" || key == "throws" || key == "armor" || key == "battered" || key == "boards" || key == "attached" ||
+    if (key == "current" || (key == "heading" && kindName == "WATER") || key == "air" || key == "dry" || key == "land" || (key == "height" && kindName == "DOOR") || key == "rails" || key == "throws" || key == "armor" || key == "battered" || key == "boards" || key == "attached" ||
         key == "bars" || key == "zoom" || key == "zoomto") {
       if (key == "current")
         d.choices = {{"0", L"Still"}, {"0.6", L"Gentle"}, {"1.4", L"Strong"}, {"2.6", L"Fierce"}};
@@ -133,6 +133,12 @@
         d.choices = {{"yes", L"Black bars"}, {"no", L"The whole screen"}};
       else if (key == "zoom" || key == "zoomto")
         d.choices = {{"0.7", L"Wide"}, {"1", L"As the eye sees"}, {"1.8", L"Closer"}, {"3", L"Close up"}};
+      else if (key == "dry")
+        d.choices = {{"no", L"No"}, {"yes", L"Dry, whatever is outside"}};
+      else if (key == "land")
+        d.choices = {{"1", L"Ground under everything"}, {"0", L"None: only what I build"}};
+      else if (key == "height")
+        d.choices = {{"1.2", L"A hatch"}, {"2.35", L"A person"}, {"3.4", L"A machine"}, {"5", L"A truck"}, {"8", L"A submarine"}};
       else if (key == "air")
         d.choices = {{"yes", L"Air"}, {"none", L"Nothing to breathe"}};
       else
@@ -142,6 +148,25 @@
         return d;
       }
       d.choices.clear();
+    }
+    // Machines, and what a wall can be besides square and still.
+    {
+      using Words = std::vector<std::pair<std::string, std::wstring>>;
+      Words words;
+      if (key == "look" && kindName == "LIFT") for (const auto &[value, said] : liftLooks()) words.push_back({value, said});
+      else if (key == "look" && kindName == "CHUTE") words = {{"glass", L"Glass"}, {"steel", L"Steel"}};
+      else if (key == "side") words = {{"left", L"Off to its left"}, {"right", L"Off to its right"}};
+      else if (key == "start" && kindName == "STORAGE") words = {{"shut", L"Shut"}, {"open", L"Open"}};
+      else if (key == "glass") words = {{"c03020", L"Red"}, {"d88a20", L"Amber"}, {"3c8f4a", L"Green"}, {"2f6fb5", L"Blue"}, {"7a4fa0", L"Violet"}, {"6a5236", L"Bottle brown"}, {"202428", L"Smoked"}};
+      else if (key == "legs" || key == "ease") words = {{"yes", L"Yes"}, {"no", L"No"}};
+      else if (key == "loop") words = {{"yes", L"There and back, always"}, {"no", L"Only when told"}};
+      else if (key == "again" && kindName == "MACHINE") words = {{"yes", L"The oldest comes back"}, {"no", L"Then it is empty"}};
+      else if (key == "angle") words = {{"0", L"Square"}, {"15", L"15\u00B0"}, {"30", L"30\u00B0"}, {"45", L"45\u00B0"}, {"60", L"60\u00B0"}, {"-15", L"-15\u00B0"}, {"-30", L"-30\u00B0"}, {"-45", L"-45\u00B0"}};
+      else if (key == "repeat") words = {{"3x1", L"3 along"}, {"5x1", L"5 along"}, {"10x1", L"10 along"}, {"1x5", L"5 down the plan"}, {"1x1x4", L"4 on top of each other"}, {"4x4", L"4 by 4"}, {"5x3x2", L"5 by 3, two high"}};
+      if (!words.empty()) {
+        if (value.empty() || std::any_of(words.begin(), words.end(), [&](auto &c) { return c.first == value; })) d.choices = std::move(words), d.mode = Dial::Choice;
+        if (d.mode == Dial::Choice || key != "angle") return d; // (an angle of their own is a bar; the rest are typed)
+      }
     }
     if (key == "eyeshine") {
       d.choices = {{"off", L"No"}, {"ffb347", L"Amber"}, {"7dff8a", L"Green"}, {"ff4a3c", L"Red"}, {"8fc4ff", L"Blue"}, {"ffffff", L"White"}};

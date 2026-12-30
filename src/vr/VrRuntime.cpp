@@ -135,7 +135,7 @@ struct VrRuntime::Impl {
  }
  vr::VRActionSetHandle_t set=0;vr::VRActionHandle_t skeleton[2]{};vr::IVROverlay* overlay=nullptr;vr::VROverlayHandle_t panel=0;bool titlePanel=false;
  std::array<vr::TrackedDevicePose_t,vr::k_unMaxTrackedDeviceCount> poses{};
- std::array<VrHand,2> hands{};uint32_t width=0,height=0;float yaw=0,headStartY=0;Point3 previousHead{};bool calibrated=false,trackingInterrupted=false,menuWasOpen=false;int pointerX=-1,pointerY=-1;
+ std::array<VrHand,2> hands{};uint32_t width=0,height=0;float yaw=0,headStartY=0;Point3 previousHead{};bool calibrated=false,trackingInterrupted=false,menuWasOpen=false,typing=false;int pointerX=-1,pointerY=-1;
  vr::VROverlayHandle_t talk=0;bool talkShown=false;float holoTime=0;   // the conversation's own hologram; the panels' flicker clock
  // The gun hand's grip, held from the last frame; a draw from a holster, and whether the hand has left it since
  // (a release back at the holster puts the gun away only then).
@@ -302,7 +302,10 @@ float VrRuntime::nextRenderScale(float scale,float gpuMs,float budgetMs){
  if(gpuMs>budgetMs*.9f)scale*=.95f;else if(gpuMs<budgetMs*.7f)scale*=1.025f;
  return std::clamp(scale,.6f,1.f);}
 bool VrRuntime::update(Game&game,InputState&input,float dt){
- vr::VREvent_t event{};while(m->system->PollNextEvent(&event,sizeof(event)))if(event.eventType==vr::VREvent_Quit)return false;
+ vr::VREvent_t event{};while(m->system->PollNextEvent(&event,sizeof(event))){if(event.eventType==vr::VREvent_Quit)return false;
+  if(event.eventType==vr::VREvent_KeyboardDone&&m->typing&&m->overlay){char text[256]{};m->overlay->GetKeyboardText(text,sizeof text);m->typing=false;game.vrTyped(text);}
+  else if(event.eventType==vr::VREvent_KeyboardClosed_Global)m->typing=false;}
+ if(game.takeVrKeyboard()){m->typing=m->overlay&&m->overlay->ShowKeyboard(vr::k_EGamepadTextInputModeNormal,vr::k_EGamepadTextInputLineModeSingleLine,vr::KeyboardFlag_Modal,"Say",120,"",0)==vr::VROverlayError_None;if(!m->typing)game.vrKeyboardFailed();}
  auto result=m->compositor->WaitGetPoses(m->poses.data(),uint32_t(m->poses.size()),nullptr,0);
  if(result!=vr::VRCompositorError_None){logCompositor(result);m->poses[0].bPoseIsValid=false;suspendTracking(game,input);if(transientCompositor(result)||m->system->IsTrackedDeviceConnected(vr::k_unTrackedDeviceIndex_Hmd))return true;throw std::runtime_error("SteamVR tracking/compositor failed ("+std::to_string(result)+").");}
  if(!m->compositor->CanRenderScene()||!m->poses[0].bPoseIsValid){m->poses[0].bPoseIsValid=false;suspendTracking(game,input);return true;}

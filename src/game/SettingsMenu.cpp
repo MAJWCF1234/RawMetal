@@ -372,13 +372,13 @@ void Game::keepSettingsInView(){
 }
 void Game::updatePauseMenu(const InputState& input){
  auto pressed=[](bool now,bool previous){return now&&!previous;};
- const bool match=m_matchView.active;const int rows=PauseMenuLayout::rows(match);
+ const bool match=m_matchView.active;const int rows=pauseCount();
  m_menuSelection=std::clamp(m_menuSelection,0,rows-1);const int before=m_menuSelection;
  if(pressed(input.menuUp,m_menuPrevious.menuUp))m_menuSelection=(m_menuSelection+rows-1)%rows;
  if(pressed(input.menuDown,m_menuPrevious.menuDown))m_menuSelection=(m_menuSelection+1)%rows;
  const int sx=studyFromPointer(input.pointerX),sy=studyFromPointer(input.pointerY);
  const bool across=input.pointerX>=0&&sx>=PauseMenuLayout::X&&sx<PauseMenuLayout::X+PauseMenuLayout::Width;
- const int under=across?PauseMenuLayout::rowAt(sy,match):-1;
+ const int under=across?PauseMenuLayout::at(sy,rows):-1;
  const bool click=pressed(input.fire,m_menuPrevious.fire);
  if(under>=0&&(input.pointerX!=m_pointerX||input.pointerY!=m_pointerY||click))m_menuSelection=under;
  m_pointerX=input.pointerX;m_pointerY=input.pointerY;
@@ -386,7 +386,8 @@ void Game::updatePauseMenu(const InputState& input){
  const bool activate=pressed(input.menuAccept,m_menuPrevious.menuAccept)||(under>=0&&click);
  m_menuPrevious=input;
  if(!activate)return;
- const int row=m_menuSelection;
+ const int row=pauseRow(m_menuSelection);
+ if(row==PauseMatchSay){m_menuPage=MenuPage::Say;m_menuSelection=0;m_menuMessage.clear();return;}
  if(row==PauseResume){m_paused=false;m_suppressFire=true;m_menuArmed=-1;return;}
  if(row==PauseSettings){openSettings(m_vrInputActive?SettingsTab::Vr:SettingsTab::Audio);return;}
  if(row==(match?PauseMatchPhoto:PausePhoto)){if(openPhoto()){m_paused=false;m_menuMessage.clear();}return;}
@@ -432,7 +433,30 @@ void Game::updateChat(const InputState& input){
   else if(c>=32&&c<127&&m_chatTyped.size()<net::Match::ChatMax)m_chatTyped+=c;
  }
 }
+// SAY SOMETHING: the things people shout at each other anyway, a row each. Typing is SteamVR's keyboard, not ours.
+void Game::updateSayPage(const InputState& input){
+ auto pressed=[](bool now,bool previous){return now&&!previous;};const int rows=menuRows();
+ m_menuSelection=std::clamp(m_menuSelection,0,rows-1);const int before=m_menuSelection;
+ if(pressed(input.menuUp,m_menuPrevious.menuUp))m_menuSelection=(m_menuSelection+rows-1)%rows;
+ if(pressed(input.menuDown,m_menuPrevious.menuDown))m_menuSelection=(m_menuSelection+1)%rows;
+ const int sx=studyFromPointer(input.pointerX),sy=studyFromPointer(input.pointerY);
+ const int under=input.pointerX>=0&&sx>=PauseMenuLayout::X&&sx<PauseMenuLayout::X+PauseMenuLayout::Width?PauseMenuLayout::at(sy,rows):-1;
+ const bool click=pressed(input.fire,m_menuPrevious.fire);
+ if(under>=0&&(input.pointerX!=m_pointerX||input.pointerY!=m_pointerY||click))m_menuSelection=under;
+ m_pointerX=input.pointerX;m_pointerY=input.pointerY;if(m_menuSelection!=before)m_menuMessage.clear();
+ const bool activate=pressed(input.menuAccept,m_menuPrevious.menuAccept)||(under>=0&&click);m_menuPrevious=input;if(!activate)return;
+ if(m_menuSelection==SayBack){m_menuPage=MenuPage::Pause;m_menuSelection=PauseMatchCode;return;}
+ if(!m_settings.textChat){m_menuMessage="TEXT CHAT IS OFF IN SETTINGS";return;}
+ if(m_menuSelection==SayType){m_vrKeyboard=true;return;}
+ vrTyped(SayLines[m_menuSelection]);
+}
+void Game::vrTyped(const std::string& text){
+ if(text.empty())return;if(!sendChat(text.substr(0,net::Match::ChatMax))){m_menuMessage="NOT SO FAST";return;}
+ if(m_paused&&m_menuPage==MenuPage::Say){m_paused=false;m_menuPage=MenuPage::Pause;m_menuSelection=0;m_suppressFire=true;m_menuMessage.clear();}
+}
+void Game::vrKeyboardFailed(){m_menuMessage="STEAMVR DID NOT OPEN ITS KEYBOARD";}
 std::string Game::vrChatCaption()const{
+ if(m_photo.on&&m_photo.hand&&m_photo.saidFor>0)return m_photo.said;
  if(!m_matchView.active||m_matchView.chat.empty())return {};
  const auto& c=m_matchView.chat.back();if(c.age>6)return {};
  return c.notice?c.text:c.from+": "+c.text;

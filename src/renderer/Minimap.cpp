@@ -20,7 +20,7 @@ void MinimapCache::sample(const World& world,float z,int row,Plan& plan){
   // Head height first: a thing that stops your head is a wall, a thing that only stops your knees is a desk.
   if(!world.fits(x,y,floor+1.4f,.2f,false))continue;
   rise=std::int8_t(std::clamp(int(std::lround((floor-z)*10)),-127,127));
-  cell=world.waterSurface(x,y)>floor+.1f?Water:world.fits(x,y,floor+.3f,.6f,false)?Floor:Furniture;}
+  cell=world.waterSurface(x,y,floor+.1f)>floor+.1f?Water:world.fits(x,y,floor+.3f,.6f,false)?Floor:Furniture;}
 }
 std::uint64_t MinimapCache::stateOf(const World& world){
  std::uint64_t h=1469598103934665603ull;auto word=[&](std::uint64_t v){h=(h^v)*1099511628211ull;};auto scalar=[&](float v){word(std::bit_cast<std::uint32_t>(v));};

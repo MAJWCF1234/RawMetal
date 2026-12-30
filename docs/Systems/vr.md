@@ -58,3 +58,9 @@ SteamVR releases its imported Vulkan resources before RawMetal destroys the devi
 Preview 2 neutralizes movement, grip, firing and controller actions when tracking is lost. Recovered headset tracking resets the room-scale movement reference while retaining the original eye-height calibration, so an unobserved displacement is not applied to the player. Controller action state is ignored until that controller has a valid pose. This recovery patch has offline regression coverage; reconnect behavior still needs a headset playtest.
 
 The in-headset checklist is docs/Systems/vr-playtest.md.
+
+## Photo mode in the headset (`Photo.cpp` `holdFrame`, `SoftwareRenderer::photographEye`)
+- PAUSE, PHOTO MODE. The world stops and an amber frame, 30 cm across, stands on the hand without the gun, turned to face you. What is inside it is the picture: closer takes in more, further away less. The trigger takes it, the menu button puts it away.
+- The camera does not leave the head (`Game::cameraAway` is false): there is nothing to fly, and flying somebody's head about is how you lose a tester.
+- The picture is cut out of the right eye's own image (`cutPicture`), so it is no sharper than that eye was drawn. The frame is not drawn in the frame that is photographed. If a corner is outside the eye's view nothing is saved, and it says so.
+- Lab: `vr-photo` (rules, with made-up hands and a made-up eye) and the scene `vr-guns-photo` (what it looks like). The read-back from a real headset has not been tried.

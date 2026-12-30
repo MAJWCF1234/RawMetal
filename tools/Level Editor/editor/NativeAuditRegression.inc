@@ -25,7 +25,7 @@
       // The furthest field (counted from the map field as field 1) the loader reads, per record kind with an optional tail.
       static const std::map<std::string, int> loaderReach = {
           {"ACTOR", 8}, {"LIGHT", 26}, {"TERMINAL", 16}, {"HAZARD", 15}, {"TIMED_SEQUENCE", 20}, {"SCRIPT_TRIGGER", 6},
-          {"BREAKABLE", 14}, {"COMPACTOR", 9}, {"LIFT", 5}, {"STATION", 6}, {"DECISION", 5}, {"CHOICE", 7}, {"CHASE", 4}, {"CHASE_POINT", 5}, {"DOOR", 24}, {"FIXTURE", 15}, {"SIGN", 14}, {"AMBIENT", 12}, {"EMITTER", 19},
+          {"BREAKABLE", 14}, {"COMPACTOR", 9}, {"LIFT", 5}, {"STATION", 6}, {"SIGNAL", 5}, {"MOVER", 3}, {"CONVEYOR", 7}, {"TRACK", 8}, {"CART", 3}, {"CHUTE", 7}, {"MACHINE", 6}, {"STORAGE", 6}, {"DECISION", 5}, {"CHOICE", 7}, {"CHASE", 4}, {"CHASE_POINT", 5}, {"DOOR", 24}, {"FIXTURE", 15}, {"SIGN", 14}, {"AMBIENT", 12}, {"EMITTER", 19},
           {"CREATURE", 10}, {"STAIR", 13}, {"WATER", 8}, {"ZONE", 13}, {"DARK", 11}, {"PICKUP", 5}, {"MAP", 27},
           {"CRATE", 5}, {"CRATE_PLATE", 4}, {"CRATE_RESET", 2}, {"NAV_HINT", 5}, {"HUNG_SUIT", 5}, {"CHAIN", 10}, {"LEAD", 20}};
       for (const auto &[kindName, reach] : loaderReach) {
@@ -523,7 +523,7 @@
           {L"truncated.rmc", starter.substr(0, starter.size() / 2)},
           {L"markers-only.rmc", "--- CUSTOM_CAMPAIGN_DATA_START ---\n--- CUSTOM_CAMPAIGN_DATA_END ---\n"},
           {L"end-first.rmc", "--- CUSTOM_CAMPAIGN_DATA_END ---\nCAMPAIGN|x|0\n--- CUSTOM_CAMPAIGN_DATA_START ---\n"},
-          {L"huge.rmc", std::string(5 * 1024 * 1024, 'x')},
+          {L"huge.rmc", std::string(9 * 1024 * 1024, 'x')},
           {L"bom.rmc", "\xEF\xBB\xBF" + goodText},
           {L"crlf and spaces in the name.rmc", [&] { std::string t; for (char c : goodText) { if (c == '\n') t += '\r'; t += c; } return t; }()},
           {L"Unicode Ünïcøde 日本語.rmc", goodText},

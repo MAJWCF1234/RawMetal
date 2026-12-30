@@ -31,7 +31,7 @@
     for(const auto& a:layers)if(z>=a.elevation-.04f)id=a.id;return id;
   }
   float bottomLayerElevation() const {for(const auto& a:floorLayers())if(a.id==0)return a.elevation;return 0;}
-  static bool relativeNativeHeight(const std::string& kind){return kind=="FIXTURE"||kind=="DOOR"||kind=="TERMINAL"||kind=="PICKUP"||kind=="STATION";}
+  static bool relativeNativeHeight(const std::string& kind){return kind=="FIXTURE"||kind=="DOOR"||kind=="TERMINAL"||kind=="PICKUP"||kind=="STATION"||kind=="SIGNAL";}
   void addAuthored(const std::vector<std::string>& f){
     int schema=schemaFor(f);
     if(schema>=0&&schemas[size_t(schema)].scoped&&f.size()>1&&f[1]==std::to_string(map)&&f[0]!="MAP"&&f[0]!="LAYER"&&f[0]!="ROW"&&f[0]!="TIMED_SEQUENCE"&&f[0]!="SURFACE")doc.addOnLayer(f,layer);else doc.add(f);

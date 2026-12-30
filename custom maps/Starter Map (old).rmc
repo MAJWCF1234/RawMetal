@@ -16,7 +16,7 @@ CAMPAIGN|STARTER MAP (OLD)|45
 # MULTIPLAYER|deathmatch|coop|dmmap|maxplayers|fraglimit (0 none)|timelimit (minutes, 0 none)|friendlyfire
 # SPAWN|map|x|y|z|yaw (degrees, 0 east, 90 south)|team (0 any). All named fields (docs/Systems/multiplayer.md).
 MULTIPLAYER|deathmatch=1|coop=1|dmmap=28|maxplayers=8|fraglimit=20|timelimit=10|friendlyfire=0|downed=bleed|bleed=60|bots=3|botskill=1
-SHIFT|start=claim_start|seconds=240|quota=100|counts=claim_ore|warnings=3|lost=claim_lost|chase=90|called=ORE
+SHIFT|start=claim_start|seconds=240|quota=100|counts=claim_ore|warnings=3|lost=claim_lost|chase=90|called=ORE|jobs=2
 SHIFT_SAY|when=start|words=SUPERVISOR: GOOD MORNING, VALUED TEAM MEMBERS. THE CLOCK IS RUNNING. SO SHOULD YOU BE.|voice=shift_start_1
 SHIFT_SAY|when=start|words=SUPERVISOR: A NEW SHIFT! I HAVE FORGIVEN YOU FOR THE LAST ONE. I HAVE NOT FORGOTTEN IT.|voice=shift_start_2
 SHIFT_SAY|when=start|words=SUPERVISOR: YOU CAME BACK. NOBODY COMES BACK. I HAVE PUT THE KETTLE ON.|voice=shift_start_3
@@ -42,6 +42,14 @@ SHIFT_SAY|when=bought|words=SUPERVISOR: BANDAGES. YOU KNOW SOMETHING I DO NOT.|v
 SHIFT_SAY|when=bought|words=SUPERVISOR: A VOLT MINE! PLEASE STAND WELL BACK. FURTHER THAN THAT.|voice=shift_bought_mine|sells=volt_mine
 SHIFT_SAY|when=short|words=SUPERVISOR: THAT COSTS MORE THAN YOU HAVE. DIG FASTER.|voice=shift_short_1
 SHIFT_SAY|when=closed|words=SUPERVISOR: THE STORE IS CLOSED. YOU ARE AT WORK. SO AM I.|voice=shift_closed_1
+SHIFT_SAY|when=done|words=SUPERVISOR: THANK YOU. I HAVE PUT A GOLD STAR NEXT TO YOUR NAME. IT IS THE ONLY ONE.|voice=shift_done_1
+SHIFT_SAY|when=done|words=SUPERVISOR: YOU DID IT. I WATCHED THE WHOLE TIME. IN SUPPORT.|voice=shift_done_2
+SHIFT_SAY|when=late|words=SUPERVISOR: NEVER MIND. I WILL DO IT MYSELF. I WILL THINK ABOUT YOU WHILE I DO IT.|voice=shift_late_1
+SHIFT_SAY|when=late|words=SUPERVISOR: YOU WERE BUSY. I UNDERSTAND. THE LAST CREW WAS ALSO BUSY.|voice=shift_late_2
+TASK|goal=LIGHT THE GALLERY|words=SUPERVISOR: THE GALLERY IS DARK. PLEASE PUT A CELL IN THE GENERATOR. I DO NOT LIKE IT EITHER.|voice=shift_job_power|does=claim_power|pays=15|seconds=60
+TASK|goal=THREE CRATES ON THE PAD|words=SUPERVISOR: THREE CRATES ON THE PAD, PLEASE. IT IS FOR MORALE. MINE.|voice=shift_job_pad|does=claim_pad|pays=20|seconds=70
+TASK|goal=READ HIM THE GAUGE|words=SUPERVISOR: SOMEBODY READ ME THE GAUGE BY THE SICK BAY. I KNOW WHAT IT SAYS. I WANT TO HEAR IT FROM YOU.|voice=shift_job_gauge|does=claim_gauge|pays=10|seconds=40|again=1
+TASK|goal=FIFTY ORE, QUICKLY|words=SUPERVISOR: FIFTY ORE, QUICKLY. I HAVE A BET ON WITH HEAD OFFICE. THEY BET ON ME.|voice=shift_job_rush|does=claim_ore|count=50|pays=20|seconds=60
 SPAWN|map=28|x=5.5|y=12.5|z=0.5|yaw=0|team=0
 SPAWN|map=28|x=7.4|y=7.9|z=0.5|yaw=45|team=0
 SPAWN|map=28|x=12|y=6|z=0.5|yaw=90|team=0
@@ -16282,16 +16290,20 @@ FIXTURE|74|375|21|3.6|0|0.9342|0.8613|1.4247|1.1|1
 LIGHT|74|15.4|4|1.4|2|0|1.5|6.5|6500|0||||||||||||0.45|0.75|1
 LIGHT|74|18.6|3.9|1.4|2|0|1.5|6.5|6500|0||||||||||||0.45|0.75|1
 LIGHT|74|21|5|1.4|2|0|1.5|6.5|6500|0||||||||||||0.45|0.75|1
-CLUTTER|74|7|14.3|4.4|0|0|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
-CLUTTER|74|7|15.6|4.9|0|0.9|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
-CLUTTER|74|7|16.7|4.3|0|1.8|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
-CLUTTER|74|7|17.7|5.3|0|2.7|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
-CLUTTER|74|7|18.9|4.7|0|3.6|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
-CLUTTER|74|7|19.8|5.6|0|4.5|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
-CLUTTER|74|7|20.6|6.3|0|5.4|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
-CLUTTER|74|7|16.3|6|0|6.3|376|0.344|0.37|0.44|0|0||worth=10|group=ore|mass=9|breakable=0
+CLUTTER|74|7|14.3|4.4|0|0|376|0.347|0.372|0.440|0|0||worth=10|group=ore|mass=9|breakable=0
+CLUTTER|74|7|16.3|6|0|0.9|376|0.347|0.372|0.440|0|0||worth=10|group=ore|mass=9|breakable=0
+CLUTTER|74|7|18.9|4.9|0|1.8|376|0.347|0.372|0.440|0|0||worth=10|group=ore|mass=9|breakable=0
+CLUTTER|74|7|20.6|6.3|0|2.7|376|0.347|0.372|0.440|0|0||worth=10|group=ore|mass=9|breakable=0
+CLUTTER|74|7|13.9|3.15|0.75|0|376|0.392|0.420|0.497|0|0||worth=15|dig=12|group=ore|mass=9|breakable=0
+CLUTTER|74|7|15.25|3.6|1.25|1.1|376|0.392|0.420|0.497|0|0||worth=15|dig=12|group=ore|mass=9|breakable=0
+CLUTTER|74|7|16.7|3.45|0.95|2.2|376|0.392|0.420|0.497|0|0||worth=15|dig=12|group=ore|mass=9|breakable=0
+CLUTTER|74|7|18.3|3.87|0.45|3.3|376|0.392|0.420|0.497|0|0||worth=15|dig=12|group=ore|mass=9|breakable=0
+CLUTTER|74|7|20.1|3.97|1.1|4.4|376|0.392|0.420|0.497|0|0||worth=15|dig=12|group=ore|mass=9|breakable=0
+CLUTTER|74|7|21|4.5|0.55|5.5|376|0.392|0.420|0.497|0|0||worth=15|dig=12|group=ore|mass=9|breakable=0
+CLUTTER|74|7|12.9|5.9|0|0|256|0.1|0.66|1.16|0|0||digs=4|mass=3|breakable=0
+CLUTTER|74|7|13.3|6.5|0|0.7|256|0.1|0.66|1.16|0|0||digs=4|mass=3|breakable=0
 FIXTURE|74|254|13.4|4|0|1.588|1.164|0.302|0.3|1
-ZONE|74|12.6|1|23|7.4|THE FACE / ten a lump. pick it up, or th|||THE FACE
+ZONE|74|12.6|1|23|7.4|THE FACE / the rest is still in the rock|||THE FACE
 FIXTURE|74|260|6.2|10.4|0|1.799|8.276|0.133|1.5708|0
 FIXTURE|74|260|14.4|10.4|0|1.799|8.276|0.133|1.5708|0
 STATION|74|dropoff|11|10.4|0.1|0|sets=claim_ore|takes=ore|radius=1.3
@@ -16374,6 +16386,7 @@ STATION|74|teammate|8.4|19.6|0|3.1416|display=PAT|begins=hurt|again=25|character
 STATION|74|teammate|10.8|21.4|0|-1.5708|display=SAM|begins=down|again=40
 LIGHT|74|3|20.4|3.4|0|0|1.3|5.5|5200|0||||||||||||1|1|1
 LIGHT|74|8.8|20.6|3.8|0|0|1.2|6|4200|0||||||||||||1|1|1
+TERMINAL|74|4.6|17.3|0|1|PRESSURE|NOTHING HAS EVER BEEN CONNECTED TO THIS.|IT READS FORTY.|claim_gauge|0||3.1416
 TERMINAL|74|7.4|18.2|0|1|THE SICK BAY|PAT IS BLEEDING: A MEDKIT, FROM THE FLOOR BY THE BED.|SAM IS PAST THAT: E TAKES HOLD, DRAG THEM TO THE BED.||0||0
 ZONE|74|1|17.9|13.4|23|THE SICK BAY / patch one up, drag the ot|||THE SICK BAY
 STRUCT|74|4|1.6|7|4|0|0.05|0|200|1

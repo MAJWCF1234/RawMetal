@@ -10,7 +10,7 @@
     bool filling = false;
   } lab;
   static constexpr int LabBall = 360;
-  enum { LabList = 1, LabName, LabBase, LabColour, LabNew, LabCopy, LabDelete, LabUse, LabPaint, LabColour2, LabWorld, LabSeamless, LabStretch,
+  enum { LabList = 1, LabName, LabBase, LabColour, LabNew, LabCopy, LabDelete, LabUse, LabPaint, LabColour2, LabWorld, LabSeamless, LabStretch, LabArt,
          LabKnob = 20 };
   static constexpr int LabDials = 12;
   struct LabDial { const wchar_t *name; float low, high, usual; };
@@ -109,11 +109,12 @@
       for (auto [id, i] : {std::pair{int(LabWorld), 23}, {int(LabSeamless), 24}, {int(LabStretch), 25}})
         SendMessageW(::GetDlgItem(lab.window, id), BM_SETCHECK, at26(size_t(i), 0) > 0 ? BST_CHECKED : BST_UNCHECKED, 0);
     }
-    for (int id : {int(LabName), int(LabBase), int(LabColour), int(LabColour2), int(LabWorld), int(LabSeamless), int(LabStretch), int(LabCopy),
+    for (int id : {int(LabName), int(LabBase), int(LabColour), int(LabColour2), int(LabWorld), int(LabSeamless), int(LabStretch), int(LabArt), int(LabCopy),
                    int(LabDelete), int(LabUse), int(LabPaint)})
       EnableWindow(::GetDlgItem(lab.window, id), at >= 0);
     for (int i = 0; i < LabDials; ++i)
       EnableWindow(::GetDlgItem(lab.window, LabKnob + i), at >= 0);
+    SetWindowTextW(::GetDlgItem(lab.window, LabArt), at >= 0 && !namedValue(doc.lines[size_t(at)], "art").empty() ? L"Take my picture off" : L"My own picture...");
     lab.filling = false;
     labList();
     labPreview();
@@ -172,6 +173,7 @@
     if (copy && labLine(lab.slot) >= 0) {
       f = NativeDocument::fields(doc.lines[size_t(labLine(lab.slot))]);
       f[2] = std::to_string(slot), f[3] += " copy";
+      if (const auto own = namedValue(doc.lines[size_t(labLine(lab.slot))], "art"); !own.empty()) f.push_back("art=" + own);
     } else
       f = {"MATERIAL", std::to_string(map), std::to_string(slot), "Material " + std::to_string(slot - 199), "15", "200", "90", "60", "0.4", "1", "1", "0", "0", "0", "1", "1"};
     remember();
@@ -200,6 +202,44 @@
     publish();
     syncMadeMaterials();
     labLoad(-1);
+  }
+  // Somebody's own picture instead of the base's colours; the base still says how it shines. It is kept in the map the way a
+  // sign's picture is (SIGN_ART), so whoever plays the map, or joins it, has it too.
+  bool labArt(const fs::path &file) {
+    const int at = labLine(lab.slot);
+    SignDesign d;
+    std::wstring why;
+    if (at < 0) return false;
+    if (!readSignPicture(file, d.art, why)) return message(why), false;
+    std::string stem = utf8(file.stem().wstring());
+    std::erase_if(stem, [](unsigned char c) { return c < 33 || c > 126 || c == '|' || c == '%' || c == '='; });
+    d.artName = stem.empty() ? "picture" : stem.substr(0, 40);
+    remember();
+    ensureSignArt(d);
+    setNamedValue(size_t(labLine(lab.slot)), "art", encoded(d.artName));
+    // In its own colours. Whoever wants it orange can still have it orange.
+    if (auto f = NativeDocument::fields(doc.lines[size_t(labLine(lab.slot))]); f.size() > 8) {
+      const auto named = NativeDocument::named(doc.lines[size_t(labLine(lab.slot))]);
+      f[8] = "0";
+      doc.replaceNamed(size_t(labLine(lab.slot)), f, named);
+    }
+    publish();
+    labLoad(lab.slot);
+    message(L"Your picture is on it, and in the map. Pattern size is how many metres wide one of it is. Ctrl+Z takes it back.");
+    return true;
+  }
+  void labPicture() {
+    const int at = labLine(lab.slot);
+    if (at < 0) return;
+    if (!namedValue(doc.lines[size_t(at)], "art").empty()) {
+      remember();
+      setNamedValue(size_t(at), "art", "");
+      pruneSignArt();
+      publish();
+      labLoad(lab.slot);
+      return;
+    }
+    if (const auto file = signFileDialog(false); !file.empty()) labArt(file);
   }
   void labUse() {
     auto f = record >= 0 && record < int(doc.lines.size()) ? NativeDocument::fields(doc.lines[size_t(record)]) : std::vector<std::string>{};
@@ -237,6 +277,17 @@
         in.read(reinterpret_cast<char *>(rgb.data()), std::streamsize(rgb.size()));
       }
     }
+    if (const int at = labLine(lab.slot); at >= 0)
+      if (const auto own = namedValue(doc.lines[size_t(at)], "art"); !own.empty())
+        if (const auto art = signArtFromDoc(decoded(own))) {
+          // (Twice over each way: the ball is painted from the middle of a swatch.)
+          w = art->width * 2, h = art->height * 2, rgb.assign(size_t(w) * h * 3, 0);
+          for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+              const auto p = art->pixels[size_t(((y + art->height / 2) % art->height) * art->width + (x + art->width / 2) % art->width)];
+              for (int c = 0; c < 3; ++c) rgb[size_t(y * w + x) * 3 + c] = (unsigned char)((p >> (16 - c * 8)) & 255);
+            }
+        }
     if (rgb.empty())
       w = h = 8, rgb.assign(8 * 8 * 3, 128);
     const retro::MadeMaterial made = labMaterial();
@@ -390,6 +441,8 @@
         e->labNew(true);
       else if (id == LabDelete)
         e->labDelete();
+      else if (id == LabArt)
+        e->labPicture();
       else if (id == LabUse)
         e->labUse();
       else if (id == LabPaint)
@@ -459,12 +512,13 @@
       child(LabDelete, L"BUTTON", L"Delete", WS_TABSTOP, 908, 380, 66, 30);
       child(LabUse, L"BUTTON", L"Use on picked", WS_TABSTOP, 14, 388, 176, 34);
       child(LabPaint, L"BUTTON", L"Build with it", WS_TABSTOP, 198, 388, 176, 34);
+      child(LabArt, L"BUTTON", L"My own picture...", WS_TABSTOP, 770, 418, 204, 30);
       child(LabWorld, L"BUTTON", L"World aligned", BS_AUTOCHECKBOX | WS_TABSTOP, 392, 564, 130, 26);
       child(LabSeamless, L"BUTTON", L"Repair seams", BS_AUTOCHECKBOX | WS_TABSTOP, 530, 564, 120, 26);
       child(LabStretch, L"BUTTON", L"No stretching", BS_AUTOCHECKBOX | WS_TABSTOP, 656, 564, 110, 26);
       child(0, L"STATIC", L"World aligned and No stretching show on the map, not on the ball.", 0, 14, 616, 740, 20);
     }
-    ShowWindow(lab.window, dock.persist ? SW_SHOW : SW_SHOWNOACTIVATE);
+    if (!backgroundTest) ShowWindow(lab.window, dock.persist ? SW_SHOW : SW_SHOWNOACTIVATE);
     skin::dressWindow(lab.window);
     skin::kit(lab.window);
     const auto mine = doc.records("MATERIAL", map);

@@ -46,6 +46,29 @@ and is the one who hurts them (`Game::updateAir`).
 
 **Underwater** (`post.frag`): fog by the metre up to the surface, in the water's own colour; the surface from below is a window straight up and a mirror past 49 degrees. The picture sways a little (`composite.frag`, and for screenshots `SoftwareRenderer::render`).
 
+## Dry rooms
+
+A `ZONE` with `dry=yes` is a room with air in it inside a `WATER`: it needs its bottom (the floor) and its top. `flood=STATE`
+lets the sea in while that state is set and pumps it out when it is not, over `floodtime=` seconds; `full=STATE` holds how
+full it is, 0 to 100, for doors and events. Everything asks `World::waterSurface(x,y,z)` with a height, never without one.
+
+- **Under an open floor** the air holds the water 15 cm below it: a hole is a moon pool. Under a dry room, a flooded one fills
+  to that room's floor and stops, so a shaft can lift a player to the next storey.
+- **Windows** are ordinary glass. `post.frag` marches each ray minus the dry rooms and fogs only the wet part of it.
+- **An airlock** is one room with `flood=` and `full=` on two states, and two `DOOR ... follow` on the second, at 0 and at 100.
+- **A window that matters** is a `BREAKABLE` whose brokenState is the room's `flood=`.
+- 24 dry rooms are drawn at once. One room over a map's edge is two zones on the same state.
+- **The sea's light** comes in through whatever looks out on it (`renderer/SeaWindows.h`, `scene.frag` `seaLight`): every pane with
+  water behind it throws a moving patch down across the floor, a fainter one up onto the ceiling and a wash of the water's own colour;
+  a moon pool, or the water in a room that is filling, does the ceiling. Panes in one frame are one window, 24 windows are lit at
+  once, nearest first, and they are found again only when a pane breaks or a room fills. Deeper water lets less through, and it is the
+  day's light if there is a day. `ripples=` on the `ZONE` is how much of it there is (1; 0 none, up to 3). It falls on the static world,
+  not on props or people, and furniture does not stop it.
+- Water does not run through open doors: shut them on the same state.
+- `Game::updateDry` runs the levels; a guest runs its own from the same states.
+
+The demo is `custom maps/Fathom House.rmc` (`tools/campaign/make_fathom_house.py`); lab tubes `fathom-house`, `fathom-look`.
+
 ## Waves
 `game/WaterField.h`: a patch of heights 16 m across in 5 cm cells, 60 steps a second. One patch, kept near the player. It is asleep unless something is in the water.
 

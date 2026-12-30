@@ -1,6 +1,8 @@
  // A LIFT's moving parts (Elevator.cpp builds the shaft): the car in its look, its doors, the landing gates and the rope.
  // Included in the middle of the scene pass, because that is where box, quad and facility live.
+#include "SceneLiftLooks.inc"
  auto drawElevator=[&](const Elevator& e){
+  if(e.fine()){drawFineLift(e);return;}
   static const Texture panelGlow=[](){Texture t{1,1,{0xfff2ead2u}};t.emission={0xffe8dcb4u};return t;}();
   static const Texture deadGlow=[](){Texture t{1,1,{0xff4a4844u}};return t;}();
   static const Texture callLamp=[](){Texture t{1,1,{0xffffb040u}};t.emission={0xffd08020u};return t;}();

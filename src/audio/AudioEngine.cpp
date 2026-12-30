@@ -359,7 +359,7 @@ void AudioEngine::update(const Game& game,bool focused){
  if(game.elapsed()<m_lastTime||newSession){m_voices.clear();m_reverb.clear();m_lastChunk=-1;play({Sound::Music,{},1,1,false},-1,true);m_mainBlend=1;m_reactorBlend=m_motorBlend=0;m_areaBlend.fill(0);m_alertIn=0;m_stingFrames=0;}m_lastRevision=game.sessionRevision();
  if(m_lastChunk>=0&&m_lastChunk!=game.level()){auto shift=game.chunkOffset(m_lastChunk)-game.chunkOffset(game.level());for(auto&voice:m_voices)if(voice.spatial)voice.position+=shift;}m_lastChunk=game.level();
  m_lastTime=game.elapsed();m_targetMaster=focused&&!game.audioMuted()?game.settings().master:0.f;
- m_submergedTarget=game.world().waterSurface(game.player().pos.x,game.player().pos.y)>game.player().z+game.player().eye+.03f?1.f:0.f;
+ m_submergedTarget=game.world().waterSurface(game.player().pos.x,game.player().pos.y,game.player().z+game.player().eye)>game.player().z+game.player().eye+.03f?1.f:0.f;
  // The score sits under the world: steps, shots, cries and the room's own sounds are what the
  // player listens by (v1.4.6: .28 to .18, the one-shots' median now over twice the score's level).
  m_musicGain=game.musicEnabled()?(game.dead()||game.won()?.11f:.18f)*game.settings().music/.75f:0;
@@ -454,6 +454,9 @@ void AudioEngine::update(const Game& game,bool focused){
    bool pond=(basin.x2-basin.x1)*(basin.y2-basin.y1)>=12.f;
    if(wild&&!pond&&slot%6)continue;
    loop(ambientEmitter(AmbientKind::Water,level,slot),wild&&pond?Sound::ZoneFrogs:Sound::WaterReturn,Vec2{(basin.x1+basin.x2)*.5f,(basin.y1+basin.y2)*.5f}+shift,wild?(pond?.5f:.22f):.18f,basin.surface);}
+  // A room going under.
+  for(size_t i=0;i<world.dryRooms().size();++i){const auto& r=world.dryRooms()[i];const auto id=ambientEmitter(AmbientKind::Water,level,4000+i);
+   if(r.moving)loop(id,Sound::WaterReturn,Vec2{(r.x1+r.x2)*.5f,(r.y1+r.y2)*.5f}+shift,.75f,r.level());else std::erase_if(m_voices,[&](auto&v){return v.emitter==id;});}
   // And hazards are heard before they are seen: camp fires crackle, anomalies hum.
   if(wild){size_t fires=0,anomalies=0;
    for(const auto& hazard:world.hazards()){Vec2 centre=Vec2{(hazard.x1+hazard.x2)*.5f,(hazard.y1+hazard.y2)*.5f}+shift;

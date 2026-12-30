@@ -59,7 +59,7 @@ bool shift(){
     if(g.holdingClutter()){press();return in;}const Vec2 at{r.position.x,r.position.y};if(steer(h,at,1.0f,in)||g.nearbyCrew()==r.slot)in.forward=false,press();return in;}}
   if(g.holdingClutter()){if(steer(h,cart,1.45f,in)){press();if(in.use){++h.trips;h.wants=-1;}}return in;}
   if(h.wants>=0&&(h.wants>=int(props.size())||props[size_t(h.wants)].broken||props[size_t(h.wants)].pinned))h.wants=-1;
-  if(h.wants<0){float best=1e9f;for(int i=0;i<int(props.size());++i){const auto& c=props[size_t(i)];if(c.broken||!c.traits||c.traits->worth<=0||c.pos.y>9||std::count(h.bad.begin(),h.bad.end(),i)>1)continue;
+  if(h.wants<0){float best=1e9f;for(int i=0;i<int(props.size());++i){const auto& c=props[size_t(i)];if(c.broken||c.inRock()||!c.traits||c.traits->worth<=0||c.pos.y>9||std::count(h.bad.begin(),h.bad.end(),i)>1)continue;
     bool taken=false;for(const auto& other:all)taken|=&other!=&h&&other.g&&other.wants==i;if(taken)continue;if(const float d=length(c.pos-h.at());d<best)best=d,h.wants=i;}h.stuck=0;}
   if(h.wants<0){steer(h,{8.5f,9.f},.6f,in);return in;}
   if(steer(h,props[size_t(h.wants)].pos,.95f,in)){const int near_=LabAccess::inReach(g);if(near_>=0&&may&&!h.pressed){press();}else if(may)press();if(h.stuck>2)h.bad.push_back(h.wants),h.wants=-1;}
@@ -91,7 +91,7 @@ bool shift(){
  o<<"  the host's frame: "<<n1(totalMs/std::max(1,ticks-60),2)<<" ms on average, "<<n1(worstMs)<<" at worst\n";
  // ---- and somebody pulls the plug with their hands full ----------------------------------------------------------------------
  LabAccess::setState(host,S("claim_start"),1);tick(40);check(on(host,"shift_on")==1&&on(host,"claim_ore")==0,"a second shift, with the ore back at the face");
- for(auto& h:all){int home=0;for(const auto& c:LabAccess::clutter(*h.g))home+=c.traits&&c.traits->worth>0&&!c.broken&&c.pos.x>1&&c.pos.x<23&&c.pos.y>1&&c.pos.y<23;check(home==12,h.name+" sees "+std::to_string(home)+" of the 12 lumps back in the mine");}
+ for(auto& h:all){int home=0;for(const auto& c:LabAccess::clutter(*h.g))home+=c.traits&&c.traits->worth>0&&!c.broken&&c.pos.x>1&&c.pos.x<23&&c.pos.y>1&&c.pos.y<23;check(home==14,h.name+" sees "+std::to_string(home)+" of the 14 lumps back in the mine");}
  int full=-1;for(auto& h:all)h.wants=-1;for(int i=0;i<int(30/dt)&&full<0;++i){std::vector<InputState> keys;for(auto& h:all)keys.push_back(&h==&all[3]?think(h):InputState{});for(size_t k=0;k<all.size();++k)all[k].g->update(keys[k],dt);if(all[3].g->holdingClutter()&&i%7==6)full=LabAccess::held(*all[3].g);}
  if(full<0){const auto& h=all[3];o<<"  Ros is at "<<n1(h.at().x)<<','<<n1(h.at().y)<<" wanting "<<h.wants<<" dead "<<h.g->dead()<<" bad "<<h.bad.size()<<';';for(const auto& c:LabAccess::clutter(*h.g))if(c.traits&&c.traits->worth>0)o<<' '<<n1(c.pos.x)<<','<<n1(c.pos.y)<<(c.broken?"x":"")<<(c.pinned?"p":"");o<<'\n';}
  if(check(full>=0,"Ros picks a lump up")){tick(20);all[3].g->setNetSession(nullptr);all[3].line->leave();all[3].g.reset();all[3].line.reset();tick(240);

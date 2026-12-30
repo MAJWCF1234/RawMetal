@@ -702,6 +702,12 @@ is one Ctrl+Z and writes one `MULTIPLAYER` record under `CAMPAIGN` (and `FORMAT|
 The page counts the spawns and warns when deathmatch is on and its map has fewer than 4: the
 game then finds spots on open floor itself. **Place spawns** takes up the Spawn tool.
 
+The page is in three parts, one button each. **Match** is all of the above. **Crew** is what happens to people who get
+hurt, how long a shift is, and what the supervisor says when. **Jobs** is what he asks for on top of the quota: how many in
+a shift, then for each job the line on the screen, the words he asks with, how you can tell it is done (a socket with a cell
+in it, a board somebody used, a switch a trigger set, so much ore in the cart), what he pays and how long he waits. The list
+of ways it can be done is made from what is on your map. Emptying the short line takes the job out. Each writes a `TASK`.
+
 **Spawn** (People page) places `SPAWN` records, where a match player starts. A ghost figure with
 an arrow the way it faces follows the pointer on the plan and in 3D (it is the record the click
 writes, NativeGhost.inc); **R** turns it an eighth (Shift+R back), a click sets it down on the

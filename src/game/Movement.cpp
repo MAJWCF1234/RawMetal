@@ -19,6 +19,16 @@ Sound Game::stepSoundAt(const World& world,Vec2 position){
 float Game::stepNoise(Sound step){return step==Sound::Metal1?1.6f:step==Sound::StepGravel1?1.35f:step==Sound::StepDirt1?.85f:step==Sound::StepGrass1?.7f:1.f;}
 float Game::stepHeard(Sound step,bool crouched,bool sprint){return crouched?std::min(1.1f,.95f*stepNoise(step)):(sprint?7.5f:3.12f)*stepNoise(step);}
 float Game::playerNoise()const{return m_stepNoiseAge<.7f?m_stepNoise/12.f:m_stepNoiseAge<1.f?m_stepNoise/12.f*(1.f-(m_stepNoiseAge-.7f)/.3f):0.f;}
+// Where a new game puts her feet. On the land this was the highest solid thing over the spot, so nobody could start in a
+// cellar, a cave or under a roof, whatever their file said. The file is obeyed if there is a floor at or under the height it
+// asks for and room to stand on it. A height that is inside a hill is an old map that never had to get it right: on top, as ever.
+float Game::startHeight()const{
+ const float asked=m_world.definition().spawnHeight;if(!m_world.hasTerrain())return asked;
+ const Vec2 at=m_player.pos;const float top=groundHeight(at,float(World::TerrainMaxZ+1));
+ if(!(asked>World::TerrainMinZ)||m_world.terrainDensity(at.x,at.y,asked+.35f)>0)return top;
+ const float under=groundHeight(at,asked+.35f);
+ return under<top-.05f&&asked-under<4.f&&hullFits(at,under,Player::StandingHeight)?under:top;
+}
 float Game::groundHeight(Vec2 p)const{
  return groundHeight(p,m_player.z+(m_player.grounded?.215f:0.f));
 }
@@ -190,12 +200,13 @@ void Game::updateMovement(const InputState& given,float dt){
    if(add>0)m_velocity+=direction*std::min(add,acceleration*wishSpeed*step);
   }
   // A current has her by the legs before it has all of her.
-  Vec2 carried{};if(const Vec2 flow=currentAt(m_player.pos,m_player.z);lengthSq(flow)>0){Vec2 c=m_player.pos;const World& w=worldAt(c);carried=flow*(.7f*std::clamp((w.waterSurface(c.x,c.y)-m_player.z-.12f)/1.f,0.f,1.f));}
+  Vec2 carried{};if(const Vec2 flow=currentAt(m_player.pos,m_player.z);lengthSq(flow)>0){Vec2 c=m_player.pos;const World& w=worldAt(c);carried=flow*(.7f*std::clamp((w.waterSurface(c.x,c.y,m_player.z)-m_player.z-.12f)/1.f,0.f,1.f));}
   // A handrail is for a hand. Her boots go off whichever side of it she was heading for, or is nearest to.
   if(m_player.grounded){Vec2 at=m_player.pos,across{};float side=0;const World& w=worldAt(at);
    if(w.railPerch(at.x,at.y,.20f,m_player.z,across,side)){const float going=dot(m_velocity,across);float way=std::fabs(going)>.3f?std::copysign(1.f,going):side<0?-1.f:1.f;
     if(!hullFits(m_player.pos+across*(way*.32f),m_player.z,m_player.hullHeight()))way=-way;
     carried+=across*(way*1.7f);}}
+  if(m_player.grounded){Vec2 at=m_player.pos;const World& w=worldAt(at);if(!w.conveyors().empty())carried+=w.beltAt(at.x,at.y,m_player.z);}
   tryMove((m_velocity+carried)*step);
   float ground=groundHeight(m_player.pos);
   if(m_player.grounded&&m_player.z>ground+.03f){
@@ -316,7 +327,7 @@ bool Game::doorLocked(const Door& door)const{
  if(door.reachThrough())return false;   // the bolt was only ever on the other side of the glass
  return (door.requireEnemiesClear&&enemiesRemaining()>0)||
         (door.requireControl&&!m_world.controlReleased())||
-        (door.requireState&&state(door.requireState)!=door.requireValue);
+        (door.measured?door.open<.6f:door.requireState&&state(door.requireState)!=door.requireValue);
 }
 const char* Game::interactionHint()const{
  if(crewWatching())return nullptr;   // flat on your back. The gantry can wait
@@ -334,8 +345,10 @@ const char* Game::interactionHint()const{
  if(crewDragging()>=0)return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
  if(const int who=nearbyCrew();who>=0&&!holdingClutter())return crewState(who)==CrewState::Down?(m_vrInputActive?"GRIP / DRAG THEM":"E / DRAG THEM TO A MED BAY"):m_medkits>0?(m_vrInputActive?"GRIP / USE THE MEDKIT":"E / USE THE MEDKIT ON THEM"):dressing()?(m_vrInputActive?"GRIP / PATCH THEM UP":"E / PATCH THEM UP"):"BLEEDING / YOU HAVE NO MEDKIT";
  if(const char* sale=storeHint())return sale;
+ if(!holdingClutter())if(const char* knob=signalHint())return knob;
+ if(const char* box=machineryHint())return box;
  if(holdingClutter()&&m_heldClutter>=0&&sprays(m_clutter[size_t(m_heldClutter)])){static thread_local std::string left;const int most=std::max(1,int(std::lround(m_clutter[size_t(m_heldClutter)].liquid.level*100)));left=std::string(m_vrInputActive?"RELEASE GRIP / DROP     TRIGGER / SPRAY   ":"E / DROP     HOLD FIRE / SPRAY   ")+std::to_string(most)+"%";return left.c_str();}
- if(holdingClutter())return m_vrInputActive?"RELEASE GRIP / DROP":"E / DROP     FIRE / PUNT";
+ if(holdingClutter())return m_vrInputActive?"RELEASE GRIP / DROP":holdingPick()?"E / DROP     FIRE / SWING":"E / DROP     FIRE / PUNT";
  if(holdingSkinbotBlade())return m_vrInputActive?"RELEASE GRIP / LET GO":"E / LET GO";
  if(!m_vrInputActive&&nearbyTakedown()>=0)return "Q / REAR KNOCKOUT    E / GRAB    FISTS / KILL";
  if(nearReactorDisk())return m_vrInputActive?"GRIP / TAKE AUTH FLOPPY":"E / TAKE AUTH FLOPPY";
@@ -433,7 +446,7 @@ void Game::updateInteraction(const InputState& input,float dt){
  if(usePressed&&hiddenLocker()>=0){leaveLocker();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&heldNpc()>=0){releaseNpc(false);m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&holdingSkinbotBlade()){interactSkinbotBlade();m_previousUse=true;m_world.updateDoors(dt);return;}
- if(usePressed&&!holdingClutter()&&(crewInteract()||storeInteract())){m_previousUse=true;m_world.updateDoors(dt);return;}
+ if(usePressed&&!holdingClutter()&&(crewInteract()||storeInteract()||signalInteract()||machineryInteract())){m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&handlingBody()){if(draggingBody()){if(!stowBody())dropBody();}releaseBodyGrab();m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&nearbyTakedown()>=0){restrainNpc(size_t(nearbyTakedown()),true);m_previousUse=true;m_world.updateDoors(dt);return;}
  if(usePressed&&!input.vrTracked&&!nearReactorDisk()&&clutterComesFirst()&&interactClutter()){m_previousUse=true;m_world.updateDoors(dt);return;}

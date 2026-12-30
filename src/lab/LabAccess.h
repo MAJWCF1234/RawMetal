@@ -45,6 +45,8 @@ struct LabAccess {
  static void customMaps(Game& g,std::wstring folder,std::shared_ptr<const CustomCampaign> c){g.m_customMapDirectory=std::move(folder);g.m_customCampaigns.push_back(std::move(c));}
  static int seat(const Game& g){return g.m_netSlot;}
  static std::vector<net::RemotePlayer>& crewDrawn(Game& g){return g.m_crewDrawn;}
+ static float swingCost(Game& g){return g.swingCost();}
+ static bool openPhoto(Game& g){return g.openPhoto();}
  static int inReach(const Game& g){return g.nearbyClutter();}
  static void hurtSeat(Game& host,int seat,float amount){host.m_match->damage(seat,-1,amount,0);}
  static void placeSeat(Game& host,int seat,int level,Point3 world){host.m_match->placePlayer(seat,level,world);}

@@ -1,7 +1,7 @@
 // Standing water as it is drawn (scene.frag, post.frag), on the campaign's own basins.
 //
 // water-look: a still of each kind of water there is, from the bank. For looking at, but two of them are measured: the bed of
-// the treatment tank has to show through (its grain: 2.3 when water was paint, 6 now) and the bed of the foul one must not.
+// the treatment tank has to show through (its grain: 2.3 when water was paint, 6 when it was clean, 3.4 since the 47 tank was given a clarity of 4) and the bed of the foul one must not.
 // water-wake: Coolant Return with somebody wading through it, a round into it and a body falling in.
 #include "lab/Lab.h"
 #include "lab/LabAccess.h"
@@ -21,7 +21,7 @@ const bool look=add({.name="water-look",.summary="a still of each of the campaig
   double grain=0;int n=0;for(int y=f.height*7/10;y<f.height*98/100;++y)for(int x=f.width*26/100;x<f.width*73/100;++x){auto l=[&](int at){const auto p=f.pixels[size_t(y)*f.width+at];return int(p>>16&255)*.3+int(p>>8&255)*.59+int(p&255)*.11;};grain+=std::fabs(l(x+4)-l(x));++n;}
   s.board["water-look.grain"]=grain/std::max(1,n);},
  .metrics=[](Scene& s,Report& r){const double g=s.board["water-look.grain"];r.metric("grain",g);const std::string& name=s.fixture->name;char b[48];std::snprintf(b,sizeof b,"grain %.2f",g);
-  if(name.find("treat")!=std::string::npos)r.check("the bed shows through clear water",g>3.5,b);if(name.find("foul")!=std::string::npos)r.check("and not through foul water",g<3,b);}});
+  if(name.find("treat")!=std::string::npos)r.check("the bed shows through clear water",g>3,b);if(name.find("foul")!=std::string::npos)r.check("and not through foul water",g<3,b);}});
 const bool wake=add({.name="water-wake",.summary="a wader's wake, a round and a fall on the coolant, filmed",.fixtures={"water-wake"},
  .step=[](Scene& s,float){Game& g=s.g();const Vec2 o=g.chunkOffset(g.level());const float z=g.world().waterSurface(12,11);
   if(s.frame==10)LabAccess::waterSplash(g,{11.6f,10.6f,z},1.f,WaterSplashKind::Shot);

@@ -13,14 +13,14 @@ void Game::updateExposure(float dt){
 }
 // How lit a body is: every lamp it sees, the room's ambient, darkness, and its own torch. Every player's
 // exposure (the local one's above, a co-op guest's on the host) is this.
-float Game::lightAt(Vec2 at,float chest,bool torch)const{
+float Game::lightAt(Vec2 at,float chest,bool torch,bool thing)const{
  float lit=m_world.definition().ambient*.8f;
  for(const auto& lamp:m_world.lights()){float power=lampPower(lamp);if(power<=0)continue;
   float dz=lamp.z-chest,distance=std::sqrt(lengthSq(lamp.position-at)+dz*dz),range=std::max(1.f,lamp.range);if(distance>=range)continue;
   float falloff=1-distance/range,share=power*lamp.intensity*falloff*falloff;if(share<.02f)continue;
   if(m_world.lightRayClear(lamp.position,lamp.z-.05f,at,chest))lit+=share;
  }
- lit*=1-m_darkness;if(torch)lit=std::max(lit,1.f);
+ if(!thing)lit*=1-m_darkness;if(torch)lit=std::max(lit,1.f);
  // And whatever is on fire, by the same sums the picture lights the room with (Mechanisms.cpp). Yours counts double.
  for(const auto& f:fires())if(f.kind==heat::Kind::Flame&&f.strength>0&&inPlayerFrame(f.level)){const Vec2 o=chunkOffset(f.level)-chunkOffset(m_level),from=Vec2{f.at.x,f.at.y}+o;const float z=f.at.z+f.tall*.45f,dz=z-chest,range=3.5f+4*std::min(1.f,f.tall),distance=std::sqrt(lengthSq(from-at)+dz*dz);if(distance>=range)continue;
   const float falloff=1-distance/range,share=f.strength*std::clamp(.12f+.75f*f.half+.2f*f.tall,.12f,.85f)*1.3f*falloff*falloff;if(share<.02f)continue;

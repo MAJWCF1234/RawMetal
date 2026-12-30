@@ -60,6 +60,9 @@ const bool registered=[]{
  engine("net-loopback","--net-loopback-test: the in-memory session hub: lobbies, codes, quick match, host hand-over, packets",+[]{std::ofstream r("net-loopback-test.txt");return net::testLoopback(r);});
  engine("decisions","a guard, a creature and a computer player pick what to do next at a placed decision point",+[]{std::ofstream r("decisions-test.txt");return Game::testDecisions(r);});
  engine("operations","the crew rule, power cells, drop-offs and the shift, alone and with two guests",+[]{std::ofstream r("operations-test.txt");return Game::testOperations(r);});
+ engine("lifts","LIFT records: their floors, doors, calls and riders, in every look there is",+[]{return Game::testElevators();});
+ engine("machinery","walls at an angle, movers, belts, carts on rails, pipes, machines and boxes that keep things; copies in rows; a save in the middle; and a guest at the works",+[]{std::ofstream r("machinery-test.txt");return Game::testMachinery(r);});
+ engine("signals","every signal box on a wall, by hand, by noise and by light; what obeys them; a save in the middle; and a guest at the button",+[]{std::ofstream r("signals-test.txt");return Game::testSignals(r);});
  engine("minimap","the drawn plan is what the collision says, and stays put while its neighbours are asked for",MinimapCache::test);
  // Computer players against each other on the maps people play them on.
  {static const auto bots=+[](const char* file,int skill){std::ofstream r("bots-test.txt");return net::testBots(r,std::filesystem::path(labRoot())/"custom maps"/file,8,180,skill);};
@@ -117,8 +120,10 @@ const bool registered=[]{
  // In quarters, side by side: all of it in one go is seventeen minutes, and nobody ever let it finish.
  static const auto quarter=+[](int which){
   int first=0,last=CampaignChunkCount-1;if(const char* r=std::getenv("RM_AUDIT_MAPS"))std::sscanf(r,"%d-%d",&first,&last);
+  // Or a few by number: RM_AUDIT_LIST=64,76,192 is "these and no others".
+  const char* few=std::getenv("RM_AUDIT_LIST");const std::string list=few?","+std::string(few)+",":"";
   bool all=true;std::ofstream sum("map-audit-summary.txt");
-  for(int level=std::max(0,first);level<=last&&level<CampaignChunkCount;++level){if(level%4!=which)continue;bool ok=false;try{ok=Game::auditMap(level);}catch(const std::exception& e){sum<<"map "<<level<<" threw "<<e.what()<<'\n';}all&=ok;sum<<"map "<<level<<(ok?" PASS":" FAIL")<<'\n';sum.flush();}
+  for(int level=std::max(0,first);level<=last&&level<CampaignChunkCount;++level){if(level%4!=which)continue;if(!list.empty()&&list.find(","+std::to_string(level)+",")==std::string::npos)continue;bool ok=false;try{ok=Game::auditMap(level);}catch(const std::exception& e){sum<<"map "<<level<<" threw "<<e.what()<<'\n';}all&=ok;sum<<"map "<<level<<(ok?" PASS":" FAIL")<<'\n';sum.flush();}
   return all;};
  engine("map-audit-1","--map-audit over every fourth campaign map from 0 (RM_AUDIT_MAPS=a-b); every map-audit-N.txt in the job folder",+[]{return quarter(0);});
  engine("map-audit-2","the same from map 1",+[]{return quarter(1);});

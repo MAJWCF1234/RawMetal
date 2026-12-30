@@ -93,14 +93,14 @@ bool Game::updateClimb(const InputState& input,Vec2 wish,float ahead,float dt){
 }
 // Which way the water at p is going, for something standing in it to depth `under`.
 Vec2 Game::currentAt(Vec2 p,float z)const{
- const World& w=worldAt(p);const auto* v=w.waterAt(p.x,p.y);if(!v||v->current<=0||v->surface<=z+.02f)return {};
+ const World& w=worldAt(p);const auto* v=w.waterAt(p.x,p.y);if(!v||v->current<=0||w.waterSurface(p.x,p.y,z)<=z+.02f)return {};
  return Vec2{std::cos(v->heading),std::sin(v->heading)}*v->current;
 }
-bool Game::eyesUnder()const{Vec2 c=m_player.pos;const World& w=worldAt(c);return w.waterSurface(c.x,c.y)>m_player.z+m_player.eye;}
+bool Game::eyesUnder()const{Vec2 c=m_player.pos;const World& w=worldAt(c);const float eye=m_player.z+m_player.eye;return w.waterSurface(c.x,c.y,eye)>eye;}
 // Over her head. She lies flat in it (the prone hull, so a duct she can crawl she can swim), floats if left alone, goes
 // where she looks, up on jump and down on crouch.
 bool Game::updateSwim(const InputState& input,Vec2 wish,float ahead,float dt){
- auto& p=m_player;auto surfaceAt=[&](Vec2 c){const World& w=worldAt(c);return w.waterSurface(c.x,c.y);};
+ auto& p=m_player;auto surfaceAt=[&](Vec2 c){const World& w=worldAt(c);return w.waterSurface(c.x,c.y,p.z);};
  float surface=surfaceAt(p.pos);
  if(!m_swimming){
   if(surface<-999||surface-p.z<(p.prone?.45f:p.crouched?1.0f:SwimDepth)||surface-groundHeight(p.pos,p.z+.1f)<SwimDepth||m_grabbed>0)return false;
@@ -146,7 +146,7 @@ bool Game::updateSwim(const InputState& input,Vec2 wish,float ahead,float dt){
 bool Game::breathable(int level,Vec2 p,float eye)const{
  // p is local to the named map. Two independent interiors can occupy the same grid.
  if(level<0||level>=chunkCount()||!chunkResident(level))return true;
- const World& w=chunkWorld(level);if(w.waterSurface(p.x,p.y)>eye)return false;
+ const World& w=chunkWorld(level);if(w.waterSurface(p.x,p.y,eye)>eye)return false;
  const auto* z=w.airlessZone(p.x,p.y,eye);return !z||(z->airState&&state(z->airState)!=0);
 }
 // One breath each. Everybody's own machine draws their meter; only the host's count of it hurts, and both run this.
@@ -155,6 +155,7 @@ void Game::updateAir(float dt){
   if(breathes){air=std::min(1.f,air+dt/AirBack);choke=0;return false;}
   air=std::max(0.f,air-dt/AirSeconds*(speed>2.6f?1.5f:1.f));if(air>0){choke=0;return false;}
   if((choke+=dt)<ChokeEvery)return false;choke-=ChokeEvery;return true;};
+ if(m_world.fellOut(m_player.z)&&m_player.health>0&&!m_noclip&&!m_netPropsRemote)receiveDamage(1000,m_player.pos,false,false);   // MAP land=0, and she missed
  if(m_player.health<=0||m_noclip||m_god){m_air=1;m_choke=0;}
  else{
   const bool wet=eyesUnder(),ok=breathable(m_level,m_player.pos,m_player.z+m_player.eye);const float before=m_air;
@@ -165,7 +166,7 @@ void Game::updateAir(float dt){
   if(!ok&&!wet&&m_air<.45f&&(m_gaspTimer-=dt)<=0){m_gaspTimer=1.6f+m_air*4;sound(m_air<.2f?Sound::VoxGasp1:Sound::VoxGasp2,.5f,1);}
  }
  if(m_netPropsRemote||(m_remoteBodies.empty()&&m_remotePlayers.empty())){m_guestAir.clear();return;}
- auto guest=[&](int id,int level,Vec2 p,float eye,bool alive,Vec2 velocity){auto& a=m_guestAir[id];if(!alive){a={};return;}
+ auto guest=[&](int id,int level,Vec2 p,float eye,bool alive,Vec2 velocity){auto& a=m_guestAir[id];if(!alive){a={};return;}if(level>=0&&level<chunkCount()&&chunkResident(level)&&chunkWorld(level).fellOut(eye)){m_netHurts.push_back({id,1000});return;}
   if(hold(a.air,a.choke,breathable(level,p,eye),length(velocity)))m_netHurts.push_back({id,ChokeHurts});};
  if(!m_remoteBodies.empty())for(const auto& r:m_remoteBodies){
   if(r.level<0||r.level>=chunkCount())continue;

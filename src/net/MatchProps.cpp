@@ -48,8 +48,8 @@ void still(Clutter& c){c.velocity={};c.vz=c.spin=c.pitchSpeed=c.rollSpeed=0;c.sl
 std::uint8_t flagsOf(const Clutter& c,int level){
  return std::uint8_t((c.sleeping?1u:0u)|(c.broken?2u:0u)|(c.netHolder>=0?4u:0u)|(c.liquid.holds()||c.liquid.charged()?8u:0u)|(namedOn(c.netId)!=level?16u:0u)|(c.spraying>0?32u:0u));}
 int liquidOf(const Clutter& c){return c.liquid.holds()||c.liquid.charged()?int(std::lround(std::clamp(c.liquid.level,0.f,1.f)*255.f)):-1;}
-void writeId(wire::Writer& w,int level,std::uint32_t id){w.u8(unsigned(std::clamp(level,0,255))).u8(unsigned(std::clamp(namedOn(id),0,255))).u16(id&0xFFFFu);}
-std::uint32_t readId(wire::Reader& r,int& level){level=int(r.u8());const int on=int(r.u8());return (std::uint32_t(on+1)<<16)|r.u16();}
+void writeId(wire::Writer& w,int level,std::uint32_t id){w.level(level).level(namedOn(id)).u16(id&0xFFFFu);}
+std::uint32_t readId(wire::Reader& r,int& level){level=r.level();const int on=r.level();return (std::uint32_t(on+1)<<16)|r.u16();}
 void writePose(wire::Writer& w,Point3 at,Q q){w.q16(at.x,256).q16(at.y,256).q16(at.z,256).u32(packQuat(q));}
 void writeSpray(wire::Writer& w,Point3 d){w.q8(d.x,127).q8(d.y,127).q8(d.z,127);}
 Point3 readSpray(wire::Reader& r){Point3 d;d.x=r.q8(127);d.y=r.q8(127);d.z=r.q8(127);const float l=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);return l>.1f?d*(1/l):Point3{1,0,0};}
@@ -77,7 +77,7 @@ Clutter* Match::propById(int level,std::uint32_t id,int* found,std::size_t* inde
 
 // ----- The host -----
 namespace {
-wire::Writer propSpawn(int l,const Clutter& c){const auto s=c.size();wire::Writer w;w.u8(PropSpawn).u8(unsigned(l)).u16(c.netId&0xFFFFu).u8(unsigned(std::clamp(c.kind,0,255))).i16(c.model)
+wire::Writer propSpawn(int l,const Clutter& c){const auto s=c.size();wire::Writer w;w.u8(PropSpawn).level(l).u16(c.netId&0xFFFFu).u8(unsigned(std::clamp(c.kind,0,255))).i16(c.model)
   .u16(unsigned(std::clamp(int(s[0]*1000),0,65535))).u16(unsigned(std::clamp(int(s[1]*1000),0,65535))).u16(unsigned(std::clamp(int(s[2]*1000),0,65535)));
  writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));return w;}
 }
@@ -110,7 +110,7 @@ void Match::hostProps(float dt){
   // Panes and walls the host's world lost.
   const auto& broken=g.chunkWorld(l).brokenBreakables();auto& seen=m_panesSeen[size_t(l)];
   if(seen==std::size_t(-1)||seen>broken.size())seen=broken.size();
-  for(;seen<broken.size();++seen){wire::Writer w;w.u8(PaneBreak).u8(unsigned(l)).u16(broken[seen]);broadcast(Events,w,true);m_propBytes+=w.b.size();}
+  for(;seen<broken.size();++seen){wire::Writer w;w.u8(PaneBreak).level(l).u16(broken[seen]);broadcast(Events,w,true);m_propBytes+=w.b.size();}
  }
  // The breaks of this frame.
  for(const auto& e:g.m_netPropEvents){wire::Writer w;w.u8(PropBreak);writeId(w,e.level,e.id);
@@ -157,9 +157,9 @@ void Match::sendPropStates(){
   for(int slot=0;slot<MaxSlots;++slot){if(slot==m_selfSlot||!seesLevel(slot,l))continue;
    std::size_t at=0;
    while(at<pick.size()){
-    wire::Writer w;w.u8(PropState).u32(ms).u8(unsigned(l));const std::size_t countAt=w.b.size();w.u8(0);unsigned n=0;
+    wire::Writer w;w.u8(PropState).u32(ms).level(l);const std::size_t countAt=w.b.size();w.u8(0);unsigned n=0;
     for(;at<pick.size()&&w.b.size()<1100&&n<255;++at){const auto& c=list[pick[at]];if(c.netHolder==slot)continue;   // its own hand has it
-     const auto flags=flagsOf(c,l);w.u16(c.netId&0xFFFFu).u8(flags);if(flags&16)w.u8(unsigned(std::clamp(namedOn(c.netId),0,255)));
+     const auto flags=flagsOf(c,l);w.u16(c.netId&0xFFFFu).u8(flags);if(flags&16)w.level(namedOn(c.netId));
      writePose(w,{c.pos.x,c.pos.y,c.z},quatOf(c));if(flags&8)w.u8(unsigned(liquidOf(c)));if(flags&32)writeSpray(w,c.sprayWay);++n;}
     if(!n)continue;w.b[countAt]=std::uint8_t(n);send(m_slots[size_t(slot)].peer,State,w,false);m_propBytes+=w.b.size();}
   }
@@ -240,10 +240,10 @@ bool Match::handlePropState(int slot,unsigned type,wire::Reader& r){
   return true;
  }
  if(type!=PropState)return false;
- const std::uint32_t ms=r.u32();const int level=int(r.u8());const int count=int(r.u8());if(r.bad||level>=g.chunkCount())return true;
+ const std::uint32_t ms=r.u32();const int level=r.level();const int count=int(r.u8());if(r.bad||level>=g.chunkCount())return true;
  const float t=float(ms)/1000.f;
  for(int k=0;k<count;++k){
-  const std::uint32_t low=r.u16();const unsigned flags=r.u8();const int on=flags&16?int(r.u8()):level;
+  const std::uint32_t low=r.u16();const unsigned flags=r.u8();const int on=flags&16?r.level():level;
   Point3 at;at.x=r.q16(256);at.y=r.q16(256);at.z=r.q16(256);const Q q=unpackQuat(r.u32());const int liquid=flags&8?int(r.u8()):-1;const Point3 way=flags&32?readSpray(r):Point3{};
   if(r.bad)break;
   const std::uint32_t id=(std::uint32_t(on+1)<<16)|low;if(id==m_drivenId)continue;   // its own hand has it
@@ -299,7 +299,7 @@ bool Match::handlePropEvent(int slot,unsigned type,wire::Reader& r){
   return true;
  }
  if(type==PropSpawn){
-  const int level=int(r.u8());const std::uint32_t low=r.u16();const int kind=int(r.u8());const int model=r.i16();std::array<float,3> size{};for(auto& s:size)s=float(r.u16())/1000.f;
+  const int level=r.level();const std::uint32_t low=r.u16();const int kind=int(r.u8());const int model=r.i16();std::array<float,3> size{};for(auto& s:size)s=float(r.u16())/1000.f;
   Point3 at;at.x=r.q16(256);at.y=r.q16(256);at.z=r.q16(256);const Q q=unpackQuat(r.u32());
   if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return true;
   const std::uint32_t id=(std::uint32_t(level+1)<<16)|low;if(propById(level,id))return true;
@@ -308,7 +308,7 @@ bool Match::handlePropEvent(int slot,unsigned type,wire::Reader& r){
   return true;
  }
  if(type==PaneBreak){
-  const int level=int(r.u8());const int pane=int(r.u16());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return true;
+  const int level=r.level();const int pane=int(r.u16());if(r.bad||level>=g.chunkCount()||!g.chunkResident(level))return true;
   const World& w=g.chunkWorld(level);if(pane<0||size_t(pane)>=w.breakables().size()||!w.breakableIntact(pane))return true;
   const auto& b=w.breakables()[size_t(pane)];const Point3 middle{(b.x1+b.x2)*.5f,(b.y1+b.y2)*.5f,(b.bottom+b.top)*.5f};
   g.m_netPropApply=true;for(int k=0;k<8&&g.chunkWorld(level).breakableIntact(pane);++k)g.damagePane(level,pane,1e6f,middle,{0,0,-1});g.m_netPropApply=false;   // (its map's own frame)
