@@ -113,7 +113,7 @@
       d.choices.clear(); // a time of their own: an ordinary bar, in seconds
     }
     // Water going somewhere: how hard, and which way on the plan. A strength of their own is an ordinary bar.
-    if (key == "current" || (key == "heading" && kindName == "WATER") || key == "air" || key == "rails" || key == "throws" || key == "battered" || key == "boards" || key == "attached" ||
+    if (key == "current" || (key == "heading" && kindName == "WATER") || key == "air" || key == "rails" || key == "throws" || key == "armor" || key == "battered" || key == "boards" || key == "attached" ||
         key == "bars" || key == "zoom" || key == "zoomto") {
       if (key == "current")
         d.choices = {{"0", L"Still"}, {"0.6", L"Gentle"}, {"1.4", L"Strong"}, {"2.6", L"Fierce"}};
@@ -121,6 +121,8 @@
         d.choices = {{"0", L"\u2192 Right"}, {"90", L"\u2193 Down"}, {"180", L"\u2190 Left"}, {"270", L"\u2191 Up"}};
       else if (key == "throws")
         d.choices = {{"no", L"Never"}, {"yes", L"Now and then"}, {"often", L"Every chance it gets"}};
+      else if (key == "armor")
+        d.choices = {{"yes", L"Twice the health"}, {"no", L"No"}};
       else if (key == "attached")
         d.choices = {{"no", L"No"}, {"loose", L"A nudge takes it"}, {"yes", L"Until taken or hit"}, {"firm", L"Only a blast or a hand"}};
       else if (key == "boards")

@@ -155,14 +155,17 @@
      report<<"PASS: Comes back is offered in words, placed by the tool, typed, copied, and taken out by Never\n"<<std::flush;}
     // The December fields: each offered on its record in words from the guide, kept as picked, and taken by the engine.
     {struct Ask{std::vector<std::string> record;const char* key;const wchar_t* title;const char* value;bool words;};
-     const std::vector<Ask> asks{{{"CREATURE","0","0","6","6","0"},"throws",L"Throws things","often",true},{{"CLUTTER","0","0","6","7","-999","0"},"battered",L"Battered","2",true},
+     const std::vector<Ask> asks{{{"CREATURE","0","0","6","6","0"},"throws",L"Throws things","often",true},{{"ACTOR","0","guard_clock","4","1.7","0","0","0"},"armor",L"Armor","yes",true},{{"CLUTTER","0","0","6","7","-999","0"},"battered",L"Battered","2",true},
       {{"CLUTTER","0","0","6","7","-999","0"},"attached",L"Attached","firm",true},{{"FIXTURE","0","7","6","7","0","1","1","1","0","1"},"attached",L"Attached","yes",true},
       {{"DOOR","0","6","7","6.5","0","0","0","1","0","0"},"boards",L"Boarded up","3",true},
       {{"WATER","0","2","2","6","6","-1","-0.05"},"current",L"Current","1.4",true},{{"WATER","0","2","2","6","6","-1","-0.05"},"heading",L"Runs toward","90",true},
       {{"PRIM","0","ladder","7","7","0","0.5","0.3","3","0","8"},"rails",L"","both",true},
       {{"# EDITOR_FILM","0","look_here","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"when",L"Only when this is on","lever",false},
       {{"# EDITOR_FILM","0","closer","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"zoomto",L"","1.8",true},{{"# EDITOR_FILM","0","barless","5","5","1.6","0","0","2","7","5","1.6","0","0","0"},"bars",L"","no",true}};
-     for(const auto& ask:asks){const std::string what=ask.record[0]+" "+ask.key,was=doc.text();remember();doc.addOnLayer(ask.record,0);publish();selectRecord(int(doc.records(ask.record[0],0).back()));fillFields(false);
+     for(const auto& ask:asks){const std::string what=ask.record[0]+" "+ask.key,was=doc.text();remember();doc.addOnLayer(ask.record,0);
+      // Nobody stands about without a clock and somewhere to be, and the engine is right to say so.
+      if(ask.record[0]=="ACTOR"){doc.addOnLayer({"TIMED_SEQUENCE","0","guard_clock","guard_clock_done","0","0","24","24","-100","100","60000","60000","0","0","0","0","1","1"},0);for(const char* t:{"0","60000"})doc.addOnLayer({"ACTOR_KEY","0","0",t,"6","6","0","0","0","0","-1"},0);}
+      publish();selectRecord(int(doc.records(ask.record[0],0).back()));fillFields(false);
       const auto row=size_t(std::find(namedKeys.begin(),namedKeys.end(),ask.key)-namedKeys.begin());require(row<namedKeys.size(),what+" is not offered");const auto said=label(fieldLabels[positionalInputs+row]);
       require(said.find(L"newer build")==std::wstring::npos&&said.find(ask.title)!=std::wstring::npos,what+" is not labelled from the guide");
       if(ask.words){const auto d=dialFor(ask.record[0],-1,"",ask.key,ask.value,L"");require(d.mode==Dial::Choice&&std::any_of(d.choices.begin(),d.choices.end(),[&](auto& c){return c.first==ask.value;}),what+" is not offered in words");}

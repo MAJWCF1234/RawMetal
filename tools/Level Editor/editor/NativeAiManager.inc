@@ -330,8 +330,8 @@
     }
     for (auto line : doc.records("ACTOR", map)) {
       const auto fields = NativeDocument::fields(doc.lines[line]);
-      // Cleanup, Engineer, Sharpshooter, Heavy, Medic and Rusher are actor visuals 4 through 9.
-      if (fields.size() >= 8 && fields[3].size() == 1 && fields[3][0] >= '4' && fields[3][0] <= '9')
+      // Cleanup, Engineer, Sharpshooter, Heavy, Medic and Rusher are actor visuals 4 through 9; the Incinerator and the riot guard, who were hired later, are 16 and 17.
+      if (fields.size() >= 8 && (fields[3] == "16" || fields[3] == "17" || (fields[3].size() == 1 && fields[3][0] >= '4' && fields[3][0] <= '9')))
         aiListRow(AiOwners, aiLabel(line, L"Cleanup Squad member"), int(line));
     }
     for (const auto &one : aiCompanions()) aiListRow(AiOwners, L"♥ " + wide(one.name), one.line);

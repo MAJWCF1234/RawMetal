@@ -376,10 +376,10 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
   if(int(ai.mode)<0||int(ai.mode)>3||!std::isfinite(ai.speed)||ai.speed<=0||ai.speed>4||!std::isfinite(ai.followDistance)||ai.followDistance<1.2f||ai.followDistance>5||!std::isfinite(ai.dangerRange)||ai.dangerRange<2||ai.dangerRange>20||(ai.mode!=ActorAiMode::Scripted&&(!humanActorVisual(track.visual)||track.platform)))throw std::runtime_error("Invalid actor AI configuration");
   if(int(ai.faction)<0||int(ai.faction)>5||(ai.squad&&ai.mode!=ActorAiMode::Guard))throw std::runtime_error("Invalid actor faction or guard squad");
   if(ai.grenades<0||ai.grenades>4||((ai.suppress||ai.grenades)&&(ai.mode!=ActorAiMode::Guard||!ai.armed)))throw std::runtime_error("Tactical combat requires an armed guard and bounded grenade inventory");
-  if(ai.weapon<1||ai.weapon>2||(ai.weapon==2&&(ai.mode!=ActorAiMode::Guard||!ai.armed)))throw std::runtime_error("Invalid actor firearm");
+  if(ai.weapon<1||ai.weapon>3||(ai.weapon>=2&&(ai.mode!=ActorAiMode::Guard||!ai.armed)))throw std::runtime_error("Invalid actor firearm");
   // Only an armed guard with a pistol (guardHandgun's rule) has one to drop.
   if(ai.dropsSidearm&&(ai.mode!=ActorAiMode::Guard||!ai.armed||!(ai.weapon==2||ai.role==GuardSquadRole::Medic||ai.role==GuardSquadRole::Engineer)))throw std::runtime_error("Only an armed handgun guard can drop a sidearm");
-  if(int(ai.role)<0||int(ai.role)>6||(ai.role!=GuardSquadRole::Default&&(ai.mode!=ActorAiMode::Guard||!ai.armed||!ai.squad)))throw std::runtime_error("Squad roles require an equipped guard and a named squad");
+  if(int(ai.role)<0||int(ai.role)>int(LastGuardRole)||(ai.role!=GuardSquadRole::Default&&(ai.mode!=ActorAiMode::Guard||!ai.armed||!ai.squad)))throw std::runtime_error("Squad roles require an equipped guard and a named squad");
   if(ai.mode==ActorAiMode::Guard){
    if(!std::isfinite(ai.sightRange)||ai.sightRange<1||ai.sightRange>30||!std::isfinite(ai.sightDot)||ai.sightDot<0||ai.sightDot>.99f||ai.recognitionMs<100||ai.recognitionMs>5000||ai.searchMs<250||ai.searchMs>30000||ai.patrol.empty()||ai.patrol.size()>64)throw std::runtime_error("Invalid guard AI configuration");
    for(const auto& point:ai.patrol)if(!std::isfinite(point.position.x)||!std::isfinite(point.position.y)||point.position.x<.25f||point.position.x>23.75f||point.position.y<.25f||point.position.y>23.75f||!std::isfinite(point.z)||std::fabs(point.z)>100||point.pauseMs<0||point.pauseMs>60000)throw std::runtime_error("Invalid guard patrol point");
@@ -432,6 +432,14 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  std::vector<std::pair<size_t,float>> hung;
  for(auto&f:m_fixtures)if((f.model==model::med_extinguisher||(f.traits&&f.traits->attached>0))&&f.visible&&!f.anchored){
   hung.push_back({m_clutterSpawns.size(),f.base});m_clutterSpawns.push_back({ClutterModelKind,f.position,0,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=f.traits;f.visible=false;f.solid=false;}
+ // What grows here and should not is a prop that has put down roots: fire does to it whatever fire does (Heat.cpp), it is saved,
+ // a guest is told, and the Incinerator has something to do all day. burns=0 on the FIXTURE leaves it as scenery.
+ // (The cave funguses, the nest pods, webs, meat. Not the crystals. Those drink fire.)
+ auto growth=[](int m){return (m>=model::cave_fungus_bulbs&&m<=model::cave_nest_pod)||m==model::cave_web_corner||m==model::hor_cobweb||m==model::hor_cobweb_wide||m==model::hor_meat||(m>=model::grow_alien_fungus&&m<=model::grow_angler_plant);};
+ for(auto&f:m_fixtures){const int burns=f.traits?f.traits->burns:-1;if(!f.visible||f.anchored||burns==0||!(burns>0||growth(f.model)))continue;
+  auto t=std::make_shared<EntityTraits>(f.traits?*f.traits:EntityTraits{});t->burns=1;t->anchored=1;if(t->material<0)t->material=int(PropMaterial::Organic);if(t->health<0)t->health=70;
+  if(!f.solid&&t->mass<0)t->mass=4;   // (light enough to walk through, as it was)
+  hung.push_back({m_clutterSpawns.size(),f.base});m_clutterSpawns.push_back({ClutterModelKind,f.position,0,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=t;f.visible=false;f.solid=false;}
  // The crew's stations stand there like any other furniture, on the end so nobody's fixture numbers move.
  for(const auto& s:m_mapData->stations)if(const auto look=stationLook(s);look.model>=0)m_fixtures.push_back({look.model,s.position,s.z,look.width,look.depth,look.height,s.yaw,s.kind!=Station::Kind::Store});   // (what is for sale stands on something solid; it is not solid itself)
  m_waterVolumes=m_mapData->waterVolumes;m_hazards=m_mapData->hazards;m_particleEmitters=m_mapData->emitters;m_compactors=m_mapData->compactors;m_structures=m_mapData->structures;

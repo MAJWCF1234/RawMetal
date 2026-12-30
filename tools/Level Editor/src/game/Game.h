@@ -221,6 +221,7 @@ struct Enemy {
     // where that order is anchored, and whether the console holds it still. None
     // of this is saved: a save leaves summons out (they are transient).
     AiFaction faction=AiFaction::Creature;std::uint32_t summon=0;std::uint8_t order=0;bool frozen=false;
+    std::uint8_t lead=0;   // whom a companion follows: the player who last told it something
     bool babyHuntsman=false; // Transient summon variant of the adult species.
     // An authored creature given an order (CREATURE ai=): it keeps it as a summon does.
     bool ordered=false;
@@ -247,7 +248,7 @@ struct Pickup {
 enum class GuardState {Patrol,Suspicious,Investigate,Search,Alert};
 // step: a footstep, heard however far its floor and gait carry it (Game::stepHeard).
 struct AiStimulus {Vec2 source{};float z=0,radius=0,gain=0;bool loud=false;int npc=-1;unsigned categories=ai::SoundWorld;bool step=false;};
-struct NpcWeaponPose {bool armed=false,handgun=false,maintenance=false,crouched=false,supportAnimation=false,padVisible=false,pistolVisible=false;int supportClip=6;float supportPhase=0,treatment=0,engineering=0;Point3 grip{},muzzle{},direction{};float raise=0,flash=0,recoil=0;GuardAction action=GuardAction::None;float actionProgress=0,reload=0,grenadeThrow=0,haul=0;Point3 handle{};};
+struct NpcWeaponPose {bool armed=false,handgun=false,flamer=false,shield=false,maintenance=false,crouched=false,supportAnimation=false,padVisible=false,pistolVisible=false;float burst=-1;int supportClip=6;float supportPhase=0,treatment=0,engineering=0;Point3 grip{},muzzle{},direction{};float raise=0,flash=0,recoil=0;GuardAction action=GuardAction::None;float actionProgress=0,reload=0,grenadeThrow=0,haul=0;Point3 handle{};};
 enum class ShotKind {None,Solid,Enemy,Npc,Actor,Player,Ragdoll,Drone,Prop};
 struct ShotPassage {int kind=0,level=0,index=-1;float distance=0;Point3 point{},normal{};};
 struct ShotHit {ShotKind kind=ShotKind::None;int level=0,index=-1;float distance=0,damageDistance=0;Point3 point{},normal{};int breakable=-1;std::array<ShotPassage,2> passed{};int waterLevel=-1;Point3 waterPoint{};float waterDistance=0;};
@@ -749,7 +750,7 @@ public:
     bool browseHideFull()const{return m_browseHideFull;}
     int browseScroll()const{return m_browseScroll;}
     bool browseSearched()const{return m_browseSearched;}
-    struct HostDraft{net::Mode mode=net::Mode::Deathmatch;int map=0,maxPlayers=8,bots=-1,botSkill=1;bool privateGame=false,resume=true;std::string name;};
+    struct HostDraft{net::Mode mode=net::Mode::Deathmatch;int map=0,maxPlayers=8,bots=-1,botSkill=1,from=0;bool privateGame=false,resume=true;std::string name;};
     const HostDraft& hostDraft()const{return m_hostDraft;}
     // The loaded custom campaigns whose MULTIPLAYER record allows the mode, by index in customCampaigns order.
     static constexpr int MainCampaignChoice=-2;   // the host page's MAP row: the campaign, not a custom file
@@ -901,6 +902,7 @@ public:
     // Climb.cpp: ladders, deep water, and what she is breathing. air() runs 1 to 0; breathDim() darkens the last of it.
     bool climbing()const{return m_climbing||m_haul.on;}
     bool vaulting()const{return m_haul.on&&m_haul.ledge;}
+    float haulProgress()const{return m_haul.on?m_haul.t/std::max(.01f,m_haul.seconds):-1;}
     void updateLean(const InputState& input,float dt);float leanRoom(int side)const;std::array<bool,2> m_leanKey{},m_leanHeld{};
     bool swimming()const{return m_swimming;}
     float air()const{return m_air;}
@@ -1063,6 +1065,10 @@ public:
     // Heat and fire (Heat.cpp): what burns now, every map's; heat put into a prop (joules); a prop, or the oil round a
     // point, set alight (true if it caught).
     const std::vector<heat::Fire>& fires()const;
+    // What is coming out of the flamethrowers this moment, worked out from the people holding them, so that a guest who is told
+    // only about the people sees the same thing. In that map's own coordinates.
+    struct FlameJet {enum Kind {Pilot,Burning,Leak} kind=Pilot;int level=0,actor=-1;Point3 from{},way{1,0,0};float reach=0,age=0;};
+    std::vector<FlameJet> flameJets()const;
     void warmClutter(int level,size_t index,float joules);
     bool igniteClutter(int level,size_t index);
     // Somebody or a hanging cloth, set alight; how burnt somebody is (0 to 1), and a cloth bead by bead (null: not at all).
@@ -1254,6 +1260,8 @@ public:
     bool saveSlot(int slot);
     bool loadSlot(int slot);
     bool saveCheckpoint();
+    // A co-op host's campaign (Saves.cpp): one file each, beside the slots. coopLabel: what the host page calls it, empty if none.
+    std::filesystem::path coopFile(const CustomCampaign* campaign)const;bool saveCoop();bool resumeCoop();std::string coopLabel(const CustomCampaign* campaign)const;
     bool loadCheckpoint();
     // With asynchronous loads (the shipped game turns them on) a load builds the
     // saved game on a worker while the window stays responsive and a loading
@@ -1939,6 +1947,8 @@ public:
     // The backpack (Inventory.cpp): one list of everything carried, its places, and the layout the clicks and the picture share.
     struct InvItem {int key=0;StateId quest=0;std::string name,text;int w=1,h=1,count=1,cell=-1;float weight=0;bool weapon=false,held=false,smallArm=false;int slot=-1,look=-1;std::string verb;};   // look, verb: something to use up (Store.cpp)
     struct InvRect {int x=0,y=0,w=0,h=0;};
+    // Handing things over (Inventory.cpp). mateNear: the slot of whoever is close enough to take it, or -1.
+    int mateNear()const;bool canGive(const InvItem& item)const;void giveItem(const InvItem& item);void receiveGift(int what,StateId id,int count,const std::string& from);void passGood(int from,int to,StateId id);
     // The pack, in the interface study's 1600 x 900 (the renderer draws it there): a long-gun mount and a sidearm
     // mount, a 7 x 8 grid of 62, the inspection panel with DRAW and STOW. The pointer comes in at 640 x 360, so
     // study() takes it there and pointer() brings a study point back (tests press with it).
@@ -2565,6 +2575,15 @@ private:
     void validateGuardState(size_t actor)const;
     void updateGuardFlags();
     void updateGuardCombat(float dt);
+    // The riot guard (Shield.cpp): his clocks, his legs, the hit; whether that shot meets the plate, and what the plate makes of it.
+    void updateRiotGuard(size_t actor,int ms);void shoveLands(size_t actor);void riotIntent(size_t actor,ActorPose& pose,int ms,Vec2 remembered,float floor,Vec2& goal,float& goalZ,bool& wantsMove);
+    float riotTurn(size_t actor,float was,float now,float dt)const;bool shieldStops(size_t actor,Point3 at,Point3 direction)const;void strikeShield(size_t actor,Point3 at,Point3 direction,float amount,AiTargetRef by);
+    void pushPlayer(const PlayerView& player,Vec2 velocity);void validateGuardShield(size_t actor)const;
+    // Flamethrowers (Flame.cpp). The burst's clock; a growth he has no quarrel with being paid to burn; the tank on his back.
+    void guardFlameClock(size_t actor,int ms,bool keep);bool startGuardFlame(size_t actor,bool chore);
+    bool guardBurnsGrowth(size_t actor,int level,ActorPose& pose,int ms,Vec2& goal,float& goalZ,bool& wantsMove);
+    void strikeFuelTank(size_t actor,Point3 at,Point3 direction,float amount,AiTargetRef by);void updateFuelTank(size_t actor,int ms);
+    void updateFlames(float dt);void validateGuardFlame(size_t actor)const;
     NpcWeaponPose npcWeaponPoseAt(size_t actor,const ActorPose& pose,Point3 target,float raise)const;
     ShotHit guardShot(size_t actor,const ActorPose& pose,const NpcWeaponPose& weapon)const;
     void guardReposition(int level,size_t actor,const ActorTrack& track,const ActorPose& pose,Point3 target,int ms,Vec2& goal,float& goalZ,bool& wantsMove);
@@ -2638,6 +2657,7 @@ private:
     void validateTacticalGrenades()const;
     bool spawnTacticalGrenade(Point3 origin,Point3 velocity,AiTargetRef attacker,StateId squad=0,AiFaction faction=AiFaction::Neutral,int fuseMs=2400);
     void explodeTacticalGrenade(int slot,Point3 globalPosition,AiTargetRef attacker);
+    void blastAt(Point3 globalPosition,AiTargetRef attacker);   // the bang itself, whatever it was that went
     ShotHit tacticalGrenadeTrace(Point3 from,Point3 to)const;
     int npcMilliseconds(size_t actor,float dt,std::string_view field);
     std::vector<AiStimulus> aiStimuli()const;
@@ -2736,7 +2756,7 @@ private:
     std::vector<RemoteBody> m_remoteBodies;
     mutable std::vector<PlayerView> m_playerViews;
     struct NetHurt {int id=0;float amount=0;};
-    std::vector<NetHurt> m_netHurts;
+    std::vector<NetHurt> m_netHurts;struct NetPush {int id=0;Vec2 velocity;};std::vector<NetPush> m_netPushes;   // (thrown back: Shield.cpp)
     std::vector<ScriptFx> m_scriptFx;
     // LIFT records (Elevators.cpp). stop -1: the lift in reach has nowhere to take you just now.
     static constexpr int ElevatorUse=0x8000;
@@ -2759,6 +2779,14 @@ private:
     std::vector<NetUpset> m_netUpsets;
     struct NetArc {int level=0;Point3 from{},to{};float seconds=0,strength=0;bool burst=false,resonance=false;};
     std::vector<NetArc> m_netArcs;
+    // What stirs a guest's own cloth and water: 0 a round past a cloth (from, to), 1 a blast (at, reach, strength), 2 something
+    // through the surface (at, way, power; kind in reach).
+    struct NetStir {int level=0,kind=0;Point3 a{},b{};float reach=0,strength=0;};
+    std::vector<NetStir> m_netStirs;std::vector<Vec2> m_clothFeet;int m_clothFeetOf=-1;
+    std::vector<int> brokenJoints(int level)const;
+    std::vector<std::pair<int,int>> looseCloth(int level)const;void loosenCloth(int cloth,int bead);   // beads that came off what held them: (cloth, bead)
+    float earDistanceSq(int level,Vec2 at,float z)const;   // to whoever is nearest, on anybody's machine; at in that map's own metres
+    void speak(int level,SoundEvent e);                    // said on that map; e.position in this map's frame
     struct NetGrenade {TacticalGrenadePose pose;bool danger=false;};
     std::vector<NetGrenade> m_netGrenades;std::vector<EngineerDronePose> m_netDrones;   // a guest's: the host's, as told
     heat::Told heatTold(int level);void hearHeat(int level,const heat::Told& told);void hearFires(int level,const std::vector<heat::Fire>& list);

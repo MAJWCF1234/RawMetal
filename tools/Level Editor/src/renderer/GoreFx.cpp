@@ -124,10 +124,11 @@ GoreStats GoreFx::draw(const SoftwareRenderer& renderer,const std::vector<HitBur
    const float power=std::clamp(b.power,.3f,2.5f),root=std::sqrt(power);
    const Point3 dir=unit(b.direction),side=unit(cross(dir,Up),{1,0,0}),lift=cross(side,dir);
    // A puff of mist: it swells, drifts and thins.
-   auto mist=[&](Point3 from,Point3 drift,float size,float life,float born){const float u=(age-born)/life;if(u<0||u>=1)return;const float ease=1-(1-u)*(1-u);
+   const bool bag=b.power>2.5f;   // something that was full of it (Game::breakClutter): blobs, no mist
+   auto mist=[&](Point3 from,Point3 drift,float size,float life,float born){if(bag)return;const float u=(age-born)/life;if(u<0||u>=1)return;const float ease=1-(1-u)*(1-u);
     card(from+drift*(life*ease*.6f)+Up*(.05f*u),size*(.5f+1.1f*ease),0,k.mist[tone][size_t(std::clamp(int((1-u)*MistLevels),0,MistLevels-1))],1.f);};
    // A drop: a bead drawn out along its flight, then a spot on the floor that dries and goes.
-   auto droplet=[&](int index,Point3 from,Point3 velocity,float born,float size,float mark,float turn){const Fate f=fly(b,from,velocity,age-born,9.8f);if(f.gone)return;
+   auto droplet=[&](int index,Point3 from,Point3 velocity,float born,float size,float mark,float turn){if(bag){size*=2.1f;mark*=1.5f;velocity=velocity*.7f;}const Fate f=fly(b,from,velocity,age-born,9.8f);if(f.gone)return;
     if(f.flying){streak(f.at,f.velocity,size,std::min(2.5f,span(f.velocity)*.35f),k.drop[tone],1.f);return;}
     const float half=mark*std::min(1.f,f.since/.08f)*(1-std::clamp((age-5.2f)/1.f,0.f,1.f));if(half<.004f)return;
     spot({f.at.x,f.at.y,b.floor+.03f+float(index)*.0004f},half*1.6f,turn,1,stain(index,mark),stainLight);};

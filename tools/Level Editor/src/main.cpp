@@ -37,6 +37,7 @@
 #include "renderer/Particles.h"
 #include "platform/Win32Window.h"
 #include "platform/GraphicsBoot.h"
+#include "platform/TitleFilm.h"
 #include "platform/EditorPreview.h"
 #include "platform/EditorShots.h"
 #include "../editor/NativeEditorApp.h"
@@ -1085,7 +1086,7 @@ static bool loadValidationTest(){
  for(int visual:{int(retro::LastActorVisual),int(retro::LastActorVisual)+1}){
   std::string record="ACTOR|0|staff_clock|"+std::to_string(visual)+"|1.7|0|0|0";bool last=visual==int(retro::LastActorVisual);
   const std::string body="TIMED_SEQUENCE|0|staff_clock|staff_clock_done|0|0|24|24|-100|100|60000|60000|0|0|0|0|1|1\n"+record+"\nACTOR_KEY|0|0|0|5|4.5|0|0|4|1\nACTOR_KEY|0|0|60000|5|4.5|0|0|4|1";
-  try{auto parsed=retro::loadCustomCampaignText(custom+body+"\n--- CUSTOM_CAMPAIGN_DATA_END ---\n","validation.txt");bool staff=last&&parsed->maps.at(0)->actorTracks.at(0).visual==retro::ActorVisual::Investigator;ok&=staff;report<<(staff?"PASS":"FAIL")<<" parser accepted "<<record<<'\n';}
+  try{auto parsed=retro::loadCustomCampaignText(custom+body+"\n--- CUSTOM_CAMPAIGN_DATA_END ---\n","validation.txt");bool staff=last&&parsed->maps.at(0)->actorTracks.at(0).visual==retro::LastActorVisual;ok&=staff;report<<(staff?"PASS":"FAIL")<<" parser accepted "<<record<<'\n';}
   catch(const std::exception& e){ok&=!last;report<<(last?"FAIL":"PASS")<<" parser rejected "<<record<<": "<<e.what()<<'\n';}
  }
  // The Investigator's scripted takes run to clip 9; the staff stop at 5.
@@ -1742,7 +1743,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
      constexpr int width=960,height=720;auto renderer=std::make_unique<retro::SoftwareRenderer>(width,height);if(!renderer->enableHardware())return 36;renderer->setEnvironmentInspection(true);
      int inspectionStage=0;if(auto flag=commandArguments().find(L"--cleanup-layer-stage="))inspectionStage=int(std::wcstol(flag+22,nullptr,10));if(inspectionStage<0||inspectionStage>3)return 21;renderer->setCleanupInspectionStage(inspectionStage);
      std::string inspectionDirectory="diagnostics/animation-repair-20261013/native";if(inspectionStage)inspectionDirectory+="-stage-"+std::to_string(inspectionStage);std::filesystem::create_directories(inspectionDirectory);
-     const char*roles[]={"assault","engineer","sharpshooter","heavy","medic","rusher","investigator"};const char*poses[]={"idle","walk","walk-wrap","aim-up","aim-down","aim-left","aim-right","crouch","fire","reload","support","death","crouch-aim-up","crouch-aim-down","low-ready","crouch-walk"};
+     const char*roles[]={"assault","engineer","sharpshooter","heavy","medic","rusher","investigator","incinerator","riotguard"};const char*poses[]={"idle","walk","walk-wrap","aim-up","aim-down","aim-left","aim-right","crouch","fire","reload","support","death","crouch-aim-up","crouch-aim-down","low-ready","crouch-walk"};
      auto filter=[&](const wchar_t*prefix,int maximum){auto flag=commandArguments().find(prefix);if(!flag)return -1;auto value=flag+std::wcslen(prefix);wchar_t*end=nullptr;long selected=std::wcstol(value,&end,10);return end==value||selected<0||selected>maximum?-2:int(selected);};
      int roleFilter=filter(L"--cleanup-layer-role=",retro::kCleanupBodies-1),sampleFilter=filter(L"--cleanup-layer-sample=",15);if(roleFilter<-1||sampleFilter<-1)return 21;
      float phase=-1;if(auto flag=commandArguments().find(L"--cleanup-layer-phase=")){wchar_t*end=nullptr;phase=float(std::wcstod(flag+22,&end));if(end==flag+22||!std::isfinite(phase)||phase<0||phase>1)return 21;inspectionDirectory+="-phase-"+std::to_string(phase);std::filesystem::create_directories(inspectionDirectory);}
@@ -2636,9 +2637,13 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
     // The world, the renderer's assets and the GPU take seconds to come up. They
     // load on a worker while this thread paints the loading screen and answers
     // Windows, so the window is never a frozen, "not responding" sheet.
-    window.showLoading(0,L"LOADING");
     wchar_t settingsFolder[32768]{};DWORD settingsLength=GetEnvironmentVariableW(L"LOCALAPPDATA",settingsFolder,32768);
     std::wstring settingsPath=settingsLength>0&&settingsLength<32768?std::wstring(settingsFolder)+L"\\RawMetal\\settings.ini":L"";
+    // Who made it, while it loads. Only for somebody who just started the game: a headset has nothing to show it on yet, and
+    // whoever wrote a command line is in a hurry. (--title-film: in a hurry to see the film.)
+    std::unique_ptr<retro::TitleFilm> film;
+    if(!vrMode&&(!*commandLine||commandArguments().find(L"--title-film"))){float master=1;if(std::ifstream saved{std::filesystem::path(settingsPath)};!(saved>>master)||!std::isfinite(master))master=1;film=std::make_unique<retro::TitleFilm>(window.handle(),master);}
+    if(!film)window.showLoading(0,L"LOADING");
     // Multiplayer: the EOS session (Offline when this copy has no keys). Making it is cheap; its first tick starts
     // the SDK unpack and sign-in in the background. The loading screen ticks it until the game exists; from then
     // Game::update ticks it once a frame. Declared before the game, so the game (and any match over the session)
@@ -2707,11 +2712,12 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
     {// Progress eases toward each stage's end on its usual duration (world 1.3 s, assets 6 s, GPU 3.6 s).
      const float from[]={0,.08f,.25f,.60f,.82f,.94f},to[]={.08f,.25f,.60f,.82f,.94f,.99f},expected[]={1.3f,8.f,6.f,3.6f,2.f,.8f};const wchar_t* status[]={L"LOADING THE WORLD",L"LOADING CUSTOM MAPS",L"LOADING TEXTURES AND MODELS",L"STARTING THE RENDERER",L"LOADING AUDIO",L"PREPARING THE FIRST FRAME"};
      auto stageStart=std::chrono::steady_clock::now();int shown=0;bool closed=false;
-     while(!loadDone){
+     while(!loadDone||film){
       if(!closed&&!window.pump())closed=true;noteStartupPump();
+      if(film&&(closed||!film->tick()))film.reset();
       int stage=loadStage;if(stage!=shown){shown=stage;stageStart=std::chrono::steady_clock::now();}
       float t=std::chrono::duration<float>(std::chrono::steady_clock::now()-stageStart).count();
-      if(!closed)window.showLoading(from[shown]+(to[shown]-from[shown])*(1-std::exp(-1.6f*t/expected[shown])),status[shown]);
+      if(!closed&&!film)window.showLoading(from[shown]+(to[shown]-from[shown])*(1-std::exp(-1.6f*t/expected[shown])),status[shown]);
       netSession->tick();   // sign-in can start while the world loads (no Game yet to tick it)
       Sleep(16);
      }

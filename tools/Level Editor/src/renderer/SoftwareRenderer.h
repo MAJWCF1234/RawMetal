@@ -642,11 +642,13 @@ private:
     Mesh m_cleanupEngineer{308,"",309},m_cleanupSharpshooter{313,"",314};
     Mesh m_cleanupHeavy{318,"",319},m_cleanupMedic{323,"",324},m_cleanupRusher{328,"",329};
     Mesh m_cleanupInvestigator{cleanupBodyResources(6).mesh,"",cleanupBodyResources(6).animation};
+    Mesh m_cleanupIncinerator{cleanupBodyResources(7).mesh,"",cleanupBodyResources(7).animation};
+    Mesh m_cleanupRiot{cleanupBodyResources(8).mesh,"",cleanupBodyResources(8).animation};
     // Indexed by cleanupActorBody.
-    std::array<Mesh*,kCleanupBodies> cleanupMeshes(){return {&m_cleanupMesh,&m_cleanupEngineer,&m_cleanupSharpshooter,&m_cleanupHeavy,&m_cleanupMedic,&m_cleanupRusher,&m_cleanupInvestigator};}
+    std::array<Mesh*,kCleanupBodies> cleanupMeshes(){return {&m_cleanupMesh,&m_cleanupEngineer,&m_cleanupSharpshooter,&m_cleanupHeavy,&m_cleanupMedic,&m_cleanupRusher,&m_cleanupInvestigator,&m_cleanupIncinerator,&m_cleanupRiot};}
     Mesh m_engineerDrone{333,"",334};
-    Texture m_droneTexture,m_handgunTexture;
-    Mesh m_handgunMesh{337};
+    Texture m_droneTexture,m_handgunTexture,m_flamerTexture;
+    Mesh m_handgunMesh{337},m_flamerMesh{7327};   // the flamethrower: metres, the grip at the origin, +z the muzzle
     // The MAC-11 (its model: metres, the grip's top at the origin, +z the muzzle,
     // +x its left; MacMagazine part 8, MacBolt the knob part 9), its .380 box and
     // the brass both pistols throw (tools/player/import_mac11.py).
@@ -737,7 +739,8 @@ private:
         Mesh{7297},Mesh{7299},Mesh{7300},Mesh{7301},Mesh{7302},Mesh{7303},Mesh{7304},Mesh{7305},Mesh{7307},
         Mesh{7308},Mesh{7310},Mesh{7311},Mesh{7312},Mesh{7313},Mesh{7314},Mesh{7315},Mesh{7316},
         Mesh{7317},Mesh{7318},Mesh{7319},
-        Mesh{7321}};
+        Mesh{7321},
+        Mesh{7334},Mesh{7336},Mesh{7338},Mesh{7340},Mesh{7342},Mesh{7344}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
     static std::string signKey(const AuthoredSign& sign);
     std::future<std::vector<std::pair<std::string,Texture>>> m_signJob;

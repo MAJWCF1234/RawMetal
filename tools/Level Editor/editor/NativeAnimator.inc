@@ -765,8 +765,8 @@ void openAnimator() {
   for (int i = 0; i < 10; ++i)
     rigs.push_back(L"creature:" + std::to_wstring(i) + L"  " + creatures[i]);
   static constexpr const wchar_t *people[] = {L"Worker", L"Wasp", L"Huntsman", L"Cargo", L"Cleanup", L"Cleanup Engineer", L"Sharpshooter", L"Heavy",
-                                              L"Medic", L"Rusher", L"Scientist", L"Senior Scientist", L"Female Scientist", L"Female Doctor", L"Lab Tech", L"Investigator"};
-  for (int i = 0; i < 16; ++i)
+                                              L"Medic", L"Rusher", L"Scientist", L"Senior Scientist", L"Female Scientist", L"Female Doctor", L"Lab Tech", L"Investigator", L"Incinerator", L"Riot guard"};
+  for (int i = 0; i < int(std::size(people)); ++i)
     rigs.push_back(L"person:" + std::to_wstring(i) + L"  " + people[i]);
   rigs.push_back(L"model:17  (any model number)");
   for (auto &r : rigs)

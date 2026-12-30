@@ -1122,7 +1122,7 @@ static constexpr Friendly friendlyFields[] = {
     {"ACTOR_GUARD", "recognitionMs", L"Makes sure for (ms)"},
     {"ACTOR_GUARD", "searchMs", L"Searches for (ms)"},
     {"ACTOR_GUARD", "alertState", L"Sets this when alarmed"},
-    {"ACTOR_WEAPON", "weapon", L"Gun (1 shotgun, 2 pistol)"},
+    {"ACTOR_WEAPON", "weapon", L"Gun (1 shotgun, 2 pistol, 3 flamethrower)"},
     {"ACTOR_WEAPON", "aimMs", L"Aims for (ms)"},
     {"ACTOR_WEAPON", "recoveryMs", L"Between shots (ms)"},
     {"ACTOR_WEAPON", "attackRange", L"Shoots within (m)"},
@@ -1130,7 +1130,7 @@ static constexpr Friendly friendlyFields[] = {
     {"ACTOR_PATROL", "z", L"Floor height (m)"},
     {"ACTOR_PATROL", "pauseMs", L"Waits here (ms)"},
     {"ACTOR_PATROL", "look", L"Looks this way"},
-    {"ACTOR_ROLE", "role", L"Job (0 none, 1 assault, 2 engineer, 3 sharpshooter, 4 heavy, 5 medic, 6 rusher)"},
+    {"ACTOR_ROLE", "role", L"Job (0 none, 1 assault, 2 engineer, 3 sharpshooter, 4 heavy, 5 medic, 6 rusher, 7 incinerator)"},
     {"ACTOR_TACTICS", "suppress", L"Keeps heads down (0 no, 1 yes)"},
     {"ACTOR_TACTICS", "grenades", L"Grenades"},
     {"ACTOR_FACTION", "faction", L"Side (0 none, 1 yours, 2 facility, 3 creatures, 4 raiders, 5 nobody's)"},
@@ -1303,6 +1303,7 @@ struct Editor {
     }
     if (!f.empty() && f[0] == "DARK") offered = {"dark_vision"};
     if (!f.empty() && f[0] == "CREATURE") offered = {"throws", "eyeshine"};
+    if (!f.empty() && f[0] == "ACTOR") offered = {"armor"};
     if (!f.empty() && f[0] == "AI") offered = {"learns", "pressure", "calm", "peak"};
     if (!f.empty() && f[0] == "PICKUP") offered = {"respawn"};
     if (!f.empty() && f[0] == "HORIZON")
@@ -4476,11 +4477,13 @@ struct Editor {
       {L"Senior scientist", 11, 1},  {L"Cleanup engineer", 5, 1},
       {L"Cleanup sharpshooter", 6, 1}, {L"Cleanup heavy", 7, 1},
       {L"Cleanup medic", 8, 1},      {L"Cleanup rusher", 9, 1},
+      {L"Incinerator", 16, 3},
+      {L"Riot guard", 17, 3},
       {L"Wasp body", 1, 1},          {L"Huntsman body", 2, 1},
   };
   // How tall each stands. The Builder used to write 1 for everybody: a facility staffed by children.
   static float personHeight(int visual) {
-    return visual == 1 ? 1.15f : visual == 2 ? 1.5f : visual == 3 ? 1.f : visual >= 4 && visual <= 9 ? 1.6f : visual == 15 ? 1.8f : 1.7f;
+    return visual == 1 ? 1.15f : visual == 2 ? 1.5f : visual == 3 ? 1.f : (visual >= 4 && visual <= 9) || visual == 16 ? 1.6f : visual == 17 ? 1.7f : visual == 15 ? 1.8f : 1.7f;
   }
   int personRole() const {
     if (!roleList)
@@ -4527,7 +4530,9 @@ struct Editor {
                "6"});
     if (role.mode == 3) {
       addAuthored({"ACTOR_GUARD", mi, index, "12", "0.5", "600", "4000", ""});
-      addAuthored({"ACTOR_WEAPON", mi, index, "2", "650", "1000", "9", "18"});
+      // An Incinerator comes with what he is for.
+      const bool burner = role.visual == 16;
+      addAuthored({"ACTOR_WEAPON", mi, index, burner ? "3" : "2", "650", "1000", burner ? "5.2" : "9", "18"});
       addAuthored({"ACTOR_PATROL", mi, index, nativeNumber(x), nativeNumber(y), "0",
                "1000"});
     }
@@ -8184,18 +8189,67 @@ struct Editor {
         starterKinds.insert(f[0]);
     }
     // FORMAT is the file's own header. The rest are made by windows and tools that have a test each, with more in it than a copy of
-    // the Starter Map would show: --cave-test, --breach-test, --glazing-test, --kit-test, --connect-test, --multiplayer-test, --audit-test.
-    static const std::set<std::string> elsewhere{"FORMAT", "CAVE", "BREACH", "GLAZING", "PREFAB", "PREFAB_PLACE", "JOINT", "AMBIENT", "MULTIPLAYER", "SHIFT", "SHIFT_SAY", "STATION", "SPAWN", "DECISION", "CHOICE", "CHASE", "CHASE_POINT"};
-    std::string missing;
-    for (auto &name : starterKinds)
-      if (!covered.count(name) && !elsewhere.count(name))
-        missing += " " + name;
+    // the Starter Map would show: --cave-test, --breach-test, --glazing-test, --kit-test, --connect-test, --multiplayer-test, --audit-test, --ai-manager-test.
+    static const std::set<std::string> elsewhere{"FORMAT", "CAVE", "BREACH", "GLAZING", "PREFAB", "PREFAB_PLACE", "JOINT", "AMBIENT", "MULTIPLAYER", "SHIFT", "SHIFT_SAY", "STATION", "SPAWN", "DECISION", "CHOICE", "CHASE", "CHASE_POINT", "AI"};
     auto output = root / L".build" / L"remake";
     fs::create_directories(output);
     doc.save(output / L"Starter remade with tools.rmc");
     bool valid = validateDocument();
     if (!valid)
       fail("the engine rejected the remade campaign: " + utf8(notice));
+    // What is left has a window of its own and no drag on the plan (a person's orders, a squad's mind, a curtain, a room's echo):
+    // written as those windows write it, found in the list, and typed again through the inspector. On the last map, after the
+    // engine has had its say, because a guard with orders and no body is nobody's idea of a valid campaign.
+    // (He gets a body all the same: the plan draws him.)
+    const std::string somebody = std::to_string(doc.records("ACTOR", map).size());
+    if (auto actors = original.records("ACTOR"); !actors.empty()) {
+      auto f = NativeDocument::fields(original.lines[actors.front()]);
+      const auto from = f[1];
+      f[1] = std::to_string(map);
+      addAuthored(f);
+      for (auto i : original.records("ACTOR_KEY")) {
+        auto k = NativeDocument::fields(original.lines[i]);
+        if (k.size() < 3 || k[1] != from || k[2] != "0")
+          continue;
+        k[1] = std::to_string(map), k[2] = somebody;
+        addAuthored(k);
+      }
+    }
+    for (auto &name : starterKinds) {
+      if (covered.count(name) || elsewhere.count(name))
+        continue;
+      for (auto &line : original.lines) {
+        auto f = NativeDocument::fields(line);
+        if (f.size() < 3 || f[0] != name)
+          continue;
+        note("  by hand: " + name);
+        f[1] = std::to_string(map);
+        if (name.rfind("ACTOR_", 0) == 0)
+          f[2] = somebody;
+        auto bare = f;
+        for (size_t i = 3; i < bare.size(); ++i) {
+          char *end = nullptr;
+          strtod(bare[i].c_str(), &end);
+          if (!bare[i].empty() && !*end)
+            bare[i] = bare[i] == "1" ? "2" : "1";
+        }
+        addAuthored(bare);
+        auto made = doc.records(name, map);
+        if (made.empty() || !pick(made.back()))
+          break;
+        fix(f);
+        made = doc.records(name, map);
+        if (made.empty() || !equal(f, NativeDocument::fields(doc.lines[made.back()]), false))
+          fail(name + " typed in the inspector came out as " + (made.empty() ? std::string("nothing") : doc.lines[made.back()]) + ", wanted " + NativeDocument::join(f));
+        ++kinds[name], ++compared, ++tally.records;
+        covered.insert(name);
+        break;
+      }
+    }
+    std::string missing;
+    for (auto &name : starterKinds)
+      if (!covered.count(name) && !elsewhere.count(name))
+        missing += " " + name;
     std::ofstream report(root / L"native-editor-remake-test.txt");
     report << (problems.empty() && missing.empty() ? "PASS" : "FAIL") << ": rebuilt Starter maps";
     for (int src : picks)

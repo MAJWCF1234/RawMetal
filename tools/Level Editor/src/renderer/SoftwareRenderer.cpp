@@ -369,7 +369,7 @@ bool SoftwareRenderer::enableHardware(void* window){
   for(const auto&texture:m_transformedSheets)queue(texture);
   for(const auto&texture:m_staffTextures)queue(texture);
   if(!m_logo.pixels.empty())queue(m_logo);
-  queue(m_droneTexture);queue(m_handgunTexture);queue(m_macTexture);queue(m_sniperTexture);queue(m_macAmmoTexture);queue(m_rifleAmmoTexture);queue(m_brassTexture);
+  queue(m_droneTexture);queue(m_handgunTexture);queue(m_flamerTexture);queue(m_macTexture);queue(m_sniperTexture);queue(m_macAmmoTexture);queue(m_rifleAmmoTexture);queue(m_brassTexture);
   for(const auto&texture:m_paperProps)queue(texture);
   for(const auto&role:m_cleanupTextures)for(const auto&texture:role)queue(texture);
   for(const auto&texture:m_clutterTextures)queue(texture);for(const auto&[name,unused]:m_facilityOrder){
@@ -424,6 +424,7 @@ SoftwareRenderer::SoftwareRenderer(int w,int h):m_width(w),m_height(h),m_pixels(
    const auto&mesh=*cleanupMeshes()[size_t(role)];if(corners!=mesh.triangles.size()*3||joints.size()!=104+size_t(corners)*4)throw std::runtime_error("Cleanup attachment topology mismatch");
    std::memcpy(m_cleanupArms[role].data(),joints.data()+4,72);std::memcpy(m_cleanupPalms[role].data(),joints.data()+76,24);m_cleanupWeights[role].resize(corners);std::memcpy(m_cleanupWeights[role].data(),joints.data()+104,size_t(corners)*4);for(const auto&weight:m_cleanupWeights[role])if(weight[3]>1)throw std::runtime_error("Invalid cleanup arm side");}
  m_handgunTexture=loadTexture(338);deriveSurfaceNormal(m_handgunTexture,.12f);m_handgunTexture.glossStrength=.25f;
+ m_flamerTexture=loadTexture(7328);deriveSurfaceNormal(m_flamerTexture,.12f);m_flamerTexture.glossStrength=.2f;
  // Parkerized black: a little sheen, no relief taken from the sheet's noise (it sparkled grey).
  m_macTexture=loadTexture(3354);m_macTexture.glossStrength=.08f;
  m_sniperTexture=loadTexture(3391);m_sniperTexture.glossStrength=.3f;
@@ -786,7 +787,7 @@ startupMark("engine textures"); m_concreteFloor=m_concrete;
    {&m_ironTexture,M::BareSteel},{&m_darkMetalTexture,M::BareSteel},{&m_rubberTexture,M::Rubber},{&m_leatherTexture,M::Leather},
    {&m_officeTile,M::Vinyl},{&m_officeWall,M::Plaster},{&m_dropCeiling,M::Plaster},{&m_securityCarpet,M::Fabric},{&m_officeCarpet,M::Fabric},
    {&m_areaWalls[0],M::Plaster},{&m_areaWalls[1],M::Plaster},{&m_areaWalls[2],M::Plaster},{&m_areaFloors[0],M::SealedConcrete},{&m_areaFloors[1],M::SealedConcrete},{&m_areaFloors[2],M::SealedConcrete},
-   {&m_handgunTexture,M::BareSteel},{&m_brassTexture,M::BareSteel},{&m_weaponTexture,M::BareSteel},{&m_terrainDirt,M::Ground},{&m_terrainRock,M::Stone},{&m_coastRock,M::Stone},{&m_coastSand,M::Ground},
+   {&m_handgunTexture,M::BareSteel},{&m_flamerTexture,M::PaintedMetal},{&m_brassTexture,M::BareSteel},{&m_weaponTexture,M::BareSteel},{&m_terrainDirt,M::Ground},{&m_terrainRock,M::Stone},{&m_coastRock,M::Stone},{&m_coastSand,M::Ground},
    {&m_cursedTexture,M::Rust},{&m_minerTexture,M::PaintedMetal},{&m_droneTexture,M::PaintedMetal},{&m_arms,M::Clothing}};
   for(auto [t,m]:named)apply(*t,m,"engine");
   // The worn shotgun is less reflective than the default bare steel.
@@ -908,6 +909,8 @@ void SoftwareRenderer::finishFacilityTexture(const std::string& name,Texture& te
   texture.glossStrength=wood?.06f:wall?.10f:name=="pc_1"?.20f:.32f;
   deriveSurfaceNormal(texture,name=="fl_tire.bmp_fl_tire.png"?.18f:wood?.65f:wall?.8f:.45f);
   if(name=="fl_tire.bmp_fl_tire.png")texture.glossStrength=.02f;
+  // Mushrooms are not painted steel. They move now, and at .32 every facet that swung past a lamp went off like a camera.
+  if(name.starts_with("grow_")||name.starts_with("cave_fungus_")||name.starts_with("cave_nest_"))texture.glossStrength=name.starts_with("grow_slime")?.12f:.05f;
   if(name=="electronics_etx_part_1_screen")texture.glossStrength=.34f;
 }
 int SoftwareRenderer::facilityMaterial(const std::string& name,const Texture& t){
@@ -1911,7 +1914,8 @@ void SoftwareRenderer::drawInventory(const Game& game){
   const std::string verb=it.weapon?(it.held?"PUT AWAY":"DRAW"):!it.verb.empty()?up(it.verb):it.key==2?"USE  +35":it.key==101?"FOR OTHERS":"NO USE";
   uiTextIn(I::UseX+23,I::UseY,I::ButtonH,verb.c_str(),rgb(19,17,14),TahomaBold,20,usable?1.f:.5f,2);
   if(usable)uiArrow(1238,716,rgb(19,17,14));
-  if(it.weapon&&it.slot>=0)uiTextIn(I::StowX+14,I::UseY+2,I::ButtonH,"STOW",rgb(221,220,209),Bold,17,1,1);}
+  if(it.weapon&&it.slot>=0)uiTextIn(I::StowX+14,I::UseY+2,I::ButtonH,"STOW",rgb(221,220,209),Bold,17,1,1);
+  else if(game.canGive(it))uiTextIn(I::StowX+15,I::UseY+2,I::ButtonH,"GIVE",rgb(221,220,209),Bold,17,1,1);}
  // Where you are, at the foot of the case.
  {const auto& p=game.player();const char* zone=game.world().zoneName(p.pos,p.z);
   std::string place=zone?zone:game.world().custom()?game.world().customMapName():!game.world().campaign()?"ASHFALL":CampaignMapNames[game.level()];
