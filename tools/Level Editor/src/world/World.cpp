@@ -286,7 +286,7 @@ void World::settleExclusionFacilityOnTerrain(){
  // The collision panes were grounded with the other structures. Keep the
  // authored breakable boxes used by shots, effects and rendering identical.
  for(int i=0;i<int(data->breakables.size());++i){const auto&s=m_structures[breakableStructure(i)];data->breakables[i].bottom=s.bottom;data->breakables[i].top=s.top;}
- data->definition.spawnHeight=ground(data->definition.playerStart.x,data->definition.playerStart.y);
+ data->definition.spawnHeight+=ground(data->definition.playerStart.x,data->definition.playerStart.y);   // over the ground, like everything else out here
  for(size_t i=0;i<data->signs.size();++i){auto& sign=data->signs[i];sign.z+=groundOf("SIGN",i,sign.position.x,sign.position.y);}
  for(auto&lead:data->leads){lead.anchor.z+=ground(lead.anchor.x,lead.anchor.y);lead.end.z+=ground(lead.end.x,lead.end.y);}
  for(size_t i=0;i<data->hungSuits.size();++i){auto& suit=data->hungSuits[i];suit.hook.z+=groundOf("HUNG_SUIT",i,suit.hook.x,suit.hook.y);}
@@ -321,6 +321,13 @@ StationLook stationLook(const Station& s){
  using K=Station::Kind;StationLook look{-1,0,0,0};
  switch(s.kind){case K::MedBay:look={model::med_ward_bed,2.f,.9f,.8f};break;case K::Socket:look={model::mine_portable_generator,.9f,1.f,.8f};break;
   case K::Charger:look={model::pwr_control_cabinet,.8f,.4f,1.6f};break;case K::DropOff:look={model::mine_ore_cart,1.8f,1.3f,1.5f};break;case K::Store:look={-1,.16f,.16f,.24f};break;default:break;}
+ if(s.look==-1)look.model=-1;else if(s.look>=0)look.model=s.look;
+ return look;
+}
+SignalLook signalLook(const SignalPart& s){
+ using K=SignalPart::Kind;SignalLook look{model::mach_wall_box,.3f,.15f,.4f};
+ switch(s.kind){case K::Button:look={model::bld_lift_button,.12f,.03f,.44f};break;case K::Switch:look={model::pwr_breaker_lever,.31f,.2f,.32f};break;
+  case K::Dial:look={model::lab_pressure_gauge,.24f,.09f,.34f};break;case K::Light:look={model::pwr_ammeter_box,.23f,.1f,.37f};break;case K::Sound:look={model::lab_pa_horn,.25f,.28f,.22f};break;default:break;}
  if(s.look==-1)look.model=-1;else if(s.look>=0)look.model=s.look;
  return look;
 }
@@ -442,7 +449,10 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
   hung.push_back({m_clutterSpawns.size(),f.base});m_clutterSpawns.push_back({ClutterModelKind,f.position,0,-f.yaw,f.model,f.width,f.depth,f.height});m_clutterSpawns.back().traits=t;f.visible=false;f.solid=false;}
  // The crew's stations stand there like any other furniture, on the end so nobody's fixture numbers move.
  for(const auto& s:m_mapData->stations)if(const auto look=stationLook(s);look.model>=0)m_fixtures.push_back({look.model,s.position,s.z,look.width,look.depth,look.height,s.yaw,s.kind!=Station::Kind::Store});   // (what is for sale stands on something solid; it is not solid itself)
- m_waterVolumes=m_mapData->waterVolumes;m_hazards=m_mapData->hazards;m_particleEmitters=m_mapData->emitters;m_compactors=m_mapData->compactors;m_structures=m_mapData->structures;
+ for(const auto& s:m_mapData->signals)if(const auto look=signalLook(s);look.model>=0)m_fixtures.push_back({look.model,s.position,s.z,look.width,look.depth,look.height,s.yaw,false});
+ m_waterVolumes=m_mapData->waterVolumes;m_dryRooms.clear();for(const auto& z:m_mapData->zones)if(z.dry)m_dryRooms.push_back({z.x1,z.y1,z.x2,z.y2,z.bottom,z.top,z.flood,z.floodSeconds,0,false,z.full,z.ripples});
+ m_hazards=m_mapData->hazards;m_particleEmitters=m_mapData->emitters;m_compactors=m_mapData->compactors;m_structures=m_mapData->structures;
+ for(auto& s:m_structures)if(s.placed)s.solid=false;   // (what is at an angle is somebody else's business from here on: Machinery.cpp)
  // An open shipping container is a room you walk into: its one solid box gives way to unseen walls in the
  // model's own shape (two sides, the back, the roof and a low floor), its mouth left open. Only a container
  // turned in quarter steps (the walls are axis-aligned boxes); one at another angle keeps its box.
@@ -627,13 +637,14 @@ void World::loadAuthoredMap(std::shared_ptr<const AuthoredMapData> map){
  if(hasLift())refreshReactorTerminals();
  // Outdoor terrain skies own a world-space Surface Nets heightfield so the
  // facility and NPCs sit on dirt/rock instead of a flat authored slab.
- if(outdoors()&&terrainSkybox(m_mapData->skybox)){
+ if(outdoors()&&m_mapData->definition.land&&terrainSkybox(m_mapData->skybox)){
   m_exclusionTerrain=true;m_internalWallHeight=2.8f;buildTerrain();settleExclusionFacilityOnTerrain();
  }
  const bool footed=!m_mapData->footings.empty();if(footed)buildFootings();
  if(splitFinishes()||footed)indexStructureCells();
  // After the land has had its say about how high things stand.
  for(const auto&[at,base]:hung){auto& s=m_clutterSpawns[at];s.z=floorHeight(s.position.x,s.position.y)+base;}
+ stockMachinery();raiseMachinery();
  m_ladders.clear();for(const auto& p:m_mapData->primitives)if(p.kind=="ladder"&&p.count&&p.first<m_structures.size()){
   const auto size=prim::resolve(p.kind,p.w,p.d,p.h);const auto [fx,fy]=prim::forward(p.facing);const auto& rail=m_structures[p.first];
   m_ladders.push_back({{p.x,p.y},{fx,fy},size.w*.5f,size.d,rail.bottom,rail.top});}
@@ -926,7 +937,7 @@ namespace {
 // The cache lives only on this query's stack: edits, chunks and callers cannot
 // observe stale terrain, and concurrent read-only queries never share state.
 class TerrainColumn {
- static constexpr int X=World::Width+3,Y=World::Height+3,Z=World::TerrainMaxZ-World::TerrainMinZ+3;
+ static constexpr int X=World::Width+3,Y=World::Height+3,Z=World::TerrainMaxZ-World::TerrainMinZ+3;static_assert(Z<=64,"ready is one bit a layer");
  const std::vector<std::int8_t>& samples;
  int base;float tx,ty;
  float upperAir=std::numeric_limits<float>::infinity();
@@ -1089,6 +1100,12 @@ float World::floorHeight(float x,float y)const{
 float World::waterSurface(float x,float y)const{
  for(const auto& water:m_waterVolumes)if(x>=water.x1&&x<water.x2&&y>=water.y1&&y<water.y2)return water.surface;
  return -1000.f;
+}
+float World::waterSurface(float x,float y,float z)const{
+ float surface=waterSurface(x,y);if(m_dryRooms.empty()||surface<-999.f)return surface;
+ for(const auto& r:m_dryRooms)if(!r.gone()&&r.holds(x,y,z))return r.fill>0?std::min(surface,r.level()):-1000.f;
+ for(const auto& r:m_dryRooms)if(!r.gone()&&z<r.bottom&&r.over(x,y))surface=std::min(surface,r.level());
+ return surface;
 }
 float World::ceilingHeight(float x,float y)const{
  if(outdoors())return 128.f;
@@ -1303,7 +1320,7 @@ float World::supportHeight(float x,float y,bool dynamic,bool shelfCavities)const
  for(auto index:collisionCandidates(2,x,y)){const auto&terminal=m_terminals[index];if((dynamic||!hasLift()||!terminal.control)&&terminal.z==0&&insideTerminal(*this,terminal,x,y))return floorHeight(terminal.position.x,terminal.position.y)+terminalHeight(*this,terminal,x,y);}
  float floor=floorHeight(x,y);switch(tile(int(std::floor(x)),int(std::floor(y)))){
  case '#':return wallHeight(int(std::floor(x)),int(std::floor(y)));case 'C':return floor+.60f;case 'B':return floor+1.1f;
- case 'T':return floor+2.62f;default:return floor;
+ case 'T':return floor+2.62f;default:return noLand()?-1000.f:floor;
  }
 }
 bool World::doorStops(float x,float y,float feet,float height,int what)const{
@@ -1322,10 +1339,10 @@ bool World::doorStops(float x,float y,float feet,float height,int what)const{
    if(lengthSq(Vec2{x,y}-nearest)<.15f*.15f){const Vec2 c=door.centre();float base=floorHeight(c.x,c.y)+door.z;
     // Its pane: the eye goes through it, and once it is out so does anything small enough to go between the boards.
     if(door.glazed()&&(what==1||door.glassOut)&&along>Door::GlassStile&&along<width-Door::GlassStile&&door.paneClear(feet-base,feet+height-base))continue;
-    if(feet+height>base+.015f&&feet<base+Door::SwingHeight)return true;
+    if(feet+height>base+.015f&&feet<base+door.swingHeight())return true;
    }
   }else if(door.spans({x,y})&&std::fabs(door.across({x,y})-door.y)<.13f){const Vec2 c=door.centre();float base=floorHeight(c.x,c.y)+door.z;
-   const float bottom=base+open*Door::LiftHeight;if(feet+height>bottom+.015f&&feet<bottom+Door::SlabHeight)return true;
+   const float bottom=base+open*door.liftHeight();if(feet+height>bottom+.015f&&feet<bottom+door.slabHeight())return true;
   }
  }
  return false;
@@ -1346,12 +1363,12 @@ float World::lampMount(const WorldLight& light)const{
 }
 float World::clearanceHeight(float x,float y,float feet)const{
  float height=ceilingHeight(x,y);for(auto&door:m_doors)if(door.spans({x,y})&&std::fabs(door.across({x,y})-door.y)<.62f){
-  const Vec2 c=door.centre();float header=floorHeight(c.x,c.y)+door.z+2.5f;if(feet<header-.05f)height=std::min(height,header);}
+  const Vec2 c=door.centre();float header=floorHeight(c.x,c.y)+door.z+door.headFoot();if(feet<header-.05f)height=std::min(height,header);}
  return height;
 }
 World::DoorHead World::doorHead(const Door& door)const{
  DoorHead head;if(door.swinging)return head;
- const Vec2 c=door.centre();const float base=floorHeight(c.x,c.y)+door.z,roof=ceilingHeight(c.x,c.y),foot=std::min(base+3.f,roof);
+ const Vec2 c=door.centre();const float base=floorHeight(c.x,c.y)+door.z,roof=ceilingHeight(c.x,c.y),foot=std::min(base+door.headFoot()+.5f,roof);
  head.bottom=head.top=foot;if(roof<=foot+.05f)return head;
  constexpr float Step=.05f,Half=.5f;
  const auto solid=[&](float along,float across,float z){const Vec2 p=door.world(along,door.y+across);return !fits(p.x,p.y,z,.01f,false);};
@@ -1389,14 +1406,14 @@ World::DoorHead World::doorHead(const Door& door)const{
 // How high the wall over a door stops light and shot: as high as it is drawn, no higher.
 float World::doorHeadTop(const Door& door)const{
  const Vec2 c=door.centre();const float roof=ceilingHeight(c.x,c.y);if(door.swinging)return roof;
- const DoorHead head=doorHead(door);return head?head.top:std::min(roof,floorHeight(c.x,c.y)+door.z+3.f);
+ const DoorHead head=doorHead(door);return head?head.top:std::min(roof,floorHeight(c.x,c.y)+door.z+door.headFoot()+.5f);
 }
 void World::buildLightOcclusion()const{
  m_hollows.clear();for(const auto& f:m_fixtures)if(f.traits&&f.traits->hollow)m_hollows.push_back({{f.position.x,f.position.y,floorHeight(f.position.x,f.position.y)+f.base+f.height*.5f},{f.width*.5f,f.depth*.5f,f.height*.5f},std::cos(f.yaw),std::sin(f.yaw)});
  m_lightSolids.clear();m_lightNodes.clear();
  auto box=[&](float x1,float y1,float x2,float y2,float bottom,float top){if(x2<=x1||y2<=y1||top<=bottom)return;m_lightSolids.push_back({{(x1+x2)*.5f,(y1+y2)*.5f,(bottom+top)*.5f},{(x2-x1)*.5f,(y2-y1)*.5f,(top-bottom)*.5f}});};
  auto oriented=[&](Vec2 p,float width,float depth,float bottom,float top,float yaw){m_lightSolids.push_back({{p.x,p.y,(bottom+top)*.5f},{width*.5f,depth*.5f,(top-bottom)*.5f},std::cos(yaw),std::sin(yaw)});};
- if(m_mapData||level()>=6)box(0,0,Width,Height,-100,floorHeight(12,12)-.025f);
+ if(noLand()){}else if(m_mapData||level()>=6)box(0,0,Width,Height,-100,floorHeight(12,12)-.025f);
  else for(int y=0;y<Height*2;++y)for(int x=0;x<Width*2;++x)box(x*.5f,y*.5f,(x+1)*.5f,(y+1)*.5f,-100,floorHeight(x*.5f+.25f,y*.5f+.25f)-.025f);
  // Adjacent ceiling cells at exactly the same height have one solid union.
  // Keep every height boundary and the original one-metre thickness, while
@@ -1415,7 +1432,7 @@ void World::buildLightOcclusion()const{
  }
  for(const auto&s:m_structures){
   // Glass and painted floor markings do not cast an opaque box shadow.
-  if(seeThroughMaterial(s.material)||paintSkin(s))continue;
+  if(seeThroughMaterial(s.material)||paintSkin(s)||s.placed)continue;
   // A ramp, column, arch or vault shadows through its collision proxies, not its bounds.
   if(s.shape!=ShapeBox)continue;
   if(!s.rail){box(s.x1,s.y1,s.x2,s.y2,s.bottom,s.top);continue;}
@@ -1427,6 +1444,8 @@ void World::buildLightOcclusion()const{
   }
   box(s.x1,s.y1,s.x2,s.y2,s.top-.07f,s.top);box(s.x1,s.y1,s.x1+.055f,s.y1+.055f,s.bottom,s.top-.07f);box(s.x2-.055f,s.y2-.055f,s.x2,s.y2,s.bottom,s.top-.07f);
  }
+ for(const auto& p:m_placements)if(!p.moves())for(const auto& b:p.boxes)if(!b.mesh&&b.lid<0&&(b.structure<0||!seeThroughMaterial(m_structures[size_t(b.structure)].material))&&b.x2>b.x1&&b.y2>b.y1&&b.top>b.bottom){
+  const Point3 m=p.now.out(Point3{(b.x1+b.x2)*.5f,(b.y1+b.y2)*.5f,(b.bottom+b.top)*.5f});m_lightSolids.push_back({m,{(b.x2-b.x1)*.5f,(b.y2-b.y1)*.5f,(b.top-b.bottom)*.5f},p.now.c,-p.now.s});}
  for(const auto&f:m_fixtures)if(f.solid){float base=floorHeight(f.position.x,f.position.y)+f.base;
   if(f.model==7){for(float tier:ShelfTiers){float top=base+f.height*tier;oriented(f.position,f.width,f.depth,top-.045f,top,f.yaw);}
    float c=std::cos(f.yaw),s=std::sin(f.yaw);for(float x:{-f.width*.5f+.02f,f.width*.5f-.02f})for(float y:{-f.depth*.5f+.02f,f.depth*.5f-.02f})oriented({f.position.x+x*c+y*s,f.position.y-x*s+y*c},.04f,.04f,base,base+f.height,f.yaw);
@@ -1445,7 +1464,7 @@ void World::buildLightOcclusion()const{
   else if(benchTerminal(*this,t)){box(t.position.x-.48f,t.position.y-.36f,t.position.x+.42f,t.position.y+.36f,base+.74f,base+.815f);oriented(t.position,.386509f,.53235f,base+.815f,base+1.32005f,t.yaw);}
   else oriented(t.position,.54f,.36f,base,base+.95f,t.yaw);
  }
- for(const auto&d:m_doors){const Vec2 c=d.centre();Vec2 lo,hi;d.box(d.left,d.right,d.y-.10f,d.y+.10f,lo,hi);float base=floorHeight(c.x,c.y)+d.z;box(lo.x,lo.y,hi.x,hi.y,base+2.5f,doorHeadTop(d));}
+ for(const auto&d:m_doors){const Vec2 c=d.centre();Vec2 lo,hi;d.box(d.left,d.right,d.y-.10f,d.y+.10f,lo,hi);float base=floorHeight(c.x,c.y)+d.z;box(lo.x,lo.y,hi.x,hi.y,base+d.headFoot(),doorHeadTop(d));}
  auto bounds=[](const LightSolid&s){float hx=std::fabs(s.cosine)*s.half.x+std::fabs(s.sine)*s.half.y,hy=std::fabs(s.sine)*s.half.x+std::fabs(s.cosine)*s.half.y;return std::pair{s.center-Point3{hx,hy,s.half.z},s.center+Point3{hx,hy,s.half.z}};};
  auto build=[&](auto&&self,int begin,int end)->int{int index=int(m_lightNodes.size());LightNode node;node.begin=begin;node.end=end;node.minimum={10000,10000,10000};node.maximum={-10000,-10000,-10000};
   for(int i=begin;i<end;++i){auto [lo,hi]=bounds(m_lightSolids[i]);node.minimum={std::min(node.minimum.x,lo.x),std::min(node.minimum.y,lo.y),std::min(node.minimum.z,lo.z)};node.maximum={std::max(node.maximum.x,hi.x),std::max(node.maximum.y,hi.y),std::max(node.maximum.z,hi.z)};}
@@ -1480,6 +1499,15 @@ bool World::lightRayClear(Vec2 a,float az,Vec2 b,float bz)const{
    if(intersects(local,direction,s.half*-1.f,s.half))return false;
   }
  }return true;
+}
+// Whatever is on a mover and in the way. Not in the tree above, and the renderer must never hear of it there: it keeps the
+// answers, and a wall that had moved on went on throwing its shadow where it used to be.
+bool World::movingClear(Point3 from,Point3 delta)const{
+ if(m_placedMoving.empty())return true;
+ for(size_t i:m_placedMoving){const auto& p=m_placements[i];if(rayBoxFraction(from,delta,{p.x1,p.y1,p.bottom},{p.x2,p.y2,p.top})>=1)continue;
+  const Point3 o=p.now.in(from),d{delta.x*p.now.c+delta.y*p.now.s,-delta.x*p.now.s+delta.y*p.now.c,delta.z};
+  for(const auto& b:p.boxes)if(!b.mesh&&(b.structure<0||!seeThroughMaterial(m_structures[size_t(b.structure)].material))&&rayBoxFraction(o,d,{b.x1,b.y1,b.bottom},{b.x2,b.y2,b.top})<.9999f)return false;}
+ return true;
 }
 float World::lightRayHit(Point3 a,Point3 b,Point3& normal)const{
  if(m_lightNodes.empty())buildLightOcclusion();
@@ -1574,6 +1602,7 @@ static void swingStep(Door& d,float dt){
 void World::updateDoors(float dt,bool includeTransfers){for(auto&door:m_doors)if(includeTransfers||door.follow||(!door.entry&&!door.transfer)){
  door.knock=std::max(0.f,door.knock-dt);
  if(door.swinging&&!door.entry&&!door.transfer)swingStep(door,dt);
+ else if(door.measured){const float to=door.called*door.maxOpen,step=dt*.85f;door.open+=std::clamp(to-door.open,-step,step);}
  else door.open=std::clamp(door.open+(door.opening?1.f:-1.f)*dt*.85f,0.f,door.maxOpen);}}
 bool World::openDoor(int index){if(index<0||size_t(index)>=m_doors.size()||(m_doors[index].opening&&m_doors[index].rest<0))return false;m_doors[index].opening=true;m_doors[index].rest=-1;return true;}
 bool World::toggleDoor(int index){if(index<0||size_t(index)>=m_doors.size())return false;m_doors[index].opening=!m_doors[index].opening;m_doors[index].rest=-1;return true;}
@@ -1907,7 +1936,7 @@ float World::supportBelowUncached(float x,float y,float feet,bool cavities)const
   else if(base+f.height<=feet+.025f)fixtureTop=std::max(fixtureTop,base+f.height);
  }}
  for(auto index:collisionCandidates(1,x,y)){const auto&p=m_props[index];if(p.base<.025f&&std::fabs(x-p.position.x)<p.halfSize.x&&std::fabs(y-p.position.y)<p.halfSize.y){float top=floorHeight(p.position.x,p.position.y)+p.base+p.height;if(top<=feet+.025f)fixtureTop=std::max(fixtureTop,top);}}
- float result=hasTerrain()?terrainSurfaceBelow(x,y,feet+.03f):floorHeight(x,y),base=supportHeight(x,y);if(base<=feet+.025f)result=base;
+ float result=hasTerrain()?terrainSurfaceBelow(x,y,feet+.03f):noLand()?-1000.f:floorHeight(x,y),base=supportHeight(x,y);if(base<=feet+.025f)result=base;
  result=std::max(result,fixtureTop);
  for(auto index:collisionCandidates(2,x,y)){const auto&terminal=m_terminals[index];if(insideTerminal(*this,terminal,x,y)){
   float top=floorHeight(terminal.position.x,terminal.position.y)+terminal.z+terminalHeight(*this,terminal,x,y);
@@ -1916,18 +1945,20 @@ float World::supportBelowUncached(float x,float y,float feet,bool cavities)const
  if(insideLift(x,y)&&m_liftHeight<=feet+.025f)result=std::max(result,m_liftHeight);
  if(insideCargoLift(x,y)&&m_cargoLiftHeight<=feet+.025f)result=std::max(result,m_cargoLiftHeight);
  if(!m_elevators.empty())result=std::max(result,elevatorSupport(x,y,feet));
+ if(!m_placements.empty())result=std::max(result,placedSupport(x,y,0,feet));
  for(const auto& c:m_pushCrates)if(std::fabs(x-c.position.x)<c.size*.5f&&std::fabs(y-c.position.y)<c.size*.5f&&c.z+c.size<=feet+.025f)result=std::max(result,c.z+c.size);
  for(size_t i=0;i<actorTracks().size();++i){const auto& t=actorTracks()[i];const auto& p=m_actorPoses[i];if(t.platform&&std::fabs(x-p.position.x)<=t.footprint.x*.5f&&std::fabs(y-p.position.y)<=t.footprint.y*.5f&&p.z<=feet+.025f)result=std::max(result,p.z);}
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.top<=feet+.025f&&!paneColumnOpen(index,x,y,s.bottom,s.top-s.bottom))result=std::max(result,s.top);}
  return result;
 }
 float World::planFloor(float x,float y,float feet)const{
- float floor=hasTerrain()?terrainSurfaceBelow(x,y,feet+.03f):floorHeight(x,y);
+ float floor=hasTerrain()?terrainSurfaceBelow(x,y,feet+.03f):noLand()?-1000.f:floorHeight(x,y);
+ if(!m_placements.empty())floor=std::max(floor,placedSupport(x,y,0,feet));
  for(auto index:structureIndices(x,y)){const auto& s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.top<=feet+.025f)floor=std::max(floor,s.top);}
  return floor;
 }
 float World::structureSupportBelow(float x,float y,float radius,float feet)const{
- float top=-100.f;
+ float top=placedSupport(x,y,radius,feet);
  auto support=[&](const Structure&s){if(s.solid&&s.x2>s.x1&&s.y2>s.y1&&s.top<=feet+.025f&&
   x+radius>s.x1+.0001f&&x-radius<s.x2-.0001f&&y+radius>s.y1+.0001f&&y-radius<s.y2-.0001f)top=std::max(top,s.top);};
  if(!m_collisionCandidatesEnabled||m_structureCells.empty()){for(const auto&s:m_structures)support(s);return top;}
@@ -1937,7 +1968,7 @@ float World::structureSupportBelow(float x,float y,float radius,float feet)const
  return top;
 }
 bool World::railPerch(float x,float y,float radius,float feet,Vec2& across,float& side)const{
- if(planFloor(x,y,feet)>feet-.1f&&!hasTerrain()&&floorHeight(x,y)>feet-.1f)return false;
+ if(planFloor(x,y,feet)>feet-.1f&&!hasTerrain()&&!noLand()&&floorHeight(x,y)>feet-.1f)return false;
  bool perched=false;
  const int x0=std::max(0,int(std::floor(x-radius))),x1=std::min(Width-1,int(std::floor(x+radius))),y0=std::max(0,int(std::floor(y-radius))),y1=std::min(Height-1,int(std::floor(y+radius)));
  if(m_structureCells.empty())return false;
@@ -1963,6 +1994,7 @@ float World::clearanceAboveIndexed(float x,float y,float feet)const{
  if(insideLift(x,y)&&feet<m_liftHeight+2.6f)ceiling=std::min(ceiling,m_liftHeight+2.6f);
  if(insideCargoLift(x,y)&&feet<m_cargoLiftHeight+2.4f)ceiling=std::min(ceiling,m_cargoLiftHeight+2.4f);
  if(!m_elevators.empty())ceiling=std::min(ceiling,elevatorCeiling(x,y,feet));
+ if(!m_placements.empty())ceiling=std::min(ceiling,placedCeiling(x,y,feet));
  for(const auto& c:m_pushCrates)if(std::fabs(x-c.position.x)<c.size*.5f&&std::fabs(y-c.position.y)<c.size*.5f&&c.z>=feet+.025f)ceiling=std::min(ceiling,c.z);
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.bottom>=feet+.025f&&!paneColumnOpen(index,x,y,s.bottom,s.top-s.bottom))ceiling=std::min(ceiling,s.bottom);}
  for(auto index:collisionCandidates(2,x,y)){const auto&t=m_terminals[index];float base=floorHeight(t.position.x,t.position.y)+t.z;if(base>feet+.025f&&insideTerminal(*this,t,x,y))ceiling=std::min(ceiling,base);}
@@ -1986,6 +2018,7 @@ bool World::fitsUncached(float x,float y,float feet,float height,bool dynamic,bo
  if(dynamic&&crateBlocks(x,y,feet,height))return false;
  if(dynamic)for(size_t i=0;i<actorTracks().size();++i){const auto& t=actorTracks()[i];const auto& p=m_actorPoses[i];if(t.platform&&std::fabs(x-p.position.x)<t.footprint.x*.5f&&std::fabs(y-p.position.y)<t.footprint.y*.5f&&feet<p.z-.025f&&feet+height>p.z-t.thickness)return false;}
  if(dynamic&&!m_elevators.empty()&&elevatorBlocks(x,y,0,feet,height))return false;
+ if(!m_placements.empty()&&placedBlocks(x,y,0,feet,height,dynamic))return false;
  if(dynamic&&insideCargoLift(x,y)&&feet<m_cargoLiftHeight-.025f&&feet+height>m_cargoLiftHeight-.18f)return false;
  if(dynamic&&insideCargoLift(x,y)&&feet<m_cargoLiftHeight+2.52f&&feet+height>m_cargoLiftHeight+2.4f)return false;
  if(dynamic&&insideLift(x,y)&&feet<m_liftHeight+2.8f&&feet+height>m_liftHeight-.25f){
@@ -2037,6 +2070,7 @@ bool World::thinFixtureSegmentClear(Vec2 start,float feet,Vec2 goal,float height
  return true;
 }
 bool World::structureSegmentClear(Vec2 start,float feet,Vec2 goal,float height,bool indexed,float radius)const{
+ if(!placedSegmentClear(start,feet,goal,height,radius))return false;
  auto clear=[&](const Structure&s){
    if(!s.solid||s.x2<=s.x1||s.y2<=s.y1||s.top<=s.bottom)return true;
   if(s.top<=feet+.265f||s.bottom>=feet+height-.005f)return true;
@@ -2065,6 +2099,7 @@ bool World::railBlocksHull(float x,float y,float radius,float feet,float height)
  return false;
 }
 bool World::structureBlocksHull(float x,float y,float radius,float feet,float height)const{
+ if(!m_placements.empty()&&placedBlocks(x,y,radius,feet,height))return true;
  auto blocks=[&](const Structure&s){return s.solid&&s.x2>s.x1&&s.y2>s.y1&&
   x+radius>s.x1+.0001f&&x-radius<s.x2-.0001f&&y+radius>s.y1+.0001f&&y-radius<s.y2-.0001f&&
   feet<s.top-.025f&&feet+height>s.bottom+.005f;};
@@ -2122,6 +2157,7 @@ float World::clearanceAboveReference(float x,float y,float feet)const{
  if(insideLift(x,y)&&feet<m_liftHeight+2.6f)ceiling=std::min(ceiling,m_liftHeight+2.6f);
  if(insideCargoLift(x,y)&&feet<m_cargoLiftHeight+2.4f)ceiling=std::min(ceiling,m_cargoLiftHeight+2.4f);
  if(!m_elevators.empty())ceiling=std::min(ceiling,elevatorCeiling(x,y,feet));
+ if(!m_placements.empty())ceiling=std::min(ceiling,placedCeiling(x,y,feet));
  for(const auto& c:m_pushCrates)if(std::fabs(x-c.position.x)<c.size*.5f&&std::fabs(y-c.position.y)<c.size*.5f&&c.z>=feet+.025f)ceiling=std::min(ceiling,c.z);
  for(auto index:structureIndices(x,y)){auto&s=m_structures[index];if(s.solid&&x>=s.x1&&x<s.x2&&y>=s.y1&&y<s.y2&&s.bottom>=feet+.025f&&!paneColumnOpen(index,x,y,s.bottom,s.top-s.bottom))ceiling=std::min(ceiling,s.bottom);}
  for(auto&t:m_terminals){float base=floorHeight(t.position.x,t.position.y)+t.z;if(base>feet+.025f&&insideTerminal(*this,t,x,y))ceiling=std::min(ceiling,base);}

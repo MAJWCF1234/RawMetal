@@ -43,6 +43,7 @@ struct Particles;
 // whether it lands on a floor or a top (`lands`). The cards and the floor patch are laid over it.
 struct LightShaftShape {int columns=0,rows=0;std::vector<Point3> from,to;std::vector<float> fade;std::vector<std::uint8_t> lands;};
 const LightShaftShape& lightShaftShape(const World& w,size_t structure);
+struct SeaWindow;
 class SoftwareRenderer {
     // Sparks and arcs draw with the scene's own textures (ElectricFx.cpp).
     friend struct ElectricFx;
@@ -78,6 +79,8 @@ public:
     void render(const Game& game);
     void saveVrEye(const char* path);
     void renderVrEye(const Game& game,int eye);
+    // Photo mode in a headset: what is inside the held frame, out of the eye just drawn (false: it was not in view).
+    bool photographEye(const Game& game,int eye,std::vector<std::uint32_t>& out,int width,int height);
     void setFilmPortrait(bool enabled){m_filmPortrait=enabled;}
     void setEnvironmentInspection(bool enabled){m_environmentInspection=enabled;}
     // Paint and plants arrive while you watch, and the light catches up afterwards instead of being waited for. The Builder's
@@ -396,7 +399,7 @@ private:
     Texture m_vrWristTexture;
     // Alyx-style VR displays: health on the back of the left hand, the load on
     // the gun, and area titles and subtitles floating ahead (additive glass).
-    Texture m_vrHealthTexture,m_vrAmmoTexture,m_vrTitleTexture,m_vrCaptionTexture,m_vrRateTexture;std::string m_vrRateShown;int m_vrRateFrames=0;
+    Texture m_vrHealthTexture,m_vrAmmoTexture,m_vrTitleTexture,m_vrCaptionTexture,m_vrRateTexture,m_vrFrameTexture;std::string m_vrRateShown;int m_vrRateFrames=0;
     int m_vrHealthShown=-1,m_vrAmmoShown=-1;float m_vrTitleShown=-1;std::string m_vrCaptionShown;
     Texture m_muzzleFlash;
     Texture m_water,m_coastWater;
@@ -468,7 +471,7 @@ private:
     bool plantModel(int model);
     static bool hangingPlant(int model);
     void updatePlants(const Game& game);
-    void sendWater(const Game& game);std::uint64_t m_waveSerial=0;
+    void sendWater(const Game& game);std::uint64_t m_waveSerial=0;std::map<int,std::pair<std::uint64_t,std::vector<SeaWindow>>> m_seaWindows;
     // A man's body model cut into the parts he bends at (Humanoid.h), once per model; civilians by their arm joints.
     static const humanoid::Labels& humanParts(const Mesh& mesh,int civilianBody);
     std::vector<HitBurst> m_goreBursts;
@@ -687,7 +690,7 @@ private:
     // Structure materials 26-29 and 31-39, or nullptr for every other material.
     const Texture* finishMaterial(int material)const;
     // MATERIAL records, built once and kept for the renderer's life (the GPU holds on to them).
-    struct Made {std::uint64_t key=0;std::unique_ptr<Texture> texture;float repeat=2;};
+    struct Made {std::uint64_t key=0;std::unique_ptr<Texture> texture;float repeat=2,tall=1;bool own=false;};
     std::vector<Made> m_made;
     const Texture& madeTexture(const MadeMaterial& made,const Texture& base);
     // Metres per repeat of a pack finish; {0,0} for any other texture.

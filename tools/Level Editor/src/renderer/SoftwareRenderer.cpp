@@ -3,6 +3,8 @@
 #include "core/BootHardware.h"
 #include "../core/FrameProfile.h"
 #include "SoftwareRenderer.h"
+#include "SeaWindows.h"
+#include "../platform/Picture.h"
 #include "DebugLayer.h"
 #include "../game/ai/Navigation.h"
 #include "Materials.h"
@@ -840,11 +842,13 @@ const SoftwareRenderer::Texture* SoftwareRenderer::finishMaterial(int material)c
 // A repaint, done the way the engine's own door enamel is: copy a finish and work on its texels (MadeMaterial.h).
 const SoftwareRenderer::Texture& SoftwareRenderer::madeTexture(const MadeMaterial& made,const Texture& base){
  std::uint64_t key=1469598103934665603ull;auto mix=[&](std::uint64_t v){key=(key^v)*1099511628211ull;};
- mix(base.generation.value);mix(std::uint64_t(made.red)<<16|std::uint64_t(made.green)<<8|std::uint64_t(made.blue));mix(std::uint64_t(made.red2)<<16|std::uint64_t(made.green2)<<8|std::uint64_t(made.blue2));
+ mix(base.generation.value);mix(made.pictureKey);mix(std::uint64_t(made.red)<<16|std::uint64_t(made.green)<<8|std::uint64_t(made.blue));mix(std::uint64_t(made.red2)<<16|std::uint64_t(made.green2)<<8|std::uint64_t(made.blue2));
  mix(std::uint64_t(made.world)|std::uint64_t(made.seamless)<<1|std::uint64_t(made.stretch)<<2);
  for(float v:{made.tint,made.brightness,made.contrast,made.shine,made.metal,made.glow,made.bumps,made.size,made.weather,made.dirt,made.wet,made.two})mix(std::bit_cast<std::uint32_t>(v));
  for(const auto& have:m_made)if(have.key==key)return *have.texture;
  auto out=std::make_unique<Texture>(base);Texture& t=*out;t.band=0;t.above=nullptr;t.sortSlot=0;
+ // Their picture, on this one's plaster. (Its grain does not fit any more, so it goes; the wear below is ours to do.)
+ if(made.picture&&!made.picture->pixels.empty()){t.width=made.picture->width;t.height=made.picture->height;t.pixels=made.picture->pixels;for(auto& p:t.pixels)p|=0xff000000u;t.surfaceMap.clear();t.normalLevels.clear();t.emission.clear();t.mips.assign(1,{});}
  // Some bases (the hazard stripes) are loaded as decals, which stop at their edges instead of repeating. A material
  // covers walls. Left clamped, anything mapped past the first tile took one edge texel and came out a flat brown.
  t.clampEdges=false;
@@ -879,11 +883,11 @@ const SoftwareRenderer::Texture& SoftwareRenderer::madeTexture(const MadeMateria
  for(auto& level:t.normalLevels)for(auto& n:level){n.x*=bumps;n.y*=bumps;const float length=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);if(length>1e-5f){n.x/=length;n.y/=length;n.z/=length;}}
  if(made.glow>0){t.emission.resize(t.pixels.size());for(size_t i=0;i<t.pixels.size();++i){const auto p=t.pixels[i];std::uint32_t lit=0xff000000u;for(int c=0;c<3;++c)lit|=std::uint32_t(float((p>>(c*8))&255)*made.glow)<<(c*8);t.emission[i]=lit;}}
  Vec2 repeat=finishRepeat(base);if(repeat.x<=0||&base==&m_officeWall)repeat={2,2};
- m_made.push_back({key,std::move(out),repeat.x*made.size});
+ m_made.push_back({key,std::move(out),made.picture?made.size:repeat.x*made.size,made.picture?float(made.picture->height)/float(std::max(1,made.picture->width)):1.f,bool(made.picture)});
  return *m_made.back().texture;
 }
 Vec2 SoftwareRenderer::finishRepeat(const Texture& texture)const{
- for(const auto& made:m_made)if(&texture==made.texture.get())return {made.repeat,made.repeat};
+ for(const auto& made:m_made)if(&texture==made.texture.get())return {made.repeat,made.repeat*made.tall};
  for(size_t i=0;i<m_surfaceTextures.size();++i)if(&texture==&m_surfaceTextures[i])return {surfaceFinishes[i].repeat,surfaceFinishes[i].repeat};
  if(&texture==&m_pressureWall||&texture==&m_pressureWallTop)return {2,3};
  if(&texture==&m_officeWall)return {1.3f,2};
@@ -1472,6 +1476,10 @@ void SoftwareRenderer::drawOperations(const Game& game){
   uiText(cx-cw/2,y+8,v.clock.c_str(),tone,1,26,v.hurry&&(int(game.elapsed()*2)&1)?.6f:1.f,3);
   const int tw=uiTextWidth(v.title.c_str(),0,10,2);uiText(cx-tw/2,y-4,v.title.c_str(),v.lost?red:bone,0,10,.75f,2);
   if(!v.count.empty()){const int w=uiTextWidth(v.count.c_str(),0,11,1),x=cx-cw/2-22-w;uiText(x,y+13,v.count.c_str(),v.part>=1?amber:bone,0,11,1,1);fill(x,y+29,w,2,bone,.2f);fill(x,y+29,int(w*v.part),2,amber,1);}
+  // What he wants on top of that. One line, under the clock, and gone the moment it is done.
+  if(!v.job.empty()){const int gw=uiTextWidth(v.job.c_str(),0,11,1),kw=uiTextWidth(v.jobClock.c_str(),0,11,1),pw=uiTextWidth(v.jobPays.c_str(),0,11,1),all=gw+kw+pw+28,x=cx-all/2,jy=y+44;
+   gradient(cx-all/2-40,jy-4,all/2+40,20,black,0.f,.62f,true);gradient(cx,jy-4,all/2+40,20,black,.62f,0.f,true);
+   uiText(x,jy,v.job.c_str(),bone,0,11,1,1);uiText(x+gw+14,jy,v.jobClock.c_str(),v.jobHurry?red:bone,0,11,.8f,1);uiText(x+gw+kw+28,jy,v.jobPays.c_str(),amber,0,11,1,1);}
   for(int i=0;i<v.warnings;++i){const int x=cx+cw/2+22+i*14;fill(x,y+16,9,9,i<v.warned?red:bone,i<v.warned?1.f:.18f);frame(x,y+16,9,9,bone,.3f);}
  }
  int y=m_height/2-int(v.crew.size())*9;
@@ -1639,7 +1647,7 @@ void SoftwareRenderer::drawLoading(const Game& game){
 // drawTitle: FrontEnd.cpp.
 
 void SoftwareRenderer::drawSettings(const Game& game){
- if(game.menuPage()==Game::MenuPage::Pause){drawPauseMenu(game);return;}
+ if(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Say){drawPauseMenu(game);return;}
  if(game.menuPage()==Game::MenuPage::Options){drawSettingsMenu(game);return;}
  drawStudySaves(game);
 }
@@ -1963,7 +1971,23 @@ void SoftwareRenderer::sendWater(const Game& game){
  std::stable_sort(close.begin(),close.end(),[](const auto&a,const auto&b){return a.first<b.first;});
  float over=-1000;int in=-1;std::vector<std::array<float,16>> rows;for(const auto&n:close){if(rows.size()>=size_t(GpuRenderer::MaxBasins))break;
   if(in<0&&n.first<=0&&n.second[4]>eyeZ){in=int(rows.size());over=n.second[4]-eyeZ;}rows.push_back(n.second);}
- m_gpu->setWater(rows,over,in);
+ // The dry rooms among them: post.frag takes them out of the water between the eye and what it sees, which is what makes a
+ // window in one look out at the sea. The whole room counts, and what is over the water in one that is filling.
+ std::vector<std::pair<float,std::array<float,8>>> dry;if(in>=0||!rows.empty())for(int level=0;level<game.chunkCount();++level){if(!game.chunkResident(level))continue;const auto&w=game.chunkWorld(level);const Vec2 o=game.chunkOffset(level);
+  for(const auto& r:w.dryRooms()){if(r.gone())continue;const float dx=std::max({r.x1+o.x-eye.x,eye.x-r.x2-o.x,0.f}),dy=std::max({r.y1+o.y-eye.y,eye.y-r.y2-o.y,0.f}),dz=std::max({r.bottom-eyeZ,eyeZ-r.top,0.f});
+   dry.push_back({dx*dx+dy*dy+dz*dz,{r.x1+o.x,r.y1+o.y,r.x2+o.x,r.y2+o.y,r.level(),r.top,r.ripples,float(level*1024+int(&r-w.dryRooms().data()))}});}}
+ std::stable_sort(dry.begin(),dry.end(),[](const auto&a,const auto&b){return a.first<b.first;});if(dry.size()>size_t(GpuRenderer::MaxDry))dry.resize(size_t(GpuRenderer::MaxDry));
+ std::vector<std::array<float,8>> boxes;for(const auto& d:dry)boxes.push_back(d.second);
+ // And where the sea looks in (SeaWindows.h). Worked out when something changes, not every frame: it is a lot of asking about.
+ std::vector<std::pair<float,std::array<float,8>>> lit;
+ for(size_t b=0;b<boxes.size();++b){const int id=int(boxes[b][7]),level=id/1024,room=id%1024;boxes[b][7]=0;const auto& w=game.chunkWorld(level);
+  std::uint64_t key=1469598103934665603ull;auto mix=[&](std::uint64_t v){key^=v;key*=1099511628211ull;};mix(w.definitionIdentity().serial);
+  for(const auto& r:w.dryRooms())mix(r.gone()?3:r.fill>0?std::uint64_t(16+r.fill*200):1);for(const auto i:w.brokenBreakables())mix(std::uint64_t(i)+77);
+  auto& known=m_seaWindows[level];if(known.first!=key){known.first=key;known.second=seaWindows(w);}
+  const Vec2 o=game.chunkOffset(level);for(const auto& s:known.second)if(s.room==room){const Vec2 to=Vec2{s.cx(),s.cy()}+o-eye;lit.push_back({lengthSq(to),{s.x1+o.x,s.y1+o.y,s.x2+o.x,s.y2+o.y,s.z1,s.z2,float(s.way+8*int(b)),s.depth}});}}
+ std::stable_sort(lit.begin(),lit.end(),[](const auto&a,const auto&b){return a.first<b.first;});if(lit.size()>size_t(GpuRenderer::MaxSeaWindows))lit.resize(size_t(GpuRenderer::MaxSeaWindows));
+ std::vector<std::array<float,8>> windows;for(const auto& l:lit)windows.push_back(l.second);
+ m_gpu->setWater(rows,over,in,boxes,windows);
  const auto& waves=game.waterField();static thread_local std::vector<std::int16_t> texels;
  if(waves.awake()&&!rows.empty()){if(m_waveSerial!=waves.serial()||texels.empty()){texels.resize(size_t(WaterField::N)*WaterField::N*4);waves.pack(texels.data());m_waveSerial=waves.serial();}
   m_gpu->setWaves(texels.data(),waves.serial(),WaterField::N,WaterField::Cell,waves.x0(),waves.y0());}
@@ -2265,7 +2289,7 @@ void SoftwareRenderer::render(const Game& game){
   sendWater(game);
   m_gpu->setSkyStyle(world.driftingClouds()?1:0);m_gpu->setStorm(game.stormIntensity());
   // Underwater the post pass does the fog by the metre (post.frag). Without it, the headset included, it is this haze.
-  if(world.waterSurface(m_view.pos.x,m_view.pos.y)>m_view.z+m_view.eye+.03f){if(m_gpu->postProcessing())atmosphere={};else atmosphere={.10f,.20f,.22f,.085f};}
+  if(world.waterSurface(m_view.pos.x,m_view.pos.y,m_view.z+m_view.eye)>m_view.z+m_view.eye+.03f){if(m_gpu->postProcessing())atmosphere={};else atmosphere={.10f,.20f,.22f,.085f};}
   // True darkness: haze goes black (it still swallows distance), the ambient
   // fill and exposure lift go, and a shot lights the room out to 12 m.
   // An ash storm closes the haze in to a brown wall and takes the light down with it.
@@ -2305,7 +2329,7 @@ void SoftwareRenderer::render(const Game& game){
   auto c=std::chrono::steady_clock::now();afterSubmission=c;m_sceneMs=std::chrono::duration<double,std::milli>(b-a).count();m_submitMs=std::chrono::duration<double,std::milli>(c-b).count();m_gpuFrame=false;}
   catch(const std::exception&e){if(m_vrRendering)throw;m_gpuFrame=false;loseHardware(e.what(),game);m_width=logicalWidth;m_height=logicalHeight;m_pixels.resize(size_t(m_width*m_height));m_zbuffer.resize(size_t(m_width*m_height));directPresentation=false;nativeTarget=false;scene();}}
  else scene();
- bool underwater=!game.titleScreen()&&game.world().waterSurface(m_view.pos.x,m_view.pos.y)>m_view.z+m_view.eye+.03f;
+ bool underwater=!game.titleScreen()&&game.world().waterSurface(m_view.pos.x,m_view.pos.y,m_view.z+m_view.eye)>m_view.z+m_view.eye+.03f;
  if(!directPresentation&&underwater){
   const auto source=m_pixels;const bool fogged=m_gpu&&m_gpu->postProcessing();const float t=game.elapsed();
   std::vector<int> down(static_cast<size_t>(m_width));for(int x=0;x<m_width;++x){const float u=float(x)/m_width;down[size_t(x)]=int(std::lround(.8f*std::sin(t*1.7f+u*14)*.0017f*std::sin(3.14159f*u)*m_height));}
@@ -2352,7 +2376,7 @@ void SoftwareRenderer::render(const Game& game){
  }
  else if(directPresentation)std::fill(m_pixels.begin(),m_pixels.end(),0u);
 #include "DebugLayer.inc"
- if(!m_environmentInspection){if(game.titleScreen())drawTitle(game);else {if(m_vrRendering){std::fill(m_pixels.begin(),m_pixels.end(),0u);drawTerminal(game);}else if(!(game.paused()&&(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Options))){if(!game.remotePlayers().empty())drawNameTags(game);if(game.cameraAway())drawCameraCard(game);else if(!game.inventoryOpen()&&!game.paused()&&!game.consoleOpen())drawHud(game);/* the study's pages stand alone */if(game.inMatch())drawMatchHud(game);}if(game.consoleOpen())drawConsole(game);else if(game.paused())drawSettings(game);else if(game.inventoryOpen())drawInventory(game);else if(game.talking())drawDialogue(game);}if(game.loading())drawLoading(game);}
+ if(!m_environmentInspection){if(game.titleScreen())drawTitle(game);else {if(m_vrRendering){std::fill(m_pixels.begin(),m_pixels.end(),0u);drawTerminal(game);}else if(!(game.paused()&&(game.menuPage()==Game::MenuPage::Pause||game.menuPage()==Game::MenuPage::Say||game.menuPage()==Game::MenuPage::Options))){if(!game.remotePlayers().empty())drawNameTags(game);if(game.cameraAway())drawCameraCard(game);else if(!game.inventoryOpen()&&!game.paused()&&!game.consoleOpen())drawHud(game);/* the study's pages stand alone */if(game.inMatch())drawMatchHud(game);}if(game.consoleOpen())drawConsole(game);else if(game.paused())drawSettings(game);else if(game.inventoryOpen())drawInventory(game);else if(game.talking())drawDialogue(game);}if(game.loading())drawLoading(game);}
  if(!m_editorGuides.empty())drawEditorGuides(game);
  if(m_vrRendering){auto [x,y]=VrRuntime::active()->pointer();if(x>=0&&y>=0){rect(x-4,y-4,9,9,0xff101010u);rect(x-3,y-1,7,3,0xfff4f4f0u);rect(x-1,y-3,3,7,0xfff4f4f0u);}}
  // In the headset the interface is light thrown into the room, not a screen: what is dark thins out to nothing (a
@@ -2389,6 +2413,14 @@ bool SoftwareRenderer::saveSceneCapture(const char*path){
  // Planar depth beside the image (raw float32), for offline composite previews.
  if(!depth.empty()){std::ofstream depthFile(std::string(path)+".depth",std::ios::binary);depthFile.write(reinterpret_cast<const char*>(depth.data()),std::streamsize(depth.size()*sizeof(float)));}
  std::ofstream file(path,std::ios::binary);file<<"P6\n"<<width<<" "<<height<<"\n255\n";for(auto p:pixels){char rgb[]={char(p>>16),char(p>>8),char(p)};file.write(rgb,3);}return true;
+}
+// The frame in her hand, cut out of the eye that was just drawn. No second picture is rendered: it is what you saw.
+bool SoftwareRenderer::photographEye(const Game& game,int eye,std::vector<std::uint32_t>& out,int width,int height){
+ if(!m_gpu||!m_gpu->vrActive()||!VrRuntime::active())return false;std::array<std::array<float,2>,4> at{};
+ const auto clip=VrRuntime::active()->eye(eye,game).clip;std::vector<std::uint32_t> pixels;m_gpu->captureVrEye(pixels);const auto [w,h]=m_gpu->surfaceExtent();
+ const float drawn=VrRuntime::active()->timing().scale;
+ if(!photoCorners(clip,game.photo().frame,float(w)*drawn,float(h)*drawn,at))return false;
+ return cutPicture(pixels,w,h,at,out,width,height);
 }
 void SoftwareRenderer::saveVrEye(const char*path){std::vector<uint32_t> pixels;m_gpu->captureVrEye(pixels);auto [width,height]=m_gpu->surfaceExtent();std::ofstream file(path,std::ios::binary);file<<"P6\n"<<width<<" "<<height<<"\n255\n";for(auto p:pixels){char rgb[]={char(p>>16),char(p>>8),char(p)};file.write(rgb,3);}}
 void SoftwareRenderer::renderVrScripted(const Game&game,const Player* view){

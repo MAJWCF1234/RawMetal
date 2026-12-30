@@ -4,6 +4,7 @@
 #include <array>
 #include <deque>
 #include <map>
+#include <set>
 #include <atomic>
 #include <filesystem>
 #include <memory>
@@ -351,6 +352,7 @@ struct Clutter {
  // A power cell standing in its socket (Operations.cpp): held like a pinned prop, but a hand can take it out again.
  bool seated=false;
  bool hung=false;   // attached (Attached.cpp): the same, until somebody takes it or knocks it off. Not saved: it is where it was put, or it is not
+ float dug=0;bool inRock()const{return hung&&traits&&traits->dig>0;}   // ShiftWork.cpp: how much of it has been dug out. Ore a hand cannot take
  float rattle=0,rattleAt=0,rattleRoll=0;   // struck, and not hard enough: how far it rocks on its hook, for how long it has, and how far just now
  float spraying=0;Point3 sprayWay{1,0,0};   // seconds more of it, and where to (Smoke.cpp)
  float blowCap=0;   // a creature threw it: the most it may do to a person, or every crate is a kill. 0 once it lands
@@ -496,20 +498,23 @@ struct MenuLayout {
 // PAUSE (SettingsMenu.cpp; drawn by renderer/FrontEnd.cpp) in the title's language: grouped rows from X,Y. Out of a
 // match: RESUME, SETTINGS | SAVE GAME, LOAD GAME | RESTART, QUIT TO TITLE. In a match: RESUME, SETTINGS | JOIN CODE |
 // LEAVE MATCH. rowY and rowAt are shared by the pointer and the renderer.
-enum PauseRow:int{PauseResume=0,PauseSettings=1,PauseSave=2,PauseLoad=3,PausePhoto=4,PauseRestart=5,PauseQuit=6,PauseMatchPhoto=2,PauseMatchCode=3,PauseMatchLeave=4};
+enum PauseRow:int{PauseResume=0,PauseSettings=1,PauseSave=2,PauseLoad=3,PausePhoto=4,PauseRestart=5,PauseQuit=6,PauseMatchPhoto=2,PauseMatchCode=3,PauseMatchLeave=4,PauseMatchSay=100};   // Say: only in a headset (Game::pauseRow)
 // A place for the camera and how long until the next (Photo.cpp). Radians; zoom 1 is the game's own lens; cut: it is just there.
 // One thing's dents as the host tells them: a prop by its name, or a door by its place in the map.
 struct DentsTold{bool door=false;std::uint32_t id=0;std::vector<Dent> dents;};
 struct CameraKey{Point3 at{};float angle=0,pitch=0,zoom=1,seconds=0;bool cut=false;};
 // Photo mode, while it is open. soft: how blurred the background is (0-2). settle: opened this frame.
-struct PhotoMode{bool on=false,settle=false,help=true,her=true,shoot=false,playing=false;int soft=0;CameraKey now;float zoomTo=1,clock=0,saidFor=0;Point3 drift{};std::vector<CameraKey> marks;std::string said;InputState last{};};
+// hand: in a headset there is no camera to fly. You hold up a frame, and the picture is what you see through it.
+struct PhotoMode{bool hand=false;std::array<Point3,4> frame{};bool on=false,settle=false,help=true,her=true,shoot=false,playing=false;int soft=0;CameraKey now;float zoomTo=1,clock=0,saidFor=0;Point3 drift{};std::vector<CameraKey> marks;std::string said;InputState last{};};
 // A map's own shots, while they have the screen.
 struct ShotRun{bool on=false,bars=true;int level=-1;float time=0,length=0;std::vector<CameraKey> keys;};
 struct PauseMenuLayout {
  static constexpr int X=85,Y=251,Width=500,RowHeight=56,Step=61,Gap=7;   // study pixels; the last row stands off by Gap
  static constexpr int rows(bool match){return match?5:7;}
- static constexpr int rowY(int row,bool match){return Y+row*Step+(row==rows(match)-1?Gap:0);}
- static constexpr int rowAt(int y,bool match){for(int r=0;r<rows(match);++r)if(y>=rowY(r,match)&&y<rowY(r,match)+RowHeight)return r;return -1;}
+ static constexpr int rowOf(int row,int count){return Y+row*Step+(row==count-1?Gap:0);}
+ static constexpr int at(int y,int count){for(int r=0;r<count;++r)if(y>=rowOf(r,count)&&y<rowOf(r,count)+RowHeight)return r;return -1;}
+ static constexpr int rowY(int row,bool match){return rowOf(row,rows(match));}
+ static constexpr int rowAt(int y,bool match){return at(y,rows(match));}
  static constexpr int clickX(){return pointerFromStudy(X+100);}
  static constexpr int clickY(int row,bool match){return pointerFromStudy(rowY(row,match)+28);}
 };
@@ -650,7 +655,7 @@ public:
     bool crewWatching()const{return m_watch>=0;}         // down, and looking over somebody's shoulder
     // What the HUD says about all of it.
     struct OpsLine {std::string text;bool bad=false;};
-    struct OpsView {bool shift=false;std::string title,clock,count;float part=0;int warned=0,warnings=0;bool lost=false,hurry=false;std::vector<OpsLine> crew;std::string self;bool over=false;std::vector<std::string> overLines;float dark=0;};
+    struct OpsView {bool shift=false;std::string title,clock,count;float part=0;int warned=0,warnings=0;bool lost=false,hurry=false;std::vector<OpsLine> crew;std::string self;bool over=false;std::vector<std::string> overLines;float dark=0;std::string job,jobClock,jobPays;bool jobHurry=false;};
     OpsView opsView()const;
     // Store.cpp: what the company sells, and what it does to you.
     enum class Effect {Fast,Fed,Numb};
@@ -725,7 +730,7 @@ public:
     // pushing: they lean into something (walking keys held while stopped): a prop is shoved their way.
     struct RemoteBody {int id=0,level=0;Player body;Vec2 velocity{};bool hidden=false,torch=false,pushing=false,skinbotMoved=false;float lit=1,litTimer=0;unsigned life=0;};
     // The light on a point (a body's chest): the lamps, the room's ambient and darkness, a torch.
-    float lightAt(Vec2 at,float chest,bool torch)const;
+    float lightAt(Vec2 at,float chest,bool torch,bool thing=false)const;   // thing: not a person; the dark over the player's eyes is nothing to it
     // Script effects a co-op host sends on (the Match drains it after the frame; cleared at each script pass):
     // target -1 everyone, else the player id an item or a shake is for.
     struct ScriptFx {int target=-1;ScriptAction action;};
@@ -1016,7 +1021,7 @@ public:
     // The waves on the water near here (WaterField.h), and the water's level at a map's own point with them on it.
     // Under 4 mm they do not count: a crate would sit there rocking itself on its own ripples.
     const WaterField& waterField()const{return m_waterField;}
-    float waterLevel(const World& w,float x,float y)const;
+    float waterLevel(const World& w,float x,float y,float z=-900.f)const;   // z: of whoever asks (a dry room has none)
     const std::vector<BarrelExplosion>& barrelExplosions()const{return m_barrelExplosions;}
     bool holdingClutter()const{return m_heldClutter>=0;}
     int vrCarryHand()const{return m_vrCarryHand;}
@@ -1233,9 +1238,18 @@ public:
     static bool testNpcVoices();
     // Pause: PAUSE (PauseRow); Options: SETTINGS (SettingsTab pages); the save and load pages and their
     // confirmations. RESTART, QUIT TO TITLE and RESET TO DEFAULTS confirm in place, on a second press.
-    enum class MenuPage {Pause,Save,Load,Overwrite,ConfirmLoad,Options};
+    enum class MenuPage {Pause,Save,Load,Overwrite,ConfirmLoad,Options,Say};
+    // Row `row` of PAUSE as a PauseRow. A headset has one more in a match: SAY SOMETHING, over the join code.
+    int pauseCount()const{return PauseMenuLayout::rows(m_matchView.active)+int(m_matchView.active&&m_vrInputActive);}
+    int pauseRow(int row)const{return !m_matchView.active||!m_vrInputActive||row<PauseMatchCode?row:row==PauseMatchCode?int(PauseMatchSay):row-1;}
+    // What can be said without a keyboard, then TYPE IT (SteamVR's own keyboard) and BACK.
+    static constexpr const char* SayLines[]={"ON MY WAY","OVER HERE","WAIT FOR ME","I NEED A HAND","BEHIND YOU","THANKS"};
+    static constexpr int SayCount=6,SayType=6,SayBack=7;
+    bool takeVrKeyboard(){const bool ask=m_vrKeyboard;m_vrKeyboard=false;return ask;}
+    // What came back from it. Empty: they thought better of it.
+    void vrTyped(const std::string& text);void vrKeyboardFailed();
     MenuPage menuPage()const{return m_menuPage;}
-    int menuRows()const{return m_menuPage==MenuPage::Pause?PauseMenuLayout::rows(m_matchView.active):m_menuPage==MenuPage::Save?4:m_menuPage==MenuPage::Load?5:m_menuPage==MenuPage::Options?int(settingsRows().size()):2;}
+    int menuRows()const{return m_menuPage==MenuPage::Pause?pauseCount():m_menuPage==MenuPage::Say?SayBack+1:m_menuPage==MenuPage::Save?4:m_menuPage==MenuPage::Load?5:m_menuPage==MenuPage::Options?int(settingsRows().size()):2;}
     bool vrMenu()const{return m_vrInputActive;}
     // SETTINGS: the open page, whether the page column has the keys (else its rows), the muted-players list open on
     // COMMUNICATION, the armed row (a confirm waiting; -1 none), and the rows and items the pointer and renderer see.
@@ -1284,6 +1298,8 @@ public:
     std::uint64_t renderSerial()const{return m_renderSerial.value;}
     static bool testPickups();
     static bool testOperations(std::ostream& report);
+    static bool testSignals(std::ostream& report);
+    static bool testMachinery(std::ostream& report);
     static bool testDecisions(std::ostream& report);   // PonderTest.cpp
     static bool testMovement();
     static bool testProgression();
@@ -1521,6 +1537,7 @@ public:
     bool vaultHands(std::array<Point3,2>* grips)const;const char* ledgeHint()const;float vaultNod()const;
     bool updateClimb(const InputState& input,Vec2 wish,float ahead,float dt);
     bool updateSwim(const InputState& input,Vec2 wish,float ahead,float dt);
+    float startHeight()const;
     Vec2 currentAt(Vec2 p,float z)const;
     bool breathable(int level,Vec2 p,float eye)const;
     void updateAir(float dt);
@@ -1535,13 +1552,17 @@ public:
     void crewClear(int id);          // as new
     bool crewMendBy(int by,int id,StateId with=0,bool own=false);  // a medkit (or that item), by a teammate near enough to use it
     int suppressorLeft(int who)const;bool suppressed()const;
+    // Signals (Signals.cpp): the parts on every map, run by whoever runs the scripts; the ones with a handle are anyone's.
+    // Machinery.cpp: what is on a cart, a belt or a mover, what is in a box, and whose hand is on it.
+    struct MachineHand {enum What {Cart,Store} what=Cart;int index=-1,push=0;bool inside=false;};MachineHand nearbyMachinery()const;const char* machineryHint()const;bool machineryInteract();bool workMachinery(int who,int level,int code);
+    int nearbySignal()const;const char* signalHint()const;bool signalInteract();bool workSignal(int who,int level,int part);
     const char* storeHint()const;const char* goodRefused(const ItemText& item)const;StateId dressing()const;
     bool buy(int who,int level,int station);bool storeInteract();int priceOf(const Station& s)const;
     void useGood(StateId id);bool consume(int who,StateId id,bool own);
     bool numbs(int who,float amount);void wearOff(int who);void updateGoods(float dt);
     // The handgun's suppressor: the rounds it has left, kept by seat, spent by whoever runs the world.
     int quietRounds(const ItemText& item)const;void spendSuppressor(int who);int m_quietWas=0;bool m_quietShot=false;
-    void effectLines(std::vector<OpsLine>& out)const;bool spendStamina(bool running,float dt);
+    void effectLines(std::vector<OpsLine>& out)const;bool spendStamina(bool running,float dt);float breathHere()const,swingCost();
     std::array<std::array<float,CrewPractice>,3> m_effectClock{};std::array<float,CrewPractice> m_owed{};std::array<bool,CrewPractice> m_seatTaken{};
     bool m_wasDrunk=false,m_winded=false;float m_stamina=1,m_staminaRest=0;
     void crewGrab(int by,int id);    // take hold of someone who is down, or let go of them (id -1)
@@ -1559,6 +1580,11 @@ public:
     void storeTalk(ShiftSay::When when,float wait,StateId item=0);void updateStoreTalk(float dt);
     std::vector<StateId> m_storeSaid;int m_storePart=-1;float m_storeClock=0,m_sayQuiet=0;bool m_shopped=false;
     int m_sayNext=-1,m_sayCount=-1;float m_sayWait=0;bool m_saidDown=false;std::string m_lastSaid;
+    // ShiftWork.cpp: ore that has to be hit, the pick it is hit with, and the supervisor's jobs (TASK).
+    bool digAt(int level,Clutter& c,Point3 at,Point3 impulse);bool holdingPick()const;void swingPick();float pickTilt()const;void updatePick(float dt);
+    float m_pickSwing=0,m_pickRest=0,m_pickPace=1;bool m_pickLanded=false;
+    int jobNow()const;void endJob(bool done);void updateJobs(float dt);void jobView(OpsView& v)const;
+    float m_jobWait=0,m_jobClock=0;int m_jobSeen=-1,m_jobShift=0;
     Player watchBody()const;
     // What only the Match can do to somebody else's body; it takes these after the frame. Alone, they are done on the spot.
     struct CrewOrder {enum class Kind {Health,Heal,Settle,Drop,Raise,Move,Fresh,Bench};Kind kind;int id=0,level=0;Point3 at{};float health=0;};
@@ -2035,7 +2061,7 @@ private:
     // PAUSE and SETTINGS (SettingsMenu.cpp).
     HoloTitle m_holo;mutable std::vector<Player> m_titleCams;mutable long long m_titleCamsFor=-1;
     SettingsTab m_settingsTab=SettingsTab::Audio;int m_settingsFirst=0,m_uiPage=-2,m_uiRow=-1;bool m_uiFlip=false;bool m_settingsOnTabs=true,m_settingsMuted=false,m_settingsSaveDue=false;int m_menuArmed=-1;
-    void updatePauseMenu(const InputState& input);
+    void updatePauseMenu(const InputState& input);void updateSayPage(const InputState& input);
     void updateSettingsMenu(const InputState& input);
     void settingsEscape();
     void leaveSettings();
@@ -2044,7 +2070,7 @@ private:
     void settingsReset(SettingsTab tab);
     // Chat and voice (SettingsMenu.cpp): the chat line, the scoreboard's mute pick, the voice settings handed to the
     // session, TEST MY MIC's listening (shared: a copied Game listens on the same device).
-    bool m_chatOpen=false,m_chatFeeding=false,m_previousChat=false,m_micTest=false;std::string m_chatTyped;
+    bool m_vrKeyboard=false,m_chatOpen=false,m_chatFeeding=false,m_previousChat=false,m_micTest=false;std::string m_chatTyped;
     int m_scoreboardPick=-1;InputState m_boardPrevious;
     net::VoiceSettings m_voiceApplied;bool m_voicePushed=false;
     std::shared_ptr<class MicMonitor> m_micMonitor;
@@ -2226,6 +2252,12 @@ private:
     // Props held by anchored= or frozen= (Clutter::pinned), refreshed each physics step.
     void refreshPinnedClutter();
     void updateScripts(float dt);
+    std::vector<Clutter>& clutterOf(int level);bool clutterSpoken(int level,size_t index);Clutter* clutterByNet(int level,std::uint32_t id,int& found,size_t& index);
+    bool carryWith(int level,size_t placement,const Pose& before,bool blockable);
+    void updateMachinery(float dt);void updateMovers(int level,float dt);void updateBelts(int level,float dt);void updateCarts(int level,float dt);void updateChutes(int level,float dt);void updateMachines(int level,float dt);void updateStorages(int level,float dt);
+    std::set<std::pair<int,int>> m_moverBusy;std::set<std::pair<int,std::uint32_t>> m_sorting;std::map<std::pair<int,std::uint32_t>,float> m_chuteRides;std::map<std::pair<int,int>,float> m_machineRuns;std::map<std::uint32_t,int> m_stockSeen;
+    void updateSignals(float dt);void hearSignals(const std::vector<AiStimulus>& stimuli);
+    struct SignalRun {float time=0,heard=0;};std::map<std::pair<int,int>,SignalRun> m_signalRuns;   // the clocks. What must outlive a save is in the states
     void updateAnimations(float dt);
     void updateCreatureMoves(float dt);
     void startMove(int target,const std::string& kindWho,const std::string& name,int moment);
@@ -2848,7 +2880,7 @@ private:
     std::vector<NetPropEvent> m_netPropEvents;
     void updateNet();                              // the Session's frame: makes and drops the Match
     void updateFrame(const InputState& input,float dt);
-    void updatePhoto(const InputState& input,float dt);
+    void updatePhoto(const InputState& input,float dt);void holdFrame();
     void updateShots(float dt);
     bool lensFits(Point3 p)const;
     Player cameraBody(const CameraKey& k)const;
@@ -2872,6 +2904,8 @@ private:
     void raiseWaterSplash(int level,Point3 point,Point3 direction,float power,WaterSplashKind kind,float delay=0);
     // Steps, wakes and falls into water; `bodies` the pass after the creatures moved (Game::update).
     void updateWater(float dt,bool bodies);
+    // Dry rooms filling and being pumped out (WaterFx.cpp), by map and room. Never saved or sent: the state that floods them is.
+    std::map<std::pair<int,int>,float> m_dryFill;void updateDry(float dt);
     void updateWaves(float dt);
     // point and direction level-local to `level`.
     void hitBurst(int level,Point3 point,Point3 direction,ImpactMaterial material,int species,float power,bool kill);

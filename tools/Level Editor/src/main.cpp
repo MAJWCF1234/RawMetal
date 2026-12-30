@@ -1079,7 +1079,7 @@ static bool loadValidationTest(){
  // Exercise the custom parser as well as direct C++ authored records.
  std::string custom="--- CUSTOM_CAMPAIGN_DATA_START ---\nCAMPAIGN|Validation|0\nMAP|0|Validation|0|0|2|2|0|0|8|0.3|industrial_night|0|0|0|0|0\nLAYER|0|0|floor|0|0\n";
  for(int row=0;row<24;++row)custom+="ROW|0|0|"+std::to_string(row)+"|........................\n";
- for(auto record:{"TERRAIN|1|-10|2|34|0.45","TERRAIN|1|16|3|34|0.45","DOOR|0|3|2|4|0|0|0|0|0|-1","STRUCT|0|1|1|1|2|0|2|0|0","COMPACTOR|0|1|1|2|2|0|2|0"}){
+ for(auto record:{"TERRAIN|1|-29|2|34|0.45","TERRAIN|1|28|3|34|0.45","DOOR|0|3|2|4|0|0|0|0|0|-1","STRUCT|0|1|1|1|2|0|2|0|0","COMPACTOR|0|1|1|2|2|0|2|0"}){
   try{retro::loadCustomCampaignText(custom+record+"\n--- CUSTOM_CAMPAIGN_DATA_END ---\n","validation.txt");ok=false;report<<"FAIL parser accepted "<<record<<'\n';}catch(const std::exception& e){report<<"PASS parser rejected "<<record<<": "<<e.what()<<'\n';}
  }
  // Actor visuals are appended: the last one parses, the value past it does not.
@@ -2284,7 +2284,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
           return passed;
          }},
          {"projection",retro::SoftwareRenderer::testProjection},{"command-arguments",commandArgumentsTest},{"content-integrity",contentIntegrityTest},{"load-validation",loadValidationTest},
-         {"skyboxes",retro::testSkyboxes},{"operations",[]{std::ofstream r("operations-test.txt");return retro::Game::testOperations(r);}},
+         {"skyboxes",retro::testSkyboxes},{"signals",[]{std::ofstream r("signals-test.txt");return retro::Game::testSignals(r);}},{"machinery",[]{std::ofstream r("machinery-test.txt");return retro::Game::testMachinery(r);}},{"operations",[]{std::ofstream r("operations-test.txt");return retro::Game::testOperations(r);}},
          {"hazmat",retro::Game::testHazmat},{"creature-animation",retro::SoftwareRenderer::testCreatureAnimation},{"cleanup-tank-aim",retro::Mesh::testCleanupTankAim},
          {"combat",retro::Game::testCombat},{"weapon-motion",retro::Game::testWeaponMotion},{"audio-events",retro::Game::testAudioEvents},
          {"settings",retro::Game::testSettings},{"inventory",retro::Game::testInventory},{"flashlight",retro::Game::testFlashlight},
@@ -2751,7 +2751,9 @@ static int playDepthworks(PWSTR commandLine,MenuHandoff* handoff){
         if(game.quitRequested())break;
         // The picture is the frame on the screen, as big as the window, without the keys along the bottom.
         const bool picture=game.photo().shoot&&!vrRuntime;std::vector<std::uint32_t> taken;if(picture&&renderer.hardwarePresentsWindow())renderer.grabPresented(&taken);
-        audio.update(game,vrMode||window.focused()); if(vrRuntime){renderer.renderVrEye(game,0);renderer.renderVrEye(game,1);}else {renderer.prepareMapDiagnostics(game);renderer.render(game);} if(!renderer.hardwarePresentsWindow())window.present(renderer.pixels(),renderer.width(),renderer.height());
+        audio.update(game,vrMode||window.focused()); if(vrRuntime){renderer.renderVrEye(game,0);renderer.renderVrEye(game,1);
+            if(game.photo().shoot){std::vector<std::uint32_t> shot;const bool got=renderer.photographEye(game,1,shot,1920,1080);game.photoSaved(got?retro::savePicture(shot.data(),1920,1080):std::string());}}
+        else {renderer.prepareMapDiagnostics(game);renderer.render(game);} if(!renderer.hardwarePresentsWindow())window.present(renderer.pixels(),renderer.width(),renderer.height());
         if(picture){renderer.grabPresented(nullptr);RECT area{};GetClientRect(window.handle(),&area);const bool whole=!taken.empty()&&taken.size()==size_t(area.right)*size_t(area.bottom);
             game.photoSaved(whole?retro::savePicture(taken.data(),area.right,area.bottom):renderer.hardwarePresentsWindow()?std::string():retro::savePicture(renderer.pixels(),renderer.width(),renderer.height()));}
         // Which screen are we on, and how fast is it? Asked once a second, in case the window gets dragged.

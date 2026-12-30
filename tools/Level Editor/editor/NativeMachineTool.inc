@@ -531,7 +531,7 @@
       pass("Material maker: your own picture goes on, travels in the map, and comes off");
     }
     // The lists as they were found: the last rows ask what is picked, and whoever comes next has picked nothing.
-    chooseRow(machineKindList, MachineKindList, 0), chooseRow(machineHowList, MachineHowList, 1);
+    chooseRow(machineKindList, MachineKindList, 0), chooseRow(machineHowList, MachineHowList, 0);
     chooseRow(storageKindList, StorageKindList, 0), chooseRow(storageHowList, StorageHowList, 0);
     chooseRow(moveKindList, MoveKindList, 0), chooseRow(moveHowList, MoveHowList, 0), chooseRow(moveWhenList, MoveWhenList, 0);
     doc.loadText(others);

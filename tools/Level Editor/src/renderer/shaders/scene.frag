@@ -8,7 +8,7 @@ layout(set=1,binding=0) uniform StereoProjection {mat4 clip;vec4 enabled;vec4 fo
 // Per-pixel lamps: a world-space grid lists up to 16 lamps per cell. Lamp i is
 // lamps[2i] = position, range and lamps[2i+1] = intensity, shadow slot, tone.
 // scatter.w is 1 when the shadow stage carries the lamp shafts this frame.
-layout(std430,set=1,binding=2) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[68];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
+layout(std430,set=1,binding=2) readonly buffer LampGrid {vec4 origin;ivec4 size;ivec4 flags;vec4 eye;vec4 basis;vec4 sun;vec4 sunColor;vec4 cascades[12];vec4 flashes[4];vec4 flashTones[4];vec4 scatter;vec4 skyAmbient;vec4 viewFade;vec4 water[164];vec4 probeInfo;vec4 probeVolumes[16];vec4 reflections[144];uvec4 probeCells[288];vec4 lamps[512];uint cells[];} lampGrid;
 layout(set=1,binding=5) uniform sampler3D probeAtlas;
 layout(set=1,binding=6) uniform samplerCubeArray reflectionAtlas;
 // Soft particles: the room's planar depth (the scene target's alpha) once the room is drawn.
@@ -211,7 +211,7 @@ vec4 wetMask(vec3 p,out vec4 wear,bool wall,out float leaves){
  int count=int(lampGrid.probeInfo.x);
  for(int i=0;i<count;++i){vec4 a=lampGrid.probeVolumes[2*i],b=lampGrid.probeVolumes[2*i+1];vec2 local=p.xy-a.xy;
   if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0)continue;
-  float slots=float(textureSize(wetAtlas,0).z/32);
+  float slots=float(textureSize(wetAtlas,0).z/72);
   wear=texture(wetAtlas,vec3(local/24.0,b.x+slots));
   if(wall&&wear.a>0.0){
    float z=(p.z-a.z)*15.0/max(0.01,b.y*a.w);
@@ -226,18 +226,18 @@ vec4 wetMask(vec3 p,out vec4 wear,bool wall,out float leaves){
   vec4 t=texture(wetAtlas,vec3(local/24.0,b.x));return vec4(t.rgb,a.z+t.a*25.5);}
  return vec4(0.0,0.0,0.0,-1e9);
 }
-// What somebody painted on here (Wetness.cpp bakeWeather): a cracks, dirt, rust, damp; b worn, oil. False: nothing.
-bool weatherMask(vec3 p,bool ground,out vec4 a,out vec2 b){
- a=vec4(0.0);b=vec2(0.0);int count=int(lampGrid.probeInfo.x);
+// What somebody painted on here (Wetness.cpp bakeWeather): a cracks, dirt, rust, damp; b worn, oil, and dust and moss on a floor upstairs. False: nothing.
+bool weatherMask(vec3 p,bool ground,out vec4 a,out vec4 b){
+ a=vec4(0.0);b=vec4(0.0);int count=int(lampGrid.probeInfo.x);
  for(int i=0;i<count;++i){vec4 o=lampGrid.probeVolumes[2*i],v=lampGrid.probeVolumes[2*i+1];vec2 local=p.xy-o.xy;
   if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0)continue;
   int bits=int(v.z);if((bits&(ground?1:2))==0)return false;
-  float slots=float(textureSize(wetAtlas,0).z/32);local/=24.0;
+  float slots=float(textureSize(wetAtlas,0).z/72);local/=24.0;
   if(ground)a=texture(wetAtlas,vec3(local,slots*7.0+v.x));
-  else{float z=clamp((p.z-o.z)*11.0/max(0.01,v.y*o.w),0.0,11.0),lo=floor(z),hi=min(lo+1.0,11.0),first=slots*8.0+24.0*v.x;
+  else{float low=floor(v.w/4096.0)-2048.0,high=mod(v.w,4096.0)-2048.0,z=clamp((p.z-low)*31.0/max(0.01,high-low),0.0,31.0),lo=floor(z),hi=min(lo+1.0,31.0),first=slots*8.0+64.0*v.x;
    a=mix(texture(wetAtlas,vec3(local,first+lo)),texture(wetAtlas,vec3(local,first+hi)),z-lo);
-   if((bits&4)!=0)b=mix(texture(wetAtlas,vec3(local,first+12.0+lo)).rg,texture(wetAtlas,vec3(local,first+12.0+hi)).rg,z-lo);}
-  return dot(a,vec4(1.0))+b.x+b.y>0.004;}
+   if((bits&4)!=0)b=mix(texture(wetAtlas,vec3(local,first+32.0+lo)),texture(wetAtlas,vec3(local,first+32.0+hi)),z-lo);}
+  return dot(a,vec4(1.0))+dot(b,vec4(1.0))>0.004;}
  return false;
 }
 // The big cracks, without the tile. One star every metre and a half all down a hall is wallpaper, so the pattern jumps
@@ -253,7 +253,7 @@ vec2 rootMask(vec3 p){
  int count=int(lampGrid.probeInfo.x);
  for(int i=0;i<count;++i){vec4 a=lampGrid.probeVolumes[2*i],b=lampGrid.probeVolumes[2*i+1];vec2 local=p.xy-a.xy;
   if(local.x<0.0||local.y<0.0||local.x>=24.0||local.y>=24.0)continue;
-  return texture(wetAtlas,vec3(local/24.0,float(textureSize(wetAtlas,0).z/32)*6.0+b.x)).rg;}
+  return texture(wetAtlas,vec3(local/24.0,float(textureSize(wetAtlas,0).z/72)*6.0+b.x)).rg;}
  return vec2(0.0);
 }
 // A slab in pieces: x how far this point is from the nearest crack (in pieces), y a number of the piece's own, zw which
@@ -338,8 +338,16 @@ layout(constant_id=0) const int WaterPart=0;
 int waterAt(vec3 p,float slack){
  for(int i=0;i<WaterCount;++i){vec4 box=WaterRow(i,0);
   if(p.x>=box.x-0.05&&p.y>=box.y-0.05&&p.x<=box.z+0.05&&p.y<=box.w+0.05&&abs(WaterRow(i,1).x-p.z)<slack)return i;}
+ // A moon pool, or a room half full: the sea's own water at a level of its own.
+ if(lampGrid.water[2].y>0.5)for(int i=0;i<WaterCount;++i){vec4 box=WaterRow(i,0);if(p.x>=box.x&&p.y>=box.y&&p.x<=box.z&&p.y<=box.w&&p.z<WaterRow(i,1).x)return i;}
  return -1;
 }
+// In one of the dry rooms down there (ZONE dry=): no ripples of light on the walls, no wet, whatever the sea is doing outside.
+int dryRoom(vec3 p){
+ int rooms=int(lampGrid.water[2].y);
+ for(int i=0;i<rooms;++i){vec4 a=lampGrid.water[68+2*i],b=lampGrid.water[69+2*i];if(p.x>a.x&&p.y>a.y&&p.x<a.z&&p.y<a.w&&p.z>b.x&&p.z<b.y)return i;}
+ return -1;}
+bool dryAt(vec3 p){return dryRoom(p)>=0;}
 // How the surface leans at p (dh/dx, dh/dy). Four scrolls of one normal map, no two going the same way at the same size, so
 // the eye never finds the repeat. It calms down with distance or the far end of a pool turns to static.
 vec4 waveAt(vec2 p){
@@ -370,6 +378,36 @@ float waveFocus(vec2 p,float run){
  float e=lampGrid.water[1].z;float bend=(waveAt(p+vec2(e,0.0)).y-waveAt(p-vec2(e,0.0)).y+waveAt(p+vec2(0.0,e)).z-waveAt(p-vec2(0.0,e)).z)/(2.0*e);
  return clamp(1.0/max(1.0+0.6*min(run,1.2)*bend,0.25),0.4,3.0);}
 float causticLight(vec2 p,float run,float waves){return mix(1.0,0.3+0.7*causticNet(p),min(waves,1.4)*0.62*smoothstep(0.02,0.3,run))*waveFocus(p,run);}
+// The sea, looking in (SeaWindows.h). Each window throws a patch of moving light down across the floor the way the light comes
+// in, a fainter one up off the sill onto the ceiling, and a wash of its own colour over whatever faces it. A pool in the
+// floor does the ceiling. No shadow map in any of it: the room stops it, and nobody has yet asked the furniture to.
+float within(float v,float lo,float hi,float soft){return smoothstep(lo-soft,lo+soft,v)*(1.0-smoothstep(hi-soft,hi+soft,v));}
+vec3 seaLight(vec3 p,vec3 N,vec3 Ng,int room,vec3 take,vec3 give,float sea){
+ float play=lampGrid.water[69+2*room].z;int count=int(lampGrid.water[2].z);vec3 sum=vec3(0.0);if(play<=0.0)return sum;
+ vec3 hue=give/max(max(give.r,give.g),max(give.b,1e-4));hue=mix(hue,vec3(1.0),0.3);
+ for(int i=0;i<count;++i){vec4 a=lampGrid.water[116+2*i],b=lampGrid.water[117+2*i];int code=int(b.z+0.5);if(code/8!=room)continue;int way=code-room*8;
+  vec3 lo=vec3(a.xy,b.x),hi=vec3(a.zw,b.y),got=vec3(0.0);
+  // How much of the day gets this far down. Never nothing, or there would be no point in a window.
+  vec3 tone=hue*(0.16+exp(-take*max(b.w-3.0,0.0)*0.45))*sea;
+  if(way<4){vec3 n=way==0?vec3(1,0,0):way==1?vec3(-1,0,0):way==2?vec3(0,1,0):vec3(0,-1,0),u=vec3(abs(n.y),abs(n.x),0.0);
+   float h=dot(p-(lo+hi)*0.5,n);if(h<-0.05||h>15.0)continue;h=max(h,0.0);
+   vec2 frame=way<2?a.yw:a.xz;float soft=0.05+0.08*h;
+   vec3 down=normalize(n*0.6-vec3(0,0,0.8)+u*0.14);float face=dot(Ng,-down);
+   if(face>0.0){vec3 q=p-down*(h/dot(down,n));float at=dot(q,u),m=within(at,frame.x,frame.y,soft)*within(q.z,lo.z,hi.z,soft);
+    if(m>0.004)got+=m*max(dot(N,-down),0.0)*(0.25+1.05*causticNet(vec2(at,q.z*0.75)*0.62))*1.5/(1.0+0.05*h);}
+   vec3 up=normalize(n*0.75+vec3(0,0,0.66));face=dot(Ng,-up);
+   if(face>0.0){vec3 q=p-up*(h/dot(up,n));float at=dot(q,u),m=within(at,frame.x,frame.y,soft*2.0+0.1)*within(q.z,lo.z,hi.z,soft*2.0+0.1);
+    if(m>0.004)got+=m*(0.15+0.85*causticNet(vec2(at,q.z)*0.45+3.7))*0.55*(0.4+0.6*max(dot(N,-up),0.0))/(1.0+0.12*h);}
+   vec3 near=mix(clamp(p,lo,hi),(lo+hi)*0.5,0.35)-p;float d2=dot(near,near)+0.05;vec3 L=near*inversesqrt(d2);float area=(frame.y-frame.x)*(hi.z-lo.z);
+   got+=0.85*area*max(dot(-L,n),0.0)*(0.12+0.88*max(dot(N,L),0.0))/(3.14*d2+area);}
+  else if(way==4){float h=p.z-lo.z;if(h<-0.05||h>14.0)continue;h=max(h,0.0);
+   vec2 off=max(max(a.xy-p.xy,p.xy-a.zw),vec2(0.0));float side=length(off),reach=exp(-side*0.38)/(1.0+0.13*h);
+   if(Ng.z<-0.5)got+=reach*(0.2+0.95*causticNet(p.xy*0.6))*0.95;
+   else if(Ng.z<0.5)got+=reach*(1.0-smoothstep(0.0,7.0,h))*(0.25+0.8*causticNet(p.xy+Ng.xy*h*0.8+vec2(0.0,h*0.2)))*0.6;}
+  else{float h=lo.z-p.z;if(h<-0.05||h>16.0)continue;h=max(h,0.0);vec2 q=p.xy+vec2(0.12,0.16)*h;float soft=0.06+0.08*h,m=within(q.x,a.x,a.z,soft)*within(q.y,a.y,a.w,soft);
+   if(m>0.004)got+=m*(0.2+0.8*max(Ng.z,0.0))*(0.25+1.05*causticNet(q*0.62))*1.6/(1.0+0.05*h);}
+  sum+=got*tone;}
+ return sum*play;}
 vec3 toLinear(vec3 c){return pow(max(c,vec3(0.0)),vec3(2.2));}
 vec3 toDisplay(vec3 c){return pow(max(c,vec3(0.0)),vec3(1.0/2.2));}
 
@@ -862,27 +900,30 @@ void main(){
   bool flatFace=abs(Nw.z)>0.7;vec3 faceU=flatFace?vec3(1.0,0.0,0.0):normalize(vec3(-Nw.y,Nw.x,0.0)),faceV=flatFace?vec3(0.0,1.0,0.0):vec3(0.0,0.0,1.0);
   vec2 face=vec2(dot(worldPos,faceU),dot(worldPos,faceV)),faceX=vec2(dot(dx,faceU),dot(dx,faceV)),faceY=vec2(dot(dy,faceU),dot(dy,faceV));
   float footprint=max(length(dx),length(dy));vec2 whole=face;face=mix((floor(face*64.0)+0.5)/64.0,face,smoothstep(0.2,0.7,footprint*64.0));
-  vec4 painted=vec4(0.0);vec2 rubbed=vec2(0.0);bool leafy=lodDistance>0.0||impostorQuad;
+  vec4 painted=vec4(0.0);vec4 rubbed=vec4(0.0);bool leafy=lodDistance>0.0||impostorQuad;
   if(!leafy){float over=worldPos.z-wm.a;
    if(Nw.z>0.8&&abs(over)<0.16)weatherMask(worldPos,true,painted,rubbed);
    else{weatherMask(worldPos+Nw*0.14,false,painted,rubbed);
     // The floor's dirt and damp do not stop dead at the skirting.
-    if(abs(Nw.z)<0.35){vec4 low;vec2 none;vec4 w0;float l0;
+    if(abs(Nw.z)<0.35){vec4 low;vec4 none;vec4 w0;float l0;
      if(weatherMask(worldPos+Nw*0.3,true,low,none)){float up=worldPos.z-wetMask(worldPos+Nw*0.3,w0,false,l0).a;
       float climb=1.0-smoothstep(0.0,0.12+0.55*detailNoise(vec2(face.x*2.1,3.7)),max(0.0,up));painted=max(painted,vec4(0.0,low.g,0.0,low.a)*climb*step(-0.12,up));}}}}
+  bio=rubbed.w;
   if(Nw.z>0.8){
    // What the floor remembers (Wetness.cpp bakeWear), broken up so that no edge of it is the mask's.
    float here=1.0-smoothstep(0.35,0.6,abs(worldPos.z-wm.a));
-   if(here>0.0&&dot(wear.rgb,vec3(1.0))>0.01){
+   // Upstairs keeps its own dust and moss (WEAR with heights): the map of the floor only knows the floor.
+   vec3 kept=max(wear.rgb*here,vec3(rubbed.z,0.0,0.0));
+   if(dot(kept,vec3(1.0))>0.01){
     float coarse=detailNoise(worldPos.xy*1.3+vec2(2.7,9.4)),fine=detailNoise(worldPos.xy*7.0+vec2(4.4,0.8)),grit=detailNoise(worldPos.xy*31.0);
-    vec3 cover=smoothstep(vec3(0.0),vec3(0.45),wear.rgb*1.45-vec3(coarse*0.55+fine*0.3,(1.0-coarse)*0.55+fine*0.2,coarse*0.6+fine*0.15))*here;
+    vec3 cover=smoothstep(vec3(0.0),vec3(0.45),kept*1.45-vec3(coarse*0.55+fine*0.3,(1.0-coarse)*0.55+fine*0.2,coarse*0.6+fine*0.15))*max(here,step(0.004,rubbed.z));
     float dust=cover.r*(0.75+0.25*grit)*(1.0-cover.b);
     // Dust is paler than what it lies on, or it is not dust, it is a stain.
     float under=dot(color.rgb,vec3(0.2126,0.7152,0.0722));color.rgb=mix(color.rgb,vec3(1.06,1.0,0.9)*(under*0.88+0.022),dust*0.6);
     color.rgb*=mix(1.0,0.86,cover.g);color.rgb*=mix(vec3(1.0),vec3(0.26,0.24,0.22),cover.b*(0.8+0.2*fine));
     materialRoughness=mix(mix(mix(materialRoughness,max(materialRoughness*0.62,min(materialRoughness,0.3)),cover.g*(1.0-metalness)),0.97,dust),0.2,cover.b*0.85);
     smudge*=1.0-0.7*dust;}
-   bio=wear.a*here;
+   bio=max(wear.a*here,rubbed.w);
    // Nothing grows through a clean slab. Round a plant it cracks, the pieces lift, and at the stem it is soil.
    // The floor itself, to a hand's height: a fern's lowest leaves are also flat and also near the floor, and they went brown.
    float level=lodDistance>0.0||impostorQuad?0.0:1.0-smoothstep(0.08,0.16,abs(worldPos.z-wm.a));
@@ -936,7 +977,7 @@ void main(){
    if(wear.a>0.0&&up>-0.12){
     float rise=detailNoise(worldPos.xy*2.6+vec2(1.1,4.3));
     float root=wear.a*(1.0-smoothstep(0.0,0.18+wear.a*(0.25+0.6*rise),max(0.0,up)));
-    bio=max(root,leaves);
+    bio=max(bio,max(root,leaves));
    }}
   // Weather, painted by hand. Under the moss: the moss came later.
   if(dot(painted,vec4(1.0))+rubbed.x+rubbed.y>0.004){
@@ -1031,7 +1072,7 @@ void main(){
   }
   color.rgb*=mix(1.0,0.6,wetness*0.85*(1.0-metalness));
   // The bed of a pool is as wet as it gets and for that very reason does not shine: there is no air on it.
-  if(WaterPart==1&&wetness>0.0)for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);
+  if(WaterPart==1&&wetness>0.0&&!dryAt(worldPos+Nw*0.06))for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);
    if(worldPos.z<top.x-0.01&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){wetness*=smoothstep(0.05,0.0,top.x-worldPos.z);break;}}
  }
  // Water on a surface is a film over it (post.frag mirrors the room in it by its own Fresnel): the
@@ -1132,6 +1173,11 @@ void main(){
   int pool=-1;vec4 poolBox=vec4(0.0),poolTop=vec4(0.0);float sunk=0.0;
   if(WaterPart==1)for(int i=0;i<PoolCount&&pool<0;++i){poolBox=WaterRow(i,0);poolTop=WaterRow(i,1);
    if(all(greaterThan(worldPos.xy,poolBox.xy-0.8))&&all(lessThan(worldPos.xy,poolBox.zw+0.8))&&worldPos.z>poolTop.y-0.4&&worldPos.z<poolTop.x+1.6)pool=i;}
+  int dryIn=WaterPart==1&&(pool>=0||lampGrid.sun.w>0.0)?dryRoom(worldPos+Ng*0.06):-1;bool inDry=dryIn>=0;
+  // The light of the sea itself: the day's, or if there is no day, whatever has got down there.
+  if(inDry&&lampGrid.water[2].z>0.5){int sea=max(pool,0);
+   lampLight+=seaLight(worldPos,N,Ng,dryIn,WaterRow(sea,2).rgb,WaterRow(sea,3).rgb,lampGrid.sun.w>0.0?0.5+0.5*min(dot(lampGrid.sunColor.rgb,vec3(0.2126,0.7152,0.0722))*lampGrid.sun.w,2.0):0.45);}
+  if(inDry)pool=-1;
   if(WaterPart==1&&pool>=0){sunk=poolTop.x-worldPos.z;if(sunk>0.0&&(any(lessThan(worldPos.xy,poolBox.xy-0.05))||any(greaterThan(worldPos.xy,poolBox.zw+0.05))))pool=-1;}
   // One net for all the light there is. Doing it lamp by lamp is right, costs sixteen times as much, and sixteen nets over
   // each other are a grey smear. Taken on the slant, so it runs down a wall as well as over the floor.
@@ -1226,7 +1272,9 @@ void main(){
     float terminator=smoothstep(0.0,0.1,geometric);
     sunLight=lampGrid.sunColor.rgb*lampGrid.sun.w*visible*(0.04+0.96*max(dot(N,L),0.0))*terminator;
     if(WaterPart==1)for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);float under=top.x-worldPos.z;
-     if(under>0.0&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){sunLight*=causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z);break;}}
+     if(under>0.0&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){
+      // (In a dry room it has come down through all that and then a window: the colour of the sea, and not much of it.)
+      sunLight*=(inDry?0.55*mix(1.0,causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z),min(lampGrid.water[69+2*dryIn].z,1.0)):causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z))*exp(-WaterRow(i,2).rgb*max(under-3.0,0.0)*0.45);break;}}   // and a long way down there is not much of it left
     sunDebug=vec3(visible,max(dot(N,L),0.0),float(cascade)/3.0+0.2);
     sunSpecular+=lampGrid.sunColor.rgb*lampGrid.sun.w*visible*specularGGX(N,V,L,specAlpha2,F0)*terminator;
    }

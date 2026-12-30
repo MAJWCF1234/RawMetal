@@ -133,10 +133,10 @@ public:
  // The basins of water near the eye, nearest first: box x1 y1 x2 y2 (world), surface, bed, waves, foam, then what a
  // metre of it takes from red, green and blue and how far you see, then the light it throws back and its murk.
  // over: the surface's height above the eye (below 0: dry); in: which basin the eye is in.
- static constexpr int MaxBasins=16;
+ static constexpr int MaxBasins=16,MaxDry=24,MaxSeaWindows=24;
  // The patch of waves (game/WaterField.h), n x n texels of `cell` metres from (x, y); null: the water lies flat.
  void setWaves(const std::int16_t* rgba,std::uint64_t serial,int n,float cell,float x,float y);
- void setWater(const std::vector<std::array<float,16>>& basins,float over,int in);
+ void setWater(const std::vector<std::array<float,16>>& basins,float over,int in,const std::vector<std::array<float,8>>& dry={},const std::vector<std::array<float,8>>& windows={});
  // Light probes (LightProbes.h) of a map drawn this frame, at its world offset. Its irradiance
  // grid is uploaded when its key is new; its reflection probes are each captured once (six faces
  // through the scene pipeline, once the lamps' shadows are drawn), a few a frame in the window
