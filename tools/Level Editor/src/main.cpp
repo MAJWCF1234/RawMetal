@@ -2284,7 +2284,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR commandLine,int){
           return passed;
          }},
          {"projection",retro::SoftwareRenderer::testProjection},{"command-arguments",commandArgumentsTest},{"content-integrity",contentIntegrityTest},{"load-validation",loadValidationTest},
-         {"skyboxes",retro::testSkyboxes},{"signals",[]{std::ofstream r("signals-test.txt");return retro::Game::testSignals(r);}},{"machinery",[]{std::ofstream r("machinery-test.txt");return retro::Game::testMachinery(r);}},{"operations",[]{std::ofstream r("operations-test.txt");return retro::Game::testOperations(r);}},
+         {"skyboxes",retro::testSkyboxes},{"glass-looks",[]{std::ofstream r("glass-looks-test.txt");return retro::testGlassLooks(r);}},{"signals",[]{std::ofstream r("signals-test.txt");return retro::Game::testSignals(r);}},{"machinery",[]{std::ofstream r("machinery-test.txt");return retro::Game::testMachinery(r);}},{"operations",[]{std::ofstream r("operations-test.txt");return retro::Game::testOperations(r);}},
          {"hazmat",retro::Game::testHazmat},{"creature-animation",retro::SoftwareRenderer::testCreatureAnimation},{"cleanup-tank-aim",retro::Mesh::testCleanupTankAim},
          {"combat",retro::Game::testCombat},{"weapon-motion",retro::Game::testWeaponMotion},{"audio-events",retro::Game::testAudioEvents},
          {"settings",retro::Game::testSettings},{"inventory",retro::Game::testInventory},{"flashlight",retro::Game::testFlashlight},

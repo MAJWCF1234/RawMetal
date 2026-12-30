@@ -414,7 +414,7 @@ struct CreatureSpawn {CreatureKind kind;Vec2 position;float z=-999;float scale=1
 struct PickupSpawn {Vec2 position;PickupKind kind;float z=-999;float respawn=0;StateId item=0;};   // item: which one, for a Good (Goods.h)
 // glaze: how a glass pane looks; cracks: star cracks it already carries when the map loads (a
 // pre-cracked pane, World::loadAuthoredMap). BREAKABLE named fields glaze= and cracked=.
-enum class Glaze:std::uint8_t {Clear,Dirty,Tinted,Frosted,Wired,Count};
+enum class Glaze:std::uint8_t {Clear,Dirty,Tinted,Frosted,Wired,Block,Diamond,Roundel,Honeycomb,Stained,Count};
 struct Breakable {float x1=0,y1=0,x2=0,y2=0,bottom=0,top=0;int material=17;float health=0;bool holds=false;StateId state=0,trigger=0;int fixture=-1;unsigned part=0;Glaze glaze=Glaze::Clear;std::uint8_t cracks=0;int glass=-1;};
 struct ShotTrace {int blocking=-1;std::array<int,2> passed{-1,-1};std::array<float,2> passedAt{1,1};std::array<Point3,2> passedNormal{};};
 inline constexpr int ClutterModelKind=7;
@@ -550,7 +550,9 @@ struct Structure {float x1,y1,x2,y2,bottom,top;bool rail=false;int material=0;bo
  // placed: part of something at an angle or on a mover (Machinery.h): its own box is where it was drawn, not where it is.
  bool placed=false;
  // glass= on a STRUCT of glass, and a pane's own: 0xRRGGBB it is coloured, -1 clear.
- int glass=-1;};
+ int glass=-1;
+ // glaze= on a STRUCT or PRIM of glass: leaded, or block (LeadedGlass.h). The plain kinds are a pane's business.
+ Glaze glaze=Glaze::Clear;};
 // A structure that only collides: the solid core of something drawn in finer
 // pieces (a steel column's flanges and web), never rendered.
 inline constexpr int CollisionProxyMaterial=30;
@@ -816,6 +818,7 @@ struct Glazing {
     int door=-1;float doorHead=2.1f;
     char pane='c';std::string panes;
     bool infill=true,cut=true;int wall=3;float health=0;
+    int glass=-1;std::vector<int> glasses;   // 0xRRGGBB in every pane, and each pane's own in the order of panes (-1: glass's)
 };
 // A hole broken through a wall (BREACH|map|x1|y1|x2|y2|bottom|top, then named fields; Openings.cpp):
 // the box of wall it goes through, along its longer side, from the floor at `bottom`; `top` is how high
@@ -959,6 +962,7 @@ void applyOpenings(AuthoredMapData& map);
 // BREAKABLE's glaze= words: clear dirty tinted frosted wired.
 bool parseGlazeWord(std::string_view word,Glaze& out);
 const char* glazeWord(Glaze glaze);
+bool testGlassLooks(std::ostream& report);
 // Seat test lead `l` by name: its anchor in socket `socket` of fixture `panel` (or left as it
 // is with no panel), its offset on terminal `terminal` of its prop (or left with none). The
 // first lead on a panel adds the panel's pilot lamp, lit until any lead on it tears. Returns
@@ -1228,6 +1232,7 @@ public:
     void spansAt(int x,int y,std::vector<Span>& result)const;
     float supportBelow(float x,float y,float feet,bool cavities=false)const;
     float structureSupportBelow(float x,float y,float radius,float feet)const;
+    float paintHeight(float x,float y,float feet)const;   // what a shadow lands on: the floor, a deck, or a rug nobody can trip over
     // The building's own floor under a point, furniture left out: what a floor plan is drawn from.
     float planFloor(float x,float y,float feet)const;
     float clearanceAbove(float x,float y,float feet,bool cavities=false)const;

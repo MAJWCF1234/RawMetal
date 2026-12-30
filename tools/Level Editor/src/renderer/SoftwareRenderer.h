@@ -149,6 +149,8 @@ public:
     // Light probes (LightProbes.h): baked indirect fill, crystal glow and reflection probes.
     // Off (--no-probes) both renderers fall back to the lamps' flat room bounce.
     static void setLightProbes(bool enabled);
+    // Coloured glass colours the light through it (GlassLight.h). Off is for finding out what it costs.
+    static void setGlassLight(bool enabled);
     static bool lightProbes();
     // Every map's probes bake again from the map as it stands (the builder's Rebake);
     // the probes in use stay until the new bake lands.
@@ -665,6 +667,8 @@ private:
     Texture m_glassTexture;
     // Chain-link mesh (STRUCT material 52, ChainLinkMaterial): an alpha cutout, the wire only.
     Texture m_chainLink;
+    // Leaded glass and glass block, one sheet for every kind and colour somebody has asked for (LeadedGlass.h).
+    std::map<std::pair<int,int>,Texture> m_leaded;const Texture& leadedGlass(Glaze kind,int colour);const Texture& leadOf(Glaze kind){return leadedGlass(kind,-2);}   // -2: the lead alone
     // The lab's view of the marks drawn on breaking glass (cracks, stars, rims, edge bands), each piece in its
     // pane's plane, recorded only while m_recordGlassDecals is set (each level's list remade when it is rebuilt).
     struct GlassDecal {int level=0,pane=0;std::vector<Vec2> piece;};

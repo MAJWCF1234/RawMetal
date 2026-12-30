@@ -1,6 +1,7 @@
 #pragma once
 #include "SoftwareRenderer.h"
 #include "DarkVision.h"
+#include "GlassLight.h"
 #include <functional>
 #include <memory>
 #include <utility>
@@ -130,6 +131,8 @@ public:
  // scene.vert bends them by the plant state set each frame (wind, then per slot), read after the lamp grid.
  void setPlantTag(int slot);
  void setPlants(const float* data,size_t floats);
+ // The coloured glass near enough to matter, in the lamps' world, nearest first (GlassLight.h). After setLamps.
+ void setColouredGlass(const std::vector<glasslight::Pane>& panes);
  // The basins of water near the eye, nearest first: box x1 y1 x2 y2 (world), surface, bed, waves, foam, then what a
  // metre of it takes from red, green and blue and how far you see, then the light it throws back and its murk.
  // over: the surface's height above the eye (below 0: dry); in: which basin the eye is in.

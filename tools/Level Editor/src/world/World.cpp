@@ -1967,6 +1967,10 @@ float World::structureSupportBelow(float x,float y,float radius,float feet)const
  for(int cy=y0;cy<=y1;++cy)for(int cx=x0;cx<=x1;++cx)for(auto index:m_structureCells[cy*Width+cx])support(m_structures[index]);
  return top;
 }
+float World::paintHeight(float x,float y,float feet)const{
+ float top=std::max(floorHeight(x,y),structureSupportBelow(x,y,0,feet+.3f));const int cx=int(std::floor(x)),cy=int(std::floor(y));
+ if(!m_structureCells.empty()&&cx>=0&&cy>=0&&cx<Width&&cy<Height)for(auto index:m_structureCells[size_t(cy*Width+cx)]){const auto& s=m_structures[index];if(!s.solid&&s.top>top&&s.top<top+.12f&&s.top<=feet+.12f&&x>s.x1&&x<s.x2&&y>s.y1&&y<s.y2)top=s.top;}
+ return top;}
 bool World::railPerch(float x,float y,float radius,float feet,Vec2& across,float& side)const{
  if(planFloor(x,y,feet)>feet-.1f&&!hasTerrain()&&!noLand()&&floorHeight(x,y)>feet-.1f)return false;
  bool perched=false;

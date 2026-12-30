@@ -3,6 +3,7 @@
 #include "core/BootHardware.h"
 #include "../core/FrameProfile.h"
 #include "SoftwareRenderer.h"
+#include "LeadedGlass.h"
 #include "SeaWindows.h"
 #include "../platform/Picture.h"
 #include "DebugLayer.h"
@@ -338,6 +339,8 @@ bool SoftwareRenderer::crispTexels(){return g_crispTexels;}
 void SoftwareRenderer::setPostProcessing(bool enabled,bool occlusionView){g_postProcessing=enabled;g_postOcclusionView=occlusionView;}
 bool SoftwareRenderer::postProcessing(){return g_postProcessing;}
 void SoftwareRenderer::setPixelLighting(bool enabled){g_pixelLighting=enabled;}
+namespace {bool g_glassLight=true;}
+void SoftwareRenderer::setGlassLight(bool enabled){g_glassLight=enabled;}
 bool SoftwareRenderer::pixelLighting(){return g_pixelLighting;}
 void SoftwareRenderer::setTemporalAA(bool enabled){g_temporalAA=enabled;}
 void SoftwareRenderer::grabPresented(std::vector<std::uint32_t>* into){if(m_gpu)m_gpu->grabPresented(into);}
@@ -886,7 +889,14 @@ const SoftwareRenderer::Texture& SoftwareRenderer::madeTexture(const MadeMateria
  m_made.push_back({key,std::move(out),made.picture?made.size:repeat.x*made.size,made.picture?float(made.picture->height)/float(std::max(1,made.picture->width)):1.f,bool(made.picture)});
  return *m_made.back().texture;
 }
+const SoftwareRenderer::Texture& SoftwareRenderer::leadedGlass(Glaze kind,int colour){
+ const auto [found,fresh]=m_leaded.try_emplace({int(kind),colour});Texture& t=found->second;if(!fresh)return t;
+ if(kind==Glaze::Block){t=loadTexture(7347);leaded::block(t.pixels,t.width,t.height,colour,colour==-2);t.mips.clear();}
+ else{t.width=t.height=leaded::Side;t.pixels=leaded::sheet(kind,colour,colour==-2);}
+ if(colour==-2){applyMaterial(t,int(kind==Glaze::Block?Material::Concrete:Material::PaintedMetal),"lead");return t;}
+ t.transparent=true;applyMaterial(t,int(Material::Glass),glazeWord(kind));return t;}
 Vec2 SoftwareRenderer::finishRepeat(const Texture& texture)const{
+ for(const auto& [what,sheet]:m_leaded)if(&texture==&sheet){const float r=leaded::repeat(Glaze(what.first));return {r,r};}
  for(const auto& made:m_made)if(&texture==made.texture.get())return {made.repeat,made.repeat*made.tall};
  for(size_t i=0;i<m_surfaceTextures.size();++i)if(&texture==&m_surfaceTextures[i])return {surfaceFinishes[i].repeat,surfaceFinishes[i].repeat};
  if(&texture==&m_pressureWall||&texture==&m_pressureWallTop)return {2,3};
@@ -2263,6 +2273,12 @@ void SoftwareRenderer::render(const Game& game){
     std::nth_element(order.begin(),order.begin()+256,order.end());order.resize(256);std::sort(order.begin(),order.end(),[](const auto&a,const auto&b){return a.second<b.second;});
     std::vector<std::array<float,16>> nearest;std::vector<float> nearestPowers;std::vector<std::uint8_t> nearestCasts;for(auto&entry:order){nearestCasts.push_back(casts[entry.second]);nearest.push_back(lamps[entry.second]);nearestPowers.push_back(powers[entry.second]);}lamps.swap(nearest);powers.swap(nearestPowers);casts.swap(nearestCasts);}
    m_gpu->setLamps(lamps,m_pixelLighting,g_detailLayer);m_gpu->setLampPowers(powers);m_gpu->setLampCasts(casts);
+   // The coloured panes the light comes through (GlassLight.h), nearest first: a map with a cathedral in it has more than we will carry.
+   {std::vector<glasslight::Pane> panes;for(int level=0;g_glassLight&&level<game.chunkCount();++level){if(!nearbyFull(level))continue;const auto offset=game.chunkOffset(level);
+     for(auto p:glasslight::panes(game.chunkWorld(level))){p.at.x+=offset.x;p.at.y+=offset.y;panes.push_back(p);}}
+    if(panes.size()>1){const Point3 eye{m_view.pos.x+origin.x,m_view.pos.y+origin.y,m_view.z+m_view.eye};auto away=[&](const glasslight::Pane& p){const float x=p.at.x-eye.x,y=p.at.y-eye.y,z=p.at.z-eye.z;return x*x+y*y+z*z;};
+     std::stable_sort(panes.begin(),panes.end(),[&](const auto& a,const auto& b){return away(a)<away(b);});}
+    m_gpu->setColouredGlass(panes);}
   }
   // Sun cascades: three view-frustum slices, each a texel-snapped square in
   // the light's frame so the shadow edge does not crawl as the camera moves.
