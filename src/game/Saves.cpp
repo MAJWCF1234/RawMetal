@@ -717,7 +717,9 @@ bool Game::prepareLoad(const std::string& data,Game& next)const{
   next.rebuildFriendlyActors();next.heatSettled();
   int heldCount=0;
   for(size_t actor=0;actor<next.m_friendlyActors.size();++actor){const auto&npc=next.m_friendlyActors[actor];
-   if(next.npcIncapacitated(actor)&&npc.track().deadState&&next.state(npc.track().deadState))return refuse("NPC "+std::to_string(actor)+" is both restrained and dead");
+   // Tied up and dead: dead wins. This used to refuse the whole save, and a thrown crate could write one (Balance.cpp).
+   if(next.npcIncapacitated(actor)&&npc.track().deadState&&next.state(npc.track().deadState))
+    for(const char* field:{"restraint","restraint_ms","restraint_fraction","restraint_weapon","restraint_by","winded_ms","rise_ms"})next.setState(next.friendlyKey(actor,field),0);
    if(next.npcHeld(actor)&&(++heldCount>1||npc.level!=next.m_level))return refuse("NPC "+std::to_string(actor)+" held off the current map or more than one held");
   }
   next.validateTacticalGrenades();
@@ -1036,13 +1038,15 @@ bool Game::testSaves(){
    if(!check(first.decodeSave(bytes)&&first.encodeSave()==bytes&&second.decodeSave(first.encodeSave())&&second.encodeSave()==bytes,"Both saved signed-pi NPC endpoints remain byte-exact over repeated restoration"))return false;
   }
   bool rejects=true;
-  for(int invalid:{0,1,2}){auto malformed=current;malformed.setState(malformed.friendlyKey(0,"restraint"),2);
+  for(int invalid:{0,1}){auto malformed=current;malformed.setState(malformed.friendlyKey(0,"restraint"),2);
    if(invalid==0)malformed.setState(malformed.friendlyKey(1,"restraint"),2);
-   else if(invalid==1)malformed.setState(malformed.friendlyKey(0,"chunk"),2);
-   else malformed.setState(malformed.npcActors()[0].track().deadState,1);
+   else malformed.setState(malformed.friendlyKey(0,"chunk"),2);
    Game rejected(current.m_customCampaign);rejects&=!rejected.decodeSave(malformed.encodeSave());
   }
-  if(!check(rejects,"Multiple held guards, a remote held guard and dead restraint identities are rejected"))return false;
+  if(!check(rejects,"Multiple held guards and a remote held guard are rejected"))return false;
+  // A body somebody tied up is only a body. It is no reason to lose the save.
+  {auto body=current;body.setState(body.friendlyKey(0,"restraint"),1);body.setState(body.npcActors()[0].track().deadState,1);Game mended(current.m_customCampaign);
+   if(!check(mended.decodeSave(body.encodeSave())&&!mended.npcIncapacitated(0)&&mended.npcDeath(0).dead,"A dead guard saved as knocked out loads as dead"))return false;}
  }
  // Zero-time initialization restores machinery/poses, but one-shot authored
  // script events still belong to the live script pass, exactly once.

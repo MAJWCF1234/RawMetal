@@ -464,6 +464,7 @@ SCRIPT_ACTION|0|dr_ext_arrive|CHECKPOINT
 # ROUTE begin (tools/campaign/chapter2_route.py)
 OBJECTIVE_TEXT|0|dr_obj_engineering|The mine gate is down. There has to be another way.
 SCRIPT_EVENT|0|dr_fin_way_on|0|0|24|24|-100|100|dr_fin_done|1|0
+SCRIPT_REQUIRE|0|dr_fin_way_on|dr_obj_engineering|=|0
 SCRIPT_ACTION|0|dr_fin_way_on|OBJECTIVE|dr_obj_engineering|1
 # ROUTE end
 --- CUSTOM_CAMPAIGN_DATA_END ---

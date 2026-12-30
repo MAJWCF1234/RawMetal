@@ -4,6 +4,11 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.11 - Let the dead lie (2026-12-30)
+
+- Fixed a save that would not open again. Kill a guard with a thrown crate and the game wrote him down as dead and also knocked out, then refused to believe a word of it afterwards. Dead is enough. If a save of yours stopped opening for this, try it again.
+- In Chapter 2, the way on from the mine gate now unlocks when the gate comes down. Before, it waited until everything in the room was dead, and never said so. You may run. We would.
+
 ## v1.10.10 - Burn what grows (2026-12-29)
 
 - Cleanup has brought a man with a flamethrower. He was sent for the growths. You are also not supposed to be here. The tank on his back is exactly as good an idea as it looks.

@@ -70,7 +70,7 @@ enum class Skill { Noob, Pro, God, Flow };
 class Player2 {   // the one at the keys
 public:
  std::unique_ptr<Game> g=std::make_unique<Game>();std::ofstream& o;std::mt19937 dice;bool shuffle=false,saves=false;
- std::vector<int> rooms;float seconds=0,metres=0;unsigned ticks=0;int fights=0,assists=0,done=0,loads=0,deaths=0,jumps=0,drops=0;std::set<std::string> gaveUp,outOfReach;std::set<StateId> stoodIn;std::map<int,std::vector<Door>> doorsSeen;struct Known {std::vector<Terminal> ts;std::vector<std::string> titles;std::vector<float> floors;std::vector<TimedSequence> clocks;};std::map<int,Known> known;   // a room out of earshot is unloaded: go by memory
+ std::vector<int> rooms;float seconds=0,metres=0;unsigned ticks=0;int fights=0,assists=0,done=0,loads=0,deaths=0,jumps=0,drops=0;std::set<std::string> gaveUp,outOfReach;std::set<StateId> stoodIn;std::set<size_t> tiedDead;std::map<int,std::vector<Door>> doorsSeen;struct Known {std::vector<Terminal> ts;std::vector<std::string> titles;std::vector<float> floors;std::vector<TimedSequence> clocks;};std::map<int,Known> known;   // a room out of earshot is unloaded: go by memory
  std::map<StateId,std::pair<int,int>> worked;std::set<std::pair<StateId,int>> said;std::set<int> been;
  std::string ending;double onScouts=0,onTicks=0,onReach=0;
  int chapter=2;Player2(std::ofstream& out,unsigned seed,bool save,int which):o(out),dice(seed),shuffle(seed!=0),saves(save),chapter(which){rooms=roomsOf(which);}
@@ -254,11 +254,18 @@ public:
   const float beforeHP=me().health;
   {Watch w_{onTicks};g->update(k,Tick);}seconds+=Tick;been.insert(g->level());
   if(me().health<beforeHP)lastHit=seconds;
+  // Who did that? Everybody within reach, and anything flying.
+  if(skill==Skill::Flow&&beforeHP-me().health>=5){o<<"  hit "<<n1(beforeHP-me().health,1)<<" in "<<g->level()<<" at "<<n1(seconds,2)<<" s, stood "<<n1(me().pos.x,2)<<','<<n1(me().pos.y,2)<<','<<n1(me().z,2)<<" vz "<<n1(me().verticalVelocity,1);
+   for(const auto& e:LabAccess::enemies(*g))if(e.alive&&length(e.pos-me().pos)<3.5f)o<<" | creature "<<int(e.kind)<<(e.companion()?" ours":"")<<" at "<<n1(e.pos.x,2)<<','<<n1(e.pos.y,2)<<','<<n1(e.z,2)<<" hp "<<n1(e.hp)<<" windup "<<n1(e.windup,2)<<" strike "<<n1(e.strike,2)<<" chase "<<n1(float(e.chase),1);
+   for(const auto& c:LabAccess::propsIn(*g,g->level()))if(!c.broken&&length(c.pos-me().pos)<1.6f&&(length(c.velocity)>1||std::fabs(c.vz)>1))o<<" | prop "<<c.model<<" at "<<n1(c.pos.x,2)<<','<<n1(c.pos.y,2)<<','<<n1(c.z,2)<<" v "<<n1(length(c.velocity),1)<<'/'<<n1(c.vz,1)<<" "<<n1(c.mass(),1)<<"kg";o<<'\n';}
   if(me().health>beforeHP){++pickupsUsed;o<<"  recovered "<<n1(seconds,2)<<" s health "<<me().health<<'\n';}
   if(skill!=Skill::Flow)logOrders();
   if(k.fire&&me().pool(weapon).total<rounds)++shots;
   if(k.fire&&g->punchAge()<punch)++punches;
   if(me().health<lowHealth){const float prev=lowHealth;lowHealth=me().health;if(int(prev/5)!=int(lowHealth/5))o<<"  health "<<lowHealth<<" in "<<g->level()<<" at "<<seconds<<" s\n";}
+  // Dead men don't need tying up. The loader used to throw the whole save out over one.
+  {const auto& people=LabAccess::friendlies(*g);for(size_t i=0;i<people.size();++i){const auto& t=people[i].track();if(!t.deadState||!g->state(t.deadState)||!LabAccess::actorField(*g,i,"restraint")||!tiedDead.insert(i).second)continue;
+   o<<"  FAIL  tied up and dead: NPC "<<i<<" ("<<people[i].definition->name<<") map "<<people[i].level<<" clip "<<people[i].pose.clip;for(const char* f:{"restraint","restraint_ms","winded_ms","rise_ms","death_ms","guard_burst_ms","guard_stowed","killed_by_player","hit_kind"})o<<' '<<f<<' '<<LabAccess::actorField(*g,i,f);o<<" at "<<seconds<<" s\n";}}
   if(g->dead()){++deaths;o<<"  FAIL died in room "<<g->level()<<" at "<<seconds<<" s\n";}
   if(intake&&(g->dead()||fullDamage.size()>=4||g->level()!=68||ticks>=2400))throw EndEncounter{};
  }
@@ -552,12 +559,13 @@ public:
    o<<(ok?"  did   ":"  FAIL  ")<<n1(seconds/60)<<" min  "<<tag<<(ok?"":": "+why)<<'\n';o.flush();if(ok)++done;else{gaveUp.insert(tag);if(e.kind==Errand::Use&&later.emplace(tag,seconds+240).second)o<<"        one more go at that later: it may be behind a door that is not open yet\n";}
    if(const auto& cage=g->world().cargoLift();ok&&cage.callState&&e.id==cage.callState)for(int i=0;i<60&&!LabAccess::scriptState(*g,cage.arrivedState);++i)idle(.5f);   // called it: wait for it
    if(g->dead()){o<<"  died\n";break;}
-   if(saves&&++lately>=9){lately=0;const std::string save=LabAccess::encodeSave(*g);auto again=std::make_unique<Game>();if(!LabAccess::decodeSave(*again,save)){o<<"  FAIL  the save would not load\n";return false;}
+   if(saves&&++lately>=9){lately=0;const std::string save=LabAccess::encodeSave(*g);auto again=std::make_unique<Game>();if(!LabAccess::decodeSave(*again,save)){o<<"  FAIL  the save would not load: "<<Game::lastLoadFailure()<<"\n";std::ofstream("refused.rms",std::ios::binary)<<save;return false;}   // keep the body, or nobody will believe you
      const auto was=g->level();const Vec2 at=me().pos;g=std::move(again);LabAccess::playerCamera(*g);tick({});++loads;if(g->level()!=was||length(me().pos-at)>.6f)o<<"  NOTE  loaded in "<<g->level()<<" and not "<<was<<'\n';}}
   report();return !ending.empty()&&deaths==0;}
- std::string over(){if(chapter==1)return st("ere_great_door")?"the great door":"";return st("dr_fin_done")&&st("eng_chapter_end")?"both endings seen: the gate, and the passage":"";}
+ std::string over(){if(chapter==1)return st("ere_great_door")?"the great door":"";return st("dr_fin_sealed")&&st("eng_chapter_end")?"both endings seen: the gate, and the passage":"";}
  void report(){o<<"wall clock: "<<n1(onScouts)<<" s on plans, "<<n1(onReach)<<" on reach with those in it, "<<n1(onTicks)<<" playing\n";const Reach r=reach();o<<"rooms that can be reached from here:";for(const auto& [room,f]:r.at)if(!f.empty())o<<' '<<room;o<<"\nnever stood in:";for(int room:rooms)if(!been.count(room))o<<' '<<room;o<<'\n';
   o<<"doors still locked:";for(int room:rooms){const auto l=locks(room);const auto& ds=plan(room).doors;for(size_t i=0;i<ds.size();++i)if(l[i])o<<' '<<room<<":"<<(ds[i].requireState?named(ds[i].requireState):std::string("a door"));}o<<'\n';
+  if(chapter==2){o<<"the gate:";for(const char* k:{"dr_fin","dr_fin_order","dr_fin_drop","dr_fin_sealed","dr_fin_radio","dr_fin_done","dr_inv_exit","dr_inv_shut","dr_inv_down","dr_inv_gone"})o<<' '<<k<<'='<<LabAccess::scriptState(*g,stateId(k));o<<'\n';}
   o<<"still to do from "<<g->level()<<" "<<n1(me().pos.x,2)<<","<<n1(me().pos.y,2)<<","<<n1(me().z,2)<<":";for(const auto& e:errands(r,true))o<<"\n   "<<e.room<<" "<<e.name;o<<"\nwanted, with nowhere to stand for it:";for(const auto& s:outOfReach)o<<"\n   "<<s;o<<"";{const auto& people=LabAccess::friendlies(*g);o<<"\n"<<people.size()<<" people:";for(size_t i=0;i<people.size();++i)if(people[i].track().talk)o<<" "<<LabAccess::npcMapNumber(*g,i)<<":"<<named(people[i].track().talk)<<(LabAccess::npcDown(*g,i)?" down":"")<<" at "<<n1(people[i].pose.position.x,2)<<','<<n1(people[i].pose.position.y,2)<<','<<n1(people[i].pose.z,2);}{char v[512]{};size_t n=0;getenv_s(&n,v,sizeof v,"RM_LAB_STATES");std::istringstream in(v);std::string s;while(in>>s)o<<"\nstate "<<s<<" "<<st(s.c_str());}for(int room:rooms)for(const auto& b:LabAccess::bodiesIn(*g,room))if(b.companion())o<<"\ncompanion in "<<room<<" at "<<n1(b.pos.x,1)<<","<<n1(b.pos.y,1)<<","<<n1(b.z,1)<<(b.alive?" up":" dead")<<(b.sleeping()?" asleep":"")<<" order "<<int(b.order)<<" arrive "<<n1(b.arrive,1)<<", crank "<<st("eng_d4_crank")<<" order state "<<st("d4_order")<<" power "<<st("eng_power_restored");o<<"\ngave up on:";for(const auto& s:gaveUp)o<<"\n   "<<s;o<<"\nthe gate scene "<<(st("dr_fin_done")?"seen":"NOT SEEN")<<", power "<<(st("eng_power_restored")?"back":"off")<<", the vent "<<(st("eng_vent_over")?"done":"NOT DONE")<<", the passage "<<(st("eng_chapter_end")?"seen":"NOT SEEN")<<'\n';}
 };
 bool playOnce(unsigned seed,bool saves,const char* name,int chapter=2,Skill skill=Skill::Flow){

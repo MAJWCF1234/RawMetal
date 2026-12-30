@@ -9,24 +9,28 @@ interlocked with the mine gate (one way down at a time), the gate coming down le
 import glob
 
 BEGIN, END = '# ROUTE begin (tools/campaign/chapter2_route.py)', '# ROUTE end'
-OBJ = "OBJECTIVE_TEXT|0|dr_obj_engineering|THE MINE GATE IS DOWN, SO THE LOCK ON ENGINEERING LETS GO. THERE IS A WAY DOWN THROUGH THERE."
+OBJ = "OBJECTIVE_TEXT|0|dr_obj_engineering|The mine gate is down. There has to be another way."
 
 ADD = {
     108: [
         # 9 m over the pit's floor is the gallery. The leaf stands in the one-metre gap with the sign beside it.
-        'DOOR|0|14|15|0.5|9|0|0|0|0|-1|dr_fin_done|1|||||||DOOR|LOCKED WHILE THE MINE GATE IS OPEN|1||||1',
+        'DOOR|0|14|15|0.5|9|0|0|0|0|-1|dr_fin_sealed|1|||||||DOOR|LOCKED WHILE THE MINE GATE IS OPEN|1||||1',
         OBJ,
+        # On the gate being down, not on dr_fin_done: that is the radio, and the radio waits for all three of them to be dead.
+        # Run from them instead, which is what this game teaches, and the lock never let go. Two robots starved out here.
         # Heard, not announced: the bolts draw when you are back in the room to hear them.
-        'SCRIPT_EVENT|0|dr_eng_unbolt|0|0|24|24|-100|100|dr_fin_done|1|0',
+        'SCRIPT_EVENT|0|dr_eng_unbolt|0|0|24|24|-100|100|dr_fin_sealed|1|0',
+        'SCRIPT_ACTION|0|dr_eng_unbolt|OBJECTIVE|dr_obj_engineering|1',
         'SCRIPT_ACTION|0|dr_eng_unbolt|RAW|7||0|0|0|1.2|14.5|-13.8|0.95|108|',
         'SCRIPT_ACTION|0|dr_eng_unbolt|SHAKE|0.12',
         'SCRIPT_ACTION|0|dr_eng_unbolt|CHECKPOINT',
-        'SCRIPT_EVENT|0|dr_eng_through|0|13.9|2.2|15.1|-100|100|dr_fin_done|1|0',
+        'SCRIPT_EVENT|0|dr_eng_through|0|13.9|2.2|15.1|-100|100|dr_fin_sealed|1|0',
         'SCRIPT_ACTION|0|dr_eng_through|OBJECTIVE|dr_obj_engineering|2',
     ],
     109: [
         OBJ,
         'SCRIPT_EVENT|0|dr_fin_way_on|0|0|24|24|-100|100|dr_fin_done|1|0',
+        'SCRIPT_REQUIRE|0|dr_fin_way_on|dr_obj_engineering|=|0',
         'SCRIPT_ACTION|0|dr_fin_way_on|OBJECTIVE|dr_obj_engineering|1',
     ],
     189: [
@@ -77,7 +81,7 @@ for room, add in ADD.items():
         text = text[:a] + text[b:]
     for old, new in SWAP.get(room, []):
         if new + '\n' in text: continue
-        assert text.count(old + '\n') == 1, (room, old)
+        if old + '\n' not in text: print(room, 'edited by hand since, left alone:', old[:60]); continue
         text = text.replace(old + '\n', new + '\n')
     tail = '--- CUSTOM_CAMPAIGN_DATA_END ---'
     assert text.count(tail) == 1, room

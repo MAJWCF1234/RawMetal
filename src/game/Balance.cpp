@@ -46,8 +46,10 @@ struct BalanceWork {
   const float floor=w.supportBelow(to.x,to.y,z+.6f);return floor>z+.22f||floor<z-.35f;}
  void floor(size_t actor,Vec2 push,const balance::Pose& pose){auto& n=g.m_friendlyActors[actor];if(g.m_netPropsHost)g.m_netUpsets.push_back({actor,{n.pose.position.x,n.pose.position.y,n.pose.z+1},push,0,true});
   // The lying clip is over before it began: the fall is the ragdoll's, and everything that asks how far down he is hears "down".
+  // Unless what knocked him down killed him first. A crate did both in one frame, and no save with him in it would load again.
+  if(const StateId dead=n.track().deadState;!dead||!g.state(dead)){
   const float clip=cleanupAnimationDuration(n.track().visual,4);g.setState(g.friendlyKey(actor,"restraint"),1);g.setState(g.friendlyKey(actor,"restraint_ms"),clip>0?std::max(1,int(std::round(clip*1000))):1000);g.setState(g.friendlyKey(actor,"restraint_fraction"),0);
-  n.pose.clip=4;n.pose.phase=1;g.saveRestrainedPose(actor);g.windNpc(actor,length(push));
+  n.pose.clip=4;n.pose.phase=1;g.saveRestrainedPose(actor);g.windNpc(actor,length(push));}
   std::erase_if(u.down,[&](const Down& d){return d.actor==actor;});u.down.push_back({actor,{g.m_elapsed,push,pose}});
   if(!g.npcLimp(actor))g.m_limpNpcs.push_back(int(actor));
   // Where the game thinks he lies goes the way he does, more or less: a third of a second of it.

@@ -292,7 +292,7 @@ bool Game::testConsole(){
  typeGive("map engineering");
  checkGive(game.level()==EngineeringServiceChunk&&game.world().campaign(),"MAP ENGINEERING opens the new service spine");
  bool gateDone=false;auto walkSeam=[&](int from,Vec2 start,Vec2 direction,int to){
-  game.m_level=from;game.restart();if(gateDone)game.setState(stateId("dr_fin_done"),1);game.m_player.pos=start;game.m_player.z=-15.f;
+  game.m_level=from;game.restart();if(gateDone){game.setState(stateId("dr_fin_sealed"),1);game.setState(stateId("dr_fin_done"),1);}game.m_player.pos=start;game.m_player.z=-15.f;
   for(int d=0;d<int(game.m_world.doors().size());++d)if(!game.doorLocked(game.m_world.doors()[size_t(d)]))game.m_world.setDoor(d,1,true);   // she knows how doors work
   game.updateStreaming(.02f);
   for(int step=0;step<28&&game.level()==from;++step){
