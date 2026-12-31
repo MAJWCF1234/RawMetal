@@ -340,11 +340,14 @@ layout(constant_id=1) const int GlassPart=0;
 #define WaterCount int(lampGrid.water[0].x)
 #define PoolCount (WaterPart==1?WaterCount:0)
 #define WaterRow(i,k) lampGrid.water[4+4*(i)+(k)]
+// How far down water has any business lighting things. A pool runs on a little under its bed, where the bank slopes; a tank
+// (WATER tank=) stops at its floor, because the next thing under that is somebody's ceiling.
+float waterFoot(vec4 top){return top.w>16383.5?top.y-0.02:top.y-0.4;}
 int waterAt(vec3 p,float slack){
  for(int i=0;i<WaterCount;++i){vec4 box=WaterRow(i,0);
   if(p.x>=box.x-0.05&&p.y>=box.y-0.05&&p.x<=box.z+0.05&&p.y<=box.w+0.05&&abs(WaterRow(i,1).x-p.z)<slack)return i;}
  // A moon pool, or a room half full: the sea's own water at a level of its own.
- if(lampGrid.water[2].y>0.5)for(int i=0;i<WaterCount;++i){vec4 box=WaterRow(i,0);if(p.x>=box.x&&p.y>=box.y&&p.x<=box.z&&p.y<=box.w&&p.z<WaterRow(i,1).x)return i;}
+ if(lampGrid.water[2].y>0.5)for(int i=0;i<WaterCount;++i){vec4 box=WaterRow(i,0);if(p.x>=box.x&&p.y>=box.y&&p.x<=box.z&&p.y<=box.w&&p.z<WaterRow(i,1).x&&p.z>waterFoot(WaterRow(i,1))-(WaterRow(i,1).w>16383.5?0.0:1000.0))return i;}
  return -1;
 }
 // In one of the dry rooms down there (ZONE dry=): no ripples of light on the walls, no wet, whatever the sea is doing outside.
@@ -361,7 +364,7 @@ vec4 waveAt(vec2 p){
  return textureLod(waveMap,at,0.0)*vec4(0.25,2.0,2.0,1.0);}
 // The table is full, so the current rides in with the foam: foam plus four times a code, six bits each way, an eighth of a
 // metre a second a step (SoftwareRenderer.cpp flowCode). Sorry.
-vec2 waterRun(float packedFoam){float code=floor(packedFoam*0.25);return (vec2(mod(code,64.0),floor(code/64.0))-32.0)*0.125;}
+vec2 waterRun(float packedFoam){float code=mod(floor(packedFoam*0.25),4096.0);return (vec2(mod(code,64.0),floor(code/64.0))-32.0)*0.125;}
 vec2 waterSlope(vec2 p,float waves,float away){
  float t=lampGrid.eye.w;
  vec2 a=texture(normalMap,p*0.31+vec2(t*0.019,-t*0.013)).xy;
@@ -1078,7 +1081,7 @@ void main(){
   color.rgb*=mix(1.0,0.6,wetness*0.85*(1.0-metalness));
   // The bed of a pool is as wet as it gets and for that very reason does not shine: there is no air on it.
   if(WaterPart==1&&wetness>0.0&&!dryAt(worldPos+Nw*0.06))for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);
-   if(worldPos.z<top.x-0.01&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){wetness*=smoothstep(0.05,0.0,top.x-worldPos.z);break;}}
+   if(worldPos.z<top.x-0.01&&worldPos.z>waterFoot(top)&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){wetness*=smoothstep(0.05,0.0,top.x-worldPos.z);break;}}
  }
  // Water on a surface is a film over it (post.frag mirrors the room in it by its own Fresnel): the
  // material under it keeps its roughness for the room's light; the lamps' highlights sharpen on the film.
@@ -1177,7 +1180,7 @@ void main(){
   // A pool near by (setWater): under it the lamps come through the surface, and a wall over it gets some of them back.
   int pool=-1;vec4 poolBox=vec4(0.0),poolTop=vec4(0.0);float sunk=0.0;
   if(WaterPart==1)for(int i=0;i<PoolCount&&pool<0;++i){poolBox=WaterRow(i,0);poolTop=WaterRow(i,1);
-   if(all(greaterThan(worldPos.xy,poolBox.xy-0.8))&&all(lessThan(worldPos.xy,poolBox.zw+0.8))&&worldPos.z>poolTop.y-0.4&&worldPos.z<poolTop.x+1.6)pool=i;}
+   if(all(greaterThan(worldPos.xy,poolBox.xy-0.8))&&all(lessThan(worldPos.xy,poolBox.zw+0.8))&&worldPos.z>waterFoot(poolTop)&&worldPos.z<poolTop.x+1.6)pool=i;}
   int dryIn=WaterPart==1&&(pool>=0||lampGrid.sun.w>0.0)?dryRoom(worldPos+Ng*0.06):-1;bool inDry=dryIn>=0;
   // The light of the sea itself: the day's, or if there is no day, whatever has got down there.
   if(inDry&&lampGrid.water[2].z>0.5){int sea=max(pool,0);
@@ -1283,7 +1286,7 @@ void main(){
     vec3 stained=GlassPart==1&&lampGrid.glassHead.y!=0u&&visible>0.0?throughGlass(256,worldPos,worldPos+L*60.0,2,false):vec3(1.0);
     sunLight=lampGrid.sunColor.rgb*stained*lampGrid.sun.w*visible*(0.04+0.96*max(dot(N,L),0.0))*terminator;
     if(WaterPart==1)for(int i=0;i<PoolCount;++i){vec4 box=WaterRow(i,0),top=WaterRow(i,1);float under=top.x-worldPos.z;
-     if(under>0.0&&worldPos.z>top.y-0.4&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){
+     if(under>0.0&&worldPos.z>waterFoot(top)&&all(greaterThan(worldPos.xy,box.xy))&&all(lessThan(worldPos.xy,box.zw))){
       // (In a dry room it has come down through all that and then a window: the colour of the sea, and not much of it.)
       sunLight*=(inDry?0.55*mix(1.0,causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z),min(lampGrid.water[69+2*dryIn].z,1.0)):causticLight(worldPos.xy+L.xy*(under/max(L.z,0.3)),under,top.z))*exp(-WaterRow(i,2).rgb*max(under-3.0,0.0)*0.45);break;}}   // and a long way down there is not much of it left
     sunDebug=vec3(visible,max(dot(N,L),0.0),float(cascade)/3.0+0.2);

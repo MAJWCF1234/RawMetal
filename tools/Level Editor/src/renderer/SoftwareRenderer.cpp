@@ -1059,7 +1059,7 @@ const SoftwareRenderer::Texture* SoftwareRenderer::mapSky(int resource){
  return &m_mapSky;
 }
 void SoftwareRenderer::drawSky(const Game& game){
- const auto& world=game.world();
+ const auto& world=game.world();m_skyBall=0;
  if(!world.outdoors())return;
  const Texture* sky=nullptr;
  if(const auto* def=findSkybox(world.skyboxId())){
@@ -1073,7 +1073,8 @@ void SoftwareRenderer::drawSky(const Game& game){
  // a 4x3 horizontal cube cross, or an equirectangular panorama. The sky is
  // camera-centred and goes through the normal triangle path, so software and
  // Vulkan render the same environment without a second texture implementation.
- constexpr float radius=80.f;const auto& player=m_view;Point3 eye{player.pos.x,player.pos.y,player.z+player.eye};
+ // (Far enough out to be behind the longest view there is. It was 80 m for years, and a mountain at 90 was behind the sky.)
+ constexpr float radius=1800.f;m_skyBall=radius;const auto& player=m_view;Point3 eye{player.pos.x,player.pos.y,player.z+player.eye};
  auto point=[&](Point3 direction,float u,float v){
   auto camera=cameraPoint(eye+direction*radius,game);
   return MeshVertex{camera,u,v,1.f+std::max(0.f,camera.z)*.018f};
@@ -1974,13 +1975,13 @@ void SoftwareRenderer::sendWater(const Game& game){
    // Coolant is teal, a ditch is the colour of a ditch. The colour is what survives: the rest of the light goes first.
    auto part=[&](int shift,float clear,float foul){return v.colour>=0?std::pow(float(v.colour>>shift&255)/255.f,2.2f):clear+(foul-clear)*std::sqrt(v.murk);};
    const float c[3]={part(16,.20f,.13f),part(8,.62f,.15f),part(0,.70f,.10f)};const float mean=std::max(.05f,1-(c[0]+c[1]+c[2])/3),dull=.25f+.6f*v.murk;
-   std::array<float,16> r{v.x1+o.x,v.y1+o.y,v.x2+o.x,v.y2+o.y,v.surface,v.bed,v.waves,v.foam+4*flowCode(v)};
+   std::array<float,16> r{v.x1+o.x,v.y1+o.y,v.x2+o.x,v.y2+o.y,v.surface,v.bed,v.waves,v.foam+4*flowCode(v)+(v.tank?16384.f:0.f)};
    const float sight=v.sight(),glow=.115f*(1+.9f*v.murk);
    for(int k=0;k<3;++k){r[size_t(8+k)]=3.f/sight*(dull+(1-dull)*(1-c[k])/mean);r[size_t(12+k)]=c[k]*glow;}
    r[11]=sight;r[15]=v.murk;close.push_back({away,r});}}
  std::stable_sort(close.begin(),close.end(),[](const auto&a,const auto&b){return a.first<b.first;});
  float over=-1000;int in=-1;std::vector<std::array<float,16>> rows;for(const auto&n:close){if(rows.size()>=size_t(GpuRenderer::MaxBasins))break;
-  if(in<0&&n.first<=0&&n.second[4]>eyeZ){in=int(rows.size());over=n.second[4]-eyeZ;}rows.push_back(n.second);}
+  if(in<0&&n.first<=0&&n.second[4]>eyeZ&&(n.second[7]<16384.f||n.second[5]<eyeZ)){in=int(rows.size());over=n.second[4]-eyeZ;}rows.push_back(n.second);}
  // The dry rooms among them: post.frag takes them out of the water between the eye and what it sees, which is what makes a
  // window in one look out at the sea. The whole room counts, and what is over the water in one that is filling.
  std::vector<std::pair<float,std::array<float,8>>> dry;if(in>=0||!rows.empty())for(int level=0;level<game.chunkCount();++level){if(!game.chunkResident(level))continue;const auto&w=game.chunkWorld(level);const Vec2 o=game.chunkOffset(level);
@@ -2337,7 +2338,7 @@ void SoftwareRenderer::render(const Game& game){
    const float dx=m_view.pos.x-m_gradeX,dy=m_view.pos.y-m_gradeY;
    m_grade=m_grade<0||!(dt<1.f)||dx*dx+dy*dy>16.f?target:m_grade+(target-m_grade)*(1.f-std::exp(-dt/.6f));
    m_gradeAt=now;m_gradeX=m_view.pos.x;m_gradeY=m_view.pos.y;m_gpu->setGrade(m_grade);}
-  m_gpu->setAtmosphere(atmosphere);{const auto fade=game.viewFade(m_view.pos,m_view.angle,.9f);m_gpu->setViewFade(fade.start,fade.end,fade.voidTone);}m_gpu->setActorEmitCaching(m_actorEmitCaching);if(dropHardware){dropHardware=false;throw std::runtime_error("the lab asked for it");}m_gpuFrame=true;auto a=std::chrono::steady_clock::now();perf::costs[perf::RenderSetup]+=std::chrono::duration<double,std::milli>(a-start).count();if(!m_vrReuseScene)scene();if(!m_vrReuseScene)updatePlants(game);m_gpu->setPlants(m_plants.gpu().data(),m_plants.gpu().size());auto b=std::chrono::steady_clock::now();
+  m_gpu->setAtmosphere(atmosphere);{const auto fade=game.viewFade(m_view.pos,m_view.angle,.9f);m_gpu->setViewFade(fade.start,fade.end,fade.voidTone,m_skyBall);}m_gpu->setActorEmitCaching(m_actorEmitCaching);if(dropHardware){dropHardware=false;throw std::runtime_error("the lab asked for it");}m_gpuFrame=true;auto a=std::chrono::steady_clock::now();perf::costs[perf::RenderSetup]+=std::chrono::duration<double,std::milli>(a-start).count();if(!m_vrReuseScene)scene();if(!m_vrReuseScene)updatePlants(game);m_gpu->setPlants(m_plants.gpu().data(),m_plants.gpu().size());auto b=std::chrono::steady_clock::now();
   // The vertices are all in; packing and recording them needs nothing more from the game, and the HUD nothing from them.
   finishing=directPresentation&&m_animationWorker&&!m_vrRendering&&!m_environmentInspection&&!debuglayer::visible&&!m_editorMapDiagnostics;
   if(finishing)m_animationWorker->start([this,profiling=perf::enabled]{perf::enabled=profiling;perf::costs.fill(0);const auto from=std::chrono::steady_clock::now();m_gpu->finish(m_pixels);m_finishCosts=perf::costs;m_finishMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-from).count();});

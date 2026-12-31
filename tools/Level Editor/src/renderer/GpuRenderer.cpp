@@ -2354,14 +2354,14 @@ void GpuRenderer::setDarkness(float darkness,float muzzleFalloff,const std::arra
 }
 std::uint64_t GpuRenderer::shadowFacesDrawn()const{return m->shadowFacesDrawn;}
 void GpuRenderer::setSun(const std::array<float,56>&sun){m->sunData=sun;}
-void GpuRenderer::setViewFade(float start,float end,bool voidTone){m->viewFade[0]=start;m->viewFade[1]=end;m->viewFade[2]=voidTone?1.f:0.f;}
+void GpuRenderer::setViewFade(float start,float end,bool voidTone,float skyBall){m->viewFade[3]=skyBall;m->viewFade[0]=start;m->viewFade[1]=end;m->viewFade[2]=voidTone?1.f:0.f;}
 void GpuRenderer::setSkyAmbient(float r,float g,float b,bool on,float exposure){m->skyAmbient[0]=r;m->skyAmbient[1]=g;m->skyAmbient[2]=b;m->skyAmbient[3]=on?1.f:0.f;m->skyExposure=std::clamp(exposure,.1f,1.f);}
 void GpuRenderer::setSkyStyle(int style){m->skyStyle=style;}
 void GpuRenderer::setStorm(float storm){m->storm=int(std::clamp(storm,0.f,1.f)*1000.f);}
 void GpuRenderer::setLodTag(const LodTag* tag){m->lodTag=tag;}
 void GpuRenderer::setPlantTag(int slot){m->plantSlot=slot;}
 void GpuRenderer::setWater(const std::vector<std::array<float,16>>& basins,float over,int in,const std::vector<std::array<float,8>>& dry,const std::vector<std::array<float,8>>& windows){
- auto&w=m->waterRows;for(size_t i=0;i<w.size();++i)if(i!=1&&(i<4||i>7))w[i]=0;const size_t n=std::min(basins.size(),size_t(MaxBasins));w[0]=float(n);w[2]=over;w[8]=float(in);
+ auto&w=m->waterRows;for(size_t i=0;i<w.size();++i)if(i!=1&&(i<4||i>7))w[i]=0;const size_t n=std::min(basins.size(),size_t(MaxBasins));w[0]=float(n);w[2]=over;w[8]=float(in);for(size_t i=0;i<n;++i)if(basins[i][7]>16383.5f)w[11]=1;
  for(size_t i=0;i<n;++i)std::copy(basins[i].begin(),basins[i].end(),w.begin()+16+i*16);
  const size_t rooms=std::min(dry.size(),size_t(MaxDry));w[9]=float(rooms);for(size_t i=0;i<rooms;++i)std::copy(dry[i].begin(),dry[i].end(),w.begin()+16+MaxBasins*16+i*8);
  const size_t panes=std::min(windows.size(),size_t(MaxSeaWindows));w[10]=float(panes);for(size_t i=0;i<panes;++i)std::copy(windows[i].begin(),windows[i].end(),w.begin()+16+MaxBasins*16+MaxDry*8+i*8);}

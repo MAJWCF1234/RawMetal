@@ -1989,7 +1989,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   for(const auto& basin:w.waterVolumes()){
    float bank=w.layers().front().elevation;
    if(waterFilm(basin,bank))continue;   // a puddle: the floor's wetness shows it (Wetness.cpp)
-   float inset=(w.hasTerrain()||w.coast())?0.f:.85f*std::clamp((bank-basin.surface)/std::max(.001f,bank-basin.bed),0.f,1.f);
+   float inset=(w.hasTerrain()||w.coast()||basin.tank)?0.f:.85f*std::clamp((bank-basin.surface)/std::max(.001f,bank-basin.bed),0.f,1.f);
    // A side that runs into more water at the same level has no bank there: the two are one sheet.
    auto joins=[&](float x,float y){for(const auto& o:w.waterVolumes())if(&o!=&basin&&std::fabs(o.surface-basin.surface)<.01f&&x>=o.x1&&x<=o.x2&&y>=o.y1&&y<=o.y2)return true;return false;};
    const float mx=(basin.x1+basin.x2)*.5f,my=(basin.y1+basin.y2)*.5f,over=.02f;
@@ -2602,7 +2602,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   std::uint64_t key=1469598103934665603ull;auto mix=[&](std::uint64_t v){key=(key^v)*1099511628211ull;};auto mixf=[&](float v){mix(std::bit_cast<std::uint32_t>(v));};
   mix(w.definitionIdentity().serial);mix(std::uint64_t(w.worldId()));mix(std::uint64_t(w.level())); // the map, never its address
   for(const auto& b:surfaceBoxes){for(float v:{b.low.x,b.low.y,b.low.z,b.high.x,b.high.y,b.high.z})mixf(v);mix(std::uint64_t(b.owner));}
-  for(const auto& st:w.structures()){for(float v:{st.x1,st.y1,st.x2,st.y2,st.bottom,st.top,st.skew})mixf(v);mix(std::uint64_t(st.shape)|std::uint64_t(st.facing)<<8|std::uint64_t(st.material+1)<<16|std::uint64_t(st.drape)<<40);}
+  for(const auto& st:w.structures()){for(float v:{st.x1,st.y1,st.x2,st.y2,st.bottom,st.top,st.skew,st.shapeB,st.shapeC,st.shapeD,st.shapeE})mixf(v);mix(std::uint64_t(st.shape)|std::uint64_t(st.facing)<<8|std::uint64_t(st.material+1)<<16|std::uint64_t(st.drape)<<40);}
   auto& cached=m_cullIndexes[&w];
   if(!cached.second||key!=cached.first){
    const auto started=std::chrono::steady_clock::now();
@@ -2641,7 +2641,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
     // left a wedge of daylight under its low end when it stood on the ground at its middle.
     if(w.hasTerrain())wallBase=std::min({wallBase,w.floorHeight(ax+(bx-ax)*.02f,ay+(by-ay)*.02f),w.floorHeight(bx-(bx-ax)*.02f,by-(by-ay)*.02f)});
     // The floor is drawn in coarse steps, so beside a basin it starts down before the wall ends. Stand the wall in it.
-    else for(const auto& v:w.waterVolumes())if(v.bed<wallBase-.05f&&cx>v.x1-1&&cx<v.x2+1&&cy>v.y1-1&&cy<v.y2+1){wallBase=std::max(v.bed,wallBase-.4f);break;}
+    else for(const auto& v:w.waterVolumes())if(!v.tank&&v.bed<wallBase-.05f&&cx>v.x1-1&&cx<v.x2+1&&cy>v.y1-1&&cy<v.y2+1){wallBase=std::max(v.bed,wallBase-.4f);break;}
     const Texture& band=wallFinish?*wallFinish->wall:m_pressureWall;const Vec2 wallRepeat=wallFinish?wallFinish->wallRepeat:finishRepeat(band);
     if(band.band>0&&band.above){
      // A painted wall: the dado band once from the floor, the paint above it.
@@ -2940,17 +2940,23 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // The brush's moss stamps are editable plant handles. On the GPU
   // their extent is baked into the material, never drawn as a flat card.
   // A manually placed library prop keeps its ordinary mesh.
+  // The old moss was the green of a snooker table, and every map that used it turned it down with this same tint. The moss
+  // is moss now; turned down again it is a stain.
+  auto fixtureLook=[&](const Fixture& f)->const EntityTraits*{const auto* t=f.traits.get();
+   if(t&&(f.model==model::growth_moss_wall||f.model==model::growth_moss_floor)&&t->tinted&&t->texture<0&&t->emissive==0&&t->tint.x==.4f&&t->tint.y==.42f&&t->tint.z==.3f)return nullptr;
+   return t;};
   auto bakeFixture=[&](const Fixture& fixture){
   const GpuRenderer::Models model(m_gpuFrame?m_gpu.get():nullptr);
   if(m_gpuFrame && fixture.traits && (fixture.model==model::growth_moss_wall ||
      (fixture.model==model::growth_moss_floor && std::abs(fixture.base)<.06f))){
    const auto& art=*fixture.traits;
+   bool stroke=false;   // (what the brush lays now says so itself, and has no tint to be known by)
    for(const auto& [name,value]:art.properties)
-    if(name=="growth" && value=="moss")return;
+    if(name=="growth" && value=="moss"){if(fixture.model==model::growth_moss_wall)return;stroke=true;}
    // Older brush strokes used a specific tint and an accompanying decay dab.
    // Keep standalone library meshes, ledge props and artist overrides.
-   if(!fixture.solid && art.tinted && art.properties.empty() && art.texture<0 && art.emissive==0 &&
-      art.tint.x==.4f && art.tint.y==.42f && art.tint.z==.3f){
+   if(stroke || (!fixture.solid && art.tinted && art.properties.empty() && art.texture<0 && art.emissive==0 &&
+      art.tint.x==.4f && art.tint.y==.42f && art.tint.z==.3f)){
     for(const auto& dab:w.wearMarks()){
      if(dab.kind!=WearMark::Decay || dab.amount<=0 || dab.x1!=dab.x2 || dab.y1!=dab.y2)continue;
      if(std::hypot(fixture.position.x-dab.x1,fixture.position.y-dab.y1)<dab.width*.5f)return;
@@ -2973,7 +2979,7 @@ void SoftwareRenderer::drawScene(const Game& game,bool clearDepth,int level){
   // A hanging one is rooted at its top.
   if(m_gpuFrame&&m_gpu&&plantModel(fixture.model)){const bool hangs=hangingPlant(fixture.model);
    m_gpu->setPlantTag(m_plants.add(w.level(),int(&fixture-w.fixtures().data()),{fixture.position.x,fixture.position.y,hangs?base+fixture.height:base},fixture.height,std::max(fixture.width,fixture.depth)*.5f,hangs));}
-  facilityLook=fixture.traits.get();facility(fixture.model,fixture.position.x,fixture.position.y,base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;
+  facilityLook=fixtureLook(fixture);facility(fixture.model,fixture.position.x,fixture.position.y,base,fixture.width,fixture.depth,fixture.height,fixture.yaw,~0u,-1,fixture.slopeX,fixture.slopeY);facilityLook=nullptr;
   if(impostor){
    tag.impostor=true;tag.z=base+fixture.height*.5f;tag.yaw=fixture.yaw;
    tag.farFade=fixture.height<1.4f?tag.lod*2.6f:0.f;tag.columns=ImpostorColumns;tag.rows=ImpostorRows;
