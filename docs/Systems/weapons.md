@@ -1,5 +1,7 @@
 # Weapons: the MAC-11 and spent cases
 
+With pictures: [Physics](../Tech/physics.md).
+
 The player's firearms are rows of `kWeapons` (`src/game/Combat.h`), in wheel
 order: the shotgun, the handgun, the MAC-11. Fists are a `MeleeDef`.
 

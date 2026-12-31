@@ -8,4 +8,4 @@ date: 2026-10-16
 
 Face light / projection in the Vulkan vertex shader. Attachment/skin stay CPU.
 
-Hub: [[Performance/Exclusion Zone]] · Evidence: `.build/gpu-actors-20261016/`
+Hub: [Exclusion Zone](../Exclusion%20Zone.md) · Evidence: `.build/gpu-actors-20261016/`

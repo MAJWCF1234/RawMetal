@@ -5,7 +5,7 @@ identified in the [photo audit](cleanup-photo-audit-20261013.md) have been
 corrected. The earlier visual approval remains withdrawn; this report covers
 the corrective build and its observed limits.
 
-![Fresh native captures](images/cleanup-visual-fix-20261013.png)
+![Fresh native captures](../../Attachments/legacy-images/cleanup-visual-fix-20261013.png)
 
 ## What changed
 

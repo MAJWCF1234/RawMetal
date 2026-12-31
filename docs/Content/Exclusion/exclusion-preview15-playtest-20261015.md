@@ -63,10 +63,10 @@ patient 60, and Engineer drones 134 pass: **790 focused checks** in total.
 
 [Machine-readable results and executable hash](evidence/exclusion-preview15-20261015/validation.json).
 
-Selected native captures: [cache](evidence/exclusion-preview15-20261015/entry.png),
-[north investigation](evidence/exclusion-preview15-20261015/north-investigation.png),
-[east staging](evidence/exclusion-preview15-20261015/east-winch.png),
-[Receiving 02](evidence/exclusion-preview15-20261015/receiving-cleanup.png), and
-[body after the physical east approach](evidence/exclusion-preview15-20261015/east-physical-knockout.png).
+Selected native captures: [cache](../../evidence/exclusion-preview15-20261015/entry.png),
+[north investigation](../../evidence/exclusion-preview15-20261015/north-investigation.png),
+[east staging](../../evidence/exclusion-preview15-20261015/east-winch.png),
+[Receiving 02](../../evidence/exclusion-preview15-20261015/receiving-cleanup.png), and
+[body after the physical east approach](../../evidence/exclusion-preview15-20261015/east-physical-knockout.png).
 The final image retains the replay's player position and 100 health; it is not a
 teleported rear-action fixture.

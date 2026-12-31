@@ -1,5 +1,7 @@
 # Vectra physics
 
+With pictures: [Physics](../Tech/physics.md).
+
 Vectra is RawMetal's rigid-body engine. It moves the game's model props (Clutter with a model): crates,
 barrels, bottles, chairs, tables, carts, containers and the rest. Junk and shards keep the older point physics.
 The prop physics that came before Vectra, a yaw-mostly box with tipping by rule, is still there as **legacy**.

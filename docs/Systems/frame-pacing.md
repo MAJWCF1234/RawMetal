@@ -1,5 +1,7 @@
 # Frame pacing: why the game does not stutter
 
+With pictures: [Renderer](../Tech/renderer.md).
+
 Fixed 2026-12-23 (v1.9.19). On six walks at 1080p on a 3060 Ti the worst frame went from 91, 39, 52, 79, 92 and 15 ms to 19, 14, 12, 22, 17 and 9. The pictures are the same.
 
 ## The rules

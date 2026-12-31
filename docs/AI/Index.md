@@ -5,9 +5,11 @@ aliases: [AI]
 
 # AI
 
-- [[AI/GoldSrc AI|GoldSrc AI]] — schedules/nodes vs Half-Life (capability, not cost)
-- [[AI/ai-perception|Perception]] — shared sight/hearing rules
+Dated work notes. How things are now: [The engine, illustrated](../Tech/Index.md).
 
-Runtime cost of “AI-looking” work: [[Performance/Exclusion Zone]]
+- [GoldSrc AI](GoldSrc%20AI.md) — schedules/nodes vs Half-Life (capability, not cost)
+- [Perception](ai-perception.md) — shared sight/hearing rules
 
-Old dated passes: [[Archive/Passes]]
+Runtime cost of “AI-looking” work: [Exclusion Zone](../Performance/Exclusion%20Zone.md)
+
+Old dated passes: [Passes](../Archive/Passes.md)

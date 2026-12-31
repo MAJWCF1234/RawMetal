@@ -5,11 +5,13 @@ aliases: [Assets]
 
 # Assets
 
-- [[Assets/library-parts-1.5.3|Library parts for 1.5.3]] — 76 building, mine and cave models from the packs; the Parts Gallery
-- [[Assets/neural-textures-round2-20261019|Second neural texture pass / preview.12]] — 16 reduced textures, 23.05 MiB EXE
-- [[Assets/neural-textures-expanded-20261018|Neural textures / preview.11]] — seven cached reconstructions; 24.29 MiB EXE
-- [[Assets/procedural-textures-20261018|Procedural textures]] — historical preview.10; retired to cold storage
-- [[Assets/ASSET_SOURCES|Asset sources]]
-- [[Assets/THIRD_PARTY|Third party]]
-- [[Assets/worker-audio-source|Worker audio]]
+Dated work notes. How things are now: [The engine, illustrated](../Tech/Index.md).
+
+- [Library parts for 1.5.3](library-parts-1.5.3.md) — 76 building, mine and cave models from the packs; the Parts Gallery
+- [Second neural texture pass / preview.12](neural-textures-round2-20261019.md) — 16 reduced textures, 23.05 MiB EXE
+- [Neural textures / preview.11](neural-textures-expanded-20261018.md) — seven cached reconstructions; 24.29 MiB EXE
+- [Procedural textures](procedural-textures-20261018.md) — historical preview.10; retired to cold storage
+- [Asset sources](ASSET_SOURCES.md)
+- [Third party](THIRD_PARTY.md)
+- [Worker audio](worker-audio-source.md)
 - `Assets/Mixamo/` — intake notes

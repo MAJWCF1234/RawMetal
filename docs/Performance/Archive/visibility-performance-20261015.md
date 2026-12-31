@@ -8,4 +8,4 @@ date: 2026-10-15
 
 Coarse occlusion. No BSP/PVS yet.
 
-Hub: [[Performance/Exclusion Zone]]
+Hub: [Exclusion Zone](../Exclusion%20Zone.md)

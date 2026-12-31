@@ -43,8 +43,8 @@ Added construction does not produce an overall speed improvement in these short 
 
 [All 31 matching-camera pixel comparisons](freight-reference-pass/pixel-comparison.txt) use absolute RGB differences. The percentages measure changed pixels and colors; they do not measure aesthetic quality. New equipment/detail cameras are omitted from the matched comparisons.
 
-![Matching camera comparisons: preview 4 left, preview 5 right](freight-reference-pass/visual-comparison.png)
+![Matching camera comparisons: preview 4 left, preview 5 right](../../Archive/_sidecars/freight-reference-pass/visual-comparison.png)
 
 The complete source forklift is shown below in a native 1920x1080 game frame. Its original eight material atlases, mast, forks and tyres are preserved. This is an actual game capture.
 
-![Supplied forklift in the warehouse](freight-reference-pass/forklift-in-game.png)
+![Supplied forklift in the warehouse](../../Archive/_sidecars/freight-reference-pass/forklift-in-game.png)

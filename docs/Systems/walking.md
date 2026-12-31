@@ -1,5 +1,7 @@
 # Walking
 
+With pictures: [Bodies](../Tech/bodies.md).
+
 Everybody with two legs walks on `biped::Walker` (`src/world/BipedWalker.h`): guards, staff, scripted people on rails,
 other players, and your own legs, on the desk and in a headset. A foot that is down stays where it was put, in the
 world, until it is lifted. The clip still decides how somebody walks. The walker decides where the feet go.

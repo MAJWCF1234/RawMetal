@@ -123,8 +123,8 @@ normal updates and captures activation, shared recognition, real firing and a
 protected reload. The final inspection deliberately empties the real shooter's
 tube after two damaging shots to show retreat before the test target dies.
 Observer placement occurs after each simulation milestone. See
-[shared policy behavior](ai-perception.md) and
-[the policy verification report](guard-policy-pass-20261011.md).
+[shared policy behavior](../../AI/ai-perception.md) and
+[the policy verification report](../../Archive/Passes/guard-policy-pass-20261011.md).
 The original solo guard retains its Worker appearance; the second now uses the
 supplied cleanup model. Full GoldSrc parity is unproven.
 
@@ -143,7 +143,7 @@ pursuit, lost-sight search and physical return home. Use the tall metal panels
 for cover. Lamps attach to a supported concrete roof. The JSON/TXT pair has
 97 matching runtime records. `--kill-squad-inspection` exercises the actual
 activation, physical grenade, damaging shot and stitched pursuit in Vulkan.
-See [the cleanup squad report](kill-squad-pass-20261011.md) for systems,
+See [the cleanup squad report](../Cleanup/kill-squad-pass-20261011.md) for systems,
 prototype-animation limits and validation evidence.
 
 ## GoldSrc AI schedule / cover slice, 12 October 2026

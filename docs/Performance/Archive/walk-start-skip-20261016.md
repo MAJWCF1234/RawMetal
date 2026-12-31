@@ -6,7 +6,7 @@ date: 2026-10-16
 
 # Walk start-footprint skip
 
-Hub: [[Performance/Exclusion Zone]] · Bar: [[Performance/Ultrakill Bar]]
+Hub: [Exclusion Zone](../Exclusion%20Zone.md) · Bar: [Ultrakill Bar](../Ultrakill%20Bar.md)
 
 **Trick:** `friendlyWalkSegment` no longer re-proves the actor’s current footprint. Enemy `roughSegment` already sampled from `i=1`; friendlies paid start+goal on every short step. Same destination fits / support / structure / doors — TraceHull-style, not a content cut.
 

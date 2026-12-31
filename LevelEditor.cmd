@@ -7,22 +7,8 @@ if exist "tools\Level Editor\RawMetal.exe" (
     exit /b 0
 )
 
-echo Build maps with tools\Level Editor\RawMetal.exe
-echo.
-where py >nul 2>nul
-if not errorlevel 1 (
-    py -3 tools\level-editor\server.py
-    exit /b %errorlevel%
-)
-
-where python >nul 2>nul
-if not errorlevel 1 (
-    python tools\level-editor\server.py
-    exit /b %errorlevel%
-)
-
-echo.
-echo Python 3 was not found in PATH.
-echo Install Python 3 or make the py/python launcher available, then run LevelEditor.cmd again.
+echo The Campaign Builder has not been built here yet.
+echo Build it with "tools\Level Editor\Build.cmd", or download it:
+echo https://github.com/MAJWCF1234/RawMetal/releases/latest
 pause
 exit /b 1

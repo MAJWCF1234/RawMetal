@@ -41,7 +41,7 @@ the resulting pose within 0.001 matrix-component tolerance. The corrected
 render shows both hands forward with bent fingers. Engineer source rendering
 also passed after this shared tool change.
 
-![Downloaded Medic kit, CPR and pistol poses](images/medic-mixamo-source-poses-20261013.png)
+![Downloaded Medic kit, CPR and pistol poses](../../Attachments/legacy-images/medic-mixamo-source-poses-20261013.png)
 
 ## Integration boundary
 

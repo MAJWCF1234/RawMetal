@@ -5,7 +5,7 @@ aliases: [Shared AI perception, AI Perception, ai-perception]
 
 # Shared AI perception
 
-Related: [[AI/GoldSrc AI]] · [[Performance/Exclusion Zone]] · [[AI]] · [[Home]]
+Related: [GoldSrc AI](GoldSrc%20AI.md) · [Exclusion Zone](../Performance/Exclusion%20Zone.md) · [AI](Index.md) · [Home](../Home.md)
 
 Enemy creatures and idle friendly workers use `src/game/ai/Perception.h` for
 range, field of view and geometry-based visibility. Detection uses vertical
@@ -172,7 +172,7 @@ Repositioning goals and retry timing save through the existing state store;
 malformed values are rejected on load. `--guard-tactics-test` covers progress,
 safety, 60/120 Hz updates, save continuation and crowded navigation. The actual
 Ash export is inspected with `--guard-tactics-inspection` from the project root.
-The [custom Ash playground](ashfall-playground.md) uses the existing Worker rig
+The [custom Ash playground](../Content/Ashfall/ashfall-playground.md) uses the existing Worker rig
 to test these systems until the external asset library is available again.
 `--guard-ai-test` covers the shared state machine, real-frame sound ordering,
 save validation, locks, neighbor doors, navigation budget and authoring validation.
@@ -228,8 +228,8 @@ use the existing save store with bounds checks; save format 13 is unchanged.
 three-second squad aiming and corrupt state rejection. `--guard-defense-test`
 covers bounded low-health memory, protected reloads and contradictory saved flags.
 The opt-in southern
-experiment in [the Ash custom playground](ashfall-playground.md) uses the same
-authoring and systems. See [the policy verification report](guard-policy-pass-20261011.md).
+experiment in [the Ash custom playground](../Content/Ashfall/ashfall-playground.md) uses the same
+authoring and systems. See [the policy verification report](../Archive/Passes/guard-policy-pass-20261011.md).
 Full GoldSrc AI parity remains unproven; these bounded behaviors do not establish
 equivalent content coverage, tactics or long-session reliability.
 
@@ -241,15 +241,15 @@ stationary guards react to hostile and allied grenades. A bounded physical
 escape releases attack slots and interrupts unspent attacks, Medic treatment
 and Engineer work. Reloads pause intact and resume after danger clears. Squad
 members reserve separate exits; protected guards keep their cover and trapped
-guards hold. See [the danger interruption report](guard-danger-pass-20261011.md)
+guards hold. See [the danger interruption report](../Archive/Passes/guard-danger-pass-20261011.md)
 for timing, save/residency rules and the actual-campaign Vulkan inspection.
 
 The Engineer now carries a terminal and pistol, deploys up to five finite drones
 and falls back to physical support positions. Protected reloads and close-threat
 retreat retain priority over work; maintenance advances one owned drone's clock
-and shared repair stock at a time. See [the Engineer review and runtime evidence](engineer-support-pass-20261012.md).
+and shared repair stock at a time. See [the Engineer review and runtime evidence](../Archive/Passes/engineer-support-pass-20261012.md).
 
-The [cleanup squad pass](kill-squad-pass-20261011.md) adds shared guard pursuit
+The [cleanup squad pass](../Content/Cleanup/kill-squad-pass-20261011.md) adds shared guard pursuit
 through permitted chunk boundaries, home return, one-shot action timelines,
 opt-in observed-cover suppression and physical tactical grenades. Tests include
 streaming every frame, save restoration, 60/120 Hz timing, doors, bystander

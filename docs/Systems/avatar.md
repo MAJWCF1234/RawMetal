@@ -1,5 +1,7 @@
 # The VR avatar
 
+With pictures: [Bodies](../Tech/bodies.md).
+
 In VR the player is Claire, all of her, as in VRChat. There are no floating hands.
 
 - **Upper body.** The headset places her head. Her arms reach the controllers through two-bone IK: shoulder, elbow and wrist. Her torso turns part of the way toward the head and leans forward when the real head is lower than standing without a crouch. Her hips trail the head's facing.

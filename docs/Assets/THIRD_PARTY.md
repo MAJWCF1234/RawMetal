@@ -10,8 +10,8 @@ https://github.com/farbrausch/fr_public/tree/master/ktg).
 The vendored source, recipe generator and experiments are now preserved in
 `H:\Archives\RawMetal\texture-recipes-20261018`, including the original license
 and provenance notes. They are no longer built or shipped. See
-[[Assets/neural-textures-expanded-20261018]] and the historical
-[[Assets/procedural-textures-20261018]]. The neural implementation and weights
+[neural-textures-expanded-20261018](neural-textures-expanded-20261018.md) and the historical
+[procedural-textures-20261018](procedural-textures-20261018.md). The neural implementation and weights
 are project-authored; no third-party model weights are shipped.
 
 ## meshoptimizer

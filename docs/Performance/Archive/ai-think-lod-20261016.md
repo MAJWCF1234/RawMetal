@@ -10,4 +10,4 @@ Alternate-frame think for calm Patrol guards; bank `think_debt_us`; combat/stimu
 
 **Result:** Combat yard FPS noise-flat; queries slightly down.
 
-Hub: [[Performance/Exclusion Zone]] · Evidence: `.build/ai-think-lod-20261016/`
+Hub: [Exclusion Zone](../Exclusion%20Zone.md) · Evidence: `.build/ai-think-lod-20261016/`

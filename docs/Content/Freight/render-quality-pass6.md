@@ -64,7 +64,7 @@ also skip a geometric normalization whose result was discarded.
 Switching a chunk between neighbor and active roles preserves its valid lighting
 samples when those sources are unchanged. This avoids darkening existing pump
 highlights and gantry walls through unnecessary invalidation. The final
-[66-frame cache comparison](render-quality-pass6/final-cache-pixels.txt) checks
+[66-frame cache comparison](../../Archive/_sidecars/render-quality-pass6/final-cache-pixels.txt) checks
 this addition against the quality build before ceiling caching; the gantry view
 matches exactly.
 
@@ -99,9 +99,9 @@ Dark steel and distant passages, repeated grates/concrete and opaque train
 windows remain visible limitations. These captures do not prove temporal
 stability, player satisfaction or parity with another game's renderer.
 
-![Matched environment views, preview 5 on the left and preview 6 on the right](render-quality-pass6/render-comparison.png)
+![Matched environment views, preview 5 on the left and preview 6 on the right](../../Archive/_sidecars/render-quality-pass6/render-comparison.png)
 
-![Matched native detail crops, preview 5 on the left and preview 6 on the right](render-quality-pass6/native-detail-comparison.png)
+![Matched native detail crops, preview 5 on the left and preview 6 on the right](../../Archive/_sidecars/render-quality-pass6/native-detail-comparison.png)
 
 The Vulkan regression suite passed real hardware sampling, diffuse radiance,
 normal cancellation/skew/mirroring, power/density/vertical shafts, cached versus
@@ -162,9 +162,9 @@ retained to avoid treating the best run as the result.
 | DEPOT / GANTRIES | 173.0 | 136.4 | 6.65 / 8.26 | 364 / 389 |
 
 Raw evidence: [pixel comparisons](render-quality-pass6/pixel-comparison.txt),
-[performance-only pixel equality](render-quality-pass6/performance-only-pixels.txt),
-[before timings](render-quality-pass6/before-performance.txt),
-[after timings](render-quality-pass6/after-performance.txt),
-[door timings](render-quality-pass6/door-performance.txt),
+[performance-only pixel equality](../../Archive/_sidecars/render-quality-pass6/performance-only-pixels.txt),
+[before timings](../../Archive/_sidecars/render-quality-pass6/before-performance.txt),
+[after timings](../../Archive/_sidecars/render-quality-pass6/after-performance.txt),
+[door timings](../../Archive/_sidecars/render-quality-pass6/door-performance.txt),
 [Vulkan checks](render-quality-pass6/vulkan-test.txt), and
 [release validation](render-quality-pass6/release-validation.txt).

@@ -8,4 +8,4 @@ date: 2026-10-15
 
 Stack-local terrain density reuse for hull queries.
 
-Hub: [[Performance/Exclusion Zone]]
+Hub: [Exclusion Zone](../Exclusion%20Zone.md)

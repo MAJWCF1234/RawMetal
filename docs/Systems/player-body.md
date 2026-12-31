@@ -1,5 +1,7 @@
 # The player's body: Claire
 
+With pictures: [Bodies](../Tech/bodies.md).
+
 The protagonist has a body. Looking down shows Claire's belt, skirt, legs and
 boots stepping in time with the footsteps, and her silhouette throws the floor
 shadow under the nearest lamp. Forced third person shows all of her, with the

@@ -75,7 +75,7 @@ stealth tests pass, as does full Vulkan smoke. Generation plus transcription
 used **1,983 credits**. The credential scan of changed/new workspace files is
 clean. No network credentials are needed to play.
 
-[Listen to the native audition](evidence/cleanup-voices-20261015/voices-preview.mp3)
+[Listen to the native audition](../../evidence/cleanup-voices-20261015/voices-preview.mp3)
 (Assault, Engineer, Sharpshooter, Heavy, Medic, Rusher, Witness). The compact
 preview is MP3-encoded from the native mixer's exported WAV for review; it is
 not the shipped bank's encoding. [Test logs, executable hash and results](evidence/cleanup-voices-20261015/validation.json).

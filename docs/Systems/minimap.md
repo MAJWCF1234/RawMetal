@@ -1,5 +1,7 @@
 # The minimap
 
+With pictures: [Interface](../Tech/interface.md).
+
 Top right of the HUD. `src/renderer/Minimap.cpp`, `src/renderer/MinimapCache.h`.
 
 - **A plan per map.** 96 x 96 cells of a quarter metre: floor, furniture, water or nothing, plus how far the floor there is above

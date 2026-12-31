@@ -6,7 +6,7 @@ date: 2026-10-16
 
 # GoldSrc AI
 
-Capability comparison to Valve Half-Life schedules/nodes. **Not cost parity** — see [[Performance/Exclusion Zone]].
+Capability comparison to Valve Half-Life schedules/nodes. **Not cost parity** — see [Exclusion Zone](../Performance/Exclusion%20Zone.md).
 
 Valve refs: [schedule.h](https://github.com/ValveSoftware/halflife/blob/master/dlls/schedule.h) · [defaultai.cpp](https://github.com/ValveSoftware/halflife/blob/master/dlls/defaultai.cpp) · [monsters.h](https://github.com/ValveSoftware/halflife/blob/master/dlls/monsters.h) · [nodes.cpp](https://github.com/ValveSoftware/halflife/blob/master/dlls/nodes.cpp).
 
@@ -41,4 +41,4 @@ GoldSrc was cheap because of **sparse queries**, not free schedules.
 | BSP + PVS | Not done |
 | Studio models | CPU attachment remains |
 
-Also: [[AI/ai-perception|Perception]] · [[AI]] · archived passes in [[Archive/Passes]]
+Also: [Perception](ai-perception.md) · [AI](Index.md) · archived passes in [Passes](../Archive/Passes.md)

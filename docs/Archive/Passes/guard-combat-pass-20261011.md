@@ -81,4 +81,4 @@ editor modifications were preserved and are not required for this feature.
 Start the rebuilt `RawMetal.exe`, choose **Custom Maps**, then **RawMetal // Ashfall
 Guard Lab**. Restart for a clean encounter. Stay behind the panel to observe
 patrols; sustained exposure now starts combat. See [playground controls and
-authoring](ashfall-playground.md).
+authoring](../../Content/Ashfall/ashfall-playground.md).

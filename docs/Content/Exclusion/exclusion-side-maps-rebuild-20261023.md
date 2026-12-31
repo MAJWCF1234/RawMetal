@@ -13,7 +13,7 @@ wall lamps, signs, terminals, creatures, pickups and the existing script events.
   extraction map was never actually crossed.
 - Scrap Basin opened its south edge into a chunk that does not exist, against
   the "no open passages into maps that don't exist" rule in
-  [[utility-campaign]].
+  [utility-campaign](../../Design/utility-campaign.md).
 
 ## Scrap Basin (optional)
 

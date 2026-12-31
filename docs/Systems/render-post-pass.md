@@ -5,6 +5,8 @@ date: 2026-10-23
 
 # Post pass: occlusion, depth haze, bloom, grade
 
+With pictures: [Renderer](../Tech/renderer.md).
+
 The first stage of the modern render upgrade. The goal is the "thickness"
 Complementary and Bliss give Minecraft: the crisp PSX texels stay, and depth,
 contact shadowing and graded light are added around them.

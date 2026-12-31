@@ -16,7 +16,7 @@ FBX export/import check confirmed 65 bones, all 30 finger joints weighted,
 and normalized vertex weights. The model was reuploaded to Mixamo. Its
 downloaded rifle-aim animation was then rendered to verify the actual grip.
 
-![Downloaded Mixamo rifle grip](images/assault-mixamo-finger-grip-20261013.png)
+![Downloaded Mixamo rifle grip](../../Attachments/legacy-images/assault-mixamo-finger-grip-20261013.png)
 
 ## Collection and timing
 

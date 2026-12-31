@@ -27,7 +27,7 @@ generic equip gestures. These renders bypass the old anatomical retargeter.
 The motions preserve their full body poses; pad/pistol props, waist aiming
 and final transition timing have not been applied in these source renders.
 
-![Original Engineer skinned source poses](images/engineer-mixamo-source-poses-20261013.png)
+![Original Engineer skinned source poses](../../Attachments/legacy-images/engineer-mixamo-source-poses-20261013.png)
 
 The user corrected the selection: `Texting While Standing` already has pad
 equip and unequip. Eleven rendered phases confirm the initial pocket reach,
@@ -36,7 +36,7 @@ sections for pad equip, support idle and stow. The four briefcase walk/turn
 source files were hash-checked and removed from the selected library and
 catalog. The earlier image above records the original intake selection.
 
-![Texting clip including equip and unequip](images/engineer-texting-transitions-20261013.png)
+![Texting clip including equip and unequip](../../Attachments/legacy-images/engineer-texting-transitions-20261013.png)
 
 The pad must be stowed before jumps or evasive movement, or those actions
 use pistol animations when already armed. Both hands must be free for

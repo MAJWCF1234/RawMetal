@@ -66,5 +66,5 @@ diagnostic rather than a controlled pixel score or rendering-quality percentage.
 
 Start the rebuilt project EXE, choose **Custom Maps**, then **RawMetal // Ashfall
 Guard Lab**. Restart the map for a fresh encounter. The built-in Ashfall campaign
-entry is a separate world. See [playground instructions](ashfall-playground.md)
-and [shared AI contracts](ai-perception.md) for controls and authoring details.
+entry is a separate world. See [playground instructions](../../Content/Ashfall/ashfall-playground.md)
+and [shared AI contracts](../../AI/ai-perception.md) for controls and authoring details.

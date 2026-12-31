@@ -32,8 +32,8 @@ Native inspection views 10 and 11 replay those same opening damage events and
 observe the resulting room and survivor. The opening shots are staged; later
 deaths and movement are simulated by the game. View 8 retains the opening room.
 
-[Native aftermath](evidence/receiving-breach-20261015/receiving-aftermath.png)
-shows the creatures controlling Receiving. [The survivor](evidence/receiving-breach-20261015/receiving-survivor.png)
+[Native aftermath](../../evidence/receiving-breach-20261015/receiving-aftermath.png)
+shows the creatures controlling Receiving. [The survivor](../../evidence/receiving-breach-20261015/receiving-survivor.png)
 is physically inside Receiving 03. The camera for these stills is repositioned
 after the replay; it is not a continuous human playthrough. The body count is
 proven by the actor-state trace, rather than by counting bodies in these views.
@@ -54,8 +54,8 @@ they did not record dynamic provenance and cannot recover waves already lost.
 
 Actual skinned front and side renders were inspected before casting. Engineer
 is bare-faced; the others have different degrees of face covering. The
-[dialogue and casting sheet](cleanup-voice-direction-20261015.md) records those
+[dialogue and casting sheet](../Cleanup/cleanup-voice-direction-20261015.md) records those
 differences. The initial browser attempt failed to load voice settings. The
 subsequent API pass generated and embedded 80 takes with equipment-specific
-processing. See [current voice validation](cleanup-voices-20261015.md) for the
+processing. See [current voice validation](../Cleanup/cleanup-voices-20261015.md) for the
 updated executable, audition and production provenance.

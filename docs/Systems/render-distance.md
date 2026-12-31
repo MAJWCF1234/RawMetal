@@ -1,5 +1,7 @@
 # Render distance and big open maps
 
+With pictures: [Land](../Tech/land.md).
+
 How far an outdoor map is drawn, what limits it, what it costs, and how to build a big map that holds
 its frame rate. Code: `Game::viewDistance` (Settings.cpp), `SoftwareRenderer::render` (chunk set),
 `drawScene` in `Scene3D.cpp` (far LOD, fixture cells), `GpuRenderer` (cache culling, view fade),

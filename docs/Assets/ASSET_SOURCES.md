@@ -4,7 +4,7 @@ This file centralizes source/provenance notes that were previously scattered thr
 
 Availability note, October 10, 2026: the user has taken the external source drive
 away temporarily. Treat `O:/retro official` as offline; project copies and embedded
-resources remain the working asset set. See [project notes](PROJECT_NOTES.md).
+resources remain the working asset set. See [project notes](../Design/PROJECT_NOTES.md).
 
 ## First-person arms
 Source archive: `psx-first-person-arms-free-game-assets.zip`.

@@ -8,7 +8,7 @@ date: 2026-10-16
 
 Fresh three-run `--lab-performance` on the shipped **v0.7.2-preview.3** EXE, same hardware as the Ultrakill claim (RTX 5060 Ti). Framed against a stylized Unity title that runs ~**500 FPS** here with more polygons, denser action, and stronger AI — **while still paying Unity’s full engine tax**.
 
-Evidence: `.build/ultrakill-bar-20261016/` (runs 1–3). Hub: [[Performance/Exclusion Zone]]. Cost model: [[AI/GoldSrc AI]].
+Evidence: `.build/ultrakill-bar-20261016/` (runs 1–3). Hub: [Exclusion Zone](Exclusion%20Zone.md). Cost model: [GoldSrc AI](../AI/GoldSrc%20AI.md).
 
 ## Verdict
 
@@ -45,7 +45,7 @@ Submit + present ≈ **0.8 ms** of a **9 ms** frame (~9%). The GPU is waiting on
 | Submit + present | 0.83 | ~9% |
 | Audio | 0.16 | ~2% |
 
-Scene is CPU prep of actors/rooms (not “fill rate”). Simulation is still continuous solid probing for walk/fits — graph memo only covers **planning** sweeps ([[Performance/Low FPS Sections]]). Live movement still owns collision every tick.
+Scene is CPU prep of actors/rooms (not “fill rate”). Simulation is still continuous solid probing for walk/fits — graph memo only covers **planning** sweeps ([Low FPS Sections](Low%20FPS%20Sections.md)). Live movement still owns collision every tick.
 
 ## Why Unity at 500 FPS is the indictment
 
@@ -61,7 +61,7 @@ If Unity + heavier content can hold ~2 ms frames here, a thinner engine must be 
 
 ## Passes already banked (not enough)
 
-From [[Performance/Exclusion Zone]] / [[Performance/Low FPS Sections]]:
+From [Exclusion Zone](Exclusion%20Zone.md) / [Low FPS Sections](Low%20FPS%20Sections.md):
 
 - Hull-scale walk pitch, static prop VBO bake, calm patrol LOD
 - Decision-clock stagger, exact route memo (70% planning hit), instanced actor triangles (152 B)
@@ -70,10 +70,10 @@ Those moved the needle (batch averages into the low hundreds of FPS). They do **
 
 ## What closes the gap
 
-1. ~~**Nav as authority**~~ — [[Performance/Competitive Round 6 20261017|round six]]
-2. ~~**Live walk-segment memo**~~ — [[Performance/Competitive Round 7 20261017|round seven]]
-3. ~~**Cross-frame idle actor draw cache**~~ — [[Performance/Competitive Round 5 20261017|round five]]
-4. ~~**PGO + animation/retreat correctness**~~ — [[Performance/Competitive Round 9 20261018|round nine]]
+1. ~~**Nav as authority**~~ — [round six](Competitive%20Round%206%2020261017.md)
+2. ~~**Live walk-segment memo**~~ — [round seven](Competitive%20Round%207%2020261017.md)
+3. ~~**Cross-frame idle actor draw cache**~~ — [round five](Competitive%20Round%205%2020261017.md)
+4. ~~**PGO + animation/retreat correctness**~~ — [round nine](Competitive%20Round%209%2020261018.md)
    promoted as **preview.8**: competition median **304.3 FPS** / promote-check
    **306.3 FPS** vs prior root. Midpoint **~300 FPS sustained lab average** is met.
 5. Hitch hunt and path to the **~2 ms / ~500 FPS** play bar remain open

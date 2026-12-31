@@ -65,6 +65,6 @@ route memo hit counts scale with the new probe volume.
 - `--lattice-walk-probes` restores the prior dense lattice for A/B
 
 Gap to 300 FPS (~3.33 ms): was ~**0.95 ms** after this round. Follow-up:
-[[Performance/Competitive Round 7 20261017|round seven]] live walk memo.
+[round seven](Competitive%20Round%207%2020261017.md) live walk memo.
 
 Evidence: `.build/nav-authority-20261017/`.

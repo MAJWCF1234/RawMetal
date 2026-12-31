@@ -10,4 +10,4 @@ Indoor sample `0.08` → `0.28`, terrain → `0.16`. Same fits/support/door pred
 
 **Result:** Exclusion **11.9 → 9.1 ms**; queries **50.6M → 30.7M**.
 
-Hub: [[Performance/Exclusion Zone]] · Evidence: `.build/nav-pitch-20261016/`
+Hub: [Exclusion Zone](../Exclusion%20Zone.md) · Evidence: `.build/nav-pitch-20261016/`

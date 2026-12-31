@@ -8,4 +8,4 @@ date: 2026-10-15
 
 Attachment reuse within pose; `--lab-performance` harness; sustained ~12.3 ms era.
 
-Hub: [[Performance/Exclusion Zone]]
+Hub: [Exclusion Zone](../Exclusion%20Zone.md)

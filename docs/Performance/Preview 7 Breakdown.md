@@ -13,7 +13,7 @@ Canonical root EXE is the round-four winner (v0.7.2-preview.7).
 release asset. File **LastWriteTime 5:44:58 PM** is the original winner *build*
 timestamp (Copy-Item preserves it); promote/publish was later. Not an older binary.
 
-Evidence: `.build/preview7-breakdown-20261017/`. Related: [[Performance/Competitive Round 4 20261017]] · [[Performance/Ultrakill Bar]].
+Evidence: `.build/preview7-breakdown-20261017/`. Related: [Competitive Round 4 20261017](Competitive%20Round%204%2020261017.md) · [Ultrakill Bar](Ultrakill%20Bar.md).
 
 ## Fresh three-run lab (now)
 

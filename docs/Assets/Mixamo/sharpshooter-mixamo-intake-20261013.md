@@ -41,7 +41,7 @@ the downloaded skinning. Full evaluated bone matrices are retained when
 applying pack motion to its character skin, avoiding FBX bind-pose curve
 mismatch. Finger geometry remains authored; the renders contain no weapon.
 
-![Sharpshooter original source aiming and grip](images/sharpshooter-mixamo-source-poses-20261013.png)
+![Sharpshooter original source aiming and grip](../../Attachments/legacy-images/sharpshooter-mixamo-source-poses-20261013.png)
 
 ## Integration boundary
 

@@ -16,7 +16,7 @@ Half-Life style, rather than watching a locked camera.
 
 ## Lore check
 
-Against [[campaign-system-overview-20261010]] section 1.1:
+Against [campaign-system-overview-20261010](campaign-system-overview-20261010.md) section 1.1:
 
 - **Fits.** The inciting incident is an elevator failure that drops the guard
   into sub-levels beyond their clearance. The prologue plays out exactly that.

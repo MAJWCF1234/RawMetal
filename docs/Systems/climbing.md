@@ -1,5 +1,7 @@
 # Climbing: ladders, ledges and the water's edge
 
+With pictures: [Bodies](../Tech/bodies.md).
+
 `src/game/Climb.cpp` has the ladders, the swimming and the haul at the end of either. `src/game/Vault.cpp` has everything else a person goes over or up.
 
 ## What the player does

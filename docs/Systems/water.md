@@ -5,6 +5,8 @@ aliases: [Water]
 
 # Water
 
+With pictures: [Water](../Tech/water.md).
+
 Standing water is the `WATER` record: a box with a bed and a surface. The same box floats the props (`Buoyancy.cpp`), slows the player and is drawn. Water 5 cm deep or less is a film and belongs to the floor's wetness (`Wetness.cpp`), not to any of this.
 
 ## What an artist sets

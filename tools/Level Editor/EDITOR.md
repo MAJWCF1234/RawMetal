@@ -1058,7 +1058,7 @@ sync, run `Build.cmd`; an `assets.rc` change repacks for ten minutes or more.
 
 - **Open from campaign** (next to Open) lists the game's levels by chapter, with
   a search box, and opens one as a new, unsaved map. The engine exports it
-  (`RawMetal.exe --campaign-map-list`, `--export-rmc`; MAP_SYSTEM.md "Campaign maps as .rmc").
+  (`RawMetal.exe --campaign-map-list`, `--export-rmc`; docs/Systems/campaign-files.md).
 - **Save into the game** writes `campaign-overrides/NN.rmc` in the game this
   builder sits in (the repository), or in a game folder the player points it at
   once (remembered in `game-folder.txt`); with no game it saves as a custom map.

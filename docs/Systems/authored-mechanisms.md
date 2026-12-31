@@ -1,5 +1,7 @@
 # Shared authored mechanisms
 
+With pictures: [Machines](../Tech/machines.md).
+
 `world/CampaignMaps.cpp` registers built-in campaign geometry. It contains map content, not a separate engine for an area. `CustomCampaign.cpp` parses external campaign content into the same `AuthoredMapData` representation.
 
 `game/Mechanisms.cpp` updates authored moving cargo platforms and saved timelines. It does not reference campaign IDs, map numbers, or freight state names. The renderer draws a cargo cage whenever the active world authors a cargo lift. Native and custom content supply their own state IDs.
@@ -136,15 +138,15 @@ sight reports within 18 m, at most two firing leases and one bounded flank
 attempt per target encounter. Reports do not authorize shots through cover or
 bystanders. Patrol failure, confirmed threat memory, bash/reload/retreat clocks
 and squad decisions use shared engine state and persist without changing save
-version 13. See [AI behavior](ai-perception.md) and
-[the policy verification report](guard-policy-pass-20261011.md).
+version 13. See [AI behavior](../AI/ai-perception.md) and
+[the policy verification report](../Archive/Passes/guard-policy-pass-20261011.md).
 
 `ACTOR_TACTICS` has exactly five fields, follows an existing actor and requires
 final Guard mode. Suppress is 0 or 1; grenades is 0–4. Active tactics require an
 equipped weapon. Defaults are both zero. Suppression needs a fresh observed solid
 cover point and a teammate still flanking that target. Grenades use finite shared
 projectile physics and saved inventory, with throw/reload exclusion and allied
-landing checks. See [the cleanup squad pass](kill-squad-pass-20261011.md).
+landing checks. See [the cleanup squad pass](../Content/Cleanup/kill-squad-pass-20261011.md).
 
 `ACTOR_ROLE` values are 0 Independent, 1 Assault, 2 Engineer, 3 Sharpshooter,
 4 Heavy, 5 Medic, 6 Rusher and 7 Incinerator. Explicit roles require an armed Guard and a named

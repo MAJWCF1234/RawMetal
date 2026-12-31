@@ -232,7 +232,7 @@ encounters.
 | **136** | The Dark Heart            | Campaign climax and transition to the next narrative horizon        |
 
 > Manifest 122-136 changed on 2026-12-16: The Deep is replaced by the City of Angels and the other side of the gate. The table
-> above is the old plan; use [[Design/city-of-angels-20261216|The City of Angels]].
+> above is the old plan; use [The City of Angels](city-of-angels-20261216.md).
 
 5. Production Notes & Next Steps
 

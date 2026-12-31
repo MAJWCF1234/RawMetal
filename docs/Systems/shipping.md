@@ -1,5 +1,7 @@
 # Building, testing and shipping without an assistant
 
+With pictures: [Testing](../Tech/testing.md).
+
 Everything below runs from `N:/rawmetal` in a normal terminal. Each step writes its log in `.build/ship/`.
 
 ## Make a release
@@ -70,3 +72,12 @@ python tools/dev/suite.py RawMetal.exe --extras     # the whole suite, in parall
 
 - `RM_GPU=0` or `RM_GPU=1` picks a graphics card.
 - `RM_LOOK=name=value,...` changes look settings live.
+
+## Keeping `.build` small
+
+`.build` is where everything made on the way ends up, and nothing in it ever leaves by itself. By the end of 2026 it was 114 GB, 69 of them copies of the game that test lanes had made. `python tools/dev/clean_build.py` lists what can be made again and how big it is; `--delete` removes it. It keeps the newest two releases, the newest test round, and anything made by hand.
+
+## Keeping these pages true
+
+- `python tools/dev/doc_tests.py` writes [the list of tests](../Tech/test-catalogue.md) from the lab and the suite. `--check` only says whether it is out of date.
+- `python tools/dev/check_docs.py` finds pictures and links in the docs that lead nowhere.

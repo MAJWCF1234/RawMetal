@@ -1,5 +1,7 @@
 # Operations: the crew mechanics
 
+With pictures: [Together](../Tech/together.md).
+
 What the planned co-op mode runs on. Code: `src/game/Operations.cpp`, and `src/game/CrewRun.cpp` for what happens between shifts and at the end of a run. Played by `--each-test=operations` (alone, then a host and two guests) and, in the maps as shipped, by the lab tubes `claim` and `claim-old`. `shift-sim` plays two whole shifts there with four people over a bad line (nobody is moved by the test, they walk and press E), `crew-vr` does it with made-up tracked hands, and `crew-look` takes the pictures. In VR a teammate is held by a closed grip: open the hand and they are on the floor.
 
 ## One idea

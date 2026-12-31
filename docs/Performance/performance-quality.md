@@ -5,7 +5,7 @@ aliases: [performance-quality]
 
 # Performance without reducing rendering quality
 
-> Current Exclusion yard story: [[Performance/Exclusion Zone]]. This note is the older v0.6.5 quality-preserving pass.
+> Current Exclusion yard story: [Exclusion Zone](Exclusion%20Zone.md). This note is the older v0.6.5 quality-preserving pass.
 
 v0.6.5 targets repeated CPU work and frame-time spikes while retaining the
 existing Vulkan rendering settings. Stationary service pipework is cached;
@@ -46,11 +46,11 @@ time means fewer slow frames; this is measured wall-clock time, not a GPU timer.
 Ashfall average throughput is unchanged, but p95 is 5.8% worse in these runs.
 The patch does not demonstrate an improvement in that terrain/streaming case.
 
-[Machine-readable comparison](performance-quality/benchmark-comparison.json).
-Raw runs: [before 1](performance-quality/before-run-1.txt),
-[2](performance-quality/before-run-2.txt), [3](performance-quality/before-run-3.txt);
-[after 1](performance-quality/after-run-1.txt),
-[2](performance-quality/after-run-2.txt), [3](performance-quality/after-run-3.txt).
+[Machine-readable comparison](../Archive/_sidecars/performance-quality/benchmark-comparison.json).
+Raw runs: [before 1](../Archive/_sidecars/performance-quality/before-run-1.txt),
+[2](../Archive/_sidecars/performance-quality/before-run-2.txt), [3](../Archive/_sidecars/performance-quality/before-run-3.txt);
+[after 1](../Archive/_sidecars/performance-quality/after-run-1.txt),
+[2](../Archive/_sidecars/performance-quality/after-run-2.txt), [3](../Archive/_sidecars/performance-quality/after-run-3.txt).
 
 ## Quality checks
 

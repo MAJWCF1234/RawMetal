@@ -41,7 +41,7 @@ rendered, including a hand close-up showing bent fingers. The source renderer
 preserves full evaluated bone matrices across FBX bind poses. These renders
 contain no weapon; final grip alignment remains necessary.
 
-![Heavy source poses and fingers](images/heavy-mixamo-source-poses-20261014.png)
+![Heavy source poses and fingers](../../Attachments/legacy-images/heavy-mixamo-source-poses-20261014.png)
 
 ## Runtime boundary
 

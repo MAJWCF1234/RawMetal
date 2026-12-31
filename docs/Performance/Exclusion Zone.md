@@ -17,13 +17,13 @@ date: 2026-10-17
 
 # Exclusion Zone
 
-Canonical note for Exclusion yard CPU cost. Dated stubs: [[Performance/Archive]].
+Canonical note for Exclusion yard CPU cost. Dated stubs: [Archive](Archive.md).
 
 **Harness:** `RawMetal.exe --lab-performance` — 30 warmup + 3600 measured frames, fixed 60 Hz replay, live muted mixer, AI query cache on unless `--uncached-ai-queries`. RTX 5060 Ti, Vulkan HDR / 4× MSAA. Times are **CPU wall** (include present), not GPU timestamps.
 
-**Product shape:** ~26 MiB stylized build, handful of NPCs. ~84 FPS was unacceptable for that profile; GoldSrc had stronger AI cheaper because of a different **cost model** ([[AI/GoldSrc AI|GoldSrc AI]]), not because AI is inherently expensive.
+**Product shape:** ~26 MiB stylized build, handful of NPCs. ~84 FPS was unacceptable for that profile; GoldSrc had stronger AI cheaper because of a different **cost model** ([GoldSrc AI](../AI/GoldSrc%20AI.md)), not because AI is inherently expensive.
 
-**Ultrakill bar (2026-10-16 night):** same GPU, full Unity title ~500 FPS with denser content — fresh three-run Exclusion median ~**9.08 ms** (~**110 FPS**), submit+present ~0.8 ms. Full write-up: [[Performance/Ultrakill Bar]].
+**Ultrakill bar (2026-10-16 night):** same GPU, full Unity title ~500 FPS with denser content — fresh three-run Exclusion median ~**9.08 ms** (~**110 FPS**), submit+present ~0.8 ms. Full write-up: [Ultrakill Bar](Ultrakill%20Bar.md).
 
 ## Current numbers
 
@@ -31,7 +31,7 @@ Fresh original-versus-retained-panel competition (three runs each): median
 average FPS **140.2 → 163.6**, 1% lows **92.2 → 103.6**, P99 **10.108 → 9.039 ms**.
 The frame-time spread remains essentially flat at **5.23 ms**; consistency and
 the 500 FPS target remain unfinished. Full runs, exact-pixel checks and limits:
-[[Performance/Competitive Round 20261017|Competitive round, October 17]].
+[Competitive round, October 17](Competitive%20Round%2020261017.md).
 
 ### Previous measured round
 
@@ -39,7 +39,7 @@ Exact retained route probes plus instanced actor triangles: fresh three-run
 medians improve average FPS **103.2 → 113.9**, 1% lows **43.1 → 59.3**,
 and P99-minus-P1 frame-time spread **12.316 → 9.093 ms** (**26.2% narrower**).
 Submission wall time falls **31.8%**. The final candidate still has a 36.7 ms
-hitch; the gap remains open. See [[Performance/Low FPS Sections|Low FPS sections]]
+hitch; the gap remains open. See [Low FPS sections](Low%20FPS%20Sections.md)
 for all runs, the route-only retest that did not raise lows, reference checks
 and limitations. Compare within each batch; host conditions vary substantially.
 
@@ -92,13 +92,13 @@ Deep timers (earlier short replay): **walk / fits / support** under AI; **actor_
 
 | Pass | What landed | Exclusion effect |
 | --- | --- | --- |
-| [[Performance/Archive/nav-walk-pitch-20261016\|Hull-scale walk]] | Indoor `0.08`→`0.28`, terrain→`0.16` | **11.9→9.1 ms**; queries **50.6M→30.7M** |
-| [[Performance/Archive/static-prop-cache-20261016\|Static crates/props]] | Bake into static VBO | **9.1→8.4 ms**; scene **3.59→3.05** |
+| [Hull-scale walk](Archive/nav-walk-pitch-20261016.md) | Indoor `0.08`→`0.28`, terrain→`0.16` | **11.9→9.1 ms**; queries **50.6M→30.7M** |
+| [Static crates/props](Archive/static-prop-cache-20261016.md) | Bake into static VBO | **9.1→8.4 ms**; scene **3.59→3.05** |
 | Cross-actor memo / pitch `0.40` | Tried | **Reverted** |
-| [[Performance/Archive/ai-think-lod-20261016\|Calm patrol LOD]] | Alternate-frame think when calm | Queries ↓; combat yard FPS noise-flat |
-| [[Performance/AI Decision Clock\|Decision clock]] | Staggered threat selection/tactics; movement stays full rate | Simulation **−16.9%**; average FPS **+6.9%**, 1% lows **+4.2%** |
-| [[Performance/Low FPS Sections\|Route memo + actor instances]] | Exact retained graph probes; 152-byte triangles instead of 312-byte expanded stream | Average FPS **+10.3%**; 1% lows **+37.4%** in final fresh batch |
-| [[Performance/Archive/walk-start-skip-20261016\|Walk start skip]] | Don’t re-prove current footprint (match enemy roughSegment) | Queries **17.4M→14.0M** (−19%); same Exclusion replay health |
+| [Calm patrol LOD](Archive/ai-think-lod-20261016.md) | Alternate-frame think when calm | Queries ↓; combat yard FPS noise-flat |
+| [Decision clock](AI%20Decision%20Clock.md) | Staggered threat selection/tactics; movement stays full rate | Simulation **−16.9%**; average FPS **+6.9%**, 1% lows **+4.2%** |
+| [Route memo + actor instances](Low%20FPS%20Sections.md) | Exact retained graph probes; 152-byte triangles instead of 312-byte expanded stream | Average FPS **+10.3%**; 1% lows **+37.4%** in final fresh batch |
+| [Walk start skip](Archive/walk-start-skip-20261016.md) | Don’t re-prove current footprint (match enemy roughSegment) | Queries **17.4M→14.0M** (−19%); same Exclusion replay health |
 
 ## Architecture verdict
 
@@ -113,14 +113,14 @@ Right: movement still does **continuous solid probing** instead of GoldSrc **nod
 | BSP + PVS | Coarse frustum; static bake uncullled |
 | Studio bone palette | CPU pose + per-vertex arm attach |
 
-Capability gap (schedules/cover): [[AI/GoldSrc AI]]. Capability ≠ cost.
+Capability gap (schedules/cover): [GoldSrc AI](../AI/GoldSrc%20AI.md). Capability ≠ cost.
 
 ## Remaining work
 
-1. ~~**Nav as authority**~~ — [[Performance/Competitive Round 6 20261017|round six]]
-2. ~~**Live walk-segment memo**~~ — [[Performance/Competitive Round 7 20261017|round seven]]
-3. ~~**PGO + animation/retreat**~~ — [[Performance/Competitive Round 9 20261018|round nine]] / preview.8 (~304 FPS lab)
-4. ~~**Cross-frame idle actor draw cache**~~ — [[Performance/Competitive Round 5 20261017|round five]]
+1. ~~**Nav as authority**~~ — [round six](Competitive%20Round%206%2020261017.md)
+2. ~~**Live walk-segment memo**~~ — [round seven](Competitive%20Round%207%2020261017.md)
+3. ~~**PGO + animation/retreat**~~ — [round nine](Competitive%20Round%209%2020261018.md) / preview.8 (~304 FPS lab)
+4. ~~**Cross-frame idle actor draw cache**~~ — [round five](Competitive%20Round%205%2020261017.md)
 5. **Broader scheduled planning** — support jobs and creature sensing
 6. **Path to ~2 ms / Ultrakill play bar** — hitch hunt, sim/render overlap, BSP/PVS
 

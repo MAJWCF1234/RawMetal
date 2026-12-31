@@ -1,5 +1,7 @@
 # Live views: cameras, monitors, mirrors, lenses, portals
 
+With pictures: [Renderer](../Tech/renderer.md).
+
 One system for every surface that shows a picture of somewhere else: a security-camera monitor, a mirror, a scope lens, a portal.
 Status: design (2026-11-24). Nothing here is built yet; phase 0 below decides what is cheap and what is not.
 

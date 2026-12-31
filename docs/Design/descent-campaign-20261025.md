@@ -7,7 +7,7 @@ date: 2026-10-25
 
 This plan carries the main campaign from CARGO / DEEP JUNCTION (map 31,
 manifest 18) to the end of the Dark Below (manifest 136). It keeps the
-[[campaign-system-overview-20261010]] manifest order and names, and the lore
+[campaign-system-overview-20261010](campaign-system-overview-20261010.md) manifest order and names, and the lore
 already in the game. Chapter 4 names stay tonal placeholders where the
 overview says so.
 

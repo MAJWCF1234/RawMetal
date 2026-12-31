@@ -9,7 +9,7 @@ date: 2026-10-17
 Booted and measured **Steam Half-Life (app 70)** on the RTX 5060 Ti box — not HL2.
 
 Evidence: `.build/goldsrc-bench-20261017/goldsrc-hostspeeds.log`  
-Compare: [[Performance/Preview 7 Breakdown]] · [[AI/GoldSrc AI]]
+Compare: [Preview 7 Breakdown](Preview%207%20Breakdown.md) · [GoldSrc AI](../AI/GoldSrc%20AI.md)
 
 ## Setup
 
@@ -44,7 +44,7 @@ That is an estimate, not a measured uncapped present rate.
 | Display / mean FPS | ~60 (vsync) | **~202** median |
 | Hot cost | gfx ~**9 ms** | scene ~**2.5 ms** + sim ~**1.5 ms** |
 
-So: we are **not** “at HL1 performance” in the sense of matching GoldSrc’s **cost model**. HL1 paints a full 1080p train ride for ~9 ms gfx with almost no sim. RawMetal’s Exclusion lab is already faster *as a frame rate number* at much lower resolution, but still spends real CPU on **walk/fits lattices and actor emit** — the thing GoldSrc avoided with nodes + sparse traces ([[AI/GoldSrc AI]]).
+So: we are **not** “at HL1 performance” in the sense of matching GoldSrc’s **cost model**. HL1 paints a full 1080p train ride for ~9 ms gfx with almost no sim. RawMetal’s Exclusion lab is already faster *as a frame rate number* at much lower resolution, but still spends real CPU on **walk/fits lattices and actor emit** — the thing GoldSrc avoided with nodes + sparse traces ([GoldSrc AI](../AI/GoldSrc%20AI.md)).
 
 ## Limits
 

@@ -5,6 +5,8 @@ aliases: [Dark vision, Eyes in the dark]
 
 # Dark vision: the dark as an eye has it
 
+With pictures: [Light](../Tech/light.md).
+
 In the dark the picture stops being a camera's and becomes an eye's: grey, dim, soft, never quite black, faintly shimmering, and clearer the longer the player stays. Any light spoils it. What is lit stays exactly as it was.
 
 ## What happens

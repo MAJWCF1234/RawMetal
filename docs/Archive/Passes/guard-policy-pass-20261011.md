@@ -44,7 +44,7 @@ solo encounter and adds an opt-in southern squad/creature experiment. Enter
 `X17–17.8, Y12–13` at ground level, then retreat behind the original hiding cover.
 The JSON/TXT pair matches the clean HEAD editor with the updated runtime-record
 helper: **29 records, seven editor tests passed, zero export warnings**.
-See [playground instructions](ashfall-playground.md).
+See [playground instructions](../../Content/Ashfall/ashfall-playground.md).
 
 `--guard-policy-inspection` loads that actual TXT and activates the authored
 region through normal updates. It verifies shared recognition, two real damaging

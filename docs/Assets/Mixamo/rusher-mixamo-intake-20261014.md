@@ -41,7 +41,7 @@ were rendered from downloaded source skinning. The shared renderer preserves
 evaluated bone matrices across FBX bind poses, including packs without their
 own character FBX. Punch renders show bent fingers rather than rigid hands.
 
-![Rusher source melee and movement](images/rusher-mixamo-source-poses-20261014.png)
+![Rusher source melee and movement](../../Attachments/legacy-images/rusher-mixamo-source-poses-20261014.png)
 
 ## Runtime boundary
 

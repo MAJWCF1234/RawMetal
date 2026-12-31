@@ -35,4 +35,4 @@ Demo `record`/`timedemo` was blocked by Steam (“creation of files in valve”)
 
 **Are we “at HL2/GoldSrc”?** Not as a like-for-like claim. RawMetal’s lab FPS is higher, but at much lower resolution with a totally different CPU tax (AI probes + actor prep). GoldSrc’s lesson on this PC is still the cost model: a full 1080p classic frame for ~9 ms gfx, while Exclusion still spends milliseconds on sim/scene at 360p.
 
-Related: [[Performance/Preview 7 Breakdown]] · [[AI/GoldSrc AI]] · [[Performance/Ultrakill Bar]].
+Related: [Preview 7 Breakdown](Preview%207%20Breakdown.md) · [GoldSrc AI](../AI/GoldSrc%20AI.md) · [Ultrakill Bar](Ultrakill%20Bar.md).

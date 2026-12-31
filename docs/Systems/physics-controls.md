@@ -1,5 +1,7 @@
 # Loose props and water impacts
 
+With pictures: [Physics](../Tech/physics.md).
+
 Desktop carry controls:
 
 - Press E to pick up or put down a carryable prop.

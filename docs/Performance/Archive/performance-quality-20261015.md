@@ -6,4 +6,4 @@ date: 2026-10-15
 
 # Performance quality 2026-10-15
 
-See also [[Performance/performance-quality]]. Hub: [[Performance/Exclusion Zone]].
+See also [performance-quality](../performance-quality.md). Hub: [Exclusion Zone](../Exclusion%20Zone.md).
