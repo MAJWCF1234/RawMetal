@@ -19,6 +19,20 @@
         return s;
     return std::max(.1f, std::round(v / .05f) * .05f);
   }
+  // How far a tilted slab climbs along its depth and across its width (up toward +u), from its own line.
+  static std::pair<float, float> primSlope(const std::string &line) {
+    const auto f = NativeDocument::fields(line);
+    if (!primRecord(f) || f[2] != "tilt")
+      return {0.f, 0.f};
+    float tilt = 0, lean = 0;
+    for (const auto &[key, value] : NativeDocument::named(line))
+      if (key == "tilt")
+        tilt = number(value, 0);
+      else if (key == "lean")
+        lean = number(value, 0);
+    const auto s = primSize(f);
+    return {s.d * std::tan(tilt * .0174532925f), -s.w * std::tan(lean * .0174532925f)};
+  }
   static bool primRecord(const std::vector<std::string> &f) { return f.size() > 10 && f[0] == "PRIM"; }
   static retro::prim::Size primSize(const std::vector<std::string> &f) {
     return retro::prim::resolve(f[2], number(f[6], 0), number(f[7], 0), number(f[8], 0));
@@ -162,12 +176,20 @@
     const float x = number(f[3], 0), y = number(f[4], 0), z = number(f[5], 0) + liftOf(f);
     const int facing = int(number(f[9], 0)) & 3;
     auto pts = primOutline(f[2], x, y, facing, s.w, s.d);
+    // (A tilted slab's corners are where they are, not where the middle of it is.)
+    const auto [rise, across] = primSlope(doc.lines[size_t(record)]);
+    const auto [fx, fy] = retro::prim::forward(facing);
+    auto lifted = [&](std::pair<float, float> p) {
+      const float dx = p.first - x, dy = p.second - y;
+      return (std::abs(rise) + std::abs(across)) * .5f + rise * (dx * fx + dy * fy) / s.d + across * (dx * fy - dy * fx) / s.w;
+    };
     for (size_t i = 0; i < pts.size(); ++i) {
       auto a = pts[i], b = pts[(i + 1) % pts.size()];
-      out.push_back({a.first, a.second, z + s.h, b.first, b.second, z + s.h, 0});
-      out.push_back({a.first, a.second, z, b.first, b.second, z, 0});
+      const float za = z + (rise != 0 || across != 0 ? lifted(a) : 0), zb = z + (rise != 0 || across != 0 ? lifted(b) : 0);
+      out.push_back({a.first, a.second, za + s.h, b.first, b.second, zb + s.h, 0});
+      out.push_back({a.first, a.second, za, b.first, b.second, zb, 0});
       if (pts.size() <= 8 || i % 4 == 0)
-        out.push_back({a.first, a.second, z, a.first, a.second, z + s.h, 0});
+        out.push_back({a.first, a.second, za, a.first, a.second, za + s.h, 0});
     }
     const float top = z + s.h + .02f;
     auto c = retro::prim::toPlan(x, y, facing, 0, 0), tip = retro::prim::toPlan(x, y, facing, 0, s.d * .5f);

@@ -20,6 +20,9 @@ struct Frame {
  Vec2 across()const{auto f=forward();return {f.y,-f.x};}
  Vec2 at(float u,float v)const{auto a=across(),f=forward();return {x+a.x*u+f.x*v,y+a.y*u+f.y*v};}
 };
+// How far out an ellipse is at s along its r. (As a lambda in the loop that uses it, the optimizer made one box a course no
+// width at all. It is out here where it cannot be clever about it.)
+float edge(float r,float q,float s){const float e=std::fabs(s)/r;return e>=1?0.f:q*std::sqrt(1-e*e);}
 }
 
 void expandPrimitive(const Primitive& p,std::vector<Structure>& out){
@@ -34,7 +37,7 @@ void expandPrimitive(const Primitive& p,std::vector<Structure>& out){
  auto box=[&](float u0,float u1,float v0,float v1,float bottom,float top,int material,bool solid,bool rail=false,std::uint8_t shape=ShapeBox){
   if(u1<=u0||v1<=v0||top<=bottom)return;
   auto a=frame.at(u0,v0),b=frame.at(u1,v1);
-  out.push_back({std::min(a.x,b.x),std::min(a.y,b.y),std::max(a.x,b.x),std::max(a.y,b.y),bottom,top,rail,material,solid,shape,std::uint8_t(p.facing)});out.back().turn=p.turn;};
+  out.push_back({std::min(a.x,b.x),std::min(a.y,b.y),std::max(a.x,b.x),std::max(a.y,b.y),bottom,top,rail,material,solid,shape,std::uint8_t(p.facing)});out.back().turn=p.turn;out.back().fixedHeight=p.more.fixed;};
  auto part=[&](float u0,float u1,float v0,float v1,float bottom,float top){box(u0,u1,v0,v1,bottom,top,p.material,p.solid);};
  auto proxy=[&](float u0,float u1,float v0,float v1,float bottom,float top){if(p.solid)box(u0,u1,v0,v1,bottom,top,CollisionProxyMaterial,true);};
  auto shape=[&](std::uint8_t s){box(-hw,hw,-hd,hd,z,z+h,p.material,false,false,s);};
@@ -242,17 +245,70 @@ void expandPrimitive(const Primitive& p,std::vector<Structure>& out){
   const float rail=std::min(.05f,w*.15f);
   box(-hw,-hw+rail,-hd,hd,z,z+h,p.material,false);box(hw-rail,hw,-hd,hd,z,z+h,p.material,false);
   const int rungs=std::max(1,int((h-.1f)/.3f));for(int i=0;i<rungs;++i){const float at=z+.22f+i*.3f;if(at+.03f>z+h)break;box(-hw+rail,hw-rail,-.018f,.018f,at,at+.03f,p.material,false);}
+ }else if(k=="overhang"){
+  // Flat on top at z + h; its underside starts there at the back and is down at z by its facing. Your head finds the
+  // slope in steps of a hand's width, which is about what a head notices.
+  shape(ShapeOverhang);const int slices=std::clamp(int(std::ceil(std::max(d/.3f,h/.2f))),2,60);
+  for(int i=0;i<slices;++i)proxy(-hw,hw,-hd+d*i/slices,-hd+d*(i+1)/slices,z+h*(1-(i+.5f)/slices),z+h);
+ }else if(k=="corner"){
+  // Its square corner is at the back, on its left hand; the long face looks out over its facing.
+  shape(ShapeCorner);const int slices=std::clamp(int(std::ceil(std::max(w,d)/.12f)),3,80);
+  for(int i=0;i<slices;++i)proxy(-hw+w*(i+.5f)/slices,hw,-hd+d*i/slices,-hd+d*(i+1)/slices,z,z+h);
+ }else if(k=="tilt"){
+  // Sheared, not turned: it keeps its w by d on the plan and its thickness straight down, so roofs laid edge to edge meet.
+  // (+u is its left hand, looking along its facing, so leaning up to the right falls away along u.)
+  constexpr float degree=3.14159265f/180;const float rise=d*std::tan(p.more.tilt*degree),across=-w*std::tan(p.more.lean*degree),up=std::fabs(rise)+std::fabs(across);
+  if(h<.04f)throw std::runtime_error("a tilted slab is at least 0.04 m thick");
+  if(up>60)throw std::runtime_error("a tilted slab that steep and that long goes up "+std::to_string(int(up))+" metres; make it shorter");
+  box(-hw,hw,-hd,hd,z,z+h+up,p.material,false,false,ShapeTilt);out.back().skew=rise;out.back().shapeB=across;
+  if(!p.solid)return;
+  // Gentler than 1:2 it is walked up in 0.1 m steps like any ramp. A big one leaning both ways would be thousands of
+  // them, so its steps grow, up to the tallest she takes in her stride.
+  const float grade=std::hypot(rise/d,across/w);const bool walked=grade<=.5f;float step=walked?PrimRampStep:PrimSteepStep;int nu=1,nv=1;
+  for(;;step*=1.2f){nu=std::max(1,int(std::ceil(std::fabs(across)/step-1e-3f)));nv=std::max(1,int(std::ceil(std::fabs(rise)/step-1e-3f)));
+   if(nu*nv<=1500)break;if(walked&&step*1.2f>PlayerStep-.005f)throw std::runtime_error("a slab that big, leaning both ways, is more than 1500 steps to walk on; lay it as two");}
+  for(int i=0;i<nu;++i)for(int j=0;j<nv;++j){
+   const float middle=z+up*.5f+across*((i+.5f)/nu-.5f)+rise*((j+.5f)/nv-.5f),half=(std::fabs(across)/nu+std::fabs(rise)/nv)*.5f;
+   proxy(-hw+w*i/nu,-hw+w*(i+1)/nu,-hd+d*j/nv,-hd+d*(j+1)/nv,middle-half,middle+h+(walked?0.f:half));}
+ }else if(k=="tower"){
+  const auto& m=p.more;if(m.waist>0&&m.waist>=std::min(m.top,m.foot)-.001f)throw std::runtime_error("waist="+std::to_string(m.waist)+" is the narrowest part, so it is less than top= and foot=");
+  const auto t=prim::towerOf(w,d,p.thick,m.top,m.waist,m.foot,m.arc);
+  shape(ShapeTower);auto& s=out.back();s.skew=p.thick;s.shapeB=m.top;s.shapeC=m.waist;s.shapeD=m.foot;s.shapeE=m.arc;if(!p.solid)return;
+  // Boxes round a circle: along the back and front of it they are cut across, along the sides they are cut lengthways, so
+  // none of them is ever asked to follow the wall at worse than 45 degrees. Down where anybody can touch it they are
+  // small; forty metres up they only have to stop a grenade.
+  float at=0;const float most=std::max(hw,hd);const bool straight=t.waist<=0&&std::fabs(t.top-t.foot)<1e-3f;const float gap=(360-t.arc)*.5f*3.14159265f/180;
+  for(int guard=0;at<h-1e-3f&&guard<80;++guard){
+   float next=h;if(!straight){const float drift=at<3?.2f:.9f;next=at;const float stride=at<3?.25f:.5f;do next=std::min(h,next+stride);while(next<h-1e-3f&&next-at<(at<3?3.f:12.f)&&std::fabs(t.share(next/h)-t.share(at/h))*most<drift);}
+   const float a=t.share(at/h),b=t.share(next/h),big=std::max(a,b),low=std::min(a,b);
+   const float ou=hw*big,ov=hd*big,iu=std::max(.01f,hw*low-t.thick),iv=std::max(.01f,hd*low-t.thick);   // the wall's outside and inside over this course of it
+   const float piece=std::clamp(most*big/14,.15f,at<3?.4f:.9f);
+   for(int turn=0;turn<2;++turn){const float R=turn?ov:ou,Q=turn?ou:ov,Ri=turn?iv:iu,Qi=turn?iu:iv,reach=R*.70710678f;const int n=std::max(3,int(std::ceil(2*reach/piece)));
+    for(int side:{-1,1})for(int i=0;i<n;++i){float s0=-reach+2*reach*i/n,s1=-reach+2*reach*(i+1)/n;
+     if(gap>0){const float mid=(s0+s1)*.5f,q=side*edge(R,Q,mid),u=turn?q:mid,v=turn?mid:q;
+      if(!turn&&side>0&&gap<.785398f){const float open=(iu+ou)*.5f*std::sin(gap);if(s0>=-open&&s1<=open)continue;if(s0<-open&&s1>-open)s1=-open;else if(s0<open&&s1>open)s0=open;}
+      else if(std::fabs(std::atan2(u/hw,v/hd))<gap)continue;}
+     const float outer=std::max(edge(R,Q,s0),edge(R,Q,s1)),inner=std::min(edge(Ri,Qi,s0),edge(Ri,Qi,s1));if(outer-inner<.01f)continue;
+     const float q0=side>0?inner:-outer,q1=side>0?outer:-inner;if(turn)proxy(q0,q1,s0,s1,z+at,z+next);else proxy(s0,s1,q0,q1,z+at,z+next);}}
+   at=next;}
  }
 }
 
 void addPrimitive(AuthoredMapData& map,const Primitive& p,bool solidWritten){
  const size_t first=map.structures.size();expandPrimitive(p,map.structures);
- map.primitives.push_back({std::string(p.kind),p.x,p.y,p.z,p.w,p.d,p.h,p.facing,p.material,p.solid,solidWritten,p.hand,p.rails,p.thick,first,map.structures.size()-first,p.turn,p.gap});
+ map.primitives.push_back({std::string(p.kind),p.x,p.y,p.z,p.w,p.d,p.h,p.facing,p.material,p.solid,solidWritten,p.hand,p.rails,p.thick,first,map.structures.size()-first,p.turn,p.gap,p.more});
 }
 
 bool testPrimitives(){
  std::ostringstream report;bool ok=true;
  auto check=[&](bool pass,const std::string& label){report<<(pass?"PASS ":"FAIL ")<<label<<'\n';ok&=pass;};
+ {// A tapered wall at every extreme it is allowed: no box of it may be thinner than a map will take, wherever it stands.
+  std::string bad;int made=0;
+  for(float at:{2.f,12.f,20.3f})for(float top:{.1f,.4f,1.f})for(float waist:{0.f,.1f,.35f})for(float foot:{.1f,.6f,1.f})for(float arc:{45.f,200.f,359.f,360.f}){
+   if(waist>0&&waist>=std::min(top,foot)-.001f)continue;
+   Primitive t{"tower",at,at,0,6,6,8,0,40};t.more.top=top;t.more.waist=waist;t.more.foot=foot;t.more.arc=arc;std::vector<Structure> out;expandPrimitive(t,out);
+   for(const auto& s:out){++made;if(!(s.x2-s.x1>.004f&&s.y2-s.y1>.004f&&s.top-s.bottom>.004f)&&bad.size()<600){char b[200];std::snprintf(b,sizeof b,"at %g top %g waist %g foot %g arc %g: %g,%g to %g,%g, %g to %g; ",at,top,waist,foot,arc,s.x1,s.y1,s.x2,s.y2,s.bottom,s.top);bad+=b;}}}
+  check(bad.empty(),"a tapered wall at its limits is "+std::to_string(made)+" boxes and none of them is a sliver"+(bad.empty()?std::string():": "+bad));}
  for(int facing=0;facing<4;++facing){
   std::vector<Structure> stairs;expandPrimitive({"stairs",10,10,0,1.2f,0,1,facing,40},stairs);
   bool risers=stairs.size()==6,rising=true;float last=0;
@@ -360,6 +416,27 @@ bool testPrimitives(){
   {const auto o=make("octagon");bool inside=true;for(size_t i=1;i<o.size();++i)inside&=o[i].x1>=-.3f-1e-4f&&o[i].x2<=.3f+1e-4f&&o[i].y1>=-.3f-1e-4f&&o[i].y2<=.3f+1e-4f;
    check(o[0].shape==ShapeOctagon&&inside&&o.size()==4,"eight-sided pillar: drawn true over boxes inside its 0.6 m");}
   {const auto o=make("chamfer");check(o[0].shape==ShapeChamfer&&o.size()==2&&std::fabs(o[1].top-1)<1e-4f,"bevelled block: stood on at its full 1 m");}
+ }
+ {
+  // December 2026's four: an upside-down ramp, a slab that leans both ways, a round wall that tapers, and a triangle.
+  auto build=[](Primitive p){std::vector<Structure> o;expandPrimitive(p,o);return o;};
+  auto blocked=[](const std::vector<Structure>& o,float x,float y,float height){for(const auto& s:o)if(s.solid&&x>s.x1&&x<s.x2&&y>s.y1&&y<s.y2&&height>s.bottom&&height<s.top)return true;return false;};
+  {const auto o=build({"overhang",0,0,1,2,3,1.5f,0,40});float worst=0;bool flat=true;
+   for(const auto& s:o)if(s.solid){const float v=((s.y1+s.y2)*.5f+1.5f)/3;worst=std::max(worst,std::fabs(s.bottom-(2.5f-1.5f*v)));flat&=std::fabs(s.top-2.5f)<1e-4f;}
+   check(o[0].shape==ShapeOverhang&&flat&&worst<.01f&&!blocked(o,0,-1.4f,2.2f)&&blocked(o,0,1.4f,1.3f),"upside-down ramp: flat on top, its underside down at its facing");}
+  for(int facing=0;facing<4;++facing){Primitive p{"tilt",5,6,2,4,3,.2f,facing,40};p.more.tilt=20;p.more.lean=10;const auto o=build(p);float worst=0;bool under=true;TrueSlope t;
+   for(const auto& s:o)if(s.solid){const float x=(s.x1+s.x2)*.5f,y=(s.y1+s.y2)*.5f;if(!trueSlope(o[0],x,y,t)){under=false;break;}worst=std::max(worst,std::fabs(s.top-t.height));under&=std::fabs(t.thick-.2f)<1e-3f&&s.top<=o[0].top+1e-3f&&s.bottom>=o[0].bottom-1e-3f;}
+   // Up toward its facing, and up toward its right hand.
+   const Frame f{5,6,facing};TrueSlope at[4];const Vec2 e[4]={f.at(0,1.4f),f.at(0,-1.4f),f.at(-1.9f,0),f.at(1.9f,0)};for(int i=0;i<4;++i)trueSlope(o[0],e[i].x,e[i].y,at[i]);
+   check(under&&worst<.005f&&at[0].height>at[1].height+.9f&&at[2].height>at[3].height+.6f&&o.size()>60&&o.size()<200,"tilted slab facing "+std::to_string(facing)+": up toward its facing and its right hand, walked in short steps on its own surface");}
+  {Primitive p{"tower",0,0,0,10,10,14,0,40};p.thick=.4f;p.more.top=.7f;p.more.waist=.6f;p.more.arc=320;const auto o=build(p);const auto t=prim::towerOf(10,10,.4f,.7f,.6f,1,320);bool shut=true,empty=true,neat=true;
+   for(float z:{.5f,2.f,5.f,9.f,13.5f})for(int i=0;i<72;++i){const float a=(i+.5f)*6.2831853f/72,r=5*t.share(z/14),mid=r-.2f;const float away=std::fabs(std::remainder(a-1.5707963f,6.2831853f));
+    const bool wall=blocked(o,mid*std::cos(a),mid*std::sin(a),z);if(away>.42f)shut&=wall;else if(away<.27f)neat&=!wall;
+    empty&=!blocked(o,(r-1.4f)*std::cos(a),(r-1.4f)*std::sin(a),z)&&!blocked(o,(r+1.1f)*std::cos(a),(r+1.1f)*std::sin(a),z);}
+   check(shut&&empty&&neat&&o.size()<1500&&std::fabs(t.share(t.narrowest)-.6f)<1e-3f&&std::fabs(t.share(1)-.7f)<1e-3f&&std::fabs(t.share(0)-1)<1e-3f,"tapered round wall: shut all round, hollow, open at its facing, waist where it should be, "+std::to_string(o.size())+" boxes");}
+  for(int facing=0;facing<4;++facing){const auto o=build({"corner",0,0,0,2,2,3,facing,40});const Frame f{0,0,facing};const Vec2 in=f.at(.7f,-.7f),edge=f.at(-.7f,.7f),near1=f.at(.15f,-.15f),near2=f.at(-.15f,.15f);
+   check(blocked(o,in.x,in.y,1)&&!blocked(o,edge.x,edge.y,1)&&blocked(o,near1.x,near1.y,1)&&!blocked(o,near2.x,near2.y,1),"corner piece facing "+std::to_string(facing)+": solid at its square corner, open past its long face");}
+  Primitive held{"box",0,0,3,1,1,1};held.more.fixed=true;check(build(held)[0].fixedHeight,"fixed= is carried by every part");
  }
  std::vector<Structure> ghost;expandPrimitive({"ramp",0,0,0,1,2,.4f,0,40,false},ghost);
  check(ghost.size()==1,"a non-solid primitive adds no collision proxies");

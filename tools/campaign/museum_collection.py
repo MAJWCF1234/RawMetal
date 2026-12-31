@@ -209,6 +209,8 @@ def shapes_walk(s, kinds, size):
         w, d, h = size(k)
         scale = min(1.0, 1.1 / max(w, d, .01), 1.4 / max(h, .01))
         s.prim(k['kind'], x, y, z + .3, round(w * scale, 3), round(d * scale, 3), round(h * scale, 3), 0, finishes[n % len(finishes)], solid=0)
+        if k['kind'] in ('tilt', 'tower'):                      # flat and straight they are a slab and a pipe
+            s.at(x, y)['records'][-1] += '|tilt=20|lean=8' if k['kind'] == 'tilt' else '|top=0.7|waist=0.62|arc=310'
         s.box(x - .65, y - .65, x + .65, y + .65, z, z + .3, 'basalt', solid=0)
         s.zone(x - .8, y - .8, x + .8, y + .8, 'SHAPE / %s' % k['label'], level=z)
 

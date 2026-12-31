@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "../world/CustomCampaign.h"
+#include "../world/SkyboxCatalog.h"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -384,13 +385,17 @@ Game::ViewFade Game::viewFade(Vec2 eye,float yaw,float halfFov)const{
  // The nearest open edge with nothing past it across the view (five rays over the field of view).
  // Only where there is no sky to show past the edge (indoors, underground, or a map that names its own view):
  // under an open sky the land simply ends against the sky, and fading near walls of a small yard looked like fog.
- float reach=view;if(!m_world.outdoors()||own)for(int k=-2;k<=2;++k){const float a=yaw+halfFov*float(k)*.5f;reach=std::min(reach,edgeReach(eye,{std::cos(a),std::sin(a)},view));}
+ // (A map that named its own view used to get the haze at its edge under an open sky as well: three hundred metres of
+ // visibility, and fog at the garden fence.)
+ const auto* above=m_world.outdoors()?findSkybox(m_world.skyboxId()):nullptr;
+ const bool sky=m_world.outdoors()&&(m_world.sun().intensity>0||(above&&above->resource>0)),closing=!sky&&m_world.definition().edgeFade;
+ float reach=view;if(closing&&(!m_world.outdoors()||own))for(int k=-2;k<=2;++k){const float a=yaw+halfFov*float(k)*.5f;reach=std::min(reach,edgeReach(eye,{std::cos(a),std::sin(a)},view));}
  const float target=reach<view?std::max(12.f,reach):-1.f;
  // Eased over about a second as the player turns or crosses into another map, so the fade never pops.
  const float now=m_elapsed,dt=std::clamp(now-m_edgeFadeTime,0.f,.25f);m_edgeFadeTime=now;
  const float goal=target>0?target:view;if(m_edgeFadeEnd<0)m_edgeFadeEnd=goal;else m_edgeFadeEnd+=(goal-m_edgeFadeEnd)*std::min(1.f,dt*3.f);
  if(m_edgeFadeEnd<view*.96f){fade.end=m_edgeFadeEnd;fade.start=std::min(fade.start>0?fade.start:fade.end*.62f,fade.end*.62f);}
- fade.voidTone=own||m_edgeFadeEnd<view*.96f;
+ fade.voidTone=!sky&&(own||m_edgeFadeEnd<view*.96f);
  return fade;
 }
 }

@@ -426,6 +426,11 @@ struct ClutterSpawn {int kind;Vec2 position;float z=-999,yaw=0;int model=-1;floa
 // depth, -1 for coolant teal (or ditch, if murky). waves: how much it moves when nobody touches it. foam: scum at the edges.
 // current, heading: metres a second it runs at and which way (radians, 0 east, a quarter turn south). It takes you with it.
 struct WaterVolume {float x1,y1,x2,y2,bed,surface;float murk=0;float clarity=0;int colour=-1;float waves=1,foam=1;float current=0,heading=0;
+ // tank=yes: it has a floor of its own, at `bed`, and what is under that is somebody else's room. No banks, no slope down
+ // to it, and nothing holding it up but what the map builds there.
+ bool tank=false;
+ bool over(float x,float y)const{return x>=x1&&x<x2&&y>=y1&&y<y2;}
+ bool reaches(float z)const{return !tank||z>=bed-.05f;}   // does the water at height z have anything to do with this one
  float sight()const{return clarity>0?clarity:9.f*std::pow(.039f,murk);}};   // 9 m clear, 35 cm at murk 1
 // A room with air in it, down where there should be none (ZONE dry=yes). Everything about the water asks where it is, and in
 // here the answer is nowhere, until somebody lets it in: `fill` 0 dry, 1 gone, driven by the state `flood` (Game::updateDry).
@@ -534,9 +539,11 @@ struct Compactor {float x1,y1,x2,y2,bed,raised,period=9;StateId stopState=0;};
 // pyramid, a spiral stair (skew: -1 winds it clockwise), a culvert, a buttress, a bevelled block,
 // an octagonal prism and a curved wall (skew: the culvert's shell or the wall's thickness, 0 the default).
 enum StructureShape:std::uint8_t {ShapeBox,ShapeRamp,ShapeColumn,ShapeArch,ShapeVault,ShapeDome,ShapeStrut,ShapeRoundel,ShapeLip,ShapeFoot,ShapeShard,ShapeRod,
- ShapeWedge,ShapeCone,ShapePyramid,ShapeSpiral,ShapeCulvert,ShapeButtress,ShapeChamfer,ShapeOctagon,ShapeArcWall};
+ ShapeWedge,ShapeCone,ShapePyramid,ShapeSpiral,ShapeCulvert,ShapeButtress,ShapeChamfer,ShapeOctagon,ShapeArcWall,
+ ShapeOverhang,ShapeTilt,ShapeTower,ShapeCorner};
+inline constexpr int LastShape=ShapeCorner;
 // The shapes a STRUCT record may name: the box, the PRIM shapes, not a breach's broken pieces.
-inline bool authoredShape(int shape){return (shape>=ShapeBox&&shape<=ShapeRoundel)||(shape>=ShapeWedge&&shape<=ShapeArcWall);}
+inline bool authoredShape(int shape){return (shape>=ShapeBox&&shape<=ShapeRoundel)||(shape>=ShapeWedge&&shape<=LastShape);}
 // topFinish: a named walking face (STAIR tread=, LAYER deck=) split off the top 4 cm once the map
 // is built and grounded (World::splitFinishes). trim, trimWidth: a flooring's edge band (STRUCT
 // trim=, trimwidth=), split off its sides the same way, so on terrain every piece keeps one height.
@@ -552,7 +559,26 @@ struct Structure {float x1,y1,x2,y2,bottom,top;bool rail=false;int material=0;bo
  // glass= on a STRUCT of glass, and a pane's own: 0xRRGGBB it is coloured, -1 clear.
  int glass=-1;
  // glaze= on a STRUCT or PRIM of glass: leaded, or block (LeadedGlass.h). The plain kinds are a pane's business.
- Glaze glaze=Glaze::Clear;};
+ Glaze glaze=Glaze::Clear;
+ // What the newest shapes know about themselves, besides skew. ShapeTilt: skew is the rise along its facing and shapeB
+ // the rise across it, metres. ShapeTower: skew its thickness, then its top, waist and foot as shares of its width, and
+ // how many degrees of it there are. Nought is always "as it comes".
+ float shapeB=0,shapeC=0,shapeD=0,shapeE=0;};
+// The true surface of what collides as steps: a ramp's, or a tilted slab's top. Loose things rest on this and not on the steps.
+struct TrueSlope {float height=0,east=0,south=0,thick=1e9f;};   // metres up a metre along; how much slab is under it
+inline bool slopedShape(const Structure& s){return s.shape==ShapeRamp||s.shape==ShapeTilt;}
+inline bool trueSlope(const Structure& s,float x,float y,TrueSlope& out){
+ if(x<s.x1||x>s.x2||y<s.y1||y>s.y2)return false;
+ const int f=s.facing&3;const bool ns=f==0||f==2;const float run=ns?s.y2-s.y1:s.x2-s.x1,wide=ns?s.x2-s.x1:s.y2-s.y1;if(run<=1e-3f||wide<=1e-3f)return false;
+ const Vec2 up=f==0?Vec2{0,1}:f==1?Vec2{1,0}:f==2?Vec2{0,-1}:Vec2{-1,0},side{up.y,-up.x};
+ const bool tilt=s.shape==ShapeTilt;const float a=tilt?s.skew:s.top-s.bottom,b=tilt?s.shapeB:0.f;
+ const float dx=x-(s.x1+s.x2)*.5f,dy=y-(s.y1+s.y2)*.5f,v=(dx*up.x+dy*up.y)/run,u=(dx*side.x+dy*side.y)/wide;
+ out.height=(tilt?s.top-(std::fabs(a)+std::fabs(b))*.5f:(s.top+s.bottom)*.5f)+a*v+b*u;
+ out.east=up.x*a/run+side.x*b/wide;out.south=up.y*a/run+side.y*b/wide;out.thick=tilt?s.top-s.bottom-std::fabs(a)-std::fabs(b):1e9f;return true;
+}
+// The PRIM options only the newest shapes read (FORMAT|2 named fields): tilt= and lean= in degrees, top= waist= foot= as
+// shares of the width, arc= in degrees. fixed=: at the height it says, whatever the land does under it.
+struct PrimMore {float tilt=0,lean=0,top=1,waist=0,foot=1,arc=360;bool fixed=false;bool operator==(const PrimMore&)const=default;};
 // A structure that only collides: the solid core of something drawn in finer
 // pieces (a steel column's flanges and web), never rendered.
 inline constexpr int CollisionProxyMaterial=30;
@@ -947,7 +973,7 @@ struct AuthoredMapData {
     // PRIM records (Primitives.h addPrimitive): each expands into structures[first, first+count)
     // when it is read, and the exporter writes it back as the PRIM it was, so its named fields
     // (name=, tint=, hand=...) ride on it. Options are its named fields: hand, rails, thick.
-    struct PrimitiveRecord {std::string kind;float x=0,y=0,z=0,w=0,d=0,h=0;int facing=0,material=40;bool solid=true,solidWritten=false;int hand=1,rails=3;float thick=0;size_t first=0,count=0;float turn=0,gap=0;};
+    struct PrimitiveRecord {std::string kind;float x=0,y=0,z=0,w=0,d=0,h=0;int facing=0,material=40;bool solid=true,solidWritten=false;int hand=1,rails=3;float thick=0;size_t first=0,count=0;float turn=0,gap=0;PrimMore more;};
     std::vector<PrimitiveRecord> primitives;
 };
 // The map as it plays: `map` itself, or a copy with its records' overrides
@@ -1123,7 +1149,12 @@ public:
     // Far enough under everything somebody built that there is nothing left to land on.
     bool fellOut(float z)const{if(z>-25||!noLand())return false;float low=0;for(const auto& s:m_structures)low=std::min(low,s.bottom);return z<low-25;}
     bool noLand()const{return outdoors()&&!hasTerrain()&&m_mapData&&!m_mapData->definition.land;}
-    const WaterVolume* waterAt(float x,float y)const{for(const auto& v:m_waterVolumes)if(x>=v.x1&&x<v.x2&&y>=v.y1&&y<v.y2)return &v;return nullptr;}
+    const WaterVolume* waterAt(float x,float y)const{for(const auto& v:m_waterVolumes)if(v.over(x,y))return &v;return nullptr;}
+    // The water something at height z is in, or would land in: a tank over a pool is two waters in one place.
+    const WaterVolume* waterAt(float x,float y,float z)const{const WaterVolume* best=nullptr;
+     for(const auto& v:m_waterVolumes){if(!v.over(x,y)||!v.reaches(z))continue;if(!best){best=&v;continue;}if(!v.tank&&!best->tank)continue;
+      const bool in=z<v.surface,was=z<best->surface;if(in!=was?in:in?v.surface<best->surface:v.surface>best->surface)best=&v;}
+     return best;}
     // A PRIM ladder as the climber sees it: `out` is the side you hang off, half its half width, depth how thick it is.
     struct Ladder {Vec2 at,out;float half=0,depth=0,bottom=0,top=0;};
     const std::vector<Ladder>& ladders()const{return m_ladders;}
@@ -1510,6 +1541,7 @@ private:
     void adoptMapData(std::shared_ptr<const AuthoredMapData> data);
     std::size_t terrainSampleIndex(int sx,int sy,int sz)const;
     float terrainDensity(float x,float y,float z)const;
+    std::vector<TerrainCut> m_terrainCuts;   // the TERRAIN_CUTs that reach this map, in its own metres
     float terrainSurfaceBelow(float x,float y,float feet)const;
     float terrainSurfaceAbove(float x,float y,float feet)const;
     mutable std::uint64_t m_lightSerial=0;

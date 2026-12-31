@@ -52,7 +52,7 @@
         require(seen[size_t(k)] == 1, std::string("the palette shows ") + primKindName(k) + " " + std::to_string(seen[size_t(k)]) + " times");
       for (int s = 0; s < retro::prim::SectionCount; ++s)
         require(sections[s] > 0, std::string("the palette's group ") + retro::prim::sectionNames[s] + " is empty");
-      require(sections[retro::prim::NewShapes] == 11, "the new shapes' group holds " + std::to_string(sections[retro::prim::NewShapes]));
+      require(sections[retro::prim::NewShapes] == 15, "the new shapes' group holds " + std::to_string(sections[retro::prim::NewShapes]));
       require(SendMessageW(primList, CB_GETCOUNT, 0, 0) == retro::prim::kindCount, "the shape list is not the whole palette");
       pick(9);
       partTab = parts::Shapes;
@@ -69,7 +69,7 @@
       require(spiral >= 0, "the spiral stair is not on the Shapes page");
       pickPart(spiral, false);
       require(tool == 9 && listIndex(primList) == primKindIndex("spiral"), "a shape's picture does not pick the Shape tool and that shape");
-      pass("palette: all " + std::to_string(retro::prim::kindCount) + " kinds, each once, in six groups in plain words (the eleven new ones in New shapes); a picture picks the tool and the shape");
+      pass("palette: all " + std::to_string(retro::prim::kindCount) + " kinds, each once, in six groups in plain words (the fifteen new ones in New shapes); a picture picks the tool and the shape");
     }
     // ---- A click places the usual size; a drag sizes it, snapping softly ----
     {
@@ -180,10 +180,10 @@
         SendMessageW(primList, CB_SETCURSEL, k, 0);
         drag(x, 20, x, 20);
         require(last()[2] == primKindName(k), std::string("the Shape tool did not place a ") + primKindName(k));
-        x += 2;
+        x += 1.3f;
       }
       require(validateDocument(), "the engine refused the new shapes");
-      pass("the ten new kinds placed with the Shape tool and read by the engine");
+      pass("every new kind placed with the Shape tool and read by the engine");
     }
     // ---- Saved and opened again, byte for byte ----
     {

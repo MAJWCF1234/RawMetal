@@ -26,7 +26,7 @@ namespace retro::net {
 namespace wire { struct Writer; struct Reader; }
 
 constexpr int BenchMark=254;                   // a Death that is nobody's: a late joiner sitting out the shift
-constexpr std::uint16_t ProtocolVersion=20;     // 20: the Starter Map has coloured glass in it, and v1.10.12 cannot read that. 19: map numbers are two bytes, flooded rooms. 18: flamethrowers, riot guards, growths are props, ropes and cloth and splashes told, and what a body is climbing. 17: ordered objectives and host-granted pickups.
+constexpr std::uint16_t ProtocolVersion=21;     // 21: fine land, square holes, tanks and shapes that lean, all of them in the Starter Map. 20: the Starter Map has coloured glass in it, and v1.10.12 cannot read that. 19: map numbers are two bytes, flooded rooms. 18: flamethrowers, riot guards, growths are props, ropes and cloth and splashes told, and what a body is climbing. 17: ordered objectives and host-granted pickups.
                                                // 16: a door's pane and boards, a shoulder to it, a quiet shot. 15: a prop taken into a pack. 14: a creature from another map says which. 13: extinguishers, and fires that resonance is at. 12: a message brings its voice. 11: dents. 10: broken and burning doors, puddles. 9: fires, sounds, blasts, crates, hands (MatchWorld.cpp)
                                                // 3: several maps at once (creatures, doors per map), props from the host
                                                // 4: deathmatch starts bare, its pickups are shared and come back (PickupBack)

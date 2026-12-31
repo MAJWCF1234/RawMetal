@@ -33,6 +33,14 @@
       return nullptr;
     s.seed = std::uint32_t(std::strtoul(t[1].c_str(), nullptr, 10));
     s.base = number(t[2], 2), s.amplitude = number(t[3], 3), s.scale = number(t[4], 36), s.roughness = number(t[5], .45f);
+    for (const auto &[key, value] : NativeDocument::named(doc.lines[terrain.front()]))
+      if (key == "fine")
+        s.fine = value == "1";
+    for (auto i : doc.records("TERRAIN_CUT")) {
+      auto f = NativeDocument::fields(doc.lines[i]);
+      if (f.size() >= 6)
+        s.cuts.push_back({number(f[1], 0), number(f[2], 0), number(f[3], 0), number(f[4], 0), number(f[5], 0), f.size() > 6 && !f[6].empty() ? number(f[6], 1000) : 1000.f});
+    }
     for (auto i : doc.records("TERRAIN_FLAT")) {
       auto f = NativeDocument::fields(doc.lines[i]);
       if (f.size() >= 7)
@@ -109,13 +117,50 @@
                                                 "CONVEYOR", "TRACK", "CART", "CHUTE", "MACHINE", "STORAGE"};
     return kinds.count(k) != 0;
   }
+  // fixed=1: a block or a shape that keeps the height it was given. Everyone asks by the positional fields, which do not say,
+  // so the ones that are get remembered by them. (Two blocks the same to the last digit, one fixed: the same place anyway.)
+  mutable std::uint64_t fixedVersion = ~0ull;
+  mutable std::set<std::string> fixedOnes;
+  static bool saysFixed(const std::string &line) {
+    for (const auto &[key, value] : NativeDocument::named(line))
+      if (key == "fixed")
+        return value == "1" || value == "yes";
+    return false;
+  }
+  bool fixedInPlace(const std::vector<std::string> &f) const {
+    if (f.empty() || (f[0] != "STRUCT" && f[0] != "PRIM"))
+      return false;
+    if (fixedVersion != doc.version) {
+      fixedVersion = doc.version, fixedOnes.clear();
+      for (const auto &line : doc.lines)
+        if (line.find("|fixed=") != std::string::npos && saysFixed(line))
+          fixedOnes.insert(NativeDocument::join(NativeDocument::fields(line)));
+    }
+    if (fixedOnes.empty())
+      return false;
+    return fixedOnes.count(NativeDocument::join(f)) || (f == objectFields && record >= 0 && size_t(record) < doc.lines.size() && saysFixed(doc.lines[size_t(record)]));
+  }
+  // Fixed or let go: the numbers change so that the thing itself does not move.
+  void keepPlaceWhenFixed(const std::vector<std::string> &before, std::vector<std::string> &f, bool was, bool now) const {
+    if (was == now || !onTerrain() || before.size() < 8 || f.size() < 8 || (f[0] != "STRUCT" && f[0] != "PRIM"))
+      return;
+    auto box = creationBox(before);
+    if (!box)
+      return;
+    const float sign = now ? 1.f : -1.f, l = box->x - box->w * .5f, r = box->x + box->w * .5f, t = box->y - box->d * .5f, b = box->y + box->d * .5f;
+    auto moved = [&](size_t at, float by) { f[at] = shortNumber(std::round((number(f[at], 0) + sign * by) * 1000) / 1000); };
+    if (f[0] == "PRIM")
+      moved(5, groundAt(box->x, box->y));
+    else
+      moved(6, groundHigh(l, t, r, b, false)), moved(7, groundHigh(l, t, r, b, true));
+  }
   std::optional<creation::Box> worldBox(const std::vector<std::string> &f) const {
     if (auto spawn = spawnBox(f)) // a match spawn: a person's height on its floor (NativeMultiplayer.inc)
       return spawn;
     auto box = decisionBox(f); // a place to decide, or a flag at something to do (NativeDecisionTool.inc)
     if (!box) box = chaseBox(f); // a bend in a chase (NativeChaseTool.inc)
     if (!box) box = creationBox(f);
-    if (!box || f.empty() || !onTerrain() || !groundRelativeKind(f[0]))
+    if (!box || f.empty() || !onTerrain() || !groundRelativeKind(f[0]) || fixedInPlace(f))
       return box;
     if (f[0] == "STRUCT" || f[0] == "BREAKABLE") {
       box->bottom += groundHigh(box->x - box->w * .5f, box->y - box->d * .5f, box->x + box->w * .5f, box->y + box->d * .5f, false);
@@ -284,7 +329,7 @@
       // The level under the press: its voxel top for Flatten (the ground as it shows), the
       // smooth height for a ramp's ends.
       float h = strokeHeight(int(std::floor(wx)), int(std::floor(wy)));
-      stroke.startHeight = mode == TerrainRamp ? std::round(h * 10) / 10 : std::round(h);
+      stroke.startHeight = mode == TerrainRamp || fineLand() ? std::round(h * 10) / 10 : std::round(h);
       std::wstring typed(32, L'\0');
       if (terrainHeightBox) {
         typed.resize(size_t(GetWindowTextW(terrainHeightBox, typed.data(), 32)));
@@ -513,6 +558,8 @@
          1.f, .8f, 1.3f, false, 1, false},
         {L"Rocks", {{rock_mossy, 3}, {rock_small, 2}, {rock_mid, 1}, {rock_big, .6f}, {stump, .5f}, {retro::model::log, .4f}}, 3.f, .6f, 1.05f, true, 1, false},
         {L"Plants & ferns", {{fern_a, 3}, {fern_big, 1}, {bracken, 3}, {goldenrod, 2}, {aster, 2}, {dogbane, 1}, {mushrooms, .5f}}, 1.3f, .8f, 1.25f, false, 1, false},
+        {L"Blossom trees", {{blossom_tree_a, 3}, {blossom_tree_b, 2}, {blossom_tree_c, 1}}, 4.2f, .75f, 1.2f, true, .1f, true},
+        {L"Flowering bushes", {{flower_bush_a, 2}, {flower_bush_b, 2}, {flower_bush_c, 2}, {flower_bush_d, 1.5f}, {flower_bush_e, .7f}, {flower_bush_f, 1.5f}}, 1.5f, .75f, 1.25f, false, 1, false},
         {L"Woodland mix", {{pine_a, 1.2f}, {leafy_a, 1}, {oak_b, .8f}, {bush_a, 2}, {bush_c, 2}, {fern_a, 3}, {bracken, 3}, {grass_l, 3}, {rock_mossy, .7f}},
          1.6f, .75f, 1.2f, false, 1, false},
     };
@@ -528,7 +575,7 @@
   }
   static bool treeModel(int slot) {
     using namespace retro::model;
-    for (int t : {pine_a, pine_b, oak_a, oak_b, oak_c, leafy_a, leafy_b, aspen_a, aspen_b, dead_tree_a, dead_tree_b, sapling})
+    for (int t : {pine_a, pine_b, oak_a, oak_b, oak_c, leafy_a, leafy_b, aspen_a, aspen_b, dead_tree_a, dead_tree_b, sapling, blossom_tree_a, blossom_tree_b, blossom_tree_c})
       if (slot == t)
         return true;
     return false;
@@ -689,7 +736,7 @@
 
   // ---- Water: pools that find their level on the land.
   HWND waterModeList = nullptr, waterMurkSlider = nullptr, waterWetSlider = nullptr;
-  int waterMode() const { return std::clamp(listIndex(waterModeList), 0, 6); }
+  int waterMode() const { return std::clamp(listIndex(waterModeList), 0, 7); }
   // A dragged pool outdoors: its surface just under the lowest point of its bank, its bed under the ground.
   void groundWater(std::vector<std::string> &f) {
     if (!onTerrain() || f.size() < 8)
@@ -704,6 +751,36 @@
     float floor = groundHigh(x1, y1, x2, y2, false);
     float surface = bank - .1f > floor + .15f ? bank - .1f : floor + .4f;
     f[6] = shortNumber(std::round((floor - .6f) * 100) / 100), f[7] = shortNumber(std::round(surface * 100) / 100);
+  }
+  // A tank: a floor, four walls and water that stops at that floor (WATER tank=), all in the Block tool's finish. Glass
+  // makes an aquarium. It stands anywhere: on the floor, on the floor above, over somebody's head.
+  int buildTank(float ax, float ay, float bx, float by) {
+    float x1 = std::min(ax, bx), x2 = std::max(ax, bx), y1 = std::min(ay, by), y2 = std::max(ay, by);
+    if (x2 - x1 < 1.2f)
+      x1 = std::clamp((x1 + x2) * .5f - 1.5f, 0.f, 21.f), x2 = x1 + 3;
+    if (y2 - y1 < 1.2f)
+      y1 = std::clamp((y1 + y2) * .5f - 1.f, 0.f, 22.f), y2 = y1 + 2;
+    static constexpr float heights[] = {0.f, .9f, 1.5f, 2.1f};
+    const float z = layerElevation() + heights[std::clamp(placeHeight, 0, 3)], wall = structureMaterial == 17 ? .1f : .2f, bed = z + .2f, brim = bed + 1.5f;
+    remember();
+    doc.ensureFormat2();
+    std::vector<int> made;
+    auto put = [&](std::vector<std::string> f) {
+      addAuthored(f);
+      made.push_back(int(doc.records(f[0], map).back()));
+    };
+    auto slab = [&](float l, float t, float r, float b, float low, float high) {
+      put({"STRUCT", std::to_string(map), shortNumber(l), shortNumber(t), shortNumber(r), shortNumber(b), shortNumber(low), shortNumber(high), "0", std::to_string(structureMaterial)});
+    };
+    slab(x1, y1, x2, y2, z, bed);
+    slab(x1, y1, x2, y1 + wall, bed, brim), slab(x1, y2 - wall, x2, y2, bed, brim);
+    slab(x1, y1 + wall, x1 + wall, y2 - wall, bed, brim), slab(x2 - wall, y1 + wall, x2, y2 - wall, bed, brim);
+    put({"WATER", std::to_string(map), shortNumber(x1 + wall), shortNumber(y1 + wall), shortNumber(x2 - wall), shortNumber(y2 - wall), shortNumber(bed), shortNumber(brim - .3f), "0", "tank=yes"});
+    ++changeCount;
+    publish();
+    selectRecord(made.back());
+    message(L"A tank: a floor, four walls and water with a floor of its own. It can stand above a room. Pick glass for blocks first and it is an aquarium.");
+    return int(made.size());
   }
   // Fill the hollow under a click: the water rises until it would spill out, and covers every
   // metre below that level that the click's metre reaches.
@@ -823,8 +900,31 @@
     message(L"Water surface set to the bank: " + wide(shortNumber(std::round(level * 100) / 100)) + L" m.");
     return true;
   }
+  bool fineLand() const {
+    const auto *shape = campaignTerrain();
+    return shape && shape->fine;
+  }
   // The tool boxes: a new brush shows its own rows; Align to slope turns over.
   void outdoorControlChanged(int id, int notification) {
+    if (id == FineLandToggle) {
+      auto terrain = doc.records("TERRAIN");
+      if (terrain.empty()) {
+        message(L"There is no land here yet. Give the map a terrain sky first.");
+        return;
+      }
+      const bool was = fineLand();
+      remember();
+      NativeDocument::Named named = NativeDocument::named(doc.lines[terrain.front()]);
+      std::erase_if(named, [](const auto &n) { return n.first == "fine"; });
+      if (!was)
+        named.emplace_back("fine", "1");
+      doc.replaceNamed(terrain.front(), NativeDocument::fields(doc.lines[terrain.front()]), named);
+      ++changeCount;
+      publish();
+      message(was ? L"The land is in one-metre steps again, as old maps have it." : L"Fine land: slopes are smooth and every brush counts, down to ten centimetres.");
+      relayout();
+      return;
+    }
     if (id == NatureAlignToggle) {
       natureAlign = !natureAlign;
       message(natureAlign ? L"Plants lie along the slope; trees stand upright with their roots in the hill."
@@ -849,7 +949,8 @@
                               L"Click for a leak or a puddle; drag from its middle to size it.",
                               L"Drag where the floor has gone dusty, or click for a patch.",
                               L"Drag the path people walk: the floor shines there.",
-                              L"Drag a trail of oil, or click for a spill."};
+                              L"Drag a trail of oil, or click for a spill.",
+                              L"Drag a tank: floor, walls and water in one, in the finish picked for blocks. It can stand above a room."};
       message(lineFor(how, waterMode()));
     }
     relayout();

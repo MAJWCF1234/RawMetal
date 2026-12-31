@@ -31,11 +31,23 @@ struct GroundPaint {float x1=0,y1=0,x2=0,y2=0;int kind=GroundMeadow;float edge=1
 // The offset of cell (i, j) holds at its centre (x+i+.5, y+j+.5) and blends
 // to its neighbours' between centres. Offsets are written in decimetres.
 struct TerrainSculpt {int x=0,y=0,cols=0,rows=0;std::vector<float> offsets;};
+// TERRAIN_CUT|x1|y1|x2|y2|bottom[|top]: a box of nothing, square to the last centimetre: a cellar, a lift shaft, a dock.
+// The voxels cannot do that (they only know whole metres and like to round a corner off), so the box is asked about before
+// they are, by everyone. No `top` and it is open to the sky; one under the ground leaves a roof of earth on it.
+struct TerrainCut {float x1=0,y1=0,x2=0,y2=0,bottom=0,top=Open;static constexpr float Open=1000;
+ bool over(float x,float y)const{return x>=x1&&x<x2&&y>=y1&&y<y2;}
+ bool holds(float x,float y,float z)const{return over(x,y)&&z>=bottom&&z<top;}
+ bool operator==(const TerrainCut&)const=default;};
+inline constexpr float TerrainCutLeast=1,TerrainCutMost=96;
 struct TerrainShape {
     std::uint32_t seed=1;
     float base=2,amplitude=3,scale=36,roughness=.45f;
     std::vector<TerrainFlat> flats;
     std::vector<TerrainSculpt> sculpts;
+    std::vector<TerrainCut> cuts;
+    // fine=1: the ground is walked and drawn at the height it works out at. Without it every metre column is rounded to
+    // a whole metre first, which is what every map before December 2026 was sculpted against, so it stays the default.
+    bool fine=false;
     // Any GROUND record turns on painted cover: a noise meadow of grass, clover,
     // wild and dry ground everywhere, then the rectangles in order.
     std::vector<GroundPaint> ground;
@@ -98,6 +110,14 @@ inline float authoredTerrainHeight(const TerrainShape& shape,float wx,float wy){
 inline int authoredTerrainTop(const TerrainShape& shape,int wx,int wy){
  return std::clamp(int(std::lround(authoredTerrainHeight(shape,wx+.5f,wy+.5f))),TerrainFieldLowestTop,TerrainFieldHighestTop);
 }
+// How far either side of the surface a fine column still knows its distance from it, metres. The samples are a byte in
+// 32nds, so this is all the room there is; the more of it, the steeper a slope can be before it goes back to steps.
+inline constexpr float TerrainFineReach=3.9f;
+// Where a fine column is walked: half a metre over its height, as a rounded one is, so turning it on moves nothing much.
+inline float terrainFineWalked(const TerrainShape& shape,int wx,int wy){
+ return std::clamp(authoredTerrainHeight(shape,wx+.5f,wy+.5f),float(TerrainFieldLowestTop),float(TerrainFieldHighestTop))+.5f;
+}
+inline int terrainFineDensity(float walked,int z){return int(std::lround(std::clamp(walked-float(z),-TerrainFineReach,TerrainFineReach)*32.f));}
 // The pad covering world column (wx, wy), the last one written winning, or null.
 inline const TerrainFlat* terrainPadAt(const TerrainShape& shape,int wx,int wy){
  for(auto it=shape.flats.rbegin();it!=shape.flats.rend();++it)
@@ -109,6 +129,9 @@ inline const TerrainFlat* terrainPadAt(const TerrainShape& shape,int wx,int wy){
 // pad's column crosses zero exactly at the pad's height, so Surface Nets puts the
 // ground there (and terrainSurfaceBelow walks it there) to the 32nd of a metre.
 inline int terrainColumnDensity(const TerrainShape& shape,int wx,int wy,int z){
+ if(shape.fine){float walked=terrainFineWalked(shape,wx,wy);
+  if(const TerrainFlat* pad=terrainPadAt(shape,wx,wy);pad&&(pad->pad==TerrainPadLevel||pad->height<walked))walked=std::clamp(pad->height,float(TerrainFieldLowestTop)-.5f,float(TerrainFieldHighestTop)+.5f);
+  return terrainFineDensity(walked,z);}
  const int top=authoredTerrainTop(shape,wx,wy);
  if(const TerrainFlat* pad=terrainPadAt(shape,wx,wy);pad&&(pad->pad==TerrainPadLevel||pad->height<float(top)+.5f)){
   const float h=std::clamp(pad->height,float(TerrainFieldLowestTop)-.5f,float(TerrainFieldHighestTop)+.5f);
@@ -148,10 +171,10 @@ inline void buildTerrainCaves(TerrainShape& shape){
 // density gives it: the voxel tops at the four surrounding sample corners,
 // blended bilinearly in x and y and linearly in z (World::terrainSurfaceBelow
 // over the whole column). (lx, ly) are map metres; (ox, oy) the map origin.
-inline float authoredTerrainSurface(const TerrainShape& shape,float ox,float oy,float lx,float ly){
+inline float authoredLandSurface(const TerrainShape& shape,float ox,float oy,float lx,float ly){
  int x0=int(std::floor(lx)),y0=int(std::floor(ly));float tx=lx-x0,ty=ly-y0;
  const int cx[4]={int(ox)+x0,int(ox)+x0+1,int(ox)+x0,int(ox)+x0+1},cy[4]={int(oy)+y0,int(oy)+y0,int(oy)+y0+1,int(oy)+y0+1};
- int corner[4];bool padded=false;
+ int corner[4];bool padded=shape.fine;
  for(int i=0;i<4;++i){corner[i]=authoredTerrainTop(shape,cx[i],cy[i]);padded|=terrainPadAt(shape,cx[i],cy[i])!=nullptr;}
  float weight[4]={(1-tx)*(1-ty),tx*(1-ty),(1-tx)*ty,tx*ty};
  int high=*std::max_element(corner,corner+4),low=*std::min_element(corner,corner+4);
@@ -161,12 +184,19 @@ inline float authoredTerrainSurface(const TerrainShape& shape,float ox,float oy,
    if(below>0&&above<=0)return float(z)+below/(below-above);}
   return float(low)+.5f;
  }
- // Pads: the engine's own densities, blended the same way.
+ // Pads and fine land: the engine's own densities, blended the same way.
+ if(shape.fine)++high,--low;
  for(int i=0;i<4;++i)if(const TerrainFlat* pad=terrainPadAt(shape,cx[i],cy[i])){high=std::max(high,int(std::ceil(pad->height))+1);low=std::min(low,int(std::floor(pad->height))-1);}
  auto density=[&](int z){float d=0;for(int i=0;i<4;++i)d+=weight[i]*float(terrainColumnDensity(shape,cx[i],cy[i],z))/32.f;return d;};
  for(int z=high;z>=low;--z){float below=density(z),above=density(z+1);
   if(below>0&&above<=0)return float(z)+below/(below-above);}
  return float(low)+.5f;
+}
+// The same with the TERRAIN_CUTs out of it: over an open one, the ground is its floor.
+inline float authoredTerrainSurface(const TerrainShape& shape,float ox,float oy,float lx,float ly){
+ float z=authoredLandSurface(shape,ox,oy,lx,ly);
+ for(bool deeper=!shape.cuts.empty();deeper;){deeper=false;for(const auto& c:shape.cuts)if(c.over(ox+lx,oy+ly)&&z>c.bottom+.001f&&z<=c.top){z=c.bottom;deeper=true;}}
+ return z;
 }
 inline int authoredGroundKind(const TerrainShape& shape,float wx,float wy){
  // Meadow: two noise fields pick grass, leafy grass, clover, wild and dry
@@ -187,7 +217,7 @@ inline int authoredGroundKind(const TerrainShape& shape,float wx,float wy){
 // Campaign Builder's live picture rebuilds only the maps a terrain edit reached.
 inline bool sameTerrainOver(const TerrainShape* a,const TerrainShape* b,float ox,float oy){
  if(a==b)return true;if(!a||!b)return false;
- if(a->seed!=b->seed||a->base!=b->base||a->amplitude!=b->amplitude||a->scale!=b->scale||a->roughness!=b->roughness||a->ground.empty()!=b->ground.empty())return false;
+ if(a->seed!=b->seed||a->base!=b->base||a->amplitude!=b->amplitude||a->scale!=b->scale||a->roughness!=b->roughness||a->fine!=b->fine||a->ground.empty()!=b->ground.empty())return false;
  auto reaching=[&](const TerrainShape& s){std::vector<float> out;for(const auto& g:s.ground)if(g.x2>=ox-10&&g.x1<=ox+34&&g.y2>=oy-10&&g.y1<=oy+34)out.insert(out.end(),{g.x1,g.y1,g.x2,g.y2,float(g.kind),g.edge});return out;};
  if(reaching(*a)!=reaching(*b))return false;
  for(int y=int(oy)-3;y<int(oy)+27;++y)for(int x=int(ox)-3;x<int(ox)+27;++x)
@@ -195,6 +225,8 @@ inline bool sameTerrainOver(const TerrainShape* a,const TerrainShape* b,float ox
  // Footing pads set exact heights the voxel tops do not show.
  auto pads=[&](const TerrainShape& s){std::vector<float> out;for(const auto& g:s.flats)if(g.pad&&g.x2>=ox-3&&g.x1<=ox+27&&g.y2>=oy-3&&g.y1<=oy+27)out.insert(out.end(),{g.x1,g.y1,g.x2,g.y2,g.height,g.blend,float(g.pad)});return out;};
  if(pads(*a)!=pads(*b))return false;
+ auto cuts=[&](const TerrainShape& s){std::vector<TerrainCut> out;for(const auto& c:s.cuts)if(c.x2>=ox-3&&c.x1<=ox+27&&c.y2>=oy-3&&c.y1<=oy+27)out.push_back(c);return out;};
+ if(cuts(*a)!=cuts(*b))return false;
  // The underground: the strokes that can reach the map, in order (a stroke changes only its own box).
  auto caves=[&](const TerrainShape& s){std::vector<CaveStroke> out;for(const auto& c:s.caves)if(caveBoundsMeet(caveStrokeBounds(c),ox-4,oy-4,ox+28,oy+28))out.push_back(c);return out;};
  if(caves(*a)!=caves(*b))return false;

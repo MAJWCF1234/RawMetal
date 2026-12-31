@@ -413,7 +413,10 @@ bool Game::auditMapScene(Game& game,int level,std::vector<std::pair<std::string,
   if(reachableIn(standing,c,floor,.15f)&&game.hullFits(c,floor+.02f,Player::StandingHeight,.2f,false))
    fail("GHOST WALL structure["+std::to_string(i)+"] bounds "+at({v.x1,v.y1})+".."+at({v.x2,v.y2})+" bottom/top "+std::to_string(v.bottom)+"/"+std::to_string(v.top)+" does not collide and stands where a player walks");}
  // Water sits in its basin, never as a slab above the floor around it (unless the floor is a room at the bottom of the sea).
- if(w.dryRooms().empty())for(const auto& b:w.waterVolumes())if(b.surface>w.layers().front().elevation-.02f)fail("WATER ABOVE FLOOR basin at "+at({b.x1,b.y1})+" surface "+std::to_string(b.surface));
+ if(w.dryRooms().empty())for(const auto& b:w.waterVolumes())if(!b.tank&&b.surface>w.layers().front().elevation-.02f)fail("WATER ABOVE FLOOR basin at "+at({b.x1,b.y1})+" surface "+std::to_string(b.surface));
+ // And a tank (tank=yes) stands on something, or it is a block of water hanging in a room.
+ for(const auto& b:w.waterVolumes())if(b.tank)for(float u:{.2f,.5f,.8f})for(float v:{.2f,.5f,.8f}){const float x=b.x1+(b.x2-b.x1)*u,y=b.y1+(b.y2-b.y1)*v,s=w.supportBelow(x,y,b.surface);
+  if(s<b.bed-.3f){fail("TANK WITHOUT A FLOOR at "+at({x,y})+" bed "+std::to_string(b.bed)+", what is under it "+std::to_string(s));u=v=9;break;}}
  // Stairs are single flights: two flights that touch read as one broken stair.
  if(auto map=campaignMapResolved(level))for(size_t i=0;i<map->stairs.size();++i)for(size_t j=i+1;j<map->stairs.size();++j){const auto& a=map->stairs[i];const auto& b=map->stairs[j];
   if(a.x1<b.x2+.01f&&a.x2>b.x1-.01f&&a.y1<b.y2+.01f&&a.y2>b.y1-.01f&&std::fabs(a.bottom-b.top)>.01f&&std::fabs(a.top-b.bottom)>.01f)fail("STAIRS TOUCH at "+at({a.x1,a.y1})+" and "+at({b.x1,b.y1}));}

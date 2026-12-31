@@ -503,6 +503,53 @@
     passed.push_back("Water outdoors: a dragged pool sits under its lowest bank (surface " + shortNumber(number(pool[7], 0)) + "), Fill a hollow floods " +
                      std::to_string(filled.size() - waterBefore) + " boxes at one level, a bank click sets the surface, Murk and Wet banks sliders (WATER murk, a WET box) one Undo each, a corner handle resizes; engine-valid");
 
+    // ---- 5b. A square hole, a tank, a block that keeps its height, and the land made fine; each one Undo.
+    {
+      tool = CellarTool;
+      layout();
+      undo = history.size();
+      mouse(WM_LBUTTONDOWN, 17, 17);
+      mouse(WM_MOUSEMOVE, 20, 21);
+      mouse(WM_LBUTTONUP, 20, 21);
+      require(!doc.records("TERRAIN_CUT").empty() && history.size() == undo + 1, "The Square hole tool dug nothing (one Undo)");
+      auto hole = fieldsOf(doc.records("TERRAIN_CUT").back());
+      require(std::abs(groundAt(18.5f, 19) - number(hole[5], 9)) < .02f && groundAt(16.5f, 19) > number(hole[5], 9) + 2.4f,
+              "The plan does not see the hole: " + doc.lines[doc.records("TERRAIN_CUT").back()] + ", ground in it " + shortNumber(groundAt(18.5f, 19)));
+      const auto structs = doc.records("STRUCT", map).size(), waters = doc.records("WATER", map).size();
+      tool = WaterTool;
+      layout();
+      box(waterModeList, WaterModeList, 7);
+      undo = history.size();
+      mouse(WM_LBUTTONDOWN, 4, 4);
+      mouse(WM_MOUSEMOVE, 8, 7);
+      mouse(WM_LBUTTONUP, 8, 7);
+      require(doc.records("STRUCT", map).size() == structs + 5 && doc.records("WATER", map).size() == waters + 1 && history.size() == undo + 1, "A tank is not five blocks and a water in one Undo");
+      require(doc.lines[doc.records("WATER", map).back()].find("|tank=yes") != std::string::npos, "The tank's water is not a tank: " + doc.lines[doc.records("WATER", map).back()]);
+      box(waterModeList, WaterModeList, 0);
+      tool = 20;
+      layout();
+      mouse(WM_LBUTTONDOWN, 12, 4);
+      mouse(WM_MOUSEMOVE, 14, 5);
+      mouse(WM_LBUTTONUP, 14, 5);
+      const size_t block = size_t(record);
+      auto was = worldBox(fieldsOf(block));
+      auto f = fieldsOf(block);
+      const auto before = f;
+      keepPlaceWhenFixed(before, f, false, true);
+      doc.replaceNamed(block, f, {{"fixed", "1"}});
+      auto now = worldBox(fieldsOf(size_t(record)));
+      require(was && now && std::abs(was->bottom - now->bottom) < .01f && std::abs(was->top - now->top) < .01f, "A block told to stay where it is moved: " + doc.lines[size_t(record)]);
+      require(!fineLand(), "The zone is fine land before anybody asked");
+      undo = history.size();
+      SendMessageW(window, WM_COMMAND, FineLandToggle, 0);
+      require(fineLand() && history.size() == undo + 1, "The Fine land switch did not make the land fine");
+      roundTrip(L"outdoor-ashfall-hole.rmc");
+      SendMessageW(window, WM_COMMAND, Undo, 0);
+      require(!fineLand(), "Undo did not bring the steps back");
+      tool = 0;
+      passed.push_back("Square hole digs to " + hole[5] + " m with straight sides; a tank is a floor, four walls and water with its own floor in one Undo; a block told to stay keeps its place on the hill; Fine land switches on, saves, and undoes; engine-valid");
+    }
+
     if (pictures) {
       // Before and after in the engine: the zone as shipped, then the sculpted, planted and flooded map.
       float px = 3.f, py = 21.f;

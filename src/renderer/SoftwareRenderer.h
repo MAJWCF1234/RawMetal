@@ -739,7 +739,8 @@ private:
         Mesh{7308},Mesh{7310},Mesh{7311},Mesh{7312},Mesh{7313},Mesh{7314},Mesh{7315},Mesh{7316},
         Mesh{7317},Mesh{7318},Mesh{7319},
         Mesh{7321},
-        Mesh{7334},Mesh{7336},Mesh{7338},Mesh{7340},Mesh{7342},Mesh{7344}};
+        Mesh{7334},Mesh{7336},Mesh{7338},Mesh{7340},Mesh{7342},Mesh{7344},
+        Mesh{7348},Mesh{7350},Mesh{7352},Mesh{7354},Mesh{7356},Mesh{7358},Mesh{7360},Mesh{7362},Mesh{7364}};
     std::unordered_map<std::string,Texture> m_authoredSigns;
     static std::string signKey(const AuthoredSign& sign);
     std::future<std::vector<std::pair<std::string,Texture>>> m_signJob;
@@ -773,6 +774,7 @@ private:
     static void prepareDecal(Texture& texture,bool clampEdges=true);
     const Texture* mapSky(int resource);
     void drawSky(const Game& game);
+    float m_skyBall=0;   // how far out the picture sky was painted this frame, 0 none
     void drawScene(const Game& game,bool clearDepth=true,int level=-1);
     // Loading ahead: the map next door to a resident one has its static geometry built before play reaches it,
     // a few milliseconds a frame, from a World of the renderer's own (the Game is never touched).

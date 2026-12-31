@@ -35,7 +35,7 @@ enum class Environment { Interior, Outdoor };
 enum class FloorMaterial { Industrial, OfficeCarpet };
 // 24-38: OFFICE pack furniture and computers (assets/office, OFFICE-SOURCE.md).
 // 39-46: Mega Pack industrial set pieces (assets/facility/industrial).
-inline constexpr int FacilityModelCount=668;
+inline constexpr int FacilityModelCount=677;
 enum class CreatureKind { Huntsman, Wasp, Brute, Warden, Mutant, Snatcher, Chimera, Transformed, Machine, Miner, Pointer };
 inline constexpr int CreatureKindCount=int(CreatureKind::Pointer)+1;
 // One record per creature kind: what it is called, how much it takes, the
@@ -167,6 +167,7 @@ struct ChunkDefinition {
     // wildlife= music=); below zero, or a turn past -900, leaves it to the sky's row in SkyboxCatalog.h.
     float sunTurn=-999,sunHeight=-1,sunStrength=-1;std::array<float,3> sunColour{-1,-1,-1};
     int clouds=-1,wildlife=-1;
+    bool edgeFade=true;   // MAP edgefade=0: no haze closing in where the map stops (Game::viewFade)
     float musicLevel=-1;
     // How much of the board's display grade (composite.frag displayGrade: teal shadows, more colour) lies over
     // this map, 0 none to 1 full (MAP grade=). Below zero: full indoors, none outdoors (World::displayGrade).

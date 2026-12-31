@@ -8,7 +8,7 @@ aliases: [Water]
 Standing water is the `WATER` record: a box with a bed and a surface. The same box floats the props (`Buoyancy.cpp`), slows the player and is drawn. Water 5 cm deep or less is a film and belongs to the floor's wetness (`Wetness.cpp`), not to any of this.
 
 ## What an artist sets
-`WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=][|colour=][|waves=][|foam=]`
+`WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=][|colour=][|waves=][|foam=][|tank=]`
 
 | Field | Default | What it does |
 |---|---|---|
@@ -16,6 +16,7 @@ Standing water is the `WATER` record: a box with a bed and a surface. The same b
 | `clarity=` | from murk | Metres you can see through it (.1 to 60). 0 murk is 9 m, 1 murk is 35 cm. |
 | `colour=#RRGGBB` | teal, brown when murky | The colour that is left when the depth has taken the rest. |
 | `waves=` | 1 | How much it moves by itself, and how strong the light on the bed is. 0 to 3. |
+| `tank=` | no | `yes`: it stops at its bed. Under it is air, a room, or nothing at all, and it shows its underside through a glass floor. |
 | `foam=` | 1 | Scum where it stands against something, froth where it is hit. 0 to 2. |
 
 Old maps have none of the named ones and get the defaults.

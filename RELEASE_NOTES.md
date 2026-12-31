@@ -4,6 +4,20 @@ Changelog of shipped updates. Newest first. Each section is one release.
 
 ---
 
+## v1.10.14 - We have moved some earth (2026-12-30)
+
+The ground used to come in steps of one metre. Nobody asked the ground. It has been smoothed over.
+
+- There is a garden behind the hills in the Starter Map. It has a pool with a room under it, blossom, somewhere to sit, and a cooling tower that is not cooling anything. The pool has a glass floor. Look up from the room, or down from the water.
+- For map makers: land in fine steps instead of whole metres, and square holes cut straight down into it for cellars and shafts. New land is fine land. The land you already have stays exactly as you left it until you say otherwise.
+- Water in a tank, with walls and a floor of its own, so you can put it over somebody's head.
+- Slabs that lean any way you like, ramps the other way up, upright corner pieces, and round walls that taper, for silos and cooling towers.
+- A switch that keeps a shape at its height when the land under it moves.
+- Skies made from a picture no longer hide everything past eighty metres. You can see to the edge of the map, and choose whether the edge has fog on it.
+- Blossom trees and flowering bushes, in the Nature brush.
+- Moss is the colour of moss. Crystal, the red growth and the old stone floor have new pictures as well, and they look rougher than they did.
+- Everyone in the crew needs v1.10.14 to play together.
+
 ## v1.10.13 - Mind where your shadow goes (2026-12-30)
 
 You have had a shadow all along. We would like to apologise for some of them.

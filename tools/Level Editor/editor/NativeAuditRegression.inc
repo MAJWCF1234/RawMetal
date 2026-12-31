@@ -134,7 +134,7 @@
     };
     for (int t = 0; t < ToolCount; ++t)
       require(knownShape(t), std::string("the tool ") + utf8(toolInfo[t].name) + " has a shape the audit does not know ('" + toolInfo[t].shape + "'): teach verifyAudit what it makes");
-    static const std::set<std::string> beyondFloors = {"MAP", "ROW", "LAYER", "TIMED_SEQUENCE", "SURFACE", "CAMPAIGN", "SPAWN", "TERRAIN", "HORIZON", "GROUND", "TERRAIN_FLAT", "CAVE"};
+    static const std::set<std::string> beyondFloors = {"MAP", "ROW", "LAYER", "TIMED_SEQUENCE", "SURFACE", "CAMPAIGN", "SPAWN", "TERRAIN", "HORIZON", "GROUND", "TERRAIN_FLAT", "TERRAIN_CUT", "CAVE"};
     const std::vector<std::string> heightNames = {"z", "base", "bottom", "bed", "az", "z1"};
     std::map<int, size_t> baseline; // records each tool makes in the first context
     std::set<std::string> cannotRaise, cannotTurn, noHeight;
@@ -144,7 +144,7 @@
       changeMap(c.map);
       layer = c.floor;
       for (int t = 0; t < ToolCount; ++t) {
-        if (!placing(t) || t == 23 || t == 24) // (the two ground tools turn the map outdoors: the Outdoors checks drive them)
+        if (!placing(t) || t == 23 || t == 24 || t == CellarTool) // (the ground tools turn the map outdoors: the Outdoors checks drive them)
           continue;
         const auto cleanLines = doc.lines;
         try {

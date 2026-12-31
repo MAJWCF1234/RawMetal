@@ -262,7 +262,15 @@ void World::settleExclusionFacilityOnTerrain(){
  // their local floor in rendering AND collision. Lifting those offsets again
  // placed the controls in mid-air. Ground screens on their own footprint;
  // a sloping approach must not bury most of its intended concealment height.
- for(auto&s:m_structures){if(s.fixedHeight)continue;
+ // The newest shapes go up as one thing, by the lowest ground under the lot of them. (The old ones let every box find its own
+ // feet, which is why a ramp up a hillside collides like a dropped pack of cards. There are maps built round that.)
+ std::vector<char> lifted(m_structures.size(),0);
+ for(const auto& p:m_mapData->primitives){if(!p.count||p.first+p.count>m_structures.size()||m_structures[p.first].shape<ShapeOverhang)continue;
+  float x1=1e9f,y1=1e9f,x2=-1e9f,y2=-1e9f;for(size_t i=p.first;i<p.first+p.count;++i){const auto& s=m_structures[i];x1=std::min(x1,s.x1);y1=std::min(y1,s.y1);x2=std::max(x2,s.x2);y2=std::max(y2,s.y2);lifted[i]=1;}
+  if(m_structures[p.first].fixedHeight)continue;
+  float low=1000;const int nx=std::max(1,int(std::ceil((x2-x1)*2))),ny=std::max(1,int(std::ceil((y2-y1)*2)));for(int y=0;y<=ny;++y)for(int x=0;x<=nx;++x)low=std::min(low,ground(x1+(x2-x1)*float(x)/nx,y1+(y2-y1)*float(y)/ny));
+  for(size_t i=p.first;i<p.first+p.count;++i){m_structures[i].bottom+=low;m_structures[i].top+=low;}}
+ for(auto&s:m_structures){if(s.fixedHeight||lifted[size_t(&s-m_structures.data())])continue;
   // A draped flooring lies on the ground itself: nothing to collide with, drawn over the land.
   if(s.drape){s.solid=false;continue;}
   float low=1000,high=-1000;
@@ -823,6 +831,11 @@ void World::buildTerrain(){
  const auto origin=definition().origin;
  // The land's top is the same all the way down a column. This used to ask again for every metre of depth, three times:
  // forty seconds of noise to load the biggest map.
+ const TerrainShape* authored=m_exclusionTerrain&&m_mapData?m_mapData->terrain.get():nullptr;
+ m_terrainCuts.clear();
+ if(authored)for(TerrainCut k:authored->cuts){k.x1-=origin.x;k.x2-=origin.x;k.y1-=origin.y;k.y2-=origin.y;if(k.x2>-3&&k.x1<Width+3&&k.y2>-3&&k.y1<Height+3)m_terrainCuts.push_back(k);}
+ std::vector<float> walked;   // fine land: where each column is walked
+ if(authored&&authored->fine)for(int sy=0;sy<TerrainSamplesY;++sy)for(int sx=0;sx<TerrainSamplesX;++sx)walked.push_back(terrainFineWalked(*authored,int(origin.x)+sx-TerrainBorder,int(origin.y)+sy-TerrainBorder));
  std::vector<int> tops;constexpr int topsX=TerrainSamplesX+1;auto topAt=[&](int sx,int sy){return tops[size_t(sy)*topsX+size_t(sx)];};
  if(m_exclusionTerrain&&m_mapData&&m_mapData->terrain){tops.reserve(size_t(topsX)*(TerrainSamplesY+1));
   for(int sy=0;sy<=TerrainSamplesY;++sy)for(int sx=0;sx<topsX;++sx)
@@ -847,6 +860,7 @@ void World::buildTerrain(){
    if(!shape.flats.empty()&&terrainPadAt(shape,wx,wy)){
     const int density=terrainColumnDensity(shape,wx,wy,z);
     m_terrainDensity[terrainSampleIndex(sx,sy,sz)]=std::int8_t(density);m_terrainMaterial[terrainSampleIndex(sx,sy,sz)]=TerrainSoil;continue;}
+   if(!walked.empty()){m_terrainDensity[terrainSampleIndex(sx,sy,sz)]=std::int8_t(terrainFineDensity(walked[size_t(sy)*TerrainSamplesX+size_t(sx)],z));m_terrainMaterial[terrainSampleIndex(sx,sy,sz)]=material;continue;}
    solid=z<=top;
   }else{
    solid=m_exclusionTerrain?authoredExclusionVoxel(wx,wy,z):authoredAshfallVoxel(wx,wy,z);
@@ -865,7 +879,14 @@ void World::buildTerrain(){
  std::vector<TerrainVertex> vertices;
  std::vector<std::uint8_t> materials;
  vertices.reserve(Width*Height*10);materials.reserve(Width*Height*10);
+ // What is drawn is the land with the cuts out of it. The samples themselves keep the land: queries take the cuts off them
+ // exactly (terrainDensity), and a sample a metre away is no way to remember where a wall was.
+ std::vector<char> missing;if(!m_terrainCuts.empty()){missing.assign(samples,0);
+  for(const auto& k:m_terrainCuts)for(int sz=0;sz<TerrainSamplesZ;++sz)for(int sy=0;sy<TerrainSamplesY;++sy)for(int sx=0;sx<TerrainSamplesX;++sx)
+   if(k.holds(float(sx-TerrainBorder),float(sy-TerrainBorder),float(TerrainMinZ-1+sz)))missing[terrainSampleIndex(sx,sy,sz)]=1;}
+ auto cutAt=[&](int x,int y,int z){return !missing.empty()&&missing[terrainSampleIndex(x+TerrainBorder,y+TerrainBorder,z-(TerrainMinZ-1))]!=0;};
  auto sample=[&](int x,int y,int z){
+  if(cutAt(x,y,z))return -1.f;
   int sx=x+TerrainBorder,sy=y+TerrainBorder,sz=z-(TerrainMinZ-1);
   return float(m_terrainDensity[terrainSampleIndex(sx,sy,sz)])/32.f;
  };
@@ -893,7 +914,18 @@ void World::buildTerrain(){
    ++crossings;
   }
   if(!crossings)continue;
-  float inv=1.f/crossings;TerrainVertex v{px*inv,py*inv,pz*inv,(origin.x+px*inv)*.18f,(origin.y+py*inv)*.18f};
+  float inv=1.f/crossings;px*=inv;py*=inv;pz*=inv;
+  // On the edge of a cut the corner goes where the wall is, not somewhere in the middle of the metre it is in.
+  if(!missing.empty()){int gone=0;for(int i=0;i<8;++i)if(cutAt(x+corner[i][0],y+corner[i][1],z+corner[i][2]))gone|=1<<i;
+   if(gone){float at[3]={px,py,pz},sum[3]={};int count[3]={};bool held[3]={};const int base[3]={x,y,z};
+    for(const auto&e:edges){const int a=e[0],b=e[1];if((d[a]>0)==(d[b]>0))continue;const int axis=corner[a][0]!=corner[b][0]?0:corner[a][1]!=corner[b][1]?1:2;
+     const bool cutA=gone>>a&1,cutB=gone>>b&1;
+     if(cutA==cutB){const float t=d[a]/(d[a]-d[b]);sum[axis]+=base[axis]+corner[a][axis]+(corner[b][axis]-corner[a][axis])*t;++count[axis];continue;}
+     for(const auto& k:m_terrainCuts){const int in=cutA?a:b,out=cutA?b:a;if(!k.holds(float(x+corner[in][0]),float(y+corner[in][1]),float(z+corner[in][2])))continue;
+      const float lo=axis==0?k.x1:axis==1?k.y1:k.bottom,hi=axis==0?k.x2:axis==1?k.y2:k.top;at[axis]=corner[out][axis]<corner[in][axis]?lo:hi;held[axis]=true;}}
+    for(int axis=0;axis<3;++axis)if(!held[axis]&&count[axis])at[axis]=sum[axis]/float(count[axis]);
+    px=at[0];py=at[1];pz=at[2];}}
+  TerrainVertex v{px,py,pz,(origin.x+px)*.18f,(origin.y+py)*.18f};
   int index=int(vertices.size());vertices.push_back(v);materials.push_back(material);cellVertex[cellSlot(cx,cy,cz)]=index;
  }
  auto emit=[&](int ia,int ib,int ic,int id,float nx,float ny,float nz,std::uint8_t material){
@@ -906,21 +938,22 @@ void World::buildTerrain(){
  };
  for(int z=TerrainMinZ;z<=TerrainMaxZ;++z)for(int y=0;y<Height;++y)for(int x=0;x<Width;++x){
   float a=sample(x,y,z),b=sample(x+1,y,z);if((a>0)!=(b>0)){
-   auto mat=a>0?sampleMaterial(x,y,z):sampleMaterial(x+1,y,z);float n=a>0?1.f:-1.f;
+   std::uint8_t mat=a>0?sampleMaterial(x,y,z):sampleMaterial(x+1,y,z);if(cutAt(x,y,z)||cutAt(x+1,y,z))mat=TerrainRock;float n=a>0?1.f:-1.f;
    emit(cellIndex(x,y-1,z-1),cellIndex(x,y,z-1),cellIndex(x,y,z),cellIndex(x,y-1,z),n,0,0,mat);
   }
   a=sample(x,y,z);b=sample(x,y+1,z);if((a>0)!=(b>0)){
-   auto mat=a>0?sampleMaterial(x,y,z):sampleMaterial(x,y+1,z);float n=a>0?1.f:-1.f;
+   std::uint8_t mat=a>0?sampleMaterial(x,y,z):sampleMaterial(x,y+1,z);if(cutAt(x,y,z)||cutAt(x,y+1,z))mat=TerrainRock;float n=a>0?1.f:-1.f;
    emit(cellIndex(x-1,y,z-1),cellIndex(x-1,y,z),cellIndex(x,y,z),cellIndex(x,y,z-1),0,n,0,mat);
   }
   if(z<TerrainMaxZ){a=sample(x,y,z);b=sample(x,y,z+1);if((a>0)!=(b>0)){
-   auto mat=a>0?sampleMaterial(x,y,z):sampleMaterial(x,y,z+1);float n=a>0?1.f:-1.f;
+   std::uint8_t mat=a>0?sampleMaterial(x,y,z):sampleMaterial(x,y,z+1);if(cutAt(x,y,z)||cutAt(x,y,z+1))mat=TerrainRock;float n=a>0?1.f:-1.f;
    emit(cellIndex(x-1,y-1,z),cellIndex(x,y-1,z),cellIndex(x,y,z),cellIndex(x-1,y,z),0,0,n,mat);
   }}
  }
 }
 float World::terrainDensity(float x,float y,float z)const{
  if(m_terrainDensity.empty())return -1;
+ for(const auto& k:m_terrainCuts)if(k.holds(x,y,z))return -1;
  float sx=std::clamp(x+TerrainBorder,0.f,float(TerrainSamplesX-1));
  float sy=std::clamp(y+TerrainBorder,0.f,float(TerrainSamplesY-1));
  float sz=std::clamp(z-float(TerrainMinZ-1),0.f,float(TerrainSamplesZ-1));
@@ -938,7 +971,7 @@ namespace {
 // observe stale terrain, and concurrent read-only queries never share state.
 class TerrainColumn {
  static constexpr int X=World::Width+3,Y=World::Height+3,Z=World::TerrainMaxZ-World::TerrainMinZ+3;static_assert(Z<=64,"ready is one bit a layer");
- const std::vector<std::int8_t>& samples;
+ const std::vector<std::int8_t>& samples;const std::vector<TerrainCut>* cuts=nullptr;float px=0,py=0;
  int base;float tx,ty;
  float upperAir=std::numeric_limits<float>::infinity();
  mutable std::array<float,Z> layers;
@@ -952,7 +985,8 @@ class TerrainColumn {
   float value=mix(a,b,ty);layers[size_t(z)]=value;ready|=bit;return value;
  }
 public:
- TerrainColumn(const std::vector<std::int8_t>& data,const std::vector<std::uint8_t>& tops,float x,float y):samples(data){
+ TerrainColumn(const std::vector<std::int8_t>& data,const std::vector<std::uint8_t>& tops,float x,float y,const std::vector<TerrainCut>& missing):samples(data),px(x),py(y){
+  for(const auto& k:missing)if(k.over(x,y)){cuts=&missing;break;}
   float sx=std::clamp(x+1,0.f,float(X-1)),sy=std::clamp(y+1,0.f,float(Y-1));
   int ix=std::min(X-2,int(std::floor(sx))),iy=std::min(Y-2,int(std::floor(sy)));
   base=iy*X+ix;tx=sx-ix;ty=sy-iy;
@@ -971,12 +1005,15 @@ public:
   }
  }
  float airTop()const{return upperAir;}
+ bool cut()const{return cuts!=nullptr;}   // the ends of a cut fall where they like, so nobody may skip along a metre of it
  float operator()(float z)const{
+  if(cuts)for(const auto& k:*cuts)if(k.holds(px,py,z))return -1;
   float sz=std::clamp(z-float(World::TerrainMinZ-1),0.f,float(Z-1));
   int iz=std::min(Z-2,int(std::floor(sz)));float tz=sz-iz;
   float a=layer(iz),b=layer(iz+1);return a+(b-a)*tz;
  }
 };
+template<class Density> int slabSteps(const Density& density,int steps){if constexpr(requires{density.cut();})if(density.cut())return 1;return steps;}
 template<class Density> float terrainFloor(float feet,const Density& density,float airTop=std::numeric_limits<float>::infinity()){
  float high=std::min(feet+.04f,float(World::TerrainMaxZ+1));
  if(high>airTop)high-=std::floor((high-airTop)*8)*.125f;
@@ -984,7 +1021,7 @@ template<class Density> float terrainFloor(float feet,const Density& density,flo
  while(high-.125f>=World::TerrainMinZ-1){
   // Density is linear between integer Z samples. Skip only samples in
   // that same slab, retaining the original eighth-metre query lattice.
-  int steps=std::max(1,int((high-std::floor(high))*8));
+  int steps=slabSteps(density,std::max(1,int((high-std::floor(high))*8)));
   float low=high-steps*.125f,lowD=density(low);
   if(highD<=0&&lowD>0){
    for(float probe=high-.125f;probe>low;probe-=.125f){if(density(probe)>0){low=probe;break;}high=probe;}
@@ -1000,7 +1037,7 @@ template<class Density> float terrainCeiling(float feet,float limit,const Densit
  // full original sample beyond the limit to retain crossing/refinement ties.
  float end=std::min(float(World::TerrainMaxZ+1),limit+.125f);
  while(low+.125f<=end){
-  int steps=std::max(1,int((std::floor(low)+1-low)*8));
+  int steps=slabSteps(density,std::max(1,int((std::floor(low)+1-low)*8)));
   steps=std::min(steps,int((end-low)*8));
   // Rounding can pass the loop test with under one sample left to `end`
   // (a 1.78 m hull from some feet): that is the end, not a step of zero.
@@ -1017,9 +1054,9 @@ template<class Density> float terrainCeiling(float feet,float limit,const Densit
 }
 float World::terrainSurfaceBelow(float x,float y,float feet)const{
  if(m_terrainDensity.empty())return 0;
- return TerrainSurfaceCache::below(m_terrainRevision,x,y,feet,[&]{TerrainColumn density(m_terrainDensity,m_terrainTops,x,y);return terrainFloor(feet,density,density.airTop());});
+ return TerrainSurfaceCache::below(m_terrainRevision,x,y,feet,[&]{TerrainColumn density(m_terrainDensity,m_terrainTops,x,y,m_terrainCuts);return terrainFloor(feet,density,density.airTop());});
 }
-bool World::hasCaves()const{return m_exclusionTerrain&&m_mapData&&m_mapData->terrain&&m_mapData->terrain->caveVolume;}
+bool World::hasCaves()const{return !m_terrainCuts.empty()||(m_exclusionTerrain&&m_mapData&&m_mapData->terrain&&m_mapData->terrain->caveVolume);}
 float World::caveFloor(float x,float y)const{
  const float top=terrainSurfaceBelow(x,y,float(TerrainMaxZ+1));
  if(!hasCaves())return top;
@@ -1033,7 +1070,7 @@ bool World::underRock(float x,float y,float z)const{
 }
 float World::terrainSurfaceAbove(float x,float y,float feet)const{
  if(m_terrainDensity.empty())return 128.f;
- TerrainColumn density(m_terrainDensity,m_terrainTops,x,y);
+ TerrainColumn density(m_terrainDensity,m_terrainTops,x,y,m_terrainCuts);
  if(feet+.03f>=density.airTop())return 128.f;
  return terrainCeiling(feet,128.f,density);
 }
@@ -1077,7 +1114,7 @@ float World::shoreOf(const WaterVolume& w,float x,float y)const{
  float nearest=1e9f;
  for(int side=0;side<4;++side){const bool across=side<2;const float edge=side==0?w.x1:side==1?w.x2:side==2?w.y1:w.y2,off=std::fabs((across?x:y)-edge);if(off>=.85f)continue;
   std::vector<std::pair<float,float>> open;
-  for(const auto& o:m_waterVolumes){if(&o==&w||std::fabs(o.surface-w.surface)>.05f)continue;const float a=across?o.x1:o.y1,b=across?o.x2:o.y2;
+  for(const auto& o:m_waterVolumes){if(&o==&w||o.tank||std::fabs(o.surface-w.surface)>.05f)continue;const float a=across?o.x1:o.y1,b=across?o.x2:o.y2;
    if(edge<a-.02f||edge>b+.02f||(side%2?b<edge+.05f:a>edge-.05f))continue;   // it has to carry on past the edge
    open.push_back({across?o.y1:o.x1,across?o.y2:o.x2});}
   nearest=std::min(nearest,openEdge(off,across?y:x,across?w.y1:w.x1,across?w.y2:w.x2,open));}
@@ -1086,7 +1123,7 @@ float World::shoreOf(const WaterVolume& w,float x,float y)const{
 float World::floorHeight(float x,float y)const{
  if(!m_footingAreas.empty())if(const auto* a=footingAreaAt(x,y))return a->surface; // a footing's floor (Footing.h)
  if(outdoors())return hasTerrain()?terrainSurfaceBelow(x,y,float(TerrainMaxZ+1)):(m_layers.empty()?0.f:m_layers.front().elevation);
- for(const auto& water:m_waterVolumes)if(x>=water.x1&&x<water.x2&&y>=water.y1&&y<water.y2){
+ for(const auto& water:m_waterVolumes)if(!water.tank&&x>=water.x1&&x<water.x2&&y>=water.y1&&y<water.y2){
   float shore=std::min({x-water.x1,water.x2-x,y-water.y1,water.y2-y});
   // Where the water goes on into the next box of it there is no shore, only the box's edge. Without this a river has
   // a weir up to the bank at every bend, and everything that floats down it stops there for good.
@@ -1102,7 +1139,7 @@ float World::waterSurface(float x,float y)const{
  return -1000.f;
 }
 float World::waterSurface(float x,float y,float z)const{
- float surface=waterSurface(x,y);if(m_dryRooms.empty()||surface<-999.f)return surface;
+ const auto* water=waterAt(x,y,z);float surface=water?water->surface:-1000.f;if(m_dryRooms.empty()||surface<-999.f)return surface;
  for(const auto& r:m_dryRooms)if(!r.gone()&&r.holds(x,y,z))return r.fill>0?std::min(surface,r.level()):-1000.f;
  for(const auto& r:m_dryRooms)if(!r.gone()&&z<r.bottom&&r.over(x,y))surface=std::min(surface,r.level());
  return surface;
@@ -1270,7 +1307,7 @@ __declspec(noinline) bool World::testCollisionCandidates(){
   }
   terrain.buildTerrainBounds();
   for(float x:{-100.f,-.1f,.001f,1.137f,7.51f,12.f,23.999f,24.1f,100.f})for(float y:{.013f,3.71f,12.5f,23.99f}){
-   TerrainColumn column(terrain.m_terrainDensity,terrain.m_terrainTops,x,y);
+   TerrainColumn column(terrain.m_terrainDensity,terrain.m_terrainTops,x,y,terrain.m_terrainCuts);
    float surface=reference(x,y,float(TerrainMaxZ+1),false);
    for(float offset:{-.030f,-.02501f,-.025f,-.02499f,0.f,.030f}){float feet=surface+offset;
     if(terrain.terrainSurfaceBelow(x,y,feet+.03f)!=reference(x,y,feet+.03f,false))return false;
@@ -2033,7 +2070,7 @@ bool World::fitsUncached(float x,float y,float feet,float height,bool dynamic,bo
   if((y<10.12f&&!northOpen)||(y>13.88f&&!southOpen))return false;
  }
  if(hasTerrain()){
-  TerrainColumn density(m_terrainDensity,m_terrainTops,x,y);
+  TerrainColumn density(m_terrainDensity,m_terrainTops,x,y,m_terrainCuts);
   if(feet-.125f<density.airTop()||feet+height>128.f+.005f){
    float support=terrainFloor(feet+.03f,density),ceiling=terrainCeiling(feet,feet+height,density);
    if(feet<support-.025f||feet+height>ceiling+.005f)return false;

@@ -211,7 +211,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
  struct PrefabLine {int line;std::string text;};std::map<std::string,std::vector<PrefabLine>> prefabs;std::string openPrefab;
  // After a record is read: its named fields kept by key, its name filed, its overrides attached.
  auto noteRecord=[&](const std::string& tag,const std::vector<std::string>& f,const NamedFields& namedFields){
-  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN"||tag=="SHIFT"||tag=="SHIFT_SAY"||tag=="TASK";
+  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="TERRAIN_CUT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN"||tag=="SHIFT"||tag=="SHIFT_SAY"||tag=="TASK";
   if(global){if(namedFields.empty())++campaignOrdinals[tag];else{const int ordinal=campaignOrdinals[tag]++;
     campaignFields.emplace_back(tag=="SIGN_ART"?recordFieldKey(tag,"*",0)+"/"+decode(f[1]):recordFieldKey(tag,"*",ordinal),namedFields);
     if(findNamedField(namedFields,"name"))throw std::runtime_error("a campaign-wide record takes no name");parseEntityTraits(tag,namedFields);}
@@ -256,6 +256,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
   return value;};
  // A material turn (turn=, treadturn=, deckturn=, wallturn=...): degrees the texture is turned on
  // its faces, kept in [0, 360); absent, 0 (the texture runs as it always has).
+ const auto fixedField=[](const NamedFields& fields){const auto* field=findNamedField(fields,"fixed");if(!field)return false;
+  const auto& v=field->value;if(v=="1"||v=="yes")return true;if(v=="0"||v=="no")return false;throw std::runtime_error("fixed="+v+" is 1 or 0");};
  auto turnField=[](const NamedFields& fields,const char* key){
   const auto* field=findNamedField(fields,key);if(!field)return 0.f;
   float value=0;const auto& v=field->value;const auto end=v.data()+v.size();const auto r=std::from_chars(v.data(),end,value);
@@ -296,7 +298,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    auto skySwitch=[&](const char* key,int& value){const auto* field=findNamedField(namedFields,key);if(!field)return;
     if(field->value!="0"&&field->value!="1")throw std::runtime_error(std::string(key)+"="+field->value+" is not 1 or 0");value=field->value=="1";};
    skyNumber("sun_turn",map->definition.sunTurn,-360,360);skyNumber("sun_height",map->definition.sunHeight,1,90);skyNumber("sun_strength",map->definition.sunStrength,0,6);
-   skySwitch("clouds",map->definition.clouds);{int land=1;skySwitch("land",land);map->definition.land=land!=0;}skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);skyNumber("grade",map->definition.grade,0,1);skyNumber("dark_vision",map->definition.darkVision,0,1);skyNumber("stamina",map->definition.stamina,0,600);skyNumber("climb",map->definition.climb,0,2.5f);
+   skySwitch("clouds",map->definition.clouds);{int fade=1;skySwitch("edgefade",fade);map->definition.edgeFade=fade!=0;}{int land=1;skySwitch("land",land);map->definition.land=land!=0;}skySwitch("wildlife",map->definition.wildlife);skyNumber("music",map->definition.musicLevel,0,1);skyNumber("grade",map->definition.grade,0,1);skyNumber("dark_vision",map->definition.darkVision,0,1);skyNumber("stamina",map->definition.stamina,0,600);skyNumber("climb",map->definition.climb,0,2.5f);
    if(const auto* field=findNamedField(namedFields,"sun_colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
     unsigned value=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),value,16);
     if(hex.size()!=6||r.ec!=std::errc{}||r.ptr!=hex.data()+hex.size())throw std::runtime_error("sun_colour="+field->value+" is not a colour; use RRGGBB, like FFD9A0");
@@ -309,6 +311,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(f.size()!=6)throw std::runtime_error("malformed TERRAIN record");if(!terrain)terrain=std::make_shared<TerrainShape>();
    terrain->seed=std::uint32_t(integer(f,1,"terrain seed"));terrain->base=number(f,2,"terrain base");terrain->amplitude=number(f,3,"terrain amplitude");
    terrain->scale=number(f,4,"terrain scale");terrain->roughness=number(f,5,"terrain roughness");
+   // fine=1: heights to the centimetre instead of the metre (TerrainField.h).
+   if(const auto* fine=findNamedField(namedFields,"fine")){if(fine->value!="0"&&fine->value!="1")throw std::runtime_error("fine="+fine->value+" is not 1 or 0");terrain->fine=fine->value=="1";}
    if(terrain->base<World::TerrainMinZ+2||terrain->base>World::TerrainMaxZ-4||terrain->amplitude<0||terrain->amplitude>28||terrain->scale<6||terrain->scale>400||terrain->roughness<0||terrain->roughness>.9f)throw std::runtime_error("terrain parameters out of range");
    if(terrain->base-terrain->amplitude<World::TerrainMinZ+1||terrain->base+terrain->amplitude>World::TerrainMaxZ-2)throw std::runtime_error("TERRAIN[0] base="+std::to_string(terrain->base)+" amplitude="+std::to_string(terrain->amplitude)+" height range leaves [-29,28] (campaign-wide, all maps)");
   }else if(tag=="TERRAIN_FLAT"){
@@ -325,6 +329,16 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
    if(sculpt.cols<1||sculpt.rows<1||sculpt.cols*sculpt.rows>TerrainSculptMaxCells||std::abs(sculpt.x)>100000||std::abs(sculpt.y)>100000)throw std::runtime_error("invalid TERRAIN_SCULPT grid");
    std::string why;if(!parseTerrainSculptValues(f[5],size_t(sculpt.cols*sculpt.rows),sculpt.offsets,why))throw std::runtime_error("invalid TERRAIN_SCULPT: "+why);
    if(terrain->sculpts.size()>=512)throw std::runtime_error("too many TERRAIN_SCULPT records");terrain->sculpts.push_back(std::move(sculpt));
+  }else if(tag=="TERRAIN_CUT"){
+   // TERRAIN_CUT|x1|y1|x2|y2|bottom[|top] in world metres: a square hole in the land (TerrainField.h).
+   if(f.size()!=6&&f.size()!=7)throw std::runtime_error("malformed TERRAIN_CUT record");if(!terrain)terrain=std::make_shared<TerrainShape>();
+   TerrainCut cut{number(f,1,"cut x1"),number(f,2,"cut y1"),number(f,3,"cut x2"),number(f,4,"cut y2"),number(f,5,"cut bottom")};
+   if(f.size()==7&&!f[6].empty()){cut.top=number(f,6,"cut top");if(!(cut.top<=World::TerrainMaxZ+1))throw std::runtime_error("TERRAIN_CUT top is over the highest land there is ("+std::to_string(World::TerrainMaxZ+1)+"); leave it out for a hole open to the sky");}
+   for(float v:{cut.x1,cut.y1,cut.x2,cut.y2})if(!std::isfinite(v)||std::abs(v)>100000)throw std::runtime_error("TERRAIN_CUT point out of range");
+   for(float side:{cut.x2-cut.x1,cut.y2-cut.y1})if(!(side>=TerrainCutLeast-.001f&&side<=TerrainCutMost+.001f))throw std::runtime_error("a TERRAIN_CUT is 1 to 96 metres a side");
+   if(!(cut.bottom>=World::TerrainMinZ+1&&cut.bottom<=World::TerrainMaxZ))throw std::runtime_error("TERRAIN_CUT bottom is "+std::to_string(World::TerrainMinZ+1)+" to "+std::to_string(World::TerrainMaxZ));
+   if(!(cut.top-cut.bottom>=1-.001f))throw std::runtime_error("a TERRAIN_CUT is at least a metre from bottom to top");
+   if(terrain->cuts.size()>=256)throw std::runtime_error("too many TERRAIN_CUT records");terrain->cuts.push_back(cut);
   }else if(tag=="CAVE"){
    // CAVE|op|x1|y1|z1|x2|y2|z2|radius[|rough[|strength]] in world metres: a tunnel carved into the land (carve),
    // filled back (fill), its wall pulled (move), evened (smooth) or floored (flatten); CaveField.h.
@@ -750,6 +764,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
      if(s.trim<0)throw std::runtime_error("trimwidth= needs trim= (the band's material)");s.trimWidth=w;}
     else if(s.trim>=0)s.trimWidth=.1f;
     if(s.trim>=0&&(s.shape!=ShapeBox||s.rail))throw std::runtime_error("trim= is for a plain box (a flooring), not a shape or a rail");}
+   // fixed=1: at the height it says. Out on the land everything else is measured from the ground under it.
+   map->structures.back().fixedHeight=fixedField(namedFields);
    // drape=1: a flooring that follows the land (a path, a patio on a slope), drawn over the ground.
    if(const auto* drape=findNamedField(namedFields,"drape")){auto& s=map->structures.back();
     if(drape->value!="0"&&drape->value!="1")throw std::runtime_error("drape="+drape->value+" is not 1 or 0");
@@ -780,6 +796,13 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
      if(v.empty()||r.ec!=std::errc{}||r.ptr!=v.data()+v.size()||!(t>=.05f&&t<=1.5f))throw std::runtime_error("thick="+v+" is out of range (0.05 to 1.5)");primitive.thick=t;}
     primitive.turn=turnField(namedFields,"turn");
     if(const auto* gap=findNamedField(namedFields,"gap")){float v=0;try{v=std::stof(gap->value);}catch(...){}if(!(v>=.04f&&v<=1.f))throw std::runtime_error("gap="+gap->value+" is out of range (0.04 to 1)");primitive.gap=v;}
+    // The newest shapes' own (World.h PrimMore), and fixed= for anything.
+    auto real=[&](const char* key,float& value,float low,float high){const auto* field=findNamedField(namedFields,key);if(!field)return;float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
+     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=low&&v<=high)){std::ostringstream why;why<<key<<"="<<t<<" is out of range ("<<low<<" to "<<high<<")";throw std::runtime_error(why.str());}value=v;};
+    {auto& more=primitive.more;more.fixed=fixedField(namedFields);const bool tilt=primitive.kind=="tilt",tower=primitive.kind=="tower";
+     for(const char* key:{"tilt","lean"})if(!tilt&&findNamedField(namedFields,key))throw std::runtime_error(std::string(key)+"= is for a tilted slab (tilt)");
+     for(const char* key:{"top","waist","foot","arc"})if(!tower&&findNamedField(namedFields,key))throw std::runtime_error(std::string(key)+"= is for a tapered round wall (tower)");
+     real("tilt",more.tilt,-75,75);real("lean",more.lean,-75,75);real("top",more.top,.1f,1);real("waist",more.waist,.1f,1);real("foot",more.foot,.1f,1);real("arc",more.arc,45,360);}
     const size_t first=map->structures.size();addPrimitive(*map,primitive,f.size()>11&&!f[11].empty());
     if(primitive.kind=="ladder"&&(findNamedField(namedFields,"angle")||findNamedField(namedFields,"mover")))throw std::runtime_error("a ladder stands square and stays put");
     placedParts(*map,first,namedFields);}
@@ -1300,7 +1323,7 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||c<0||c>20)throw std::runtime_error("cable="+t+" is not a cable material 0 to 20");v.material=c;}
    v.end={v.anchor.x,v.anchor.y+.05f,v.anchor.z-v.length};map->leads.push_back(v);
   }else if(tag=="WATER"){
-   // WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=|colour=|waves=|foam=|current=|heading=]: murk 0 clear to 1 black, standing water.
+   // WATER|map|x1|y1|x2|y2|bed|surface[|murk][|clarity=|colour=|waves=|foam=|current=|heading=|tank=]: murk 0 clear to 1 black, standing water.
    if(f.size()<8||f.size()>9)throw std::runtime_error("malformed WATER record");auto map=mapAt(maps,f);map->waterVolumes.push_back({
     number(f,2,"water x1"),number(f,3,"water y1"),number(f,4,"water x2"),number(f,5,"water y2"),number(f,6,"water bed"),number(f,7,"water surface")});
    if(given(8)){const float murk=number(f,8,"water murk");if(!(murk>=0&&murk<=1))throw std::runtime_error("water murk is 0 to 1");map->waterVolumes.back().murk=murk;}
@@ -1310,6 +1333,8 @@ std::shared_ptr<const CustomCampaign> loadCustomCampaignText(std::string text,st
     float v=0;const auto& t=field->value;const auto r=std::from_chars(t.data(),t.data()+t.size(),v);
     if(t.empty()||r.ec!=std::errc{}||r.ptr!=t.data()+t.size()||!(v>=lo&&v<=hi))throw std::runtime_error("WATER "+std::string(key)+"="+t+" is out of range");value=v;};
    knob("clarity",water.clarity,.1f,60);knob("waves",water.waves,0,3);knob("foam",water.foam,0,2);knob("current",water.current,0,4);
+   if(const auto* field=findNamedField(namedFields,"tank")){const auto& v=field->value;if(v!="yes"&&v!="no"&&v!="1"&&v!="0")throw std::runtime_error("WATER tank="+v+" is yes or no");water.tank=v=="yes"||v=="1";
+    if(water.tank&&water.surface-water.bed<.1f)throw std::runtime_error("a tank is at least 0.1 m deep");}
    {float degrees=0;knob("heading",degrees,-360,360);water.heading=degrees*kPi/180;}   // 0 east, 90 south, as every other turn on the plan
    if(const auto* field=findNamedField(namedFields,"colour")){std::string hex=decode(field->value);if(!hex.empty()&&hex[0]=='#')hex.erase(0,1);
     int c=0;const auto r=std::from_chars(hex.data(),hex.data()+hex.size(),c,16);

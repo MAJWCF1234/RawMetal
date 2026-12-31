@@ -161,6 +161,10 @@
       else if (key == "glaze" && (kindName == "STRUCT" || kindName == "PRIM")) { for (const auto &k : paneKinds()) if (std::string_view("blohs").find(k.letter) != std::string_view::npos) words.push_back({k.word, k.name}); }
       else if (key == "glaze") { for (const auto &k : paneKinds()) if (*k.word) words.push_back({k.word, k.name}); }
       else if (key == "pane" && kindName == "GLAZING") for (const auto &k : paneKinds()) words.push_back({std::string(1, k.letter), k.name});
+      else if (key == "tank") words = {{"yes", L"Its own: a room can go under it"}, {"no", L"The ground"}};
+      else if (key == "fixed") words = {{"1", L"Stays where I put it"}, {"0", L"Stands on the ground"}};
+      else if (key == "edgefade") words = {{"1", L"Haze closes in at the edge"}, {"0", L"Clear to the edge"}};
+      else if (key == "fine") words = {{"1", L"Smooth, to ten centimetres"}, {"0", L"One-metre steps"}};
       else if (key == "legs" || key == "ease") words = {{"yes", L"Yes"}, {"no", L"No"}};
       else if (key == "loop") words = {{"yes", L"There and back, always"}, {"no", L"Only when told"}};
       else if (key == "again" && kindName == "MACHINE") words = {{"yes", L"The oldest comes back"}, {"no", L"Then it is empty"}};

@@ -53,7 +53,7 @@ inline void runNativeCommands(NativeDocument &doc,
           auto &kind = fields[0];
           return kind != "MAP" && kind != "LAYER" && kind != "ROW" && kind != "FORMAT" &&
                  kind != "CAMPAIGN" && kind != "TERRAIN" && kind != "GROUND" && kind != "TERRAIN_SCULPT" &&
-                 kind != "HORIZON" && kind != "TERRAIN_FLAT";
+                 kind != "HORIZON" && kind != "TERRAIN_FLAT" && kind != "TERRAIN_CUT";
         });
       } else
         throw std::runtime_error("Unknown command or incorrect argument count");

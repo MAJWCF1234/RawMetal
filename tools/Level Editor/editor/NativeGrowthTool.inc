@@ -250,11 +250,9 @@
     const float w = std::max(.02f, size[0] * k), d = std::max(.005f, size[1] * k), h = std::max(.005f, size[2] * k);
     std::vector<std::string> f{"FIXTURE", std::to_string(map), std::to_string(slot), shortNumber(px), shortNumber(py), shortNumber(z - bottomLayerElevation()),
                                shortNumber(w), shortNumber(d), shortNumber(h), shortNumber(yaw), "0"};
-    // The texture pack's moss is a bright block green: tinted down to old, damp moss (a FORMAT|2 tint).
+    // Moss the brush laid is known by this: the engine grows it into the surface instead of drawing the card.
     if (slot == retro::model::growth_moss_floor || slot == retro::model::growth_moss_wall)
-      doc.ensureFormat2(), f.push_back("tint=0.4,0.42,0.3");
-    if (slot == retro::model::growth_moss_wall)
-      f.push_back("p.growth=moss");
+      doc.ensureFormat2(), f.push_back("p.growth=moss");
     addAuthored(f);
     growthPlaced.push_back({px, py, z + h * .5f});
     ++stroke.planted;

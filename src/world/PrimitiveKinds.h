@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -28,7 +29,7 @@ namespace prim {
 enum Section {WallsAndOpenings,Supports,RoofsAndSlabs,StairsAndSteps,Details,NewShapes,SectionCount};
 inline constexpr const char* sectionNames[SectionCount]={"Walls & openings","Supports","Roofs & slabs","Stairs & steps","Details","New shapes"};
 // How a kind's footprint reads on the plan, for picking and outlines.
-enum class Outline {Box,Round,Eight,Arc,Frame,Sill,Hood,Capital};
+enum class Outline {Box,Round,Eight,Arc,Frame,Sill,Hood,Capital,Corner};
 struct KindInfo {std::string_view name;const char* label;Section section;float w,d,h;Outline outline;const char* blurb;};
 inline constexpr KindInfo kinds[]={
  // The Builder's first ten, in the order its pictures were cached.
@@ -81,10 +82,16 @@ inline constexpr KindInfo kinds[]={
  {"catwalk","Catwalk",NewShapes,1.2f,4,GuardHeight,Outline::Box,"a grating walkway along facing on steel stringers, guard rails both sides; z is the deck you walk on; rails=left, right or none"},
  {"ladder","Ladder",NewShapes,.5f,.12f,3,Outline::Box,"steel rungs you climb, from the side it faces, up to whatever is at its top; put its back to the wall and make it as tall as the ledge. rails=none draws nothing: lay it over a ladder model"},
  {"bars","Bars",WallsAndOpenings,2,.04f,2.4f,Outline::Box,"a panel of steel bars: seen, heard and shot through, not walked through; gap= the space between them (0.12 m), d their thickness"},
- {"mesh","Mesh panel",WallsAndOpenings,2,.05f,2.4f,Outline::Box,"a framed panel of chain-link"}};
+ {"mesh","Mesh panel",WallsAndOpenings,2,.05f,2.4f,Outline::Box,"a framed panel of chain-link"},
+ {"overhang","Upside-down ramp",NewShapes,1.2f,2,1,Outline::Box,"a ramp hung the other way up: flat on top, its underside coming down toward facing; under stands, stairs and prows"},
+ {"tilt","Tilted slab",NewShapes,4,4,.2f,Outline::Box,"a slab leaning any way you like: tilt= degrees up toward facing, lean= degrees up toward its right hand; h is how thick it is, z its lowest corner"},
+ {"tower","Tapered round wall",NewShapes,6,6,8,Outline::Round,"a round wall, hollow: a silo, or a cooling tower with waist=; top=, foot= and waist= are shares of its width, thick= its thickness, arc= how many degrees of it there are (the rest is the way in, at its facing)"},
+ {"corner","Corner piece",NewShapes,1,1,3,Outline::Corner,"an upright block with a triangle for a plan, its square corner at the back"}};
 inline constexpr int kindCount=int(std::size(kinds));
 
 inline const KindInfo* find(std::string_view name){for(const auto& k:kinds)if(k.name==name)return &k;return nullptr;}
+// What a fresh one out of the palette says besides its size: a tilted slab that does not lean is a slab.
+inline std::vector<std::string> usualOptions(std::string_view name){if(name=="tilt")return {"tilt=20"};if(name=="tower")return {"top=0.7"};return {};}
 inline int indexOf(std::string_view name){for(int i=0;i<kindCount;++i)if(kinds[i].name==name)return i;return -1;}
 
 // A spiral stair's risers and treads: n risers of `riser` metres; a full turn
@@ -111,6 +118,18 @@ struct ArcWall {float radius,centre,thick,half;};
 inline ArcWall arcWallOf(float w,float d,float thick){
  const float c=w*.5f,s=std::clamp(d,.05f,c);const float r=(c*c+s*s)/(2*s);
  return {r,r-d*.5f,std::clamp(thick>0?thick:.3f,.05f,std::min(r*.5f,1.5f)),std::asin(std::min(1.f,c/r))};}
+// A tapered round wall: how wide it is at t of the way up, as a share of its width. With a waist it is the curve a real
+// cooling tower has (a hyperbola turned round its own axis), which is also the only one that looks like one.
+struct Tower {float foot,top,waist,narrowest,thick,arc;
+ float share(float t)const{if(waist<=0)return foot+(top-foot)*t;
+  const float k=std::sqrt(std::max(0.f,foot*foot-waist*waist))/std::max(.001f,narrowest),e=k*(t-narrowest);return std::sqrt(waist*waist+e*e);}
+ int rings()const{return waist>0?10:1;}};
+inline Tower towerOf(float w,float d,float thick,float top,float waist,float foot,float arc){
+ Tower t{foot>0?foot:1.f,top>0?top:1.f,waist,0,std::clamp(thick>0?thick:.3f,.05f,1.5f),arc>0?arc:360.f};
+ if(t.waist>=std::min(t.foot,t.top)-.001f)t.waist=0;
+ const float least=std::min({t.foot,t.top,t.waist>0?t.waist:9.f})*std::min(w,d)*.5f;t.thick=std::min(t.thick,least*.8f);
+ if(t.waist>0){const float a=std::sqrt(t.foot*t.foot-t.waist*t.waist),b=std::sqrt(t.top*t.top-t.waist*t.waist);t.narrowest=a/(a+b);}
+ return t;}
 // The bevel on a bevelled block's edges.
 inline float chamferOf(float w,float d,float h){return std::min(.1f,.18f*std::min({w,d,h}));}
 
@@ -150,6 +169,7 @@ inline std::vector<std::pair<float,float>> outline(std::string_view kind,float w
   for(int i=0;i<=n;++i){const float t=-a.half+2*a.half*i/n;out.emplace_back(a.radius*std::sin(t),-a.centre+a.radius*std::cos(t));}
   for(int i=n;i>=0;--i){const float t=-a.half+2*a.half*i/n;out.emplace_back((a.radius-a.thick)*std::sin(t),-a.centre+(a.radius-a.thick)*std::cos(t));}
   return out;}
+ case Outline::Corner:return {{-hw,-hd},{hw,-hd},{hw,hd}};
  default:return rect(-hw,hw,-hd,hd);}
 }
 // Is (px, py), in the kind's own frame, inside its outline or within `slack` of it?

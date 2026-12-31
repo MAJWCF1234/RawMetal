@@ -129,7 +129,8 @@
       const auto s = primSize(f);
       g.points = primOutline(f[2], number(f[3], 0), number(f[4], 0), int(number(f[9], 0)) & 3, s.w, s.d);
       const float z = number(f[5], 0) + liftOf(f);
-      g.bottom = z, g.top = z + s.h;
+      const auto [rise, across] = primSlope(line);
+      g.bottom = z, g.top = z + s.h + std::abs(rise) + std::abs(across);
     } else {
       g.points = nativeCorners(schemas[size_t(schema)].fields, f);
       g.closed = !nativeLineKind(f[0]) && g.points.size() > 2;

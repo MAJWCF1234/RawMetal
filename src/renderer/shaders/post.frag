@@ -193,7 +193,7 @@ vec3 viewDirection(vec3 w){
  vec4 b=lampGrid.basis;vec3 right=vec3(-b.y,b.x,0.0),level=vec3(b.x,b.y,0.0);
  return vec3(dot(w,right),dot(w,-b.w*level+vec3(0,0,b.z)),dot(w,b.z*level+vec3(0,0,b.w)));
 }
-bool skyAt(vec2 at){float d=depthAt(at);return d>=0.0&&(d<=0.02||d>=p.grade.w);}
+bool skyAt(vec2 at){float d=depthAt(at);return d>=0.0&&(d<=0.02||(d>=p.grade.w&&lampGrid.viewFade.w<=0.0));}
 // God rays: march from the pixel toward the sun's screen position and count
 // open sky; trees, ruins and terrain cut the light into shafts.
 float sunShafts(vec2 sunUV){
@@ -276,8 +276,13 @@ vec4 screenReflection(vec3 center,vec3 normal,float roughness){
 // The eye in the water (setWater row 2: which basin). What the water glows with, by the light in the room over it.
 // How much water there is along a ray from the eye, in metres: everything under the surface that is not inside a dry room
 // (SoftwareRenderer sendWater). The rooms touch and overlap, so it walks from one to the next instead of adding them up.
+// Where a ray from the eye comes out of tank i, and where it went in (WATER tank=: a box of water with sides).
+float tankSpan(int i,vec3 way,out float near){
+ vec4 box=lampGrid.water[4+4*i],top=lampGrid.water[4+4*i+1];vec3 inv=1.0/(way+vec3(lessThan(abs(way),vec3(1e-5)))*2e-5),eye=lampGrid.eye.xyz;
+ vec3 t0=(vec3(box.xy,top.y)-eye)*inv,t1=(vec3(box.zw,top.x)-eye)*inv,lo=min(t0,t1),hi=max(t0,t1);near=max(max(max(lo.x,lo.y),lo.z),0.0);return min(min(hi.x,hi.y),hi.z);}
 float waterAlong(vec3 way,float far){
  float over=lampGrid.water[0].z;if(way.z>0.0001)far=min(far,over/way.z);
+ {int in0=int(lampGrid.water[2].x);vec4 top=lampGrid.water[4+4*in0+1];if(top.w>16383.5){float near;far=min(far,max(tankSpan(in0,way,near),0.0));}}   // out through the glass, there is no more of it
  int rooms=int(lampGrid.water[2].y);if(rooms==0)return far;
  vec3 eye=lampGrid.eye.xyz,inv=1.0/(way+vec3(lessThan(abs(way),vec3(1e-5)))*2e-5);float at=0.0,wet=0.0;
  for(int pass=0;pass<12&&at<far-0.001;++pass){float next=far;bool inside=false;
@@ -287,9 +292,10 @@ float waterAlong(vec3 way,float far){
    if(in_<=at+0.002){at=out_;inside=true;}else next=min(next,in_);}
   if(!inside){wet+=next-at;at=next;}}
  return wet;}
-vec3 submergedGlow(){int in0=int(lampGrid.water[2].x);if(in0<0)return vec3(0.0);
- float sky;vec4 room=probeReflection(lampGrid.eye.xyz+vec3(0.0,0.0,lampGrid.water[0].z),vec3(0.0,0.0,1.0),0.9,sky);
+vec3 waterGlowOf(int in0,vec3 at){
+ float sky;vec4 room=probeReflection(at,vec3(0.0,0.0,1.0),0.9,sky);
  float lit=lampGrid.sun.w>0.0?dot(lampGrid.sunColor.rgb,vec3(0.2126,0.7152,0.0722))*min(lampGrid.sun.w,1.5)*0.8+0.25:room.a>0.0?dot(room.rgb,vec3(0.2126,0.7152,0.0722))*1.7:0.15;return lampGrid.water[4+4*in0+3].rgb*clamp(lit+0.05,0.0,1.6);}
+vec3 submergedGlow(){int in0=int(lampGrid.water[2].x);return in0<0?vec3(0.0):waterGlowOf(in0,lampGrid.eye.xyz+vec3(0.0,0.0,lampGrid.water[0].z));}
 void main(){
  vec4 source=texture(sceneImage,uv);
  vec3 color=source.rgb;float depth=source.a;
@@ -298,6 +304,10 @@ void main(){
  // The viewmodel writes negative depth and keeps its own lighting.
  bool viewModel=depth<0.0;
  bool surface=depth>0.02&&depth<p.grade.w;
+ // A picture sky is painted on a ball round the eye, far enough out to be behind everything (SoftwareRenderer::drawSky).
+ // It used to be 80 m out, and everything that was tuned to look right in front of it still thinks it is.
+ float air=depth;bool painted=false;
+ if(depth>0.02&&lampGrid.viewFade.w>0.0){vec2 at0=uv*2.0-1.0;painted=depth*length(vec3(at0.x/p.camera.z,-at0.y/(p.camera.z*p.camera.y),1.0))>lampGrid.viewFade.w*0.97;if(painted){surface=true;air=depth*80.0/lampGrid.viewFade.w;}}
  // Pixels that blend the viewmodel with the world after MSAA resolve keep their own lighting.
  bool worldPixel=texture(materialImage,uv).a>0.99;
  // The denoised shadow stage (visibility, shaft rgb), filtered at most once per pixel.
@@ -394,6 +404,12 @@ void main(){
   vec3 way=worldVector(normalize(along));float run=waterAlong(way,(viewModel?0.45:surface?depth:300.0)*length(along));
   // (Two thirds of the honest absorption: at the honest figure you cannot see your own feet, and somebody has to fight in this.)
   if(run>0.02){waterKeep=exp(-lampGrid.water[4+4*in0+2].rgb*run*0.65);waterGlow=submergedGlow()*(0.75+0.55*way.z)*(1.0-waterKeep);color=color*waterKeep+waterGlow;}}
+ // Out of the water, looking into a tank of it through the side or up through its floor. (From over the top the surface is
+ // in the way and has done all this.)
+ else if(lampGrid.water[2].w>0.5&&!viewModel){
+  vec2 at2=uv*2.0-1.0;vec3 along=vec3(at2.x/p.camera.z,-at2.y/(p.camera.z*p.camera.y),1.0);vec3 way=worldVector(normalize(along));float end=(surface?depth:300.0)*length(along);
+  for(int i=0;i<int(lampGrid.water[0].x);++i){vec4 top=lampGrid.water[4+4*i+1];if(top.w<16383.5)continue;float near,run=min(tankSpan(i,way,near),end)-near;if(run<0.02)continue;
+   vec4 box=lampGrid.water[4+4*i];vec3 keep=exp(-lampGrid.water[4+4*i+2].rgb*run*0.65);color=color*keep+waterGlowOf(i,vec3((box.xy+box.zw)*0.5,top.x+0.3))*(1.0-keep);}}
  // Auto exposure scales scene light; haze and shafts below are added in
  // display terms so a dark room is not filled with brightened fog.
  float exposure=texture(exposureImage,vec2(0.5)).r;
@@ -401,18 +417,18 @@ void main(){
  vec2 ndc=uv*2.0-1.0;
  vec3 rayView=vec3(ndc.x/p.camera.z,-ndc.y/(p.camera.z*p.camera.y),1.0);
  vec3 ray=normalize(rayView);
- float rayLength=surface?depth*length(rayView):viewModel?0.5:40.0;
+ float rayLength=surface?air*length(rayView):viewModel?0.5:40.0;
  if(!surface&&!viewModel&&lampGrid.sun.w>0.0)color=proceduralSky(worldDirection(rayView))*waterKeep+waterGlow*exposure;
  bool dryView=waterKeep.g>0.98;
  if(surface&&dryView&&p.haze.w>0.0){
   // Aerial perspective: distance lifts toward the atmosphere colour.
   // Continuous from the eye: a 2 m dead zone made the look jump when walking up to walls.
-  float amount=1.0-exp(-depth*p.haze.w*0.8);
+  float amount=1.0-exp(-air*p.haze.w*0.8);
   color=mix(color,p.haze.rgb,amount*0.25);
  }
  // A long view distance (Game::viewDistance over 70 m): surfaces melt into the horizon's colour before
  // the draw range ends, so the far edge is haze, never a cut. Off (end 0) at the intended 70 m.
- if(surface&&dryView&&lampGrid.viewFade.y>0.0){
+ if(surface&&!painted&&dryView&&lampGrid.viewFade.y>0.0){
   vec3 dir=worldDirection(rayView);
   vec3 horizon=lampGrid.sun.w>0.0?proceduralSky(normalize(vec3(dir.xy,0.03))):p.haze.rgb;
   // Lit things (lamps, resonance glow, lit windows) stay visible past the fade: a far light in the dark
@@ -426,7 +442,7 @@ void main(){
  if(zoneSky()&&!viewModel&&!undersea&&lampGrid.sun.w>0.0){
   vec3 dir=worldDirection(rayView),sunDir=lampGrid.sun.xyz,sunCol=lampGrid.sunColor.rgb;
   float cosSun=max(dot(dir,sunDir),0.0);
-  float steam=steamAmount(dir,surface?depth*length(rayView):400.0);
+  float steam=steamAmount(dir,surface?air*length(rayView):400.0);
   vec3 steamColor=vec3(0.70,0.72,0.71)+sunCol*(0.08+0.35*pow(cosSun,6.0));
   color=mix(color,steamColor,steam*(surface?0.8:0.35));
   vec3 sunView=viewDirection(sunDir);

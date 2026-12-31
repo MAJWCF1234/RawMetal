@@ -7,7 +7,7 @@ HWND hangModeList = nullptr;
 bool hangGesture(float ax, float ay, float bx, float by) {
   const int hang = tool == CableTool ? listIndex(hangModeList) : 0;
   const bool wet = tool == WaterTool && waterMode() == 3;
-  const int wear = tool == WaterTool ? waterMode() - 4 : -1; // 0 dust, 1 polish, 2 oil: the record's own numbers
+  const int wear = tool == WaterTool && waterMode() < 7 ? waterMode() - 4 : -1; // 0 dust, 1 polish, 2 oil: the record's own numbers
   if (!hang && !wet && wear < 0)
     return false;
   if (ghosting)

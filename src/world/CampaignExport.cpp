@@ -175,7 +175,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
  const auto* campaignFields=!sources.empty()&&sources[0].map?&sources[0].map->recordFields:nullptr;
  auto named=[&](const Rec& r)->std::string{
   const auto bar=r.s.find('|');const std::string tag=r.s.substr(0,bar);
-  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN"||tag=="SHIFT"||tag=="SHIFT_SAY"||tag=="TASK";
+  const bool global=tag=="CAMPAIGN"||tag=="STORM"||tag=="TERRAIN"||tag=="TERRAIN_FLAT"||tag=="TERRAIN_SCULPT"||tag=="TERRAIN_CUT"||tag=="CAVE"||tag=="HORIZON"||tag=="GROUND"||tag=="SIGN_ART"||tag=="MULTIPLAYER"||tag=="SPAWN"||tag=="SHIFT"||tag=="SHIFT_SAY"||tag=="TASK";
   const auto* table=global?campaignFields:fieldsOf;if(!table||table->empty())return {};
   std::string key;
   if(tag=="SIGN_ART"){const auto end=r.s.find('|',bar+1);key=recordFieldKey(tag,"*",0)+"/"+decodeField(r.s.substr(bar+1,end-bar-1));}
@@ -205,6 +205,7 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
   for(const auto& flat:t.flats)if(!flat.pad)line(   // a footing digs its own when the map loads. Write it down and there are two.
    Rec("TERRAIN_FLAT").n(flat.x1).n(flat.y1).n(flat.x2).n(flat.y2).n(flat.height).n(flat.blend));
   for(const auto& sculpt:t.sculpts)line(Rec("TERRAIN_SCULPT").i(sculpt.x).i(sculpt.y).i(sculpt.cols).i(sculpt.rows).f(formatTerrainSculptValues(sculpt.offsets)));
+  for(const auto& c:t.cuts){Rec r("TERRAIN_CUT");r.n(c.x1).n(c.y1).n(c.x2).n(c.y2).n(c.bottom);if(c.top<TerrainCut::Open)r.n(c.top);line(r);}
   for(const auto& cave:t.caves){Rec r("CAVE");const auto fields=caveFields(cave);for(size_t k=1;k<fields.size();++k)r.f(fields[k]);line(r);}
   for(const auto& g:t.ground)line(Rec("GROUND").n(g.x1).n(g.y1).n(g.x2).n(g.y2).i(g.kind).n(g.edge));
   for(const auto& other:sources)if(other.map&&other.map->terrain&&other.map->terrain!=source.map->terrain)notes.push_back("map "+other.map->name+": its own terrain differs from the campaign's; the file carries one terrain for every map");
@@ -247,9 +248,9 @@ RmcExport exportRmc(const std::string& campaignName,const std::vector<RmcMapSour
    // changed after it was laid (or that no longer expands the same) is written as its boxes.
    std::map<size_t,const AuthoredMapData::PrimitiveRecord*> primAt;
    auto same=[](const Structure& a,const Structure& b){return a.x1==b.x1&&a.y1==b.y1&&a.x2==b.x2&&a.y2==b.y2&&a.bottom==b.bottom&&a.top==b.top&&a.rail==b.rail&&
-    a.material==b.material&&a.solid==b.solid&&a.shape==b.shape&&a.facing==b.facing&&a.skew==b.skew&&a.layerSurface==b.layerSurface&&a.topFinish==b.topFinish&&a.trim==b.trim&&a.turn==b.turn&&!a.drape&&!b.drape;};
+    a.material==b.material&&a.solid==b.solid&&a.shape==b.shape&&a.facing==b.facing&&a.skew==b.skew&&a.shapeB==b.shapeB&&a.shapeC==b.shapeC&&a.shapeD==b.shapeD&&a.shapeE==b.shapeE&&a.fixedHeight==b.fixedHeight&&a.layerSurface==b.layerSurface&&a.topFinish==b.topFinish&&a.trim==b.trim&&a.turn==b.turn&&!a.drape&&!b.drape;};
    for(const auto& p:m.primitives){if(!p.count||p.first+p.count>m.structures.size())continue;
-    std::vector<Structure> again;try{Primitive q{p.kind,p.x,p.y,p.z,p.w,p.d,p.h,p.facing,p.material,p.solid};q.hand=p.hand;q.rails=p.rails;q.thick=p.thick;q.turn=p.turn;q.gap=p.gap;expandPrimitive(q,again);}catch(const std::exception&){continue;}
+    std::vector<Structure> again;try{Primitive q{p.kind,p.x,p.y,p.z,p.w,p.d,p.h,p.facing,p.material,p.solid};q.hand=p.hand;q.rails=p.rails;q.thick=p.thick;q.turn=p.turn;q.gap=p.gap;q.more=p.more;expandPrimitive(q,again);}catch(const std::exception&){continue;}
     bool kept=again.size()==p.count;for(size_t k=0;kept&&k<p.count;++k)kept=same(again[k],m.structures[p.first+k]);
     if(kept&&!primAt.count(p.first))primAt[p.first]=&p;}
    for(size_t i=0;i<m.structures.size();++i){
@@ -536,6 +537,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
  d.eq("name",a.name,b.name);d.eq("skybox",a.skybox,b.skybox);
  d.eq("terrain present",bool(a.terrain),bool(b.terrain));
  if(a.terrain&&b.terrain){const auto& x=*a.terrain;const auto& y=*b.terrain;d.eq("terrain.seed",x.seed,y.seed);d.eq("terrain.base",x.base,y.base);d.eq("terrain.amplitude",x.amplitude,y.amplitude);d.eq("terrain.scale",x.scale,y.scale);d.eq("terrain.roughness",x.roughness,y.roughness);
+  d.eq("terrain.fine",x.fine,y.fine);d.eq("terrain.cuts",x.cuts==y.cuts,true);
   d.count("terrain.flats",x.flats.size(),y.flats.size());for(size_t i=0;i<std::min(x.flats.size(),y.flats.size());++i){const auto&p=x.flats[i];const auto&q=y.flats[i];auto w=at("flat",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".height",p.height,q.height);d.eq(w+".blend",p.blend,q.blend);}
   d.count("terrain.sculpts",x.sculpts.size(),y.sculpts.size());for(size_t i=0;i<std::min(x.sculpts.size(),y.sculpts.size());++i){const auto&p=x.sculpts[i];const auto&q=y.sculpts[i];auto w=at("sculpt",i);d.eq(w+".grid",Point3{float(p.x),float(p.y),float(p.cols)},Point3{float(q.x),float(q.y),float(q.cols)});d.eq(w+".rows",p.rows,q.rows);d.eq(w+".offsets",p.offsets==q.offsets,true);}
   d.count("terrain.ground",x.ground.size(),y.ground.size());for(size_t i=0;i<std::min(x.ground.size(),y.ground.size());++i){const auto&p=x.ground[i];const auto&q=y.ground[i];auto w=at("ground",i);d.eq(w+".box",Point3{p.x1,p.y1,p.x2},Point3{q.x1,q.y1,q.x2});d.eq(w+".y2",p.y2,q.y2);d.eq(w+".kind",p.kind,q.kind);d.eq(w+".edge",p.edge,q.edge);}
@@ -546,7 +548,7 @@ std::vector<std::string> compareAuthoredMaps(const AuthoredMapData& a,const Auth
   d.eq("musicCue",p.musicCue,q.musicCue);d.eq("spawnYaw",p.spawnYaw,q.spawnYaw);d.eq("spawnPitch",p.spawnPitch,q.spawnPitch);d.eq("startUnarmed",p.startUnarmed,q.startUnarmed);
   for(int k=0;k<4;++k)d.eq("haze"+std::to_string(k),p.haze[size_t(k)],q.haze[size_t(k)]);d.eq("wetness",p.wetness,q.wetness);d.eq("viewDistance",p.viewDistance,q.viewDistance);
   d.eq("sunTurn",p.sunTurn,q.sunTurn);d.eq("sunHeight",p.sunHeight,q.sunHeight);d.eq("sunStrength",p.sunStrength,q.sunStrength);for(int k=0;k<3;++k)d.eq("sunColour"+std::to_string(k),p.sunColour[size_t(k)],q.sunColour[size_t(k)]);
-  d.eq("clouds",p.clouds,q.clouds);d.eq("land",p.land,q.land);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("musicLevel",p.musicLevel,q.musicLevel);d.eq("grade",p.grade,q.grade);d.eq("stamina",p.stamina,q.stamina);d.eq("climb",p.climb,q.climb);d.eq("darkVision",p.darkVision,q.darkVision);}
+  d.eq("clouds",p.clouds,q.clouds);d.eq("land",p.land,q.land);d.eq("wildlife",p.wildlife,q.wildlife);d.eq("edgeFade",p.edgeFade,q.edgeFade);d.eq("musicLevel",p.musicLevel,q.musicLevel);d.eq("grade",p.grade,q.grade);d.eq("stamina",p.stamina,q.stamina);d.eq("climb",p.climb,q.climb);d.eq("darkVision",p.darkVision,q.darkVision);}
  d.eq("visibleResidencyGroups",a.visibleResidencyGroups==b.visibleResidencyGroups,true);
  d.eq("openNorth",a.openNorth,b.openNorth);d.eq("openSouth",a.openSouth,b.openSouth);d.eq("openWest",a.openWest,b.openWest);d.eq("openEast",a.openEast,b.openEast);
  d.eq("wallSurface",a.wallSurface,b.wallSurface);d.eq("floorSurface",a.floorSurface,b.floorSurface);d.eq("ceilingSurface",a.ceilingSurface,b.ceilingSurface);

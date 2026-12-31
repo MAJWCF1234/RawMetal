@@ -1,6 +1,6 @@
 """Build the surface-set and structure-finish textures from the purchased packs.
 
-  python tools/library/surfaces.py [--sheet out.png]
+  python tools/library/surfaces.py [--sheet out.png] [--only NAME,NAME]
 
 Writes src/assets/library/textures/surface_*.png (gitignored, shared through
 the library junction), registered in src/assets.rc as resources 2100-2124 and 2150-2154, and
@@ -18,7 +18,6 @@ OUT = os.path.join(ROOT, 'src', 'assets', 'library', 'textures')
 PACKS = 'O:/retro official/Textures'
 PSX = PACKS + '/256/Color Maps'          # PSX Textures v3.1 + PSX Textures II v1.6
 EMX = PACKS + '/Color Maps'              # experimental / emx panels
-LRT = PACKS + '/LRT - Texture Pack - RT28.8 - 128x/tile'
 SIZE = 256
 
 
@@ -56,34 +55,55 @@ def hue(c, degrees):
     return np.clip(c @ m.T, 0, 1)
 
 
-def growth():
-    # Resonance growth (material 34): fleshy folds veined with the faceted
-    # amethyst crust, graded to a sick dark purple-red.
-    crust = load(LRT + '/RT_amethyst_block.png')
-    flesh = grade(load(PSX + '/intestine_1.png'), saturation=.6, tint=(.8, .4, .66))
-    facets = luma(crust)[..., None]
-    facets = (facets - facets.mean()) / (facets.std() + 1e-4)
-    c = flesh * (1 + .4 * np.clip(facets, -2, 2)) + hue(grade(crust, saturation=.7), 15) * np.clip(facets, 0, 3) / 3 * .28
-    return grade(c, saturation=.55, mean=50)
+# Growth, crystal and flagstone are ours from the ground up. They used to start from a block game's pictures, which
+# were in the pack folder like everything else and are nobody's to ship. Read the licence before you add a constant up there.
+def cells(n,seed,stretch=1.0):
+    """Periodic Voronoi: nearest cell, distance to the edge between it and the next, offset from its middle."""
+    r=np.random.default_rng(seed);g=int(round(n**.5));p=np.array([((i+.5+r.uniform(-.42,.42))/g,(j+.5+r.uniform(-.42,.42))/g) for i in range(g) for j in range(g)])
+    y,x=np.mgrid[0:SIZE,0:SIZE]/SIZE;best=np.full((SIZE,SIZE),9.);second=best.copy();idx=np.zeros((SIZE,SIZE),int);off=np.zeros((SIZE,SIZE,2))
+    for k,(px,py) in enumerate(p):
+        dx=(x-px+.5)%1-.5;dy=((y-py+.5)%1-.5)*stretch;d=np.hypot(dx,dy);m=d<best
+        second=np.where(m,best,np.minimum(second,d));idx=np.where(m,k,idx);off=np.where(m[...,None],np.stack([dx,dy],-1),off);best=np.where(m,d,best)
+    return idx,second-best,off,len(p),r
+
+
+def relief(n,seed,lift=.35,flat=.5):
+    """Mineral as it grows: a crowd of blunt, many-sided spikes, whoever is tallest at a place showing. Returns the light on it, 0 to 1."""
+    r=np.random.default_rng(seed);g=int(round(n**.5));y,x=np.mgrid[0:SIZE*2,0:SIZE*2]/(SIZE*2);top=np.full(x.shape,-9.)
+    for a in range(g):
+        for b in range(g):
+            px,py=(a+.5+r.uniform(-.45,.45))/g,(b+.5+r.uniform(-.45,.45))/g;dx=((x-px+.5)%1-.5)*g;dy=((y-py+.5)%1-.5)*g
+            k=r.integers(4,7);turn=r.uniform(0,6.283);lean=r.uniform(-.25,.25,2);h=np.full(x.shape,flat*r.uniform(.3,.7))
+            for q in range(k):
+                an=turn+q*6.283/k+r.uniform(-.25,.25);h=np.minimum(h,r.uniform(.62,1.)-r.uniform(.9,1.6)*(dx*np.cos(an)+dy*np.sin(an)))
+            top=np.maximum(top,h+lean[0]*dx+lean[1]*dy+r.uniform(-lift,lift)*.5)
+    gx=(np.roll(top,-1,1)-np.roll(top,1,1))*SIZE/g;gy=(np.roll(top,-1,0)-np.roll(top,1,0))*SIZE/g
+    nz=1/np.sqrt(1+gx*gx+gy*gy);light=np.clip((-gx*-.55-gy*-.62)*nz+nz*.56,0,None)
+    low=(top-top.min())/(top.max()-top.min());out=light*(.45+.55*low)
+    out=out.reshape(SIZE,2,SIZE,2).mean((1,3));lo,hi=np.percentile(out,(1,99));return np.clip((out-lo)/(hi-lo),0,1).astype(np.float32)
 
 
 def crystal():
-    # Crystal (material 35, self-lit): the amethyst facets recoloured cyan,
-    # lifted so the facet edges read as light inside the mineral.
-    hsv = np.asarray(Image.open(LRT + '/RT_amethyst_block.png').convert('RGB').resize((SIZE, SIZE), Image.BICUBIC).convert('HSV'), dtype=np.float32)
-    hsv[..., 0] = 128 + (hsv[..., 0] - hsv[..., 0].mean()) * .3   # cyan, keeping a little hue play
-    hsv[..., 1] *= .8
-    c = np.asarray(Image.frombytes('HSV', (SIZE, SIZE), hsv.astype(np.uint8).tobytes()).convert('RGB'), dtype=np.float32) / 255.0
-    return grade(c, mean=150, contrast=1.1)
+    f=(relief(100,5)*.8+relief(400,8)*.2)[...,None];lo=np.array([.03,.17,.18]);mid=np.array([.20,.62,.62]);hi=np.array([.62,1.,.97])
+    c=np.where(f<.5,lo+(mid-lo)*f*2,mid+(hi-mid)*(f*2-1));return grade(c.astype(np.float32),mean=150,contrast=1.1)
+
+
+def growth():
+    # Flesh with mineral coming up through it.
+    crust=(relief(64,11)**1.6)[...,None]*np.array([.72,.5,.9],np.float32)
+    flesh=grade(load(PSX+'/intestine_1.png'),saturation=.6,tint=(.8,.4,.66))
+    f=luma(crust)[...,None];f=(f-f.mean())/(f.std()+1e-4)
+    c=flesh*(1+.4*np.clip(f,-2,2))+hue(grade(crust,saturation=.7),15)*np.clip(f,0,3)/3*.28
+    return grade(c,saturation=.55,mean=50)
 
 
 def flagstone():
-    # Ancient flagstone floor: the irregular cobble flags, worn down to the
-    # grey-ochre of the carved wall stone with the PSX grit of that stone.
-    flags = grade(load(LRT + '/RT_cobblestone.png'), saturation=.55, tint=(1.0, .97, .88), contrast=1.2)
-    grit = luma(load(PSX + '/stone_wall_pt_1.png'))[..., None]
-    c = flags * (.72 + .5 * grit / grit.mean() * .55)
-    return grade(c, mean=104)
+    # Random flags, each cut from its own bit of the wall stone and worn round at the edge.
+    idx,edge,off,k,r=cells(49,21);w=np.clip(edge*7/.13,0,1);w=w*w*(3-2*w)
+    src=luma(load(PSX+'/stone_wall_pt_1.png'));rock=luma(load(PSX+'/rock_2.png'));sh=r.integers(0,SIZE,(k,2));yy,xx=np.mgrid[0:SIZE,0:SIZE]
+    a=rock[(yy+sh[idx,0])%SIZE,(xx+sh[idx,1])%SIZE];a=a/rock.mean();b=src/src.mean();tilt=(off*r.uniform(-1.6,1.6,(k,2))[idx]).sum(-1)
+    v=r.uniform(.80,1.14,k)[idx]*(.35+.65*w)*(.45+.4*a+.15*b)*(1+tilt);warm=r.uniform(-.03,.04,k)[idx]
+    c=np.stack([v*(1.04+warm),v*.97,v*(.80-warm)],-1).astype(np.float32);return grade(c,saturation=.9,mean=104,contrast=1.05)
 
 
 def luminous():
@@ -176,14 +196,17 @@ def resource(index):
 def main(args):
     os.makedirs(OUT, exist_ok=True)
     built = []
+    only = args[args.index('--only') + 1].split(',') if '--only' in args else None
     for index, (name, build) in enumerate(TEXTURES):
+        if only and name not in only:
+            continue
         c = build()
         image = Image.fromarray(np.round(c * 255).astype(np.uint8))
         path = os.path.join(OUT, name + '.png')
         image.save(path, optimize=True)
         built.append((name, image))
         print('%d RCDATA "assets/library/textures/%s.png"  mean %.0f' % (resource(index), name, luma(c).mean() * 255))
-    if len(args) == 2 and args[0] == '--sheet':
+    if '--sheet' in args:
         # Each texture tiled 2x2 so seams show.
         cell = 160
         sheet = Image.new('RGB', (cell * 2 * 5, cell * 2 * ((len(built) + 4) // 5)), (40, 40, 40))
@@ -193,7 +216,7 @@ def main(args):
             for a in range(2):
                 for b in range(2):
                     sheet.paste(small, (x + a * cell, y + b * cell))
-        sheet.save(args[1])
+        sheet.save(args[args.index('--sheet') + 1])
 
 
 if __name__ == '__main__':

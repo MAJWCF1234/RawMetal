@@ -97,6 +97,12 @@ the fade ends at it (at least 12 m out), eased over about a second as the player
 pixels with nothing drawn take the haze colour instead of the clear colour (`viewFade.z`, `post.frag`). A
 neighbour map that is resident counts as ground, so a set of maps reads as one.
 
+None of that under a sky you can see: a daylight or picture sky has something past the edge already, and the haze used
+to close in 12 m from an open side with the whole sky behind it. `MAP edgefade=0` turns it off elsewhere too.
+
+A picture sky is a ball 1800 m out (`m_skyBall`), so nothing on a map is behind it. It is not fogged by its distance:
+`post.frag` gives it the haze it had at 80 m, which is what every map was lit against.
+
 ## Underground megastructures
 
 - **MAP view** (field 28, 20-1500 m; `ChunkDefinition::viewDistance`): how far a map is seen. It replaces the

@@ -359,6 +359,8 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 - Ten new kinds: `wedge` (gable roof), `cone` (spire), `pyramid` (hip roof), `spiral` (spiral stair), `culvert` (a round pipe sunk into the floor), `buttress`, `chamfer` (bevelled block), `octagon` (eight-sided pillar), `arcwall` (curved wall) and `catwalk`. They draw true to their shape (STRUCT shapes 12-20) over collision boxes; the spiral stair, culvert and catwalk are walked, the steep ones are not (`--each-test=primitives`).
 - What a player can pull themselves up onto is any solid top within reach, no record needed: `MAP climb=` sets how high (0 to 2.5 m, 2 if left out, 0 for not at all). `game/Vault.cpp`.
 - `ladder`: rungs that are climbed from the side it faces up to whatever floor is at its top (within 0.6 m above it, or up to 1.35 m below when it stands proud). Nothing in it is solid. `rails=none` draws nothing.
+- `overhang` (a ramp upside down: a bracket, the belly of a stair), `tilt` (a slab at any angle: `tilt=` toward its facing, `lean=` across it, -75 to 75 degrees; z is its lowest corner), `tower` (a tapered round wall: `top=`, `waist=`, `foot=` as shares of its width, `thick=`, `arc=` 45-360 with the gap on the side it faces) and `corner` (an upright triangle, the right angle at its back left). All four collide as what they look like.
+- Outdoors a STRUCT or PRIM is measured from the ground under it; `fixed=1` makes its heights absolute.
 - Options as named fields: `hand=left|right` (spiral), `rails=both|left|right|none` (catwalk; on a ladder only `none` means anything), `thick=` metres (arcwall, culvert).
 - A PRIM is kept as a record (`AuthoredMapData::primitives`, the boxes it laid): the exporter writes it back as the PRIM it was, its named fields with it. One whose boxes were changed after it was laid is written as its boxes.
 - Where solids overlap, the renderer leaves out faces buried inside another and draws flush faces once (the later record's): `src/renderer/ShapeCulling.h`, done when the map's geometry is built; collision is untouched. The lab tube `culling` checks it.
@@ -375,6 +377,12 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 - `DOOR height=` in metres. 0 or left out is the standard leaf. The frame, the dents, bullets and people all follow it.
 - `WEAR` heights span 32 levels between the lowest and highest mark on the map, not the whole building. Dust and moss with heights lie on floors upstairs.
 
+## The land, to the centimetre (TERRAIN fine=, TERRAIN_CUT)
+
+- `TERRAIN|...|fine=1`: heights are kept as they come out, not rounded to whole metres. A slope steeper than about 4 in 1 goes back to steps. Old maps are as they were.
+- `TERRAIN_CUT|x1|y1|x2|y2|bottom[|top]`: a box out of the land, straight-sided, in world metres. No `top` is open to the sky. Up to 256, 1 to 96 m a side, 1 m deep at least. Whatever stands over it stands on its floor. Every query asks the cuts first (`World::terrainSurfaceBelow` and the rest), then the voxels.
+- `MAP|...|edgefade=0`: no haze at the edge of the last map (docs/Systems/render-distance.md). Under a daylight or picture sky there is none anyway.
+
 ## Dry rooms under water (ZONE dry= flood= floodtime= full=)
 
 `ZONE dry=yes` takes its box out of the water. `flood=STATE` lets the sea in while that is on, over `floodtime=` seconds, and pumps it out again after.
@@ -382,7 +390,7 @@ written back by CampaignExport.cpp; physics.md has how they play). Heights are a
 At most 24 are drawn at once, nearest first. More in `water.md`. The demo is `custom maps/Fathom House.rmc`, made by `tools/campaign/make_fathom_house.py`.
 
 ## Water (WATER)
-`WATER|map|x1|y1|x2|y2|bed|surface[|murk]` takes six named fields: `current=` (0-4 metres a second), `heading=` (degrees: 0 east, 90 south), `clarity=` (metres you see through it, .1-60), `colour=#RRGGBB`, `waves=` (0-3) and `foam=` (0-2). Without them it is as it was. See [[Systems/water|Water]].
+`WATER|map|x1|y1|x2|y2|bed|surface[|murk]` takes seven named fields: `tank=yes` (it stops at its bed, so a room can go under it; it needs a floor and walls to stand in, and the health check says so), `current=` (0-4 metres a second), `heading=` (degrees: 0 east, 90 south), `clarity=` (metres you see through it, .1-60), `colour=#RRGGBB`, `waves=` (0-3) and `foam=` (0-2). Without them it is as it was. See [[Systems/water|Water]].
 
 ## Pickups that come back
 `PICKUP|map|kind|x|y[|z][|respawn=seconds]`: `respawn` (0-3600, 0 or left out never) is how long after it is taken it lies there again. `Game::restockPickups` counts for every map, not only the one being stood on; in a match the host's word decides (docs/Systems/multiplayer.md). The Builder says it in words: Comes back.

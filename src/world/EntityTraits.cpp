@@ -122,7 +122,9 @@ const std::vector<std::string_view>& knownNamedKeys(){
   "footing","snap","raise","base","cap","capwidth","steps","terrace",
   "drape",
   // PRIM options, read by the PRIM parser (CustomCampaign.cpp).
-  "hand","rails","thick",
+  "hand","rails","thick","tilt","lean","top","waist","foot","arc",
+  // The land itself (TERRAIN), and what stands on it but not by it (STRUCT, PRIM).
+  "fine","fixed",
   // Underground (CaveField.h): stands on the carved floor under it, read by World::settleExclusionFacilityOnTerrain.
   "cave",
   // A plant that broke the slab it stands in.
@@ -142,7 +144,7 @@ const std::vector<std::string_view>& knownNamedKeys(){
   // On its hook until taken or knocked off it: CLUTTER, a FIXTURE that should be, a CLOTH's ends.
   "attached",
   // WATER: how it looks (CustomCampaign.cpp).
-  "clarity","colour","waves","foam","current","heading",
+  "clarity","colour","waves","foam","current","heading","tank","edgefade",
   // ZONE: is there anything to breathe in it.
   "air","airwhen",
   // Kept dry in the middle of a WATER, what lets the water in, and how long it takes to come up (seconds).

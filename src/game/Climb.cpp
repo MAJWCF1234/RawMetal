@@ -93,7 +93,7 @@ bool Game::updateClimb(const InputState& input,Vec2 wish,float ahead,float dt){
 }
 // Which way the water at p is going, for something standing in it to depth `under`.
 Vec2 Game::currentAt(Vec2 p,float z)const{
- const World& w=worldAt(p);const auto* v=w.waterAt(p.x,p.y);if(!v||v->current<=0||w.waterSurface(p.x,p.y,z)<=z+.02f)return {};
+ const World& w=worldAt(p);const auto* v=w.waterAt(p.x,p.y,z);if(!v||v->current<=0||w.waterSurface(p.x,p.y,z)<=z+.02f)return {};
  return Vec2{std::cos(v->heading),std::sin(v->heading)}*v->current;
 }
 bool Game::eyesUnder()const{Vec2 c=m_player.pos;const World& w=worldAt(c);const float eye=m_player.z+m_player.eye;return w.waterSurface(c.x,c.y,eye)>eye;}

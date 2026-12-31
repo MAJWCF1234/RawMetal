@@ -283,7 +283,7 @@ inline COLORREF kindColor(const std::string &k) {
     return Darkness;
   if (k == "GROUND")
     return Ground;
-  if (k == "TERRAIN_FLAT")
+  if (k == "TERRAIN_FLAT" || k == "TERRAIN_CUT")
     return Flatten;
   return Prop;
 }
@@ -643,6 +643,7 @@ static std::wstring plainKind(const std::string &kind) {
                              {"SURFACE", L"Room surfaces"},
                              {"TERMINAL", L"Computer"},
                              {"TERRAIN_FLAT", L"Level pad"},
+                             {"TERRAIN_CUT", L"Square hole"},
                              {"WATER", L"Water"},
                              {"WEAR", L"Floor wear"},
                              {"ZONE", L"Place name"},
@@ -868,7 +869,7 @@ enum {
   MapSkyList=705,LightMenuBase=710,
   // The Terrain and Nature tools and water outdoors (NativeOutdoorMethods.inc).
   TerrainModeList=740,TerrainSizeList,TerrainStrengthList,TerrainHeightBox,NatureSetList,NatureDensityList,NatureScaleList,NatureModeList,
-  NatureAlignToggle,WaterModeList,WaterMurkSlider,WaterWetSlider,
+  NatureAlignToggle,WaterModeList,WaterMurkSlider,WaterWetSlider,FineLandToggle,
   // Prefabs (NativePrefabMethods.inc).
   MakePrefab=780,PlacePrefab,TakeApart, // Take apart: a placed kit's pieces made loose (NativeKitMethods.inc)
   // Stair and balcony finishes (NativeFinishMethods.inc).
@@ -977,13 +978,14 @@ static constexpr ToolInfo toolInfo[] = {
     {L"Make it move", L"\u21C4", L"Click something you built, or drag a box round several things, and it moves: slides, goes up and down, swings, goes round and round. Click bare floor for a platform that does it. Shift and click adds to the picked one. A Cable to it says when.", 3, "MOVER", 'r'},
     {L"Machines", L"\u2699", L"Conveyor belts, belts that sort, rails and mine carts, pipes, dispensers and makers. Drag the long ones the way they run; click the rest at a wall. A Cable runs them.", 3, "CONVEYOR", 'l'},
     {L"Storage", L"\u25A4", L"Crates, chests, lockers and shelves that open and keep what is put in them. Click; at a wall they stand against it. A Cable from one says how full it is.", 1, "STORAGE", 'p'},
+    {L"Square hole", L"\u2B13", L"Drag a hole with straight sides in the land: a cellar, a lift shaft, a dock. Three metres deep to start with; the depth is on the right.", 4, "TERRAIN_CUT", 'r'},
 };
 static constexpr int ToolCount = int(std::size(toolInfo)), LampTool = 6, WindowTool = 27,
                      CrateTool = 36, CreatureTool = 37, PaintTool = 38, ShapeDrawTool = 39, CorridorTool = 40,
                      HeightTool = 41, SoundTool = 42, DoorTool = 21, EmitterTool = 32, FilmTool = 43,
                      TerrainTool = 44, NatureTool = 45, WaterTool = 11, FlooringTool = 46,
                                           GlassTool = 35, GlazingTool = 47, BreachTool = 48, GrowthTool = 49, ConnectTool = 50, CaveTool = 51, ClothTool = 52,
-                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55, CrewTool = 56, DecisionTool = 57, ChaseTool = 58, SignalTool = 59, MoverTool = 60, MachineTool = 61, StorageTool = 62;
+                     SpawnTool = 53, LiftTool = 54, WeatherTool = 55, CrewTool = 56, DecisionTool = 57, ChaseTool = 58, SignalTool = 59, MoverTool = 60, MachineTool = 61, StorageTool = 62, CellarTool = 63;
 static constexpr const wchar_t *groupNames[] = {L"Build", L"Decor", L"People", L"Logic", L"World"};
 // The few fields a person ever needs, in plain words. Everything else waits behind Advanced.
 struct Friendly {
@@ -1141,6 +1143,8 @@ static constexpr Friendly friendlyFields[] = {
     {"SURFACE", "ceiling", L"Ceiling (-1 to 16)"},
     {"GROUND", "edge", L"Soft edge (m)"},
     {"TERRAIN_FLAT", "height", L"Ground height (m)"},
+    {"TERRAIN_CUT", "bottom", L"Floor of the hole (m)"},
+    {"TERRAIN_CUT", "top", L"Roof of the hole (m; empty = open to the sky)"},
     {"TERRAIN", "amplitude", L"Hills (0 - 12)"},
     {"HORIZON", "depth", L"How far out (m)"},
     {"HORIZON", "spacing", L"Metres between models"},
@@ -1289,10 +1293,12 @@ struct Editor {
   static bool plantModel(int slot) {
     using namespace retro::model;
     for (int m : {dead_tree_a, dead_tree_b, fern_a, fern_big, grass_a, grass_b, grass_c, mushrooms, oak_a, oak_b, oak_c, pine_a, pine_b, sapling, wheat, tall_grass_l, tall_grass_m,
-                  grass_l, goldenrod, aster, bracken, sumac, dogbane, clover_patch, bush_a, bush_b, bush_c, bush_d, grass_patch, grass_bush, leafy_a})
+                  grass_l, goldenrod, aster, bracken, sumac, dogbane, clover_patch, bush_a, bush_b, bush_c, bush_d, grass_patch, grass_bush, leafy_a,
+                  blossom_tree_a, blossom_tree_b, blossom_tree_c, flower_bush_a, flower_bush_b, flower_bush_c, flower_bush_d, flower_bush_e, flower_bush_f})
       if (slot == m) return true;
     return false;
   }
+  inline static bool landHere = false; // the map in hand stands on the land: said before namedRows is asked
   static std::vector<std::pair<std::string, std::string>> namedRows(const std::string &line) {
     auto rows = NativeDocument::named(line);
     const auto f = NativeDocument::fields(line);
@@ -1302,7 +1308,7 @@ struct Editor {
     else if (f.size() > 5 && f[0] == "FIXTURE") offered = {"attached"};
     if (!f.empty() && f[0] == "LIFT") offered = {"look", "floors", "stops", "sides", "speed", "wait", "start", "shaft", "wall", "tall", "gates", "lamp", "needs", "locked", "name"};
     if (!f.empty() && f[0] == "SURFACE") offered = {"skirting", "skirtheight"};
-    if (!f.empty() && f[0] == "WATER") offered = {"clarity", "colour", "waves", "foam", "current", "heading"};
+    if (!f.empty() && f[0] == "WATER") offered = {"clarity", "colour", "waves", "foam", "current", "heading", "tank"};
     if (!f.empty() && f[0] == "ZONE") offered = {"dry", "flood", "floodtime", "full", "ripples", "air", "airwhen"};
     if (!f.empty() && f[0] == "LIGHT") offered = {"dims"};
     if (!f.empty() && f[0] == "LEAD") offered = {"lit"};
@@ -1317,6 +1323,10 @@ struct Editor {
     if (f.size() > 2 && f[0] == "PRIM" && (f[2] == "ladder" || f[2] == "catwalk")) offered = {"rails"};
     if (!f.empty() && (f[0] == "STRUCT" || f[0] == "PRIM")) for (const char *key : {"angle", "repeat", "step"}) offered.push_back(key);
     if (f.size() > 2 && f[0] == "PRIM" && f[2] == "bars") offered.insert(offered.begin(), "gap");
+    if (f.size() > 2 && f[0] == "PRIM" && f[2] == "tilt") offered.insert(offered.begin(), {"tilt", "lean"});
+    if (f.size() > 2 && f[0] == "PRIM" && f[2] == "tower") offered.insert(offered.begin(), {"top", "waist", "foot", "thick", "arc"});
+    if (landHere && !f.empty() && (f[0] == "STRUCT" || f[0] == "PRIM")) offered.push_back("fixed"); // (indoors the floor is the floor)
+    if (!f.empty() && f[0] == "TERRAIN") offered = {"fine"};
     if ((f.size() > 9 && f[0] == "STRUCT" && f[9] == "17") || (!f.empty() && f[0] == "BREAKABLE")) offered.push_back("glaze"), offered.push_back("glass");
     if (!f.empty() && f[0] == "GLAZING") offered.push_back("pane"), offered.push_back("glass");
     if (!f.empty() && f[0] == "MOVER") { const bool spins = std::any_of(rows.begin(), rows.end(), [](const auto &r) { return r.first == "spin"; }); offered = spins ? std::vector<const char *>{"spin", "when", "follows"} : std::vector<const char *>{"dx", "dy", "dz", "turn", "seconds", "loop", "wait", "ease", "when", "follows"}; }
@@ -1351,6 +1361,7 @@ struct Editor {
     if (!f.empty() && f[0] == "# EDITOR_FILM") offered = {"when", "zoom", "zoomto", "bars"};
     if (f.size() > 8 && f[0] == "MAP") {
       if (f[8] == "1") offered = {"sun_turn", "sun_height", "sun_strength", "sun_colour", "clouds", "wildlife", "land"};
+      else offered.push_back("edgefade");
       offered.push_back("music");
       offered.push_back("grade");
       offered.push_back("dark_vision");
@@ -2652,6 +2663,11 @@ struct Editor {
         doc2.add({"PRIM", "0", std::string(info.name), "12", "12", "0", arch ? "2.4" : "2", arch ? "0.6" : "2", arch ? "3.4" : "2", "0", "5"});
       else
         doc2.add({"PRIM", "0", std::string(info.name), "12", "12", "0", "0", "0", "0", "0", info.name == "wedge" || info.name == "pyramid" ? "48" : info.name == "cone" ? "19" : "5"});
+      if (const auto options = retro::prim::usualOptions(info.name); !options.empty()) {
+        doc2.ensureFormat2();
+        for (const auto &option : options)
+          doc2.lines.back() += "|" + option;
+      }
       doc2.add({"LIGHT", "0", "14", "10", trimmed(std::max(4.f, usual.h + 1.5f)), "0", "0", "1.8", "14", "4400"});
       doc2.add({"LIGHT", "0", "14.4", "14.4", trimmed(std::max(3.f, usual.h + .5f)), "0", "0", "1.2", "12", "5200"});
       const float away = k < 10 ? (arch ? 6.6f : 3.6f) : std::clamp(s * 1.5f + 1.2f, 3.f, 11.f);
@@ -3480,7 +3496,7 @@ struct Editor {
     namedKeys.clear();
     if (!fresh && record >= 0) {
       // The record's named fields, then a row to add one (key=value). An emptied row is removed.
-      auto named = namedRows(doc.lines[size_t(record)]);
+      auto named = (landHere = onTerrain(), namedRows(doc.lines[size_t(record)]));
       named.emplace_back("+", "");
       for (auto &[key, value] : named) {
         // players=all has its own checkbox on SCRIPT_TRIGGER; keep it off the key=value rows.
@@ -3970,7 +3986,7 @@ struct Editor {
       return;
     auto f = NativeDocument::fields(doc.lines[size_t(record)]);
     size_t first = schemas[size_t(kind)].scoped ? 2 : 1;
-    auto named = namedRows(doc.lines[size_t(record)]);
+    auto named = (landHere = onTerrain(), namedRows(doc.lines[size_t(record)]));
     // A named field added or removed changes the rows: build them again.
     if (named.size() + 1 != namedKeys.size() ||
         !std::equal(named.begin(), named.end(), namedKeys.begin(), [](const auto &have, const auto &shown) { return have.first == shown; })) {
@@ -4341,7 +4357,8 @@ struct Editor {
   bool prepareOutdoors() {
     bool opened = false;
     if (doc.records("TERRAIN").empty()) {
-      addAuthored({"TERRAIN", "2026", "1", "2.5", "30", "0.45"});
+      doc.ensureFormat2(); // new land is fine land: no steps in it a metre high
+      addAuthored({"TERRAIN", "2026", "1", "2.5", "30", "0.45", "fine=1"});
       opened = true;
     }
     for (auto index : doc.records("MAP", map)) {
@@ -4443,7 +4460,7 @@ struct Editor {
   // Blocks, doors, hazards, ground and pads in map metres; drags need not sit on tiles.
   void authorBox(float left, float top, float right, float bottom) {
     std::vector<std::string> f;
-    bool outdoors = tool == 23 || tool == 24;
+    bool outdoors = tool == 23 || tool == 24 || tool == CellarTool;
     if (tool == 20)
       f = {"STRUCT",
            std::to_string(map),
@@ -4480,14 +4497,26 @@ struct Editor {
            "4"};
     else if (outdoors) {
       auto [ox, oy] = mapOrigin();
-      f = {tool == 23 ? "GROUND" : "TERRAIN_FLAT",
+      f = {tool == 23 ? "GROUND" : tool == CellarTool ? "TERRAIN_CUT" : "TERRAIN_FLAT",
            nativeNumber(ox + left),
            nativeNumber(oy + top),
            nativeNumber(ox + right),
            nativeNumber(oy + bottom)};
       if (tool == 23)
         f.insert(f.end(), {std::to_string(groundKind), "1"});
-      else {
+      else if (tool == CellarTool) {
+        // Three metres down from the lowest ground round its edge, to the half metre.
+        if (right - left < 1)
+          f[3] = nativeNumber(ox + left + 1);
+        if (bottom - top < 1)
+          f[4] = nativeNumber(oy + top + 1);
+        float low = onTerrain() ? 1e9f : 0.f;
+        if (onTerrain())
+          for (float t = 0; t <= 1.001f; t += .125f)
+            for (auto [px, py] : {std::pair{left + (right - left) * t, top}, std::pair{left + (right - left) * t, bottom}, std::pair{left, top + (bottom - top) * t}, std::pair{right, top + (bottom - top) * t}})
+              low = std::min(low, groundAt(std::clamp(px, 0.f, 23.99f), std::clamp(py, 0.f, 23.99f)));
+        f.push_back(shortNumber(std::max(-28.f, std::round((low - 3) * 2) * .5f)));
+      } else {
         // A pad levels the ground at the height it has on average there (its voxel
         // top), not at the map's zero: on a hill that dug a pit.
         float level = 0;
@@ -4497,7 +4526,7 @@ struct Editor {
           for (float y = top + .5f; y < bottom; y += 1)
             for (float x = left + .5f; x < right; x += 1)
               sum += groundAt(std::clamp(x, 0.f, 23.99f), std::clamp(y, 0.f, 23.99f)) - .5f, ++n;
-          level = n ? std::round(sum / float(n)) : 0.f;
+          level = n ? (fineLand() ? std::round(sum / float(n) * 10) / 10 : std::round(sum / float(n))) : 0.f;
         }
         f.insert(f.end(), {nativeNumber(level), "2"});
       }
@@ -4519,6 +4548,7 @@ struct Editor {
                          : tool == 21 ? L"Door fitted."
                          : tool == 22 ? L"Hazard placed. It hurts anyone who stands in it."
                          : tool == 23 ? L"Ground painted."
+                         : tool == CellarTool ? L"A square hole. Build in it, put a lift down it or a lid on it; its floor is on the right."
                                       : L"Ground levelled.") +
             openedNote);
   }
@@ -4877,6 +4907,10 @@ struct Editor {
     } else if (k == "PRIM") {
       authorShape(set, ax, ay, bx, by, lift); // NativeShapeTool.inc: a click the usual size, a drag its own
       set("material", std::to_string(structureMaterial));
+      if (const auto options = retro::prim::usualOptions(f[2]); !options.empty()) {
+        doc.ensureFormat2(), f.resize(11);
+        f.insert(f.end(), options.begin(), options.end());
+      }
     } else if (k == "TERMINAL") {
       set("z", n(lift)), set("control", "0"), set("title", "COMPUTER"), set("line1", "HELLO."), set("line2", "");
     } else if (k == "CREATURE") {
@@ -5109,7 +5143,7 @@ struct Editor {
     // under it, or sets the picked pool's surface to the bank clicked.
     if (tool == WaterTool && waterMode() != 0) {
       if (!ghosting)
-        waterMode() == 1 ? (void)fillBasin(bx, by) : (void)waterSurfaceFromBank(bx, by);
+        waterMode() == 7 ? (void)buildTank(ax, ay, bx, by) : waterMode() == 1 ? (void)fillBasin(bx, by) : (void)waterSurfaceFromBank(bx, by);
       return;
     }
     auto cell = [](float v) { return std::clamp(int(std::floor(v)), 0, 23); };
@@ -5191,7 +5225,7 @@ struct Editor {
         ax = bx = snapped(bx), ay = by = snapped(by);
       else
         ax = snapped(ax), ay = snapped(ay), bx = snapped(bx), by = snapped(by);
-      if (tool == 20 || tool == 22 || tool == 23 || tool == 24) {
+      if (tool == 20 || tool == 22 || tool == 23 || tool == 24 || tool == CellarTool) {
         float l = std::min(ax, bx), r = std::max(ax, bx), t = std::min(ay, by), b = std::max(ay, by);
         if (r - l < .01f)
           l = std::floor(bx), r = l + 1;
@@ -6035,6 +6069,14 @@ struct Editor {
     int selected = record;
     if (record >= 0) {
       const bool rows = NativeDocument::named(doc.lines[size_t(record)]).size() != named.size();
+      bool now = false;
+      for (const auto &[key, value] : named)
+        if (key == "fixed")
+          now = value == "1" || value == "yes";
+      const auto asked = f;
+      keepPlaceWhenFixed(before, f, saysFixed(doc.lines[size_t(record)]), now);
+      if (f != asked)
+        quiet = false; // its heights are other numbers now
       selected = record = int(doc.replaceNamed(size_t(record), f, named));
       relink(before, f);
       if (rows)
@@ -6353,7 +6395,7 @@ struct Editor {
                       clutterList, actionList, linkList, kindList, recordList, emitterPresetList, emitterKindList, emitterRestyleList,
                       emitterHeadingSlider, emitterStrengthSlider, GetDlgItem(window, FilmWrite), GetDlgItem(window, FilmRender),
                       GetDlgItem(window, FilmMaker), terrainModeList, terrainSizeList, terrainStrengthList, terrainHeightBox,
-                      natureSetList, natureDensityList, natureScaleList, natureModeList, GetDlgItem(window, NatureAlignToggle),
+                      natureSetList, natureDensityList, natureScaleList, natureModeList, GetDlgItem(window, NatureAlignToggle), GetDlgItem(window, FineLandToggle),
                       hangModeList, waterModeList, waterMurkSlider, waterWetSlider, footingModeList, footingSnapList, footingRaiseBox, footingHeightBox,
                       GetDlgItem(window, FootingStepsToggle), GetDlgItem(window, FootingAdvancedToggle), flooringLookList, flooringSlopeList,
                       GetDlgItem(window, FlooringTrimToggle), turnList, turnFineBox})
@@ -6549,6 +6591,11 @@ struct Editor {
         row(terrainHeightBox, L"Level (m)", 26);
       if (terrainMode() == TerrainPaint)
         row(groundList, L"Paint");
+      HWND fine = GetDlgItem(window, FineLandToggle);
+      SetWindowTextW(fine, fineLand() ? L"Fine land: on" : L"Fine land: off (one-metre steps)");
+      placeControl(fine, rx, y, 312, 32, TRUE);
+      ShowWindow(fine, SW_SHOW);
+      y += 38;
     }
     if (tool == NatureTool) {
       row(natureModeList, L"Brush");
@@ -7574,7 +7621,7 @@ struct Editor {
       for (float y = 16.5f; y < 20; y += 1)
         for (float x = 8.5f; x < 13; x += 1)
           sum += groundAt(x, y) - .5f, ++n;
-      padLevel = std::round(sum / float(n));
+      padLevel = std::round(sum / float(n) * 10) / 10; // (new land is fine land: to ten centimetres)
     }
     authorRect(8, 16, 12, 19);
     placePlayer(4.5f, 4.5f);
@@ -8010,7 +8057,7 @@ struct Editor {
           continue;
         }
         if (k == "MAP" || k == "LAYER" || k == "ROW" || k == "ACTOR_KEY" || k == "TIMED_SEQUENCE" || k == "GROUND" ||
-            k == "TERRAIN_FLAT" || k == "TERRAIN" || k == "HORIZON" || k == "CAMPAIGN")
+            k == "TERRAIN_FLAT" || k == "TERRAIN_CUT" || k == "TERRAIN" || k == "HORIZON" || k == "CAMPAIGN")
           continue;
         if (k.starts_with("SCRIPT_") && k != "SCRIPT_EVENT") {
           deferred.push_back(i);
@@ -8209,7 +8256,7 @@ struct Editor {
             names.insert(f[0]);
         }
       for (auto &name : names) {
-        if (name == "CAMPAIGN" || name == "TERRAIN" || name == "HORIZON" || name == "GROUND" || name == "TERRAIN_FLAT")
+        if (name == "CAMPAIGN" || name == "TERRAIN" || name == "HORIZON" || name == "GROUND" || name == "TERRAIN_FLAT" || name == "TERRAIN_CUT")
           continue;
         auto a = original.records(name, src), b = doc.records(name, made);
         if (a.size() != b.size()) {
@@ -10162,7 +10209,8 @@ static void drawPlan(Editor *e, HDC target, const RECT &r) {
   };
   for (auto index : e->doc.records("GROUND"))
     boxed(NativeDocument::fields(e->doc.lines[index]), 1, originX, originY, ui::Ground, 1);
-  for (auto index : e->doc.records("TERRAIN_FLAT"))
+  for (const char *ground : {"TERRAIN_FLAT", "TERRAIN_CUT"})
+  for (auto index : e->doc.records(ground))
     boxed(NativeDocument::fields(e->doc.lines[index]), 1, originX, originY, ui::Flatten, 1);
   for (auto index : e->doc.records("STRUCT", e->map))if(e->visibleFloorRecord(index))
     boxed(NativeDocument::fields(e->doc.lines[index]), 2, 0, 0, faded(ui::Wall,activeLayer.opacity));
@@ -11587,7 +11635,7 @@ static LRESULT CALLBACK mainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         e->emitterControlChanged(id, notification);
         return 0;
       }
-      if (id >= TerrainModeList && id <= WaterWetSlider) {
+      if (id >= TerrainModeList && id <= FineLandToggle) {
         e->outdoorControlChanged(id, notification);
         return 0;
       }
@@ -12594,6 +12642,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.natureDensityList = choices(NatureDensityList, {L"Sparse", L"Normal", L"Dense"}, 1);
     e.natureScaleList = choices(NatureScaleList, {L"All one size", L"Some variety", L"Wide variety"}, 1);
     e.button(L"Align to slope: on", NatureAlignToggle);
+    e.button(L"Fine land: on", FineLandToggle);
     e.makeGlazingControls(choices);
     e.makeBreachControls(choices);
     e.makeClothControls(choices);
@@ -12607,7 +12656,7 @@ static int editorSession(HINSTANCE instance, const EditorDoor *door,
     e.makeCaveControls(choices);
     e.makeMultiplayerControls(choices);
     e.waterModeList = choices(WaterModeList, {L"Draw a pool (drag)", L"Fill a hollow (click)", L"Surface from the bank (click)", L"Wet patch (click, or drag its radius)",
-                                                 L"Dust (drag, or click)", L"Polish: a walked path (drag)", L"Oil (drag, or click)"});
+                                                 L"Dust (drag, or click)", L"Polish: a walked path (drag)", L"Oil (drag, or click)", L"A tank, with walls and a floor (drag)"});
     e.hangModeList = choices(HangModeList, {L"Cable (drag)", L"Chain (click; on a creature to hang from it)", L"Hung suit (click, drag to face)"});
     for (auto [slider, id] : {std::pair{&e.waterMurkSlider, int(WaterMurkSlider)}, std::pair{&e.waterWetSlider, int(WaterWetSlider)}}) {
       *slider = e.controlWindow(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, id);

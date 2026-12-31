@@ -221,6 +221,34 @@ bool Game::testMapFormat(){
    check(exportRmc("T",{{c->maps[0],-1}}).text.find("|trim=32|trimwidth=0.15")!=std::string::npos,"the exporter writes the trim back");
    check(refused(room("FORMAT|2\n","STRUCT|0|4|4|8|7|0|0.03|0|51|trimwidth=0.1\n"),"trimwidth").empty(),"trimwidth= without trim= is refused");}
 
+  // ---- The four shapes with more to them, blocks that keep their own height, water with a floor, and the land to the centimetre ----
+  {const std::string shapes="PRIM|0|overhang|4|4|1|1.2|2|1|0|15\nPRIM|0|tilt|8|8|0.5|4|4|0.2|0|15|1|tilt=20|lean=-10\nPRIM|0|tower|15|15|0|6|6|8|2|15|1|top=0.7|waist=0.6|thick=0.25|arc=300\nPRIM|0|corner|20|4|0|1|1|3|1|15\n";
+   auto c=loadCustomCampaignText(room("FORMAT|2\n",shapes),"shapes.rmc");Game g(c);const auto out=exportRmc("S",{{c->maps[0],-1}}).text;
+   check(out.find("|tilt=20|lean=-10")!=std::string::npos&&out.find("PRIM|0|overhang|")!=std::string::npos&&out.find("|waist=0.6")!=std::string::npos&&out.find("|arc=300")!=std::string::npos&&out.find("PRIM|0|corner|")!=std::string::npos,"the upside-down ramp, the tilted slab, the tapered wall and the corner piece are written back as they came");
+   const float low=g.world().supportBelow(8,6.4f,6),high=g.world().supportBelow(8,9.6f,6);
+   check(high-low>.9f&&high-low<1.4f,"a slab tilted 20 degrees is walked 1.16 m higher at the far end of 3.2 m ("+std::to_string(high-low)+")");
+   check(refused(room("FORMAT|2\n","PRIM|0|box|4|4|0|1|1|1|0|15|1|tilt=20\n"),"tilt").empty()&&refused(room("FORMAT|2\n","PRIM|0|pillar|4|4|0|1|1|1|0|15|1|waist=0.5\n"),"waist").empty(),"tilt= on a box and waist= on a pillar are refused");}
+  {// A tank over a room: the water is up there, the floor is down here, and she is dry.
+   auto c=loadCustomCampaignText(room("FORMAT|2\n","STRUCT|0|4|4|10|10|3|3.2|0|15\nWATER|0|4.2|4.2|9.8|9.8|3.2|4.2|0|tank=yes\n"),"tank.rmc");Game g(c);const auto& w=g.world();
+   check(std::fabs(w.floorHeight(7,7))<.01f&&!w.waterAt(7,7,1)&&w.waterAt(7,7,3.8f),"tank=yes is wet between its bed and its surface and nowhere under it");
+   check(exportRmc("T",{{c->maps[0],-1}}).text.find("|tank=yes")!=std::string::npos,"the exporter writes tank= back");}
+  {const std::string head="--- CUSTOM_CAMPAIGN_DATA_START ---\nFORMAT|2\nCAMPAIGN|L|0\n",tail="--- CUSTOM_CAMPAIGN_DATA_END ---\n";
+   auto on=[&](const std::string& land,const std::string& body){std::string t=head+land+"MAP|0|R|0|0|12|12|0|1|4|0.6|brutal_wasteland|0|0|0|0|0|-1|0|0|1.570796|0|0\nLAYER|0|0|Floor|0|0\n";
+    for(int y=0;y<24;++y)t+="ROW|0|0|"+std::to_string(y)+"|"+std::string(24,'.')+"\n";return loadCustomCampaignText(t+body+tail,"land.rmc");};
+   std::string slope;for(int y=0;y<24;++y)for(int x=0;x<24;++x)slope+=(slope.empty()?"":",")+std::to_string(x);   // ten centimetres a metre
+   const std::string body="STRUCT|0|14|4|16|6|1|2|0|15|1|||fixed=1\nSTRUCT|0|14|8|16|10|1|2|0|15\n";
+   auto c=on("TERRAIN|7|0|0|60|0|fine=1\nTERRAIN_SCULPT|0|0|24|24|"+slope+"\nTERRAIN_CUT|4|14|9|20|-3\nTERRAIN_CUT|14|14|20|20|-4|-1\n",body);Game g(c);const auto& w=g.world();
+   float worst=0;for(float x=2;x<20;x+=.5f)worst=std::max(worst,std::fabs(w.floorHeight(x+.25f,11)-w.floorHeight(x,11)-.025f));
+   check(worst<.03f&&std::fabs(w.floorHeight(12.5f,11)-1.7f)<.06f,"fine land climbs ten centimetres a metre with no step in it (worst "+std::to_string(worst)+", height "+std::to_string(w.floorHeight(12.5f,11))+")");
+   check(std::fabs(w.floorHeight(4.1f,17)+3)<.02f&&std::fabs(w.floorHeight(8.9f,19.9f)+3)<.02f&&w.floorHeight(3.9f,17)>.5f&&w.floorHeight(9.1f,17)>.9f,"a square hole is three metres down right to its edge and not a centimetre past it");
+   check(w.floorHeight(17,17)>1.5f&&std::fabs(w.supportBelow(17,17,-2)+4)<.02f&&std::fabs(w.terrainCeilingAt(17,17,-3.9f)+1)<.05f,"a hole with a top has the ground on top of it");
+   const auto& s=w.structures();
+   check(std::fabs(s[0].bottom-1)<.001f&&std::fabs(s[0].top-2)<.001f&&s[1].bottom>2.2f,"fixed=1 keeps its height on a hill; its neighbour climbs the hill");
+   const auto out=exportRmc("L",{{c->maps[0],-1}}).text;
+   check(out.find("|fine=1")!=std::string::npos&&out.find("TERRAIN_CUT|4|14|9|20|-3")!=std::string::npos&&out.find("|fixed=1")!=std::string::npos,"the exporter writes fine=, the holes and fixed= back");
+   auto old=on("TERRAIN|7|0|0|60|0\nTERRAIN_SCULPT|0|0|24|24|"+slope+"\n","");Game h(old);
+   check(std::fabs(h.world().floorHeight(12.5f,11)-1.5f)<.02f,"without fine= the land rounds to whole metres as it always did");}
+
   // ---- Material turns: STRUCT/PRIM turn=, STAIR treadturn=, LAYER deckturn=, SURFACE wallturn= floorturn= ceilingturn= ----
   {const std::string body="STRUCT|0|4|4|8|7|0|0.03|0|51|turn=90\nSTRUCT|0|9|4|12|7|0|0.03|0|51\nSTRUCT|0|13|4|16|7|0|0.03|0|51|turn=-90|trim=32\n"
     "PRIM|0|box|18|6|0|2|2|0.5|0|46|turn=180\nSTAIR|0|6|10|12|12|0|3|12|0|1|tread=51|riser=15|treadturn=90\nSURFACE|0|0|8|-1|floorturn=90|wallturn=270\n";

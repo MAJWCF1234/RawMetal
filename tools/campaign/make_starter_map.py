@@ -1482,9 +1482,8 @@ def atrium(s, slot, catalogue):
     # ---- Growth (the Growth brush's pieces) ----
     def piece(name, k, x, y, z, yaw):
         w, d, h = catalogue[name]
-        # The pack's moss is a bright block green: the brush tints it down to old damp moss.
-        tint = ('tint=0.4,0.42,0.3',) if name in ('growth_moss_floor', 'growth_moss_wall') else ()
-        s.rec(m, 'FIXTURE', i, slot[name], round(x, 3), round(y, 3), round(z, 3), round(w * k, 3), round(max(d * k, .005), 3), round(max(h * k, .005), 3), round(yaw, 4), 0, *tint)
+        laid = ('p.growth=moss',) if name in ('growth_moss_floor', 'growth_moss_wall') else ()   # as the brush marks it
+        s.rec(m, 'FIXTURE', i, slot[name], round(x, 3), round(y, 3), round(z, 3), round(w * k, 3), round(max(d * k, .005), 3), round(max(h * k, .005), 3), round(yaw, 4), 0, *laid)
     def on_face(name, k, at, along, nx, ny, z):
         """Flat on a wall's face at `at` (x for an east/west face, y for a north/south one), turned out along (nx, ny)."""
         w, d, h = catalogue[name]

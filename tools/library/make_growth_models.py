@@ -1,24 +1,23 @@
-"""Write the growth models the Campaign Builder's Growth brush paints, from the purchased LRT texture
-pack (O:/retro official/Textures/LRT - Texture Pack - RT28.8 - 128x/tile).
+"""Write the growth models the Campaign Builder's Growth brush paints. The geometry is ours and simple; the pictures on it
+are painted by make_plant_textures.py, which says where they come from.
 
+  python tools/library/make_plant_textures.py
   python tools/library/make_growth_models.py
   python tools/library/register.py growth_vine_sheet growth_moss_wall growth_moss_floor growth_hanging_vine
   python tools/campaign/model_ids.py
 
-The geometry is ours and simple; the textures are copied as they are (never altered) into
-src/assets/library/, which is gitignored like every purchased asset:
-  growth_vine_sheet   flat vine sheets laid on a wall (RT_vine): ivy that hugs the surface
-  growth_moss_wall    a ragged patch of moss standing on a wall (RT_moss_block)
+  growth_vine_sheet   flat vine sheets laid on a wall: ivy that hugs the surface
+  growth_moss_wall    a ragged patch of moss standing on a wall
   growth_moss_floor   the same patch lying on a floor or a ledge
   growth_hanging_vine a vine hanging from a ceiling or an edge: two crossed strips, the stem
-                      (RT_cave_vines_plant) and its tip (RT_cave_vines); it sways (plant physbones)
+                      and its tip; it sways (plant physbones)
 OBJ axes are the importer's: x across, y up, z out of the wall; the base is at y 0.
 """
-import json, math, os, random, shutil
+import json, math, os, random
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIB = os.path.join(ROOT, 'src', 'assets', 'library')
-PACK = r'O:/retro official/Textures/LRT - Texture Pack - RT28.8 - 128x/tile'
+SOURCE = 'geometry: make_growth_models.py; pictures: make_plant_textures.py (Environments/DINER moss, low-poly-ivy)'
 
 
 class Mesh:
@@ -50,11 +49,11 @@ class Mesh:
                 lines.append('f ' + ' '.join('%d/%d' % (i, i) for i in f)); tris += 1
         open(os.path.join(LIB, self.name + '.obj'), 'w', newline='\n').write('\n'.join(lines) + '\n')
         mats = {}
-        for mat, source in textures.items():
+        for mat in textures:
             out = '%s_%s.png' % (self.name, mat)
-            shutil.copyfile(os.path.join(PACK, source), os.path.join(LIB, out))
+            assert os.path.exists(os.path.join(LIB, out)), out + ': run make_plant_textures.py first'
             mats['%s_%s' % (self.name, mat)] = out
-        meta = {'name': self.name, 'source': PACK + '/' + ', '.join(textures.values()), 'width': round(max(xs) - min(xs), 3),
+        meta = {'name': self.name, 'source': SOURCE, 'width': round(max(xs) - min(xs), 3),
                 'depth': round(max(max(zs) - min(zs), .01), 3), 'height': round(max(max(ys) - min(ys), .01), 3), 'triangles': tris, 'materials': mats}
         json.dump(meta, open(os.path.join(LIB, self.name + '.json'), 'w'), indent=1)
         print(self.name, meta['width'], meta['depth'], meta['height'], tris, 'triangles')
@@ -76,7 +75,7 @@ def main():
     m = Mesh('growth_vine_sheet')
     for k, (x0, y0, w, h, z) in enumerate([(-.6, .3, 1.0, 1.3, .006), (-.25, 0, .9, 1.1, .012), (.05, .45, .7, 1.15, .018)]):
         m.quad('vine', (x0, y0, z, 0, 0), (x0 + w, y0, z, 1, 0), (x0 + w, y0 + h, z, 1, 1), (x0, y0 + h, z, 0, 1))
-    m.write({'vine': 'RT_vine.png'})
+    m.write(['vine'])
     # Moss on a wall: a ragged fan of moss standing 4 mm proud.
     for name, flat in (('growth_moss_wall', False), ('growth_moss_floor', True)):
         m = Mesh(name)
@@ -88,7 +87,7 @@ def main():
                 m.tri('moss', (0, .004, 0, .5, .5), (ax, .004, ay, *uv(ax, ay)), (bx, .004, by, *uv(bx, by)))
             else:
                 m.tri('moss', (0, .38, .004, .5, .5), (ax, .38 + ay, .004, *uv(ax, ay)), (bx, .38 + by, .004, *uv(bx, by)))
-        m.write({'moss': 'RT_moss_block.png'})
+        m.write(['moss'])
     # A hanging vine: two crossed strips, 0.32 m wide, five stem segments and a tip, 1.9 m long.
     m = Mesh('growth_hanging_vine')
     seg, w = .32, .16
@@ -99,7 +98,7 @@ def main():
             y0 = k * seg
             mat = 'tip' if k == 0 else 'stem'
             m.quad(mat, corner(-w, y0, 0, 0), corner(w, y0, 1, 0), corner(w, y0 + seg, 1, 1), corner(-w, y0 + seg, 0, 1))
-    m.write({'stem': 'RT_cave_vines_plant.png', 'tip': 'RT_cave_vines.png'})
+    m.write(['stem', 'tip'])
 
 
 if __name__ == '__main__':

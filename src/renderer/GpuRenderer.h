@@ -101,7 +101,7 @@ public:
  // exposure: the ceiling on auto exposure under this sky (1 as by day).
  void setSkyAmbient(float r,float g,float b,bool on,float exposure=1.f);
  // Surfaces fade into the haze between start and end metres of depth (post.frag); end 0: no fade.
- void setViewFade(float start,float end,bool voidTone=false);   // voidTone: pixels with no surface take the haze colour
+ void setViewFade(float start,float end,bool voidTone=false,float skyBall=0);   // skyBall: how far out a picture sky is painted, 0 none; voidTone: pixels with no surface take the haze colour
  // Would beginStaticCache(slot,key) rebuild (no cache there, or another key)? Reads nothing, changes nothing.
  // Boundaries of authored modules, before material sorting.
  void nextModule();

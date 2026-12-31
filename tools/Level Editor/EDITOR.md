@@ -321,11 +321,19 @@ Flatten to a level (where you press, or a level typed in **Level**), Ramp
 dab. Each stroke is one Ctrl+Z; the 3D view follows the stroke. Heights are
 written as `TERRAIN_SCULPT|x|y|24|24|offsets` (one 24 x 24 grid a map, at its
 origin, in decimetres, `N*v` repeats); a brush over a seam writes the
-neighbour's grid too, so the land stays one surface. Ground paint is written
+neighbour's grid too, so the land stays one surface. **Fine land** (the switch under the
+brush) keeps slopes as slopes; off, the ground goes in one-metre steps, as older maps have it.
+New land starts fine. Ground paint is written
 as the fewest `GROUND` boxes covering the stroke.
 
+**Square hole** (World page) drags a straight-sided hole in the land: a cellar, a lift shaft, a
+dock. It starts three metres deep; **Floor of the hole** and **Roof of the hole** are on the right.
+
+A block or shape outdoors stands on the ground. **Height > Stays where I put it** lets go of the
+ground, and it does not move when you say so.
+
 **Nature** paints plants from the purchased nature pack as `FIXTURE` records:
-**Plant** Trees, Bushes, Grass, Rocks, Plants & ferns or a Woodland mix, at a
+**Plant** Trees, Blossom trees, Bushes, Flowering bushes, Grass, Rocks, Plants & ferns or a Woodland mix, at a
 **Density**, with **Sizes** from one size to wide variety and a random turn.
 Trees are spaced apart, solid at the trunk only (core 0.1), upright, and never
 on a cliff; **Align to slope** lays the rest along the hill (FIXTURE fields 15
@@ -334,7 +342,8 @@ tree roots into it. Nothing grows in walls, blocks, shapes, stairs, doors,
 furniture or water. **Erase** (or Alt) clears plants under the brush, with their
 collision copies in neighbouring maps.
 
-**Water** has three ways: **Draw a pool** (drag; outdoors it finds its bank),
+**Water** can also build **A tank, with walls and a floor**: drag it anywhere, over a room if you like (glass picked
+for blocks makes an aquarium). For the land it has three ways: **Draw a pool** (drag; outdoors it finds its bank),
 **Fill a hollow** (click: the water rises until it would spill out of the map
 and floods every metre below that level as `WATER` boxes at one surface) and
 **Surface from the bank** (pick a pool, click its bank: the surface goes to the

@@ -129,19 +129,17 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
  // Each world's ramps (ShapeRamp, not solid: the slope its step proxies stand for), found once a frame.
  std::vector<std::pair<const World*,std::vector<int>>> ramps;
  auto rampsOf=[&](const World& w)->const std::vector<int>&{for(const auto&[k,v]:ramps)if(k==&w)return v;std::vector<int> found;
-  for(int i=0;i<int(w.structures().size());++i){const auto&st=w.structures()[size_t(i)];if(st.shape==ShapeRamp&&!st.solid&&!st.placed)found.push_back(i);}ramps.push_back({&w,found});return ramps.back().second;};
+  for(int i=0;i<int(w.structures().size());++i){const auto&st=w.structures()[size_t(i)];if(slopedShape(st)&&!st.solid&&!st.placed)found.push_back(i);}ramps.push_back({&w,found});return ramps.back().second;};
  // Internal edges: a ramp's step proxies (solid boxes standing for its slope, each riser up to half a step over it) are
  // not the ramp. A prop meets the true slope; the risers' faces and corners would be edges inside the slope's one face,
  // and a crate slid onto the ramp's foot caught on the first and hopped (45 mm, 0.9 m/s up past the slope's own speed).
  // The true slope under (x, y) when it is over a ramp of w: its height and normal.
- auto rampAt=[&](const World& w,float x,float y,float& height,V3& normal)->bool{for(int r:rampsOf(w)){const auto&st=w.structures()[size_t(r)];if(x<st.x1||x>st.x2||y<st.y1||y>st.y2)continue;
-   const int f=st.facing%4;const float run=f==0||f==2?st.y2-st.y1:st.x2-st.x1;if(run<=1e-3f)continue;
-   const float t=f==0?(y-st.y1)/run:f==1?(x-st.x1)/run:f==2?(st.y2-y)/run:(st.x2-x)/run;const float k=(st.top-st.bottom)/run;
-   const Vec2 up=f==0?Vec2{0,1}:f==1?Vec2{1,0}:f==2?Vec2{0,-1}:Vec2{-1,0};height=st.bottom+(st.top-st.bottom)*std::clamp(t,0.f,1.f);normal=norm(V3{-k*up.x,-k*up.y,1});return true;}
+ auto rampAt=[&](const World& w,float x,float y,float& height,V3& normal)->bool{for(int r:rampsOf(w)){TrueSlope t;if(!trueSlope(w.structures()[size_t(r)],x,y,t))continue;
+   height=t.height;normal=norm(V3{-t.east,-t.south,1});return true;}
   return false;};
  // A structure that is one of a ramp's step proxies (CollisionProxyMaterial, within a ramp's footprint and under its top).
- auto rampProxy=[&](const World& w,const Structure& st){if(st.material!=CollisionProxyMaterial||st.shape==ShapeRamp)return false;
-  for(int r:rampsOf(w)){const auto&rp=w.structures()[size_t(r)];if(st.x1>=rp.x1-1e-3f&&st.x2<=rp.x2+1e-3f&&st.y1>=rp.y1-1e-3f&&st.y2<=rp.y2+1e-3f&&st.top<=rp.top+1e-3f)return true;}return false;};
+ auto rampProxy=[&](const World& w,const Structure& st){if(st.material!=CollisionProxyMaterial||slopedShape(st))return false;
+  for(int r:rampsOf(w)){const auto&rp=w.structures()[size_t(r)];if(st.x1>=rp.x1-1e-3f&&st.x2<=rp.x2+1e-3f&&st.y1>=rp.y1-1e-3f&&st.y2<=rp.y2+1e-3f&&st.top<=rp.top+1e-3f&&st.bottom>=rp.bottom-1e-3f)return true;}return false;};
  // Solid at (x, y) from base up `height`, a ramp's proxies taken as its true slope (what they report up to half a step over
  // it is the slope's, met by the ramp's own contacts).
  auto solidAt=[&](const World& w,float x,float y,float base,float height)->bool{if(w.fits(x,y,base,height,true,true)&&!w.doorBlocks(x,y,base,height))return false;
@@ -161,8 +159,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
   std::vector<V3> downs{V3{0,0,-1}};
   {const Vec2 k=cq-(Vec2{b.x.x,b.x.y}+shift);for(int r:rampsOf(cw)){const auto&st=cw.structures()[size_t(r)];
     if(b.boundsHi.x+shift.x+k.x<st.x1||b.boundsLo.x+shift.x+k.x>st.x2||b.boundsHi.y+shift.y+k.y<st.y1||b.boundsLo.y+shift.y+k.y>st.y2)continue;
-    const int f=st.facing%4;const float run=f==0||f==2?st.y2-st.y1:st.x2-st.x1;if(run<=1e-3f)continue;const float g=(st.top-st.bottom)/run;
-    const Vec2 up=f==0?Vec2{0,1}:f==1?Vec2{1,0}:f==2?Vec2{0,-1}:Vec2{-1,0};downs.push_back(neg(norm(V3{-g*up.x,-g*up.y,1})));}}
+    TrueSlope t;if(trueSlope(st,(st.x1+st.x2)*.5f,(st.y1+st.y2)*.5f,t))downs.push_back(neg(norm(V3{-t.east,-t.south,1})));}}
   const bool ceilingNear=cw.clearanceAbove(cq.x,cq.y,b.boundsLo.z,true)<b.boundsHi.z+margin+.3f;
   // The usual case, asked once: one flat floor under the whole footprint (no ramp) and every column round
   // and through it open from that floor to over the body. Then each point needs only that floor's height.
@@ -231,10 +228,9 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    Vec2 q{p.x,p.y};q=q+shift;const World& w=physicalWorld(q);const Vec2 k=q-(Vec2{p.x,p.y}+shift); // world-local = list + shift + k
    // A ramp collides in the World as 10 cm steps; a body meets its true slope (and not those steps).
    {bool onRamp=false;for(int r:rampsOf(w)){const auto&st=w.structures()[size_t(r)];if(q.x<st.x1||q.x>st.x2||q.y<st.y1||q.y>st.y2||p.z>st.top+.1f||p.z<st.bottom-.3f)continue;
-     const int f=st.facing%4;const float run=f==0||f==2?st.y2-st.y1:st.x2-st.x1;if(run<=1e-3f)continue;
-     const float t=f==0?(q.y-st.y1)/run:f==1?(q.x-st.x1)/run:f==2?(st.y2-q.y)/run:(st.x2-q.x)/run;const float k=(st.top-st.bottom)/run,slope=st.bottom+(st.top-st.bottom)*std::clamp(t,0.f,1.f);
-     if(p.z>slope+.07f||p.z<slope-.3f)continue;onRamp=true;
-     const Vec2 up=f==0?Vec2{0,1}:f==1?Vec2{1,0}:f==2?Vec2{0,-1}:Vec2{-1,0};const V3 n=norm(V3{-k*up.x,-k*up.y,1});
+     TrueSlope t;if(!trueSlope(st,q.x,q.y,t))continue;const float slope=t.height;
+     if(p.z>slope+.07f||p.z<slope-std::min(.3f,t.thick*.6f))continue;onRamp=true;   // (well into a slab, it came from underneath)
+     const V3 n=norm(V3{-t.east,-t.south,1});
      if(p.z-slope<margin&&!round)hits.push_back({p,n,(p.z-slope)*n.z,3});break;}
     if(onRamp)continue;}
    float s=w.supportBelow(q.x,q.y,p.z+.06f,true);s-=softSinkAt(w.level(),q,s);
@@ -281,7 +277,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
    for(const auto&f:cw.fixtures()){if(!f.solid||f.core<=0)continue;const float hx=f.width*f.core*.5f,hy=f.depth*f.core*.5f,r=std::sqrt(hx*hx+hy*hy);
     if(f.position.x+r<lx0||f.position.x-r>lx1||f.position.y+r<ly0||f.position.y-r>ly1)continue;const float bottom=cw.floorHeight(f.position.x,f.position.y)+f.base,top=bottom+f.height;if(top<lz0||bottom>lz1)continue;
     const float c=std::cos(f.yaw),s=std::sin(f.yaw);const Vec2 ax{c,-s},ay{s,c};for(int i=0;i<4;++i){const Vec2 q=f.position+ax*(i&1?hx:-hx)+ay*(i&2?hy:-hy);corner(q.x,q.y,bottom,top);}}
-   for(const auto&st:cw.structures()){if(!st.solid||st.shape==ShapeRamp||rampProxy(cw,st))continue;if(st.x2<lx0||st.x1>lx1||st.y2<ly0||st.y1>ly1||st.top<lz0||st.bottom>lz1)continue;
+   for(const auto&st:cw.structures()){if(!st.solid||slopedShape(st)||rampProxy(cw,st))continue;if(st.x2<lx0||st.x1>lx1||st.y2<ly0||st.y1>ly1||st.top<lz0||st.bottom>lz1)continue;
     corner(st.x1,st.y1,st.bottom,st.top);corner(st.x2,st.y1,st.bottom,st.top);corner(st.x1,st.y2,st.bottom,st.top);corner(st.x2,st.y2,st.bottom,st.top);}
    for(const auto& p:cw.placements()){if(p.x2<lx0||p.x1>lx1||p.y2<ly0||p.y1>ly1||p.top<lz0||p.bottom>lz1)continue;
     for(const auto& k:p.boxes)if(cw.placedShut(k))for(const Vec2 q:{Vec2{k.x1,k.y1},Vec2{k.x2,k.y1},Vec2{k.x1,k.y2},Vec2{k.x2,k.y2}}){const Vec2 at=p.now.out(q);corner(at.x,at.y,k.bottom+p.now.z,k.top+p.now.z);}}}
@@ -552,7 +548,7 @@ void Game::simulateRigidProps(std::vector<Clutter>& list,int level,float dt,int 
       // Lifted at the middle of what is under (so a thing half in tips as it should), drawn halfway to its own
       // middle (water.lever): a prop's mass is in its walls, not spread as a solid block's.
       b.applyForce({0,0,mass*buoyancy::Gravity*buoyancy::WaterDensity/rho*f},b.x+(middle-b.x)*tune("water.lever",.35f));
-      const float horizontal=std::sqrt(b.v.x*b.v.x+b.v.y*b.v.y);const float hk=std::exp(-(1.1f+k*horizontal)*f*RigidStep);const Vec2 run=[&]{const auto* v=w.waterAt(q.x,q.y);return v&&v->current>0?Vec2{std::cos(v->heading),std::sin(v->heading)}*v->current:Vec2{};}();   // drag is against the water, and the water may be going somewhere
+      const float horizontal=std::sqrt(b.v.x*b.v.x+b.v.y*b.v.y);const float hk=std::exp(-(1.1f+k*horizontal)*f*RigidStep);const Vec2 run=[&]{const auto* v=w.waterAt(q.x,q.y,c.z);return v&&v->current>0?Vec2{std::cos(v->heading),std::sin(v->heading)}*v->current:Vec2{};}();   // drag is against the water, and the water may be going somewhere
       b.v.x=run.x+(b.v.x-run.x)*hk;b.v.y=run.y+(b.v.y-run.y)*hk;
       const float bob=floater?2*tune("water.bob_damping",.2f)*std::sqrt(buoyancy::Gravity*buoyancy::WaterDensity/(rho*height)):tune("water.sink_drag",2.6f);
       b.v.z*=std::exp(-(1.1f+bob+k*std::fabs(b.v.z))*f*RigidStep);b.w=b.w*std::exp(-2.6f*f*RigidStep);

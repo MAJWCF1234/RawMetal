@@ -31,6 +31,7 @@ import museum_annex as annex
 import museum_repair
 import museum_hills as hills
 import waterworks
+import museum_garden as garden
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PI, HALF = math.pi, math.pi / 2
@@ -231,7 +232,7 @@ class Museum:
     def text(self, start, spawn):
         out = ['--- CUSTOM_CAMPAIGN_DATA_START ---', 'FORMAT|2', 'CAMPAIGN|STARTER MAP|%d' % start]
         # flat ground everywhere outdoors, so lawns and paths are painted, not sculpted
-        out.append('TERRAIN|7|0|0|60|0')
+        out.append('TERRAIN|7|0|0|60|0|fine=1')
         out += self.world
         out += self.matches
         out += self.prefabs
@@ -313,6 +314,7 @@ def build():
     annex.facade(s, placed)
     s.models_by_name = MODELS
     hills.build(s, rng)
+    garden.build(s)
     # woods past every closed edge, so the world ends in trees rising out of sight
     s.world.append('HORIZON|70|7|8|121,122,118,121,122,120')
     shell(s)

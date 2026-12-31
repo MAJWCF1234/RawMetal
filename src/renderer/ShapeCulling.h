@@ -46,7 +46,7 @@ struct Face {std::vector<FaceVertex> v;bool mapped=false;};
 // that are drawn (none for the old shapes, which Scene3D draws itself).
 struct ShapePiece {std::vector<Point3> points;std::vector<Face> faces;};
 
-inline bool newShape(int shape){return shape>=ShapeWedge&&shape<=ShapeArcWall;}
+inline bool newShape(int shape){return shape>=ShapeWedge&&shape<=LastShape;}
 
 namespace detail {
 inline Point3 centroid(const std::vector<Point3>& p){Point3 c{};for(auto q:p)c=c+q;return c*(1.f/std::max<size_t>(1,p.size()));}
@@ -170,6 +170,40 @@ inline void shapePieces(const Structure& s,std::vector<ShapePiece>& out,bool fac
     p.faces={outer,inner,plain({at(a.radius,t0,z1),at(a.radius,t1,z1),at(ri,t1,z1),at(ri,t0,z1)}),plain({at(a.radius,t0,z0),at(a.radius,t1,z0),at(ri,t1,z0),at(ri,t0,z0)})};
     if(k==0)p.faces.push_back(plain({at(a.radius,t0,z0),at(ri,t0,z0),at(ri,t0,z1),at(a.radius,t0,z1)}));
     if(k==n-1)p.faces.push_back(plain({at(a.radius,t1,z0),at(ri,t1,z0),at(ri,t1,z1),at(a.radius,t1,z1)}));}
+   finish(p);}
+  break;}
+ case ShapeOverhang:{
+  auto& p=piece({P(-hw,-hd,z1),P(hw,-hd,z1),P(hw,hd,z1),P(-hw,hd,z1),P(-hw,hd,z0),P(hw,hd,z0)});
+  if(faces)p.faces={plain({P(-hw,-hd,z1),P(hw,-hd,z1),P(hw,hd,z1),P(-hw,hd,z1)}),plain({P(-hw,-hd,z1),P(hw,-hd,z1),P(hw,hd,z0),P(-hw,hd,z0)}),
+   plain({P(-hw,hd,z0),P(hw,hd,z0),P(hw,hd,z1),P(-hw,hd,z1)}),plain({P(hw,-hd,z1),P(hw,hd,z1),P(hw,hd,z0)}),plain({P(-hw,-hd,z1),P(-hw,hd,z1),P(-hw,hd,z0)})};
+  finish(p);break;}
+ case ShapeCorner:{
+  const Point3 a[3]={P(-hw,-hd,z0),P(hw,-hd,z0),P(hw,hd,z0)};const Point3 b[3]={P(-hw,-hd,z1),P(hw,-hd,z1),P(hw,hd,z1)};
+  auto& p=piece({a[0],a[1],a[2],b[0],b[1],b[2]});
+  if(faces){p.faces={plain({a[0],a[1],a[2]}),plain({b[0],b[1],b[2]}),plain({a[0],a[1],b[1],b[0]}),plain({a[1],a[2],b[2],b[1]})};
+   const float l=lengthP(a[2]-a[0]);Face slant;slant.mapped=true;slant.v={{a[0],0,h},{a[2],l,h},{b[2],l,0},{b[0],0,0}};p.faces.push_back(slant);}   // measured along itself: brick on the long side is still brick
+  finish(p);break;}
+ case ShapeTilt:{
+  const float a=s.skew,b=s.shapeB,up=std::fabs(a)+std::fabs(b),thick=std::max(.01f,h-up);
+  auto at=[&](float u,float v,float over){return P(u*hw,v*hd,z0+up*.5f+a*.5f*v+b*.5f*u+over);};
+  const Point3 lo[4]={at(-1,-1,0),at(1,-1,0),at(1,1,0),at(-1,1,0)},hi[4]={at(-1,-1,thick),at(1,-1,thick),at(1,1,thick),at(-1,1,thick)};
+  auto& p=piece({lo[0],lo[1],lo[2],lo[3],hi[0],hi[1],hi[2],hi[3]});
+  if(faces){const float run=std::hypot(2*hd,a),wide=std::hypot(2*hw,b);
+   for(const auto* q:{hi,lo}){Face f;f.mapped=true;f.v={{q[0],0,0},{q[1],wide,0},{q[2],wide,run},{q[3],0,run}};p.faces.push_back(f);}
+   for(int i=0;i<4;++i){const int j=(i+1)%4;const float l=i%2?run:wide;Face f;f.mapped=true;f.v={{lo[i],0,thick},{lo[j],l,thick},{hi[j],l,0},{hi[i],0,0}};p.faces.push_back(f);}}
+  finish(p);break;}
+ case ShapeTower:{
+  const auto t=prim::towerOf(hw*2,hd*2,s.skew,s.shapeB,s.shapeC,s.shapeD,s.shapeE);const float span=t.arc*pi/180,from=pi*.5f+(2*pi-span)*.5f;
+  const int rings=t.rings(),n=std::clamp(int(std::ceil(std::max(hw,hd)*span/1.6f)),std::max(3,int(std::ceil(span*3.2f))),40);
+  auto at=[&](int i,int r,bool out){const float e=t.share(float(r)/rings),a=from+span*float(i)/n,k=out?0.f:t.thick;return P(std::max(.01f,hw*e-k)*std::cos(a),std::max(.01f,hd*e-k)*std::sin(a),z0+h*float(r)/rings);};
+  const float round=(hw+hd)*.5f*span/n;
+  for(int r=0;r<rings;++r)for(int i=0;i<n;++i){
+   const Point3 o[4]={at(i,r,true),at(i+1,r,true),at(i+1,r+1,true),at(i,r+1,true)},q[4]={at(i,r,false),at(i+1,r,false),at(i+1,r+1,false),at(i,r+1,false)};
+   auto& p=piece({o[0],o[1],o[2],o[3],q[0],q[1],q[2],q[3]});
+   if(faces){const float v0=h*(1-float(r)/rings),v1=h*(1-float(r+1)/rings),u0=round*i,u1=round*(i+1);
+    for(const auto* c:{o,q}){Face f;f.mapped=true;f.v={{c[0],u0,v0},{c[1],u1,v0},{c[2],u1,v1},{c[3],u0,v1}};p.faces.push_back(f);}
+    if(r==0)p.faces.push_back(plain({o[0],o[1],q[1],q[0]}));if(r==rings-1)p.faces.push_back(plain({o[3],o[2],q[2],q[3]}));
+    if(t.arc<359.99f){if(i==0)p.faces.push_back(plain({o[0],q[0],q[3],o[3]}));if(i==n-1)p.faces.push_back(plain({o[1],q[1],q[2],o[2]}));}}
    finish(p);}
   break;}
  default:break;}

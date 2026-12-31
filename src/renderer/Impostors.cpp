@@ -33,6 +33,7 @@ bool SoftwareRenderer::plantModel(int model){
  using namespace retro::model;
  static const int plants[]={dead_tree_a,dead_tree_b,fern_a,fern_big,grass_a,grass_b,grass_c,oak_a,oak_b,oak_c,pine_a,pine_b,sapling,wheat,tall_grass_l,tall_grass_m,grass_l,
   goldenrod,aster,bracken,sumac,dogbane,clover_patch,creeper,bush_a,bush_b,bush_c,bush_d,grass_patch,grass_bush,leafy_a,leafy_b,aspen_a,aspen_b,lab_potted_plant,
+  blossom_tree_a,blossom_tree_b,blossom_tree_c,flower_bush_a,flower_bush_b,flower_bush_c,flower_bush_d,flower_bush_e,flower_bush_f,
   growth_hanging_vine,ivy_strand,growth_ivy_creeper,growth_ivy_curtain,growth_ivy_single};
  const bool plant=std::find(std::begin(plants),std::end(plants),model)!=std::end(plants);
  m_plantModels[model]=plant;return plant;}

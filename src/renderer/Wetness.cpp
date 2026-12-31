@@ -294,7 +294,7 @@ WetnessMask bakeWetness(const World& w,float originZ){
    float rim=0;for(float dx:{-.3f,0.f,.3f})for(float dy:{-.3f,0.f,.3f})rim+=film.at(px+dx,py+dy)>0?1.f/9.f:0.f;
    const bool water=film.at(px,py)>0;const size_t i=size_t(y*N+x);wet[i]=std::max(wet[i],water?1.f:.75f*smooth(rim*2.f));if(water)puddle[i]=1.f;}
  for(const auto& v:w.waterVolumes()){
-  if(waterFilm(v,ground))continue;
+  if(waterFilm(v,ground)||v.tank)continue;   // (what a tank wets is the floor above)
   const float r=.9f*reach;
   const int x0=std::max(0,int((v.x1-r)/T)),x1=std::min(N-1,int((v.x2+r)/T)),y0=std::max(0,int((v.y1-r)/T)),y1=std::min(N-1,int((v.y2+r)/T));
   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){const float px=(x+.5f)*T,py=(y+.5f)*T;const float dx=std::max({v.x1-px,0.f,px-v.x2}),dy=std::max({v.y1-py,0.f,py-v.y2}),d=std::hypot(dx,dy);
