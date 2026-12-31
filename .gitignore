@@ -77,3 +77,5 @@ src/ThirdParty/EOS/eos_config.json
 source-assets/characters/Kit/
 # Other studios' art, kept for looking at: not ours to publish
 docs/Design/references/
+# Editor assistant settings: this machine's business.
+/.claude/
